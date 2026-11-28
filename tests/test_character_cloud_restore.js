@@ -91,6 +91,24 @@ const run = async (name, fn) => { await fn(); process.stdout.write("PASS "+name+
     assert.equal(plan.unchanged.length,1);
     assert.equal(plan.conflicts.length,0);
   });
+  await run("activated restored Blob key round-trips without changing cloud slot or asset identity",async()=>{
+    const slotId=localId2;
+    const stagedBlobId="66666666-6666-4666-8666-666666666666";
+    const v2=[{slot_id:slotId,asset_local_reference_id:referenceId,name:"front.png",type:"image/png"}];
+    const local={
+      id:localId,name:"Катти",description:"Описание",kind:"character",representation:"both",voice:"",
+      passport:{face:"глаза",body:"силуэт",wardrobe:"худи",palette:"рыжий"},
+      referenceImages:[{id:stagedBlobId,slotId,assetLocalReferenceId:referenceId,sourceReferenceId:referenceId,name:"front.png",type:"image/png"}],
+      cloudBackup:{characterId:cloudId,version:1,referenceManifest:[{id:slotId,slotId,assetLocalReferenceId:referenceId,name:"front.png",type:"image/png"}]}
+    };
+    const cloudRow=row(cloudId,localId,{reference_data:{kind:"character",representation:"both",voice:"",passport:local.passport,referenceImages:v2}});
+    const plan=await planner.planRestore({ownerId:owner,existingLocalItems:[local],fetchPage:async()=>page([cloudRow]),fetchReferences:async()=>[referenceAsset()]});
+    assert.equal(plan.unchanged.length,1,"restored card must match the same cloud passport");
+    assert.equal(plan.conflicts.length,0,"staged IndexedDB key must not become a false cloud identity conflict");
+    const serialized=planner.serializeReferenceManifest(local.referenceImages,local.cloudBackup.referenceManifest);
+    assert.deepEqual(serialized,[{slot_id:slotId,asset_local_reference_id:referenceId,name:"front.png",type:"image/png"}]);
+    assert.equal(local.referenceImages[0].id,stagedBlobId,"local Blob key must remain independent");
+  });
   await run("v2 manifest rejects duplicate logical slots and ambiguous mixed identity fields",async()=>{
     const cloudRow=row(cloudId,localId,{reference_data:{kind:"character",representation:"both",voice:"",passport:{},referenceImages:[
       {slot_id:localId2,asset_local_reference_id:referenceId,name:"front.png",type:"image/png"},
