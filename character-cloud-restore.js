@@ -550,5 +550,5 @@
     }
   }
 
-  globalThis.PWACharacterCloudRestore = Object.freeze({planRestore,selectRestorePlan,buildRestorePreview,confirmRestorePreview,validateRestoreConfirmation,applyRestorePlan,serializeReferenceManifest});
+  globalThis.PWACharacterCloudRestore = Object.freeze({planRestore,selectRestorePlan,buildRestorePreview,confirmRestorePreview,validateRestoreConfirmation,applyRestorePlan,serializeReferenceManifest,validateAdditiveReferenceManifest});
 })();
