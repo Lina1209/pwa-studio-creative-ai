@@ -48,31 +48,42 @@
       if (!refs.length) { skippedWithoutLocalReferences++; continue; }
 
       const seenLocalIds = new Set();
+      const seenSlots = new Set();
+      const seenAssetIdentities = new Set();
       for (const ref of refs) {
         current(isCurrent, ownerId);
-        if (!ref || typeof ref.id !== "string" || !LOCAL_REFERENCE.test(ref.id) || seenLocalIds.has(ref.id))
-          fail("Local reference identity is invalid or duplicated.");
-        seenLocalIds.add(ref.id);
-        const pairKey = cloud.id + ":" + ref.id;
+        const localBlobId = ref?.id;
+        const slotId = ref?.slotId ?? ref?.slot_id ?? localBlobId;
+        const localReferenceId = ref?.assetLocalReferenceId ?? ref?.asset_local_reference_id ?? localBlobId;
+        if (typeof localBlobId !== "string" || !LOCAL_REFERENCE.test(localBlobId) || seenLocalIds.has(localBlobId) ||
+            typeof slotId !== "string" || !LOCAL_REFERENCE.test(slotId) || seenSlots.has(slotId) ||
+            typeof localReferenceId !== "string" || !LOCAL_REFERENCE.test(localReferenceId) || seenAssetIdentities.has(localReferenceId))
+          fail("Local Blob, logical slot, or immutable cloud reference identity is invalid or duplicated.");
+        seenLocalIds.add(localBlobId);
+        seenSlots.add(slotId);
+        seenAssetIdentities.add(localReferenceId);
+        const pairKey = cloud.id + ":" + slotId;
         if (seenReferences.has(pairKey)) fail("Duplicate cloud character/reference pair.");
         seenReferences.add(pairKey);
         const fileName = typeof ref.name === "string" && ref.name.trim() ? ref.name.trim().slice(0, 255) : "reference-image";
-        const blob = await getLocalBlob(ref.id, ownerId);
+        // The local IndexedDB key and immutable cloud upload identity may differ
+        // after restore. Read by the former; bind the upload by the latter.
+        const blob = await getLocalBlob(localBlobId, ownerId);
         current(isCurrent, ownerId);
         if (!(blob instanceof Blob)) fail("A local reference Blob is missing or belongs to another owner.");
         const digest = await sha256(blob);
         current(isCurrent, ownerId);
 
         // The transfer adapter derives a stable idempotency key from owner,
-        // cloud character, local reference ID and content digest. Retrying is safe.
+        // cloud character, immutable local reference ID and content digest.
         const uploaded = await mediaTransfer.uploadAsset({
           characterId: cloud.id,
-          localReferenceId: ref.id,
+          localReferenceId,
           fileName,
           blob
         });
         current(isCurrent, ownerId);
-        if (!uploaded || uploaded.characterId !== cloud.id || uploaded.localReferenceId !== ref.id ||
+        if (!uploaded || uploaded.characterId !== cloud.id || uploaded.localReferenceId !== localReferenceId ||
             typeof uploaded.assetId !== "string" || !UUID.test(uploaded.assetId) ||
             uploaded.sha256 !== digest || uploaded.sizeBytes !== blob.size || uploaded.mimeType !== blob.type)
           fail("Cloud upload acknowledgement does not match the exact local image.");
@@ -80,21 +91,23 @@
         const ready = await mediaTransfer.waitForReady({
           characterId: cloud.id,
           assetId: uploaded.assetId,
-          localReferenceId: ref.id,
+          localReferenceId,
           expectedSha256: digest,
           expectedSizeBytes: blob.size,
           expectedMimeType: blob.type
         });
         current(isCurrent, ownerId);
         if (!ready || ready.status !== "ready" || ready.assetId !== uploaded.assetId ||
-            ready.characterId !== cloud.id || ready.localReferenceId !== ref.id ||
+            ready.characterId !== cloud.id || ready.localReferenceId !== localReferenceId ||
             ready.sha256 !== digest || ready.sizeBytes !== blob.size || ready.mimeType !== blob.type)
           fail("Cloud media asset did not reach the exact verified ready state.");
 
         results.push(Object.freeze({
           localCharacterId: local.id,
           cloudCharacterId: cloud.id,
-          localReferenceId: ref.id,
+          localBlobId,
+          slotId,
+          localReferenceId,
           cloudAssetId: uploaded.assetId,
           sha256: digest,
           sizeBytes: blob.size,
