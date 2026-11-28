@@ -347,3 +347,45 @@ The character reference trigger acquires locks for every object key remaining in
 Therefore the implementation must not simply bolt an old-key lock onto the current versioned update. Before writing the manifest, the replacement RPC must derive the complete set of object keys relevant to the old and resulting passport state, acquire their advisory locks in one deterministic global order (bucket, then storage path, using the existing hash derivation), and then perform the exact-reference recheck and manifest/tombstone/outbox changes. The trigger's repeated acquisition of already-held transaction locks is safe within the same transaction. This ordering must be exercised by a two-session disposable PostgreSQL test with overlapping passport keys, in addition to the existing replacement/cleanup races.
 
 The current schema review is not yet sufficient to safely write migration 0027: the replacement receipt table constraints, complete old-reference extraction rules for legacy and v2 manifests, and trigger-compatible lock acquisition need to be implemented and tested together. No SQL migration, backend route, worker, or UI change is made by this audit entry.
+
+## 15. Upload/attachment ordering audit: staged assets must not look attached
+
+A follow-up read-only audit of the actual backup handler, upload route, media catalog, and restore planner found that neither simple two-request ordering is safe with the current schema:
+
+- The new-character backup path currently creates the cloud passport with its referenceImages manifest before any reference upload exists. A failed or absent upload therefore leaves a passport slot with no catalog asset.
+- For an existing character, uploading first is not sufficient either. The upload reservation is already associated with the character and creates a catalog-visible media row; the catalog currently returns rows across lifecycle states, while restore treats any unmapped catalog asset as an integrity error. If the subsequent passport PATCH fails, the newly uploaded asset is an extra catalog object and can block restore.
+- The existing additive-only manifest guard preserved old mappings but still allowed additions. That was not a sufficient safety boundary: an added manifest entry could be written before its corresponding verified asset had been attached.
+
+### Required staged-attachment model
+
+Before any upload coordinator is wired into the backup button, the server contract must distinguish an uploaded/staged object from an asset that is attached to a passport slot.
+
+1. Reserve and upload a new immutable asset under the authenticated owner and character, then let the independent verifier alone move it to ready.
+2. A staged asset must not be treated as an attached passport reference by the canonical restore catalog. The catalog must expose a separate, explicit staged/reconciliation view (or equivalent state) so abandoned uploads remain auditable without being mistaken for manifest attachments.
+3. Add a narrow server-only attach operation. In one database transaction it must lock the owned character and asset, compare expected character version, verify exact owner/character/local-reference identity and verifier fingerprint, confirm the target slot policy, write the passport binding, and mark the asset attached. A stable operation receipt must make lost-response retries idempotent.
+4. The canonical restore catalog must include only assets whose attachment state is committed and whose exact local-reference identity maps to one passport slot. It must still fail closed for attached-but-unmapped assets, duplicate mappings, or integrity mismatches.
+5. A staged upload that is never attached needs a separate bounded reconciliation/expiry lifecycle. It must never be deleted by the existing whole-character worker merely because it is staged; any cleanup authorization must be separately scoped, fenced, and reference-checked.
+6. For initial cloud character creation, create the metadata passport without advertising local-only reference images. Attach each verified image only through the same transactional attach operation. A partial attach result must be reported as partial; local IndexedDB blobs remain untouched and retryable.
+
+### Temporary frontend safety gate
+
+Until the staged/attached distinction and transactional attach operation exist:
+
+- Existing cloud reference manifests may remain exactly unchanged while unrelated passport metadata is updated.
+- Additions, removals, and asset rebinding are all blocked for existing cloud passports.
+- New cloud passports are created with an empty referenceImages array; local reference images remain local and are not falsely represented as cloud-backed.
+- This is a deliberate temporary limitation, not a claim that image backup is complete.
+
+### Required disposable test cases
+
+- New character creation with local images writes an empty cloud manifest until each asset is attached.
+- Upload reservation, object upload, and verification can complete while the asset remains staged and absent from the canonical restore catalog.
+- Failed attach leaves the passport version/manifest unchanged and leaves the asset staged/reconcilable.
+- Successful attach atomically writes the slot binding and changes staged -> attached.
+- Lost-response retry returns the same attach receipt and does not increment the character version twice.
+- Concurrent attach attempts for one slot yield one winner; stale version conflicts leave the previous slot binding unchanged.
+- Catalog restore ignores staged objects but rejects attached objects with missing/duplicate passport mappings.
+- Staged expiry/cleanup races with attach in both lock orders; an asset cannot be deleted after attach commits.
+- Account switch during upload/attach stops subsequent client actions; server ownership checks remain authoritative.
+
+No database migration, backend route, worker, or production operation is introduced by this audit entry.
