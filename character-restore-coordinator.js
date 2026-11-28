@@ -48,13 +48,14 @@
       if(seen.has(cloudAssetId))fail("Duplicate cloud asset in restore manifest.");seen.add(cloudAssetId);
       const characterId=uuid(item.characterId,"cloud character ID");
       const sourceLocalId=uuid(item.sourceLocalId,"local character ID");
-      const localReferenceId=typeof item.localReferenceId==="string"?item.localReferenceId:item.id;
-      if(typeof localReferenceId!=="string"||!LOCAL_REFERENCE_KEY.test(localReferenceId))fail("Invalid local reference identity in restore manifest.");
+      const localReferenceId=typeof item.localReferenceId==="string"?item.localReferenceId:item.assetLocalReferenceId??item.id;
+      const slotId=typeof item.slotId==="string"?item.slotId:item.slot_id??item.id;
+      if(typeof localReferenceId!=="string"||!LOCAL_REFERENCE_KEY.test(localReferenceId)||typeof slotId!=="string"||!LOCAL_REFERENCE_KEY.test(slotId))fail("Invalid local reference identity in restore manifest.");
       if(typeof item.name!=="string"||!item.name.trim()||item.name.length>120)fail("Invalid reference display name.");
       if(!SHA.test(item.expectedSha256||"")||!Number.isSafeInteger(item.expectedSizeBytes)||item.expectedSizeBytes<1||item.expectedSizeBytes>MAX_BYTES)fail("Invalid expected image digest or size.");
       if(!MIME.has(item.expectedMimeType)||item.type!==item.expectedMimeType)fail("Unsupported or mismatched expected image MIME type.");
       if(!Number.isInteger(item.width)||item.width<1||item.width>12000||!Number.isInteger(item.height)||item.height<1||item.height>12000)fail("Invalid expected image dimensions.");
-      return {cloudAssetId,characterId,sourceLocalId,localReferenceId,name:item.name,type:item.type,expectedSha256:item.expectedSha256.toLowerCase(),expectedSizeBytes:item.expectedSizeBytes,expectedMimeType:item.expectedMimeType,width:item.width,height:item.height,state:"pending",localStagedBlobId:null};
+      return {cloudAssetId,characterId,sourceLocalId,slotId,localReferenceId,name:item.name,type:item.type,expectedSha256:item.expectedSha256.toLowerCase(),expectedSizeBytes:item.expectedSizeBytes,expectedMimeType:item.expectedMimeType,width:item.width,height:item.height,state:"pending",localStagedBlobId:null};
     });
     if(refs.length===0)fail("There are no media references to stage.");
     const selectedCloudIds=confirmation.selectedCloudIds;
@@ -76,7 +77,8 @@
           cloudAssetId:reference.cloudAssetId,
           characterId:character.cloudBackup.characterId,
           sourceLocalId:character.id,
-          localReferenceId:reference.localReferenceId??reference.id,
+          slotId:reference.slotId??reference.slot_id??reference.id,
+          localReferenceId:reference.localReferenceId??reference.assetLocalReferenceId??reference.asset_local_reference_id??reference.id,
           name:reference.name,
           type:reference.type,
           expectedSha256:reference.expectedSha256,
@@ -87,7 +89,7 @@
         });
       }
     }
-    const proofFields=["cloudAssetId","characterId","sourceLocalId","localReferenceId","name","type","expectedSha256","expectedSizeBytes","expectedMimeType","width","height"];
+    const proofFields=["cloudAssetId","characterId","sourceLocalId","slotId","localReferenceId","name","type","expectedSha256","expectedSizeBytes","expectedMimeType","width","height"];
     const proofKey=item=>proofFields.map(field=>item[field]??null);
     const reviewedByAsset=new Map();
     for(const reference of reviewedReferences){
