@@ -54,6 +54,30 @@ function transfer(overrides = {}) {
   assert.deepEqual(good.calls.map(x => x[0]), ["upload", "ready"]);
   console.log("PASS uploads local Blob and waits for exact cloud ready verification");
 
+  const stagedBlobId = "66666666-6666-4666-8666-666666666666";
+  const stableSlotId = "77777777-7777-4777-8777-777777777777";
+  const restoredTransfer = transfer();
+  const restored = await coordinator.backupCharacterMedia({
+    ownerId: owner,
+    localItems: [{ id: localCharacter, referenceImages: [{
+      id: stagedBlobId, slotId: stableSlotId, assetLocalReferenceId: reference, name: "restored.png"
+    }]}],
+    cloudByLocalId,
+    getLocalBlob: async (id, ownerId) => {
+      assert.equal(id, stagedBlobId, "restored Blob must be read by its staged IndexedDB key");
+      assert.equal(ownerId, owner);
+      return blob;
+    },
+    mediaTransfer: restoredTransfer,
+    isCurrent: () => true
+  });
+  assert.equal(restored.uploadedAndVerified, 1);
+  assert.equal(restored.results[0].localBlobId, stagedBlobId);
+  assert.equal(restored.results[0].slotId, stableSlotId);
+  assert.equal(restored.results[0].localReferenceId, reference);
+  assert.equal(restoredTransfer.calls[0][1].localReferenceId, reference, "upload must retain the immutable cloud identity");
+  console.log("PASS restored Blob key remains local while upload preserves stable slot and cloud asset identity");
+
   let uploadCalls = 0, current = true;
   await assert.rejects(() => coordinator.backupCharacterMedia({
     ownerId: owner, localItems, cloudByLocalId,
