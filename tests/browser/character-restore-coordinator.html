@@ -32,7 +32,8 @@
   };
  }
  const characterId=uuid(),sourceLocalId=uuid(),localReferenceId=sourceLocalId+"-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
- const manifest=[{cloudAssetId:uuid(),characterId,sourceLocalId,localReferenceId,name:"front.png",type:"image/png",expectedSha256:sha,expectedSizeBytes:blob.size,expectedMimeType:"image/png",width:40,height:30}];
+ const slotId=sourceLocalId+"-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+ const manifest=[{cloudAssetId:uuid(),characterId,sourceLocalId,slotId,localReferenceId,name:"front.png",type:"image/png",expectedSha256:sha,expectedSizeBytes:blob.size,expectedMimeType:"image/png",width:40,height:30}];
  gate.plan=Object.freeze({proposedItems:Object.freeze([{id:sourceLocalId,cloudBackup:Object.freeze({characterId,referenceManifest:Object.freeze([{...manifest[0]}])})}])});
  gate.confirmation.selectedCloudIds.push(characterId);
  try{
@@ -76,6 +77,7 @@
    const ref=row.references[0];
    const saved=await store.readStagedBlob({ownerId:owner,operationId:op.operationId,cloudAssetId:manifest[0].cloudAssetId,localStagedBlobId:ref.localStagedBlobId});
    ok(result.state==="ready_to_activate"&&row.state==="ready_to_activate","real Blob store staging did not complete");
+   ok(row.references[0].slotId===slotId,"restore checkpoint did not preserve the logical slot ID");
    ok(saved instanceof Blob&&saved.size===blob.size&&ref.state==="verified_staged","real Blob store read-back was not verified");
   });
   await test("real IndexedDB journal + Blob staging reaches ready_to_activate",async()=>{
