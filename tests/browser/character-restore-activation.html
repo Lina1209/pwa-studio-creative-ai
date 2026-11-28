@@ -15,8 +15,9 @@
  const original={id:crypto.randomUUID(),name:"Карточка, которую нельзя потерять",kind:"character",referenceImages:[]};
  localAdapter.writeLocalItems(owner,[original]);
  const base=localAdapter.readLocalItems(owner),baseCanonical=canonical(base),baseDigest=await digest(baseCanonical),sha=await digest(blob);
- const reference={cloudAssetId:asset,characterId:cloud,sourceLocalId:local,localReferenceId:local+"-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",name:"katty.png",type:"image/png",localStagedBlobId:stagedId,expectedSha256:sha,expectedSizeBytes:blob.size,expectedMimeType:"image/png",width:40,height:30,state:"verified_staged"};
- const manifest={cloudAssetId:asset,characterId:cloud,sourceLocalId:local,localReferenceId:reference.localReferenceId,name:reference.name,type:reference.type,expectedSha256:sha,expectedSizeBytes:blob.size,expectedMimeType:"image/png",width:40,height:30};
+ const slotId=crypto.randomUUID();
+ const reference={cloudAssetId:asset,characterId:cloud,sourceLocalId:local,slotId,localReferenceId:local+"-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",name:"katty.png",type:"image/png",localStagedBlobId:stagedId,expectedSha256:sha,expectedSizeBytes:blob.size,expectedMimeType:"image/png",width:40,height:30,state:"verified_staged"};
+ const manifest={cloudAssetId:asset,characterId:cloud,sourceLocalId:local,slotId,localReferenceId:reference.localReferenceId,name:reference.name,type:reference.type,expectedSha256:sha,expectedSizeBytes:blob.size,expectedMimeType:"image/png",width:40,height:30};
  const proposal={id:local,name:"Катти",description:"",kind:"character",representation:"both",voice:"",passport:{face:"зелёные глаза"},referenceImages:[],createdAt:"2026-11-28T00:00:00.000Z",updatedAt:"2026-11-28T00:00:00.000Z",cloudBackup:{characterId:cloud,version:1,referenceManifest:[manifest]}};
  const plan={complete:true,ownerId:owner,baseLocalFingerprint:baseCanonical,proposedItems:[proposal],unchanged:[],conflicts:[]};
  async function operationReady(op,selected,refs=[],fingerprint=baseDigest){
@@ -39,6 +40,8 @@
    ok(saved[0].restoreOperationId===operation,"restore operation marker missing");
    ok(saved[0].referenceImages.length===1&&saved[0].referenceImages[0].id===stagedId,"restored image is not linked to staged Blob key");
    ok(saved[0].referenceImages[0].sourceReferenceId===reference.localReferenceId,"original reference mapping was not retained");
+   ok(saved[0].referenceImages[0].slotId===slotId,"logical cloud slot identity was not retained");
+   ok(saved[0].referenceImages[0].assetLocalReferenceId===reference.localReferenceId,"immutable cloud asset identity was not retained");
    ok((await journal.get(owner,operation)).state==="committed","journal did not reach committed");
   });
   await run("tampered staged Blob blocks activation before metadata write",async()=>{
