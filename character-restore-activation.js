@@ -40,8 +40,9 @@
    const card=cards.get(ref.characterId);
    if(!card||card.id!==ref.sourceLocalId)fail("Staged reference is bound to a different character card.");
    const item=card.cloudBackup.referenceManifest.find(x=>x.cloudAssetId===ref.cloudAssetId);
+   const itemSlotId=item?.slotId??item?.slot_id??item?.id;
    if(!item||item.characterId!==ref.characterId||item.sourceLocalId!==ref.sourceLocalId||
-      item.localReferenceId!==ref.localReferenceId||item.expectedSha256!==ref.expectedSha256||
+      itemSlotId!==(ref.slotId??ref.localReferenceId)||item.localReferenceId!==ref.localReferenceId||item.expectedSha256!==ref.expectedSha256||
       item.expectedSizeBytes!==ref.expectedSizeBytes||item.expectedMimeType!==ref.expectedMimeType||
       item.width!==ref.width||item.height!==ref.height||item.name!==ref.name)fail("Staged reference does not match the fresh cloud manifest.");
    const key=ref.characterId+":"+ref.localReferenceId;
@@ -54,7 +55,15 @@
  }
  function createReferenceImages(card,row){
   return row.references.filter(x=>x.characterId===card.cloudBackup.characterId)
-   .map(x=>({id:x.localStagedBlobId,name:x.name,type:x.type,sourceReferenceId:x.localReferenceId}));
+   .map(x=>({
+    // id addresses the local IndexedDB Blob; the other fields preserve cloud identity.
+    id:x.localStagedBlobId,
+    slotId:x.slotId??x.localReferenceId,
+    assetLocalReferenceId:x.localReferenceId,
+    name:x.name,
+    type:x.type,
+    sourceReferenceId:x.localReferenceId
+   }));
  }
  async function inspectAndVerify(ref,blob,inspectImage){
   if(!(blob instanceof Blob)||blob.size!==ref.expectedSizeBytes||blob.type!==ref.expectedMimeType)fail("Staged image size or MIME type changed.");
