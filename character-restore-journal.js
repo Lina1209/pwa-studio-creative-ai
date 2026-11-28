@@ -57,6 +57,8 @@
       uuid(x.cloudAssetId,"cloud asset ID"); uuid(x.localStagedBlobId,"staged Blob ID");
       uuid(x.characterId,"cloud character ID"); uuid(x.sourceLocalId,"local character ID");
       if(typeof x.localReferenceId!=="string" || !LOCAL_REFERENCE_KEY.test(x.localReferenceId)) fail("Invalid local reference identity.");
+      // Older checkpoints omit slotId; legacy slot identity equals the asset identity.
+      if(x.slotId!==undefined && (typeof x.slotId!=="string" || !LOCAL_REFERENCE_KEY.test(x.slotId))) fail("Invalid logical reference slot identity.");
       str(x.name,"reference display name",120);
       if(!["image/png","image/jpeg","image/webp"].includes(x.type)) fail("Invalid reference display MIME type.");
       if(refs.has(x.cloudAssetId)) fail("Duplicate cloud asset checkpoint.");
