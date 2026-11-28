@@ -2789,7 +2789,11 @@ const movieHistoryStyle = document.createElement("style");
         if(new TextEncoder().encode(JSON.stringify(payload.reference_data)).length>24000)throw new Error("Паспорт «"+payload.name+"» слишком велик для безопасной облачной копии.");
         const existing=byLocalId.get(local.id);
         if(!existing){
-          const createdRow=await apiRequest("/api/characters",{method:"POST",body:JSON.stringify(payload)});
+          // A passport must not advertise reference assets before an atomic server-side
+          // attachment exists. Keep local images on this device; create cloud metadata
+          // with an empty reference manifest until verified attachment is implemented.
+          const cloudCreatePayload={...payload,reference_data:{...payload.reference_data,referenceImages:[]}};
+          const createdRow=await apiRequest("/api/characters",{method:"POST",body:JSON.stringify(cloudCreatePayload)});
           if(!stillOwner())return;
           if(!createdRow||createdRow.source_local_id!==local.id||!isCharacterUuid(createdRow.id)||!Number.isInteger(createdRow.version)||createdRow.version<1)throw new Error("Сервер не подтвердил создание облачного паспорта.");
           byLocalId.set(local.id,createdRow);created++;
@@ -2797,7 +2801,7 @@ const movieHistoryStyle = document.createElement("style");
           if(!Number.isInteger(existing.version)||existing.version<1)throw new Error("У облачного паспорта отсутствует версия. Обновление остановлено.");
           // Until an atomic replacement/cleanup transaction exists, cloud media bindings are additive-only.
           // This prevents PATCH from orphaning or silently rebinding already-uploaded private assets.
-          globalThis.PWACharacterCloudRestore.validateAdditiveReferenceManifest(
+          globalThis.PWACharacterCloudRestore.validateStableReferenceManifest(
             existing.reference_data?.referenceImages,
             referenceManifest
           );
