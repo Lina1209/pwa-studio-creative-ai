@@ -2795,6 +2795,12 @@ const movieHistoryStyle = document.createElement("style");
           byLocalId.set(local.id,createdRow);created++;
         }else{
           if(!Number.isInteger(existing.version)||existing.version<1)throw new Error("У облачного паспорта отсутствует версия. Обновление остановлено.");
+          // Until an atomic replacement/cleanup transaction exists, cloud media bindings are additive-only.
+          // This prevents PATCH from orphaning or silently rebinding already-uploaded private assets.
+          globalThis.PWACharacterCloudRestore.validateAdditiveReferenceManifest(
+            existing.reference_data?.referenceImages,
+            referenceManifest
+          );
           const same=existing.name===payload.name&&String(existing.description||"")===String(payload.description||"")&&stableCharacterJson(existing.reference_data||{})===stableCharacterJson(payload.reference_data);
           if(same){unchanged++;continue;}
           try{
