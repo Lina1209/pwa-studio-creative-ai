@@ -319,3 +319,31 @@ A replacement worker path must use separate repository functions and strict resp
 ### Consequence for implementation order
 
 The atomic replacement RPC and its idempotency receipt remain the first transaction milestone. Replacement claim/completion/retry and a separate worker implementation are a later milestone, after the transaction tests pass. The existing whole-character cleanup RPCs, repository allowlist, and worker must remain unchanged. No worker service is currently assumed to be running, and no replacement event may be activated or sent to Storage by the existing worker.
+
+
+## 14. Schema and trigger contract verified before transaction implementation
+
+A further read-only inspection of migrations 0012, 0018, 0019, 0023, and 0025 confirmed the following concrete database contracts. This section records existing behavior; it does not add or activate replacement functionality.
+
+### Existing row and version contract
+
+- `characters.version` is a positive `bigint`, initialized to 1. The existing `pwa_update_character_versioned` locks the owned character `FOR UPDATE`, rejects a non-null `cleanup_operation_id`, compares the expected version, then increments once. It has no operation-receipt/idempotency parameter.
+- `media_assets` stores the authoritative `owner_id`, `character_id`, `bucket`, `storage_path`, `status`, `version`, `operation_id`, `size_bytes`, `content_sha256`, `file_type`, and `local_reference_id`. The owner/character composite FK prevents cross-owner attachment; migration 0025 makes the owner + character + local-reference identity unique.
+- The upload reservation starts at `pending_upload`; upload completion may move it to `object_uploaded`; only the independent verification completion RPC moves it to `ready`, and that transition compares the verifier-returned SHA-256, size, MIME, width, and height with the reserved values. Failed/exhausted verification moves the asset to `upload_failed`. The replacement RPC must not promote an asset itself or accept `object_uploaded` as ready.
+- `media_asset_outbox` already has claim token, lease expiry, attempt counters, event type, operation ID, and owner-scoped idempotency key. Migration 0026 adds the cross-scope active-event unique index; it does not implement replacement RPCs.
+
+### Existing trigger and advisory-lock contract
+
+- `pwa_guard_character_cleanup_reference` runs before insert/update of a character's `reference_data`, `avatar_url`, or owner. It gathers object keys present in the NEW passport/avatar, sorts by bucket and path, and takes transaction advisory locks derived from `hashtextextended(owner_id || ':' || bucket || ':' || storage_path, 0)`. It rejects a new pointer to an asset already in `cleanup_pending` or `deleted`.
+- `pwa_guard_media_cleanup_reference` runs before insert/update of media owner, bucket, path, status, or metadata. It gathers the row's own key plus referenced keys in metadata, sorts them, takes the same advisory locks, and rejects metadata references to another asset already `cleanup_pending` or `deleted`.
+- The media trigger does not replace the replacement RPC's full passport-reference audit. In particular, the replacement transaction must prove that the exact old object is no longer referenced by any other passport slot, avatar, media row, or metadata before it becomes eligible for deletion.
+- The existing whole-character request locks the character first, sets its cleanup marker, then locks its complete child media set in bucket/path/ID order and takes exact-object advisory locks before tombstoning. Its claim path is a separate, older lock sequence and remains untouched.
+- The upload-verification completion path documents a character-to-media lock-order requirement: it obtains a character `FOR KEY SHARE` before locking/updating outbox and media rows, to avoid conflict with whole-character cleanup's character-first locking.
+
+### Lock-order issue to resolve in the RPC implementation
+
+The character reference trigger acquires locks for every object key remaining in the NEW passport. A replacement transaction also needs the old object's advisory lock before its final reference check and tombstone. Taking the old-key lock first and then allowing the trigger to acquire the remaining NEW-manifest keys can create a lock-order inversion if another passport update holds one of those keys while waiting on the old key.
+
+Therefore the implementation must not simply bolt an old-key lock onto the current versioned update. Before writing the manifest, the replacement RPC must derive the complete set of object keys relevant to the old and resulting passport state, acquire their advisory locks in one deterministic global order (bucket, then storage path, using the existing hash derivation), and then perform the exact-reference recheck and manifest/tombstone/outbox changes. The trigger's repeated acquisition of already-held transaction locks is safe within the same transaction. This ordering must be exercised by a two-session disposable PostgreSQL test with overlapping passport keys, in addition to the existing replacement/cleanup races.
+
+The current schema review is not yet sufficient to safely write migration 0027: the replacement receipt table constraints, complete old-reference extraction rules for legacy and v2 manifests, and trigger-compatible lock acquisition need to be implemented and tested together. No SQL migration, backend route, worker, or UI change is made by this audit entry.
