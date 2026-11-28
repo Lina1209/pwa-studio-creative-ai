@@ -340,30 +340,33 @@ const run = async (name, fn) => { await fn(); process.stdout.write("PASS "+name+
     await assert.rejects(()=>planner.planRestore({ownerId:owner,existingLocalItems:[],fetchPage:async()=>page([row(cloudId,localId,{reference_data:{kind:"unknown",representation:"2d",passport:{},referenceImages:[]}})])}),/kind is invalid/);
     await assert.rejects(()=>planner.planRestore({ownerId:owner,existingLocalItems:[],fetchPage:async()=>page([row(cloudId,localId,{reference_data:{kind:"character",representation:"2d",passport:{},referenceImages:[{id:"",name:"x",type:"image/png"}]}})])}),/reference descriptor is invalid/);
   });
-  await run("additive cloud reference manifest preserves every legacy and v2 asset binding",async()=>{
+  await run("unchanged cloud reference manifest preserves legacy and v2 bindings",async()=>{
     const legacy={id:referenceId,name:"front.png",type:"image/png"};
-    const slotId=localId2;
-    const v2={slot_id:slotId,asset_local_reference_id:localId,name:"side.png",type:"image/jpeg"};
+    const v2={slot_id:localId2,asset_local_reference_id:localId,name:"side.png",type:"image/jpeg"};
+    const result=planner.validateStableReferenceManifest([legacy,v2],[legacy,v2]);
+    assert.deepEqual(result,{safe:true,existingCount:2,proposedCount:2,addedCount:0});
+  });
+  await run("cloud reference additions are blocked until atomic verified attachment",async()=>{
+    const existing={id:referenceId,name:"front.png",type:"image/png"};
     const added={id:"77777777-7777-4777-8777-777777777777",name:"detail.png",type:"image/webp"};
-    const result=planner.validateAdditiveReferenceManifest([legacy,v2],[legacy,v2,added]);
-    assert.deepEqual(result,{safe:true,existingCount:2,proposedCount:3,addedCount:1});
+    assert.throws(()=>planner.validateStableReferenceManifest([existing],[existing,added]),/additions are blocked/);
   });
   await run("cloud reference removal is blocked before metadata update",async()=>{
-    assert.throws(()=>planner.validateAdditiveReferenceManifest(
+    assert.throws(()=>planner.validateStableReferenceManifest(
       [{id:referenceId,name:"front.png",type:"image/png"}],[]
     ),/removal is blocked/);
   });
   await run("cloud reference asset rebinding is blocked before metadata update",async()=>{
-    assert.throws(()=>planner.validateAdditiveReferenceManifest(
+    assert.throws(()=>planner.validateStableReferenceManifest(
       [{id:referenceId,name:"front.png",type:"image/png"}],
       [{slot_id:referenceId,asset_local_reference_id:localId,name:"front.png",type:"image/png"}]
     ),/replacement is blocked/);
   });
   await run("cloud reference guard fails closed on malformed or duplicate manifests",async()=>{
-    assert.throws(()=>planner.validateAdditiveReferenceManifest(
+    assert.throws(()=>planner.validateStableReferenceManifest(
       [{id:referenceId},{id:referenceId}], [{id:referenceId}]
     ),/duplicate/);
-    assert.throws(()=>planner.validateAdditiveReferenceManifest(
+    assert.throws(()=>planner.validateStableReferenceManifest(
       [{id:referenceId}], null
     ),/must both be arrays/);
   });
