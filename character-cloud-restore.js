@@ -83,7 +83,7 @@
   // Preserve v2 logical-slot and immutable-upload identities when a local
   // backup is serialized again. Cloud-only entries are merged first so a
   // local v2 edit can deliberately replace the asset binding for that slot.
-  const validateAdditiveReferenceManifest = (existingReferences, nextReferences) => {
+  const validateStableReferenceManifest = (existingReferences, nextReferences) => {
     if (!Array.isArray(existingReferences) || !Array.isArray(nextReferences))
       fail("Existing and proposed reference manifests must both be arrays.");
     const identityMap = (references, label) => {
@@ -111,7 +111,9 @@
       if (proposed.get(slotId) !== assetId)
         fail("Cloud reference replacement is blocked until the atomic replacement transaction is available.");
     }
-    return Object.freeze({ safe: true, existingCount: existing.size, proposedCount: proposed.size, addedCount: proposed.size - existing.size });
+    if (proposed.size !== existing.size)
+      fail("Cloud reference additions are blocked until verified assets can be attached atomically.");
+    return Object.freeze({ safe: true, existingCount: existing.size, proposedCount: proposed.size, addedCount: 0 });
   };
 
   const serializeReferenceManifest = (localReferences = [], cloudBackupReferences = []) => {
@@ -550,5 +552,5 @@
     }
   }
 
-  globalThis.PWACharacterCloudRestore = Object.freeze({planRestore,selectRestorePlan,buildRestorePreview,confirmRestorePreview,validateRestoreConfirmation,applyRestorePlan,serializeReferenceManifest,validateAdditiveReferenceManifest});
+  globalThis.PWACharacterCloudRestore = Object.freeze({planRestore,selectRestorePlan,buildRestorePreview,confirmRestorePreview,validateRestoreConfirmation,applyRestorePlan,serializeReferenceManifest,validateStableReferenceManifest});
 })();
