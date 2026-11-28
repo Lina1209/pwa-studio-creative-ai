@@ -150,3 +150,22 @@ Recovery now has its own account-switch race protection. If the active account c
 
 
 The recovery matrix is now tested end to end: an exact merged digest is committed after reload; an untouched base snapshot is marked retryable; and a third, concurrently edited metadata state is marked conflict without rollback. The `activating → conflict` journal transition is explicitly supported. GitHub Actions run `46109097295` on `960f620` passed all three CI jobs.
+
+## Round-trip identity finding: staged Blob key is not the cloud reference identity
+
+A further integration audit found an identity gap between guarded activation and the existing backup/restore planner:
+
+- character-restore-activation.js correctly uses a fresh localStagedBlobId as referenceImages[].id, because that is the IndexedDB key for the restored Blob. It also stores the original cloud identity as referenceImages[].sourceReferenceId.
+- The planner's localProjection() and serializeReferenceManifest() do not currently consume sourceReferenceId. They understand the explicit slotId / assetLocalReferenceId properties, but activation currently does not put those properties on the restored reference descriptor.
+- Consequently, after activation, a subsequent cloud review can compare the staged Blob key as though it were the original cloud slot/asset identity and report a false local/cloud content conflict. A subsequent backup serialization can also treat the staged key as a second reference instead of preserving the original manifest binding.
+- character-media-backup-coordinator.js currently uses ref.id both to read the local Blob and as the cloud localReferenceId. Those identities must be separated for restored files: ref.id remains the local IndexedDB key; slotId remains the stable logical slot; assetLocalReferenceId remains the immutable cloud upload identity.
+- For newly selected local images, the three identities may initially be equal. For restored images they are not. The adapter must preserve this distinction without changing the existing legacy format for old records.
+
+Required follow-up before UI wiring:
+1. Extend restored reference descriptors to carry slotId and assetLocalReferenceId while keeping id as the staged IndexedDB key.
+2. Update backup orchestration to read the Blob by id but upload/map it using assetLocalReferenceId (falling back to id for legacy local references).
+3. Ensure localProjection() and serializer round-trip the stable slot and asset identities, not sourceReferenceId heuristics.
+4. Add a browser integration test: cloud plan → explicit confirmation → stage verified Blob → activate → re-plan against the same cloud snapshot → backup serialization. Assert one reference only, no conflict, exact slot/asset identity preserved, and the Blob remains addressable by its staged local key.
+5. Keep the current UI read-only until this round-trip test passes.
+
+This is a feature-branch audit finding only. No application wiring, production database changes, deployment, or live media operations were performed.
