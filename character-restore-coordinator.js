@@ -49,7 +49,7 @@
       const characterId=uuid(item.characterId,"cloud character ID");
       const sourceLocalId=uuid(item.sourceLocalId,"local character ID");
       const localReferenceId=typeof item.localReferenceId==="string"?item.localReferenceId:item.assetLocalReferenceId??item.id;
-      const slotId=typeof item.slotId==="string"?item.slotId:item.slot_id??item.id;
+      const slotId=typeof item.slotId==="string"?item.slotId:item.slot_id??item.id??item.localReferenceId??item.assetLocalReferenceId??item.asset_local_reference_id;
       if(typeof localReferenceId!=="string"||!LOCAL_REFERENCE_KEY.test(localReferenceId)||typeof slotId!=="string"||!LOCAL_REFERENCE_KEY.test(slotId))fail("Invalid local reference identity in restore manifest.");
       if(typeof item.name!=="string"||!item.name.trim()||item.name.length>120)fail("Invalid reference display name.");
       if(!SHA.test(item.expectedSha256||"")||!Number.isSafeInteger(item.expectedSizeBytes)||item.expectedSizeBytes<1||item.expectedSizeBytes>MAX_BYTES)fail("Invalid expected image digest or size.");
@@ -77,7 +77,7 @@
           cloudAssetId:reference.cloudAssetId,
           characterId:character.cloudBackup.characterId,
           sourceLocalId:character.id,
-          slotId:reference.slotId??reference.slot_id??reference.id,
+          slotId:reference.slotId??reference.slot_id??reference.id??reference.localReferenceId??reference.assetLocalReferenceId??reference.asset_local_reference_id,
           localReferenceId:reference.localReferenceId??reference.assetLocalReferenceId??reference.asset_local_reference_id??reference.id,
           name:reference.name,
           type:reference.type,
