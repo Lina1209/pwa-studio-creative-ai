@@ -83,6 +83,37 @@
   // Preserve v2 logical-slot and immutable-upload identities when a local
   // backup is serialized again. Cloud-only entries are merged first so a
   // local v2 edit can deliberately replace the asset binding for that slot.
+  const validateAdditiveReferenceManifest = (existingReferences, nextReferences) => {
+    if (!Array.isArray(existingReferences) || !Array.isArray(nextReferences))
+      fail("Existing and proposed reference manifests must both be arrays.");
+    const identityMap = (references, label) => {
+      const bySlot = new Map();
+      const assets = new Set();
+      for (const ref of references) {
+        if (!ref || typeof ref !== "object" || Array.isArray(ref))
+          fail(label + " contains an invalid reference descriptor.");
+        const slotId = text(ref.slot_id ?? ref.slotId ?? ref.id, 180, label + " slot ID");
+        const assetId = text(ref.asset_local_reference_id ?? ref.assetLocalReferenceId ?? ref.id, 180, label + " asset identity");
+        if (!LOCAL_REFERENCE_KEY.test(slotId) || !LOCAL_REFERENCE_KEY.test(assetId))
+          fail(label + " contains an invalid reference identity.");
+        if (bySlot.has(slotId) || assets.has(assetId))
+          fail(label + " contains duplicate reference identities.");
+        bySlot.set(slotId, assetId);
+        assets.add(assetId);
+      }
+      return bySlot;
+    };
+    const existing = identityMap(existingReferences, "Existing cloud manifest");
+    const proposed = identityMap(nextReferences, "Proposed cloud manifest");
+    for (const [slotId, assetId] of existing) {
+      if (!proposed.has(slotId))
+        fail("Cloud reference removal is blocked until safe media cleanup is available.");
+      if (proposed.get(slotId) !== assetId)
+        fail("Cloud reference replacement is blocked until the atomic replacement transaction is available.");
+    }
+    return Object.freeze({ safe: true, existingCount: existing.size, proposedCount: proposed.size, addedCount: proposed.size - existing.size });
+  };
+
   const serializeReferenceManifest = (localReferences = [], cloudBackupReferences = []) => {
     if (!Array.isArray(localReferences) || !Array.isArray(cloudBackupReferences)) fail("Reference manifests must be arrays.");
     const bySlot = new Map();
