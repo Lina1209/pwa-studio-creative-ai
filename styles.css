@@ -427,3 +427,75 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 .kati-voice-controls input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent,#9274c5)}
 .kati-voice-controls output{font-variant-numeric:tabular-nums;text-align:right}
 .kati-voice-controls .kati-mode-note{grid-column:1/-1;margin:0}
+
+
+/* Kati 2D/2.5D avatar: subtle idle presence and state-driven mouth motion.
+   Speaking animation is deliberately illustrative, not phoneme-accurate lip-sync. */
+.kati-stage .kati-avatar-large {
+  transform-origin: 50% 92%;
+  animation: kati-avatar-idle 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+.kati-stage .kati-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kati-avatar-blink 6.4s infinite;
+}
+.kati-stage[data-kati-state="thinking"] .kati-avatar-large {
+  animation: kati-avatar-thinking 1.8s ease-in-out infinite;
+}
+.kati-stage[data-kati-state="listening"] .kati-avatar-large {
+  animation: kati-avatar-listening 2.4s ease-in-out infinite;
+}
+.kati-stage[data-kati-state="speaking"] .kati-mouth-open {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kati-avatar-mouth 260ms ease-in-out infinite alternate;
+}
+.kati-stage[data-kati-state="speaking"] .kati-smile {
+  opacity: .18;
+}
+.kati-stage[data-kati-state="speaking"] .kati-mouth-open {
+  opacity: 1;
+}
+.kati-stage:not([data-kati-state="speaking"]) .kati-mouth-open {
+  opacity: 0;
+}
+.kati-stage[data-kati-state="listening"] .kati-eyes {
+  animation: none;
+  transform: scaleY(.94);
+}
+.kati-stage[data-kati-state="thinking"] .kati-smile {
+  transform: rotate(-5deg);
+  transform-origin: center;
+}
+@keyframes kati-avatar-idle {
+  0%,100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-3px) rotate(-.5deg); }
+}
+@keyframes kati-avatar-blink {
+  0%,44%,48%,82%,86%,100% { transform: scaleY(1); }
+  46%,84% { transform: scaleY(.08); }
+}
+@keyframes kati-avatar-thinking {
+  0%,100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-2px) rotate(1.2deg); }
+}
+@keyframes kati-avatar-listening {
+  0%,100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-1px) rotate(-1deg); }
+}
+@keyframes kati-avatar-mouth {
+  from { transform: scaleY(.45) scaleX(.85); }
+  to { transform: scaleY(1.5) scaleX(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kati-stage .kati-avatar-large,
+  .kati-stage .kati-eyes,
+  .kati-stage[data-kati-state="thinking"] .kati-avatar-large,
+  .kati-stage[data-kati-state="listening"] .kati-avatar-large,
+  .kati-stage[data-kati-state="speaking"] .kati-mouth-open {
+    animation: none !important;
+    transition: none !important;
+  }
+}
