@@ -84,7 +84,7 @@ class CharacterMediaAssetListTests(unittest.TestCase):
 
     @patch("app.services.media_repository._rest_get")
     def test_list_filters_owner_character_bucket_and_sanitizes_fields(self, get):
-        get.return_value = [{"id": ASSET, "owner_id": OWNER, "character_id": CHARACTER, "local_reference_id": "55555555-5555-4555-8555-555555555555-66666666-6666-4666-8666-666666666666", "content_sha256": "a" * 64, "file_name": "hero.png", "file_type": "image/png", "status": "ready", "size_bytes": 27, "width": 3, "height": 3, "created_at": "now", "storage_path": "secret", "bucket": "studio-media", "metadata": {"secret": True}}]
+        get.return_value = [{"id": ASSET, "owner_id": OWNER, "character_id": CHARACTER, "local_reference_id": "55555555-5555-4555-8555-555555555555-66666666-6666-4666-8666-666666666666", "content_sha256": "a" * 64, "file_name": "hero.png", "file_type": "image/png", "status": "ready", "attachment_status": "staged", "attached_at": None, "size_bytes": 27, "width": 3, "height": 3, "created_at": "now", "storage_path": "secret", "bucket": "studio-media", "metadata": {"secret": True}}]
         rows = media_repository.list_owned_character_media_assets(self.settings, CHARACTER, OWNER)
         params = get.call_args.args[2]
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
@@ -100,7 +100,7 @@ class CharacterMediaAssetListTests(unittest.TestCase):
         get.return_value = [{
             "id": ASSET, "owner_id": OWNER, "character_id": CHARACTER,
             "local_reference_id": "55555555-5555-4555-8555-555555555555-66666666-6666-4666-8666-666666666666",
-            "file_name": "hero.png", "file_type": "image/png", "status": "ready",
+            "file_name": "hero.png", "file_type": "image/png", "status": "ready", "attachment_status": "staged", "attached_at": None,
             "size_bytes": 27, "content_sha256": "invalid", "width": 3, "height": 3,
             "created_at": "now",
         }]
@@ -233,6 +233,7 @@ class CharacterMediaBulkCatalogTests(unittest.TestCase):
             "id": ASSET, "owner_id": OWNER, "character_id": CHARACTER,
             "local_reference_id": "55555555-5555-4555-8555-555555555555-66666666-6666-4666-8666-666666666666",
             "file_name": "hero.png", "file_type": "image/png", "status": "ready",
+            "attachment_status": "attached", "attached_at": "now",
             "size_bytes": 27, "content_sha256": "a" * 64, "width": 3, "height": 3,
             "created_at": "now", "bucket": "studio-media", "storage_path": "private",
             "owner_id_internal": "hidden",
@@ -244,6 +245,8 @@ class CharacterMediaBulkCatalogTests(unittest.TestCase):
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["character_id"], f"in.({CHARACTER},{PROJECT})")
         self.assertEqual(params["bucket"], "eq.studio-media")
+        self.assertEqual(params["attachment_status"], "eq.attached")
+        self.assertEqual(rows[0]["attachment_status"], "attached")
         self.assertEqual(rows[0]["local_reference_id"], "55555555-5555-4555-8555-555555555555-66666666-6666-4666-8666-666666666666")
         self.assertEqual(rows[0]["content_sha256"], "a" * 64)
         for hidden in ("owner_id", "bucket", "storage_path", "owner_id_internal"):
