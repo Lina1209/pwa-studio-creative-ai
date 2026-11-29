@@ -2126,8 +2126,6 @@ const movieHistoryStyle = document.createElement("style");
     try { renderGenerationJobs(await apiRequest("/api/generation/jobs")); }
     catch (error) { generationJobsList.textContent = error.message; }
   };
-  if (imageGenerationForm) {
-    imageGenerationForm.addEventListener("submit", async event => {
       const generationKindSelect = $("#generationKind");
       const generationPromptLabel = $("#generationPromptLabel");
       const generationPromptPlaceholders = {image:"Опишите изображение",video:"Опишите видео и движение в кадре",speech:"Вставьте текст для озвучки или опишите голос",music:"Опишите музыку, жанр и настроение",sound_effect:"Опишите нужный звуковой эффект"};
@@ -2136,6 +2134,8 @@ const movieHistoryStyle = document.createElement("style");
         if (generationPromptLabel) generationPromptLabel.textContent = generationPromptPlaceholders[selected] || "Опишите результат";
         $("#imagePrompt").placeholder = selected==="speech" ? "Текст для озвучки, например: Добро пожаловать в нашу творческую студию…" : selected==="music" ? "Например: мягкая кинематографичная тема, фортепиано и струнные, спокойное вдохновляющее настроение…" : selected==="sound_effect" ? "Например: далёкий раскат грома, ветер в соснах и тихий дождь…" : selected==="video" ? "Например: камера медленно приближается к старому маяку на рассвете, туман движется над морем…" : "Например: кинематографичный кадр старого маяка на скалистом берегу…";
       });
+  if (imageGenerationForm) {
+    imageGenerationForm.addEventListener("submit", async event => {
 
       event.preventDefault();
       if (!authSession?.access_token) {
