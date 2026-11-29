@@ -362,3 +362,13 @@ body.light .local-player-options select{background:#fff;color:#28223c}
 #speechResultCard>div{display:flex;flex-direction:column;gap:4px}
 #speechResultPlayer{flex:1 1 220px;min-width:0;max-width:100%}
 #speechDownloadLink{white-space:nowrap;text-decoration:none}
+
+
+/* Lyria music generator */
+#musicResultCard{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+#musicResultCard>div{display:flex;flex-direction:column;gap:4px}
+#musicResultPlayer{flex:1 1 220px;min-width:0;max-width:100%}
+#musicDownloadLink{white-space:nowrap;text-decoration:none}
+#musicLyricsDetails{flex-basis:100%;padding:10px 0;border-top:1px solid var(--line)}
+#musicLyricsDetails pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font:inherit;font-size:12px;line-height:1.6}
+#audio-panel-music .audio-form-card>.primary-button:disabled{opacity:.48;cursor:not-allowed}
