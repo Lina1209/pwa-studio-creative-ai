@@ -38,6 +38,9 @@
   });
   const speechText = $("#audioSpeechText");
   const speechCount = $("#audioSpeechCount");
+  if (speechText && speechCount) {
+    speechCount.textContent = speechText.value.length + " / 5000";
+  }
   speechText?.addEventListener("input", () => {
     speechCount.textContent = speechText.value.length + " / 5000";
   });
