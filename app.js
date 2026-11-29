@@ -1017,6 +1017,37 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Не удалось скопировать автоматически. Выделите текст ответа и скопируйте вручную.");
     }
   };
+  // Mount the studio's own SVG as inline artwork so speech states can animate its real face layers.
+  const mountKatiPortraits = async () => {
+    const mounts = [...document.querySelectorAll("[data-kati-avatar-mount]")];
+    if (!mounts.length) return;
+    try {
+      const response = await fetch("./assets/kati-avatar.svg", { credentials: "same-origin" });
+      if (!response.ok) throw new Error("portrait asset unavailable");
+      const source = await response.text();
+      const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
+      const svg = parsed.documentElement;
+      if (svg.localName !== "svg" || parsed.querySelector("parsererror")) throw new Error("invalid portrait SVG");
+      svg.querySelectorAll("script, foreignObject").forEach(node => node.remove());
+      [svg, ...svg.querySelectorAll("*")].forEach(node => {
+        [...node.attributes].forEach(attribute => {
+          if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
+          if ((attribute.name === "href" || attribute.name.endsWith(":href")) && !attribute.value.startsWith("#")) node.removeAttribute(attribute.name);
+        });
+      });
+      mounts.forEach(mount => {
+        if (mount.querySelector("svg")) return;
+        const inlineSvg = document.importNode(svg, true);
+        inlineSvg.setAttribute("class", "kati-inline-portrait");
+        inlineSvg.setAttribute("focusable", "false");
+        mount.replaceChildren(inlineSvg);
+      });
+    } catch (error) {
+      // Keep the local SVG <img> fallback visible if inline mounting is unavailable.
+      console.warn("Kati portrait animation fallback:", error);
+    }
+  };
+  mountKatiPortraits();
   const setKatiPresence = (state, message) => {
     const stage = document.querySelector(".kati-stage");
     const label = $("#katiStateLabel");
@@ -1024,6 +1055,12 @@ const movieHistoryStyle = document.createElement("style");
       stage.dataset.katiState = state;
       stage.setAttribute("aria-label", "Кати: " + message);
     }
+    document.querySelectorAll(".kati-inline-portrait").forEach(portrait => {
+      portrait.classList.toggle("is-speaking", state === "speaking");
+      portrait.classList.toggle("kati-curious", state === "listening");
+      portrait.classList.toggle("kati-supportive", state === "thinking");
+      portrait.classList.toggle("kati-happy", state === "answering");
+    });
     const modeLabel = $(".kati-mode-current");
     if (modeLabel) modeLabel.textContent = ({ listening:"🎙️ Кати слушает", thinking:"✧ Кати думает", answering:"✦ Кати ответила", speaking:"🔊 Кати говорит", idle:"Текстовый режим активен" })[state] || "Кати рядом";
     if (label) {
@@ -1189,6 +1226,9 @@ const movieHistoryStyle = document.createElement("style");
         const stage = document.querySelector(".kati-stage");
         if (stage) {
           delete stage.dataset.katiSpeechBeat;
+          document.querySelectorAll(".kati-inline-portrait").forEach(portrait => {
+            portrait.classList.remove("speech-beat", "is-speaking");
+          });
           stage.setAttribute("aria-label", "Кати рядом · готова общаться");
         }
         setKatiPresence("idle", "Кати рядом · готова общаться");
@@ -1208,7 +1248,11 @@ const movieHistoryStyle = document.createElement("style");
         if (katiSpeechUtterance !== utterance) return;
         const stage = document.querySelector(".kati-stage");
         if (!stage) return;
-        stage.dataset.katiSpeechBeat = event.name === "word" ? "on" : "off";
+        const beatOn = event.name === "word";
+        stage.dataset.katiSpeechBeat = beatOn ? "on" : "off";
+        document.querySelectorAll(".kati-inline-portrait").forEach(portrait => {
+          portrait.classList.toggle("speech-beat", beatOn);
+        });
       };
       utterance.onend = finish;
       utterance.onerror = () => {
