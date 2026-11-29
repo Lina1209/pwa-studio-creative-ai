@@ -1027,6 +1027,42 @@ const movieHistoryStyle = document.createElement("style");
       if (text) text.textContent = message;
     }
   };
+  // Kati read-aloud: browser speech synthesis, started only after an explicit user click.
+  let katiSpeechUtterance = null;
+  const speakKatiReply = (content, button) => {
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+      setAssistantStatus("Озвучивание не поддерживается этим браузером. Можно продолжить текстовый диалог.");
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(String(content || "").slice(0, 5000));
+      utterance.lang = "ru-RU";
+      utterance.rate = 1;
+      utterance.pitch = 1.04;
+      const voices = window.speechSynthesis.getVoices();
+      const russianVoice = voices.find(voice => /^ru(-|$)/i.test(voice.lang));
+      if (russianVoice) utterance.voice = russianVoice;
+      const original = button.textContent;
+      utterance.onstart = () => { button.textContent = "■ Остановить"; setKatiPresence("speaking", "Кати озвучивает ответ…"); };
+      utterance.onend = () => { button.textContent = original; setKatiPresence("idle", "Кати рядом · готова общаться"); };
+      utterance.onerror = () => { button.textContent = original; setKatiPresence("idle", "Кати рядом · готова общаться"); setAssistantStatus("Не удалось озвучить ответ. Проверьте звук устройства."); };
+      if (button.dataset.speaking === "true") {
+        window.speechSynthesis.cancel();
+        button.dataset.speaking = "false";
+        button.textContent = "🔊 Прослушать";
+        setKatiPresence("idle", "Кати рядом · готова общаться");
+        return;
+      }
+      button.dataset.speaking = "true";
+      utterance.onend = () => { button.dataset.speaking = "false"; button.textContent = "🔊 Прослушать"; setKatiPresence("idle", "Кати рядом · готова общаться"); };
+      utterance.onerror = () => { button.dataset.speaking = "false"; button.textContent = "🔊 Прослушать"; setKatiPresence("idle", "Кати рядом · готова общаться"); setAssistantStatus("Не удалось озвучить ответ. Проверьте звук устройства."); };
+      katiSpeechUtterance = utterance;
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      setAssistantStatus("Озвучивание недоступно: " + error.message);
+    }
+  };
   const renderAssistantMessage = (role, content) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
@@ -1040,6 +1076,12 @@ const movieHistoryStyle = document.createElement("style");
       copy.textContent = "⧉ Копировать";
       copy.addEventListener("click", () => copyAssistantText(content, copy));
       bubble.appendChild(copy);
+      const speak = document.createElement("button");
+      speak.type = "button"; speak.className = "secondary-button assistant-speak-button";
+      speak.textContent = "🔊 Прослушать";
+      speak.setAttribute("aria-label", "Прослушать ответ Кати");
+      speak.addEventListener("click", () => speakKatiReply(content, speak));
+      bubble.appendChild(speak);
     }
     assistantMessages.appendChild(bubble);
     const welcome = document.querySelector(".assistant-welcome");
