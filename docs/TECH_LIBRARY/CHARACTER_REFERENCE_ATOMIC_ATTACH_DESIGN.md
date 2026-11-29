@@ -186,10 +186,9 @@ A separate explicit approval is required before any production migration, deploy
 
 ## 10. Remaining implementation order
 
-1. Complete a real-browser backup test for partial attach, account switching, and safe retry after a lost response.
-2. Review staged-asset expiry and legacy reconciliation as separate workflows; never guess old passport-to-asset mappings.
-3. Design replacement/removal as a separate atomic transaction with cleanup receipts. Do not reuse the whole-character cleanup worker.
-4. Only after all release gates and separate approval may production migration/deployment be considered.
+1. Review staged-asset expiry and legacy reconciliation as separate workflows; never guess old passport-to-asset mappings.
+2. Design replacement/removal as a separate atomic transaction with cleanup receipts. Do not reuse the whole-character cleanup worker.
+3. Only after all release gates and separate approval may production migration/deployment be considered.
 
 ## 11. Feature-branch implementation snapshot
 
@@ -199,7 +198,8 @@ The following is implemented on `feature/character-library-foundation` only:
 - Migration `0028` adds the service-role-only `pwa_attach_character_reference_v1` transaction. It locks the character first, validates the exact owner/character/local-reference identity and verified fingerprint, acquires the relevant object locks in deterministic order, appends one v2 slot, increments character and media versions once, changes staged -> attached, and inserts the idempotency receipt in the same transaction.
 - The authenticated route is `POST /api/characters/{character_id}/references/attach`. The browser never receives the service-role key or storage object path.
 - The status endpoint reports attachment lifecycle state; the canonical restore catalog returns only ready, attached assets with a stable local-reference mapping.
-- The feature-branch backup flow creates an empty cloud manifest, then uploads, waits for server verification, and attaches each new image sequentially. Local IndexedDB blobs are not deleted or rewritten. Partial cloud progress is retryable.
+- The feature-branch backup flow creates an empty cloud manifest, then uses `character-media-backup-coordinator.js` to read owner-scoped IndexedDB Blobs, upload, wait for exact server verification, and atomically attach each new image sequentially. The coordinator preflights the six-image limit before reading/uploading, preserves local Blob IDs independently from stable cloud slot/asset IDs, and skips slots already present in a refreshed cloud manifest. Local IndexedDB blobs are never deleted or rewritten. Partial progress and a committed attachment with a lost response are safely retryable.
+- `app.js` now delegates the media phase to this shared coordinator; it refuses a new cloud slot unless the matching owner-scoped local Blob descriptor exists. The coordinator is loaded before `app.js` and included in the versioned offline shell cache.
 - Disposable CI coverage includes foundation constraints, transaction rollback, fingerprint rejection, idempotent replay, changed-input conflict, stale-version conflict, media/character version increments, service-role grants, and two-session races for identical retries, competing attaches, attach-vs-cleanup in both lock orders, attach-vs-versioned-edit in both lock orders, and attach-vs-upload-verification in both lock orders. A separate collision case also proves that two different local references cannot alias the same physical Storage object; SQLSTATE 23505 is mapped to an API 409 conflict. The verification race also proves a premature attach aborts without mutation and succeeds on retry after verification completes.
-- Code-bearing commit `c88105a` completed all three CI jobs successfully: backend unit tests, real-browser tests, and disposable PostgreSQL integration. This included migrations 0027/0028, atomic rollback/idempotency checks, all four attach concurrency harnesses, and the existing cleanup/version race suites. No live services were used.
+- Code-bearing commit `ac5901b` completed all three CI jobs successfully: backend unit tests, real-browser Playwright tests, and disposable PostgreSQL integration. Browser coverage includes partial multi-image attachment, retry after a lost attach response, account-switch fencing, owner-scoped IndexedDB reads, local Blob preservation, and offline shell cache coverage. PostgreSQL coverage includes migrations 0027/0028, atomic rollback/idempotency checks, all four attach concurrency harnesses, and existing cleanup/version race suites. No live services were used.
 - No live Supabase migration, Render change, production secret change, deployment, or PR merge was performed.
