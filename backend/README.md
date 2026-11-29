@@ -114,3 +114,15 @@ The quote ID is single-use: requests are rejected if that owner already has a jo
 ## Audio Lab browser mixer
 
 The Audio Lab mixer works locally in the browser: it accepts separate voice, music and effects files, applies per-track gain/mute, renders a combined 16-bit PCM WAV at 44.1 or 48 kHz, and provides playback/download. Source files are not uploaded. To protect phones, each file is limited to 30 MB, total inputs to 50 MB, and rendered duration to three minutes. This is a simple start-at-zero mix; timeline editing, fades and per-clip positioning are not implemented yet.
+
+
+## Nano Banana image and avatar generation
+
+- `POST /api/generation/image/estimate` calculates a fixed per-image estimate without calling Google.
+- `POST /api/generation/image` requires a registered account, moderation check, exact single-use quote ID and explicit billing consent.
+- Model: `gemini-3.1-flash-image` (Gemini 3.1 Flash Image / Nano Banana 2). Supports 1K and 2K images and aspect ratios 1:1, 3:4, 4:3, 9:16 and 16:9.
+- Pricing last checked 2026-11-29: $0.067 for 1K and $0.101 for 2K output. Recheck Google's pricing before changing model or activating the service.
+- Each account is limited to five image generations per rolling 24 hours. On success, PNG/JPEG/WebP is stored privately in `studio-media`, registered in `media_assets`, and returned as a one-hour signed URL. Successful provider output records the estimated image charge.
+- Apply migration `0016_image_quote_idempotency.sql` after `0015_generation_quote_idempotency.sql` before production activation; it extends the unique owner + quote index to image generation.
+- The current UI supports text-only image generation and avatar prompts. Reference-image upload, persistent character identity/reference locking, image editing and multi-image consistency are not implemented yet.
+
