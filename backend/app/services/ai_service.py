@@ -69,6 +69,7 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]]) -> AIResult:
         "messages": messages,
         "api_key": api_key,
         "timeout": 90,
+        "max_tokens": settings.ai_max_output_tokens,
         "max_retries": 1,
     }
     if settings.ai_provider.lower() == "ollama":

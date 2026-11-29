@@ -6,10 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
-from app.services.ai_service import AIConfigurationError, ask_ai
+from app.services.ai_service import AIConfigurationError
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
+from app.services.ai_budget_service import execute_ai_with_budget
 from app.services.moderation_service import create_user_report, list_user_reports, review_user_report, create_suspension, list_suspensions, revoke_suspension, ensure_user_not_suspended
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
@@ -56,6 +57,8 @@ def health():
         "ai_configured": ai_configured,
         "authentication_configured": bool(settings.supabase_url),
         "usage_telemetry_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
+        "ai_budget_enforcement_enabled": settings.ai_budget_enforcement_enabled,
+        "ai_budget_store_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
     }
 
 
@@ -228,6 +231,9 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
+    total_input_chars = len(payload.message) + sum(len(turn.content) for turn in payload.history)
+    if total_input_chars > settings.ai_max_input_chars:
+        raise HTTPException(status_code=413, detail="Слишком большой контекст. Сократите сообщение или историю диалога.")
     system = (
         "You are Studio AI Companion, a helpful creative assistant inside PWA Studio. "
         "Help users develop video ideas, scripts, scenes and prompts. Be clear and practical. "
@@ -245,12 +251,16 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
             for turn in payload.history[-20:]
         )
         messages.append({"role": "user", "content": payload.message})
-        result = ask_ai(settings, messages)
-        record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
+        request_id = uuid4()
+        result = execute_ai_with_budget(settings, request_id=request_id, user_id=user.user_id,
+                                        endpoint="chat", messages=messages)
+        record_ai_usage(settings, user_id=user.user_id, request_id=request_id, endpoint="chat",
                         provider=settings.ai_provider, result=result)
         return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model)
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail="The AI provider could not complete the request.") from exc
 
@@ -271,14 +281,20 @@ def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current
         f"User idea: {payload.idea}"
     )
     try:
-        result = ask_ai(settings, [
-            {"role": "system", "content": system},
-            {"role": "user", "content": request},
-        ])
-        record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="prompts",
+        if len(request) > settings.ai_max_input_chars:
+            raise HTTPException(status_code=413, detail="Слишком большой запрос. Сократите описание идеи.")
+        request_id = uuid4()
+        result = execute_ai_with_budget(settings, request_id=request_id, user_id=user.user_id,
+            endpoint="prompts", messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": request},
+            ])
+        record_ai_usage(settings, user_id=user.user_id, request_id=request_id, endpoint="prompts",
                         provider=settings.ai_provider, result=result)
         return PromptResponse(prompt=result.text, provider=settings.ai_provider, model=result.actual_model)
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail="The AI provider could not create the prompt.") from exc
