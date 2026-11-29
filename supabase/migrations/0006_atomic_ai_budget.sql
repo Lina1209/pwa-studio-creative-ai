@@ -46,7 +46,7 @@ declare
   v_day_start timestamptz := date_trunc('day', now() at time zone 'UTC') at time zone 'UTC';
 begin
   if p_request_id is null or p_user_id is null
-     or p_endpoint not in ('chat', 'prompts')
+     or p_endpoint is null or p_endpoint not in ('chat', 'prompts')
      or p_reserved_usd is null or p_reserved_usd <= 0
      or p_user_daily_limit_usd is null or p_user_daily_limit_usd <= 0
      or p_global_daily_limit_usd is null or p_global_daily_limit_usd <= 0
@@ -72,13 +72,15 @@ begin
     );
   end if;
 
-  select
-    coalesce(sum(case when status = 'reserved' then reserved_usd else actual_usd end), 0),
-    count(*) filter (where status = 'reserved')
-  into v_user_spend, v_inflight
+  select coalesce(sum(case when status = 'reserved' then reserved_usd else actual_usd end), 0)
+    into v_user_spend
   from public.ai_budget_reservations
   where user_id = p_user_id and created_at >= v_day_start
     and status in ('reserved', 'settled');
+
+  select count(*) into v_inflight
+  from public.ai_budget_reservations
+  where user_id = p_user_id and status = 'reserved';
 
   if v_inflight >= p_max_inflight_per_user then
     return jsonb_build_object('allowed', false, 'reason', 'too_many_inflight');
