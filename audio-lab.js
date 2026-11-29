@@ -54,6 +54,7 @@
   let mediaStream = null;
   let chunks = [];
   let previewUrl = null;
+  let speechRecognitionInstance = null;
   let recordingLimitTimer = null;
   const MAX_RECORDING_MS = 2 * 60 * 1000;
   const stopMicrophoneTracks = () => {
@@ -210,7 +211,7 @@
     const generate = document.querySelector("#audioStoryGenerate");
     const resultBox = document.querySelector("#audioStoryResult");
     const resultText = document.querySelector("#audioStoryResultText");
-    let selectedFile = null, previewUrl = null, recognition = null, latestResult = "";
+    let selectedFile = null, latestResult = "";
     input.addEventListener("change", () => {
       const file = input.files?.[0]; if (!file) return;
       if (!file.type.startsWith("audio/") || file.size > 25*1024*1024) {
@@ -231,20 +232,20 @@
       dictateStatus.textContent = "В этом браузере нет встроенного распознавания речи. Можно вставить готовую расшифровку вручную.";
     } else {
       dictate.addEventListener("click",()=>{
-        recognition = new SpeechRecognition(); recognition.lang = document.querySelector("#audioStoryLanguage").value==="казахский"?"kk-KZ":document.querySelector("#audioStoryLanguage").value==="английский"?"en-US":"ru-RU";
-        recognition.continuous = true; recognition.interimResults = true;
+        speechRecognitionInstance = new SpeechRecognition(); speechRecognitionInstance.lang = document.querySelector("#audioStoryLanguage").value==="казахский"?"kk-KZ":document.querySelector("#audioStoryLanguage").value==="английский"?"en-US":"ru-RU";
+        speechRecognitionInstance.continuous = true; speechRecognitionInstance.interimResults = true;
         const base = transcript.value.trim(); let finalText = "";
-        recognition.onresult = event => {
+        speechRecognitionInstance.onresult = event => {
           let interim = "";
           for(let i=event.resultIndex;i<event.results.length;i++){const part=event.results[i][0].transcript;if(event.results[i].isFinal)finalText += part+" ";else interim += part;}
           transcript.value = [base,finalText,interim].filter(Boolean).join(base?" ":"");
           count.textContent=transcript.value.length+" / 12000";
         };
-        recognition.onerror = event => dictateStatus.textContent = "Распознавание остановлено: "+event.error+".";
-        recognition.onend = () => {dictate.disabled=false;stop.disabled=true;dictateStatus.textContent="Диктовка завершена. Проверьте распознанный текст и исправьте ошибки."};
-        try{recognition.start();dictate.disabled=true;stop.disabled=false;dictateStatus.textContent="Слушаю речь… Говорите в микрофон."}catch(error){dictateStatus.textContent="Не удалось запустить микрофон: "+error.message}
+        speechRecognitionInstance.onerror = event => dictateStatus.textContent = "Распознавание остановлено: "+event.error+".";
+        speechRecognitionInstance.onend = () => {dictate.disabled=false;stop.disabled=true;dictateStatus.textContent="Диктовка завершена. Проверьте распознанный текст и исправьте ошибки."};
+        try{speechRecognitionInstance.start();dictate.disabled=true;stop.disabled=false;dictateStatus.textContent="Слушаю речь… Говорите в микрофон."}catch(error){dictateStatus.textContent="Не удалось запустить микрофон: "+error.message}
       });
-      stop.addEventListener("click",()=>{if(recognition)recognition.stop()});
+      stop.addEventListener("click",()=>{if(speechRecognitionInstance)speechRecognitionInstance.stop()});
     }
     document.querySelector("#audioStoryClear").addEventListener("click",()=>{transcript.value="";count.textContent="0 / 12000";resultBox.hidden=true;latestResult="";});
     generate.addEventListener("click",async()=>{
@@ -277,8 +278,9 @@
       try { mediaRecorder.stop(); } catch (_) {}
     }
     stopMicrophoneTracks();
-    if (typeof recognition !== "undefined" && recognition) {
-      try { recognition.stop(); } catch (_) {}
+    if (speechRecognitionInstance) {
+      try { speechRecognitionInstance.stop(); } catch (_) {}
+      speechRecognitionInstance = null;
     }
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
