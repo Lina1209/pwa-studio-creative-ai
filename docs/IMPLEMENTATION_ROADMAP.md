@@ -210,4 +210,5 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 - UI supports text-to-video, horizontal/vertical aspect ratio, 5/8/10 seconds, cost estimate and automatic status polling.
 - Pricing checked 2026-11-29: approximately $0.10136 per second at 720p; final cost uses the provider's video output token usage when returned.
 - Added migration `0017_video_quote_idempotency.sql`; apply it after 0015 and 0016 before enabling paid video generation.
-- No real provider request was sent. API credentials, paid tier and Supabase storage must be configured. Durable worker, image-to-video and editing are not yet implemented.
+- Added optional image-to-video using an uploaded PNG/JPEG/WebP first-frame reference (maximum 5 MiB). Quote IDs include the reference SHA-256 digest; raw image bytes are not persisted in job metadata. This guides the opening frame but does not guarantee exact character identity throughout the clip.
+- No real provider request was sent. API credentials, paid tier and Supabase storage must be configured. Durable worker, video editing/extension and retry orchestration remain future work.
