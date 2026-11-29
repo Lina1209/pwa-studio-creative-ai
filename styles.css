@@ -364,3 +364,7 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 /* User-initiated Kati speech playback */
 .assistant-speak-button{margin:7px 6px 0 0;border:1px solid rgba(155,123,255,.38);border-radius:999px;padding:6px 11px;background:rgba(155,123,255,.09);color:var(--text);font-size:11px}
 .assistant-speak-button:hover{background:rgba(155,123,255,.17)}
+
+.kati-mic-button{border:1px solid rgba(101,214,160,.35);border-radius:999px;padding:7px 12px;background:rgba(101,214,160,.09);color:var(--text);font-size:11px;font-weight:700}
+.kati-mic-button:hover:not(:disabled){background:rgba(101,214,160,.18)}
+.kati-mic-button:disabled{opacity:.55;cursor:not-allowed}
