@@ -1,4 +1,4 @@
-name: Backend unit tests
+name: Backend unit tests # Reference-image workflow validation
 
 on:
   pull_request:
