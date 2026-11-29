@@ -6,6 +6,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.community_rate_limit import consume_community_rate_limit
 from app.services.supabase_rest import service_role_headers
 
 
@@ -106,6 +107,7 @@ def search_public_profiles(settings: Settings, query: str, current_user_id: str)
         raise HTTPException(status_code=422, detail="Enter at least 2 characters to search.")
     if len(term) > 40 or not re.fullmatch(r"[a-z0-9а-яё_. -]+", term, flags=re.IGNORECASE):
         raise HTTPException(status_code=422, detail="Search contains unsupported characters.")
+    consume_community_rate_limit(settings, uid, "profile_search")
     # Search only fields explicitly intended for public discovery.
     safe = term.replace("%", "").replace("*", "")
     rows = _request(settings, "GET", params={
@@ -122,6 +124,7 @@ def get_public_profile(settings: Settings, target_user_id: str, current_user_id:
     current = _valid_user_id(current_user_id)
     if target == current:
         return get_own_profile(settings, current)
+    consume_community_rate_limit(settings, current, "profile_view")
     rows = _request(settings, "GET", params={
         "select": "user_id,username,display_name,bio,avatar_path,updated_at",
         "user_id": f"eq.{target}", "visibility": "eq.public",
