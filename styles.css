@@ -729,3 +729,20 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 @keyframes kati-listen{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-1deg)}}
 @keyframes kati-speak{from{transform:translateY(0) scale(1)}to{transform:translateY(-3px) scale(1.012)}}
 @media(prefers-reduced-motion:reduce){.kati-stage[data-kati-state="listening"] .kati-avatar,.kati-stage[data-kati-state="speaking"] .kati-avatar{animation:none!important}}
+
+
+/* Inline Kati SVG: face layers are now addressable by the voice-state controller. */
+.kati-avatar-large .kati-inline-portrait{
+  display:block;width:100%;height:100%;object-fit:contain;overflow:visible;
+  border-radius:20px;filter:drop-shadow(0 8px 20px #08061144);
+}
+.kati-mini-avatar .kati-inline-portrait{
+  display:block;width:58px;height:58px;object-fit:cover;border-radius:18px;
+}
+.kati-inline-portrait #kati-speaking-mouth{transition:opacity .12s ease;}
+.kati-inline-portrait.is-speaking #kati-speaking-mouth{opacity:1!important;}
+.kati-inline-portrait.is-speaking #kati-smile{opacity:.22;}
+.kati-inline-portrait.speech-beat #kati-speaking-mouth{animation:kati-mouth-talk .16s ease-out 1;}
+@media(prefers-reduced-motion:reduce){
+  .kati-inline-portrait,.kati-inline-portrait *{animation:none!important;transition:none!important;}
+}
