@@ -126,3 +126,15 @@ class GenerationJobResponse(BaseModel):
     prompt: str
     settings: dict = Field(default_factory=dict)
     created_at: str
+
+
+class SpeechEstimateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    voice: str = Field(default="Kore", min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    style: str = Field(default="friendly, warm, clear Russian female narration", max_length=300)
+    language_code: str = Field(default="ru-RU", pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
+
+
+class SpeechGenerateRequest(SpeechEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False
