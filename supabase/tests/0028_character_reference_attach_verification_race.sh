@@ -200,11 +200,11 @@ SQL
 # transition is paused. Attach waits, then sees ready and commits.
 verification_first_output="$(create_pending_fixture)"
 mapfile -t verification_first <<< "$verification_first_output"
-verification_first_character="\${verification_first[0]}"
-verification_first_local="\${verification_first[1]}"
-verification_first_asset="\${verification_first[2]}"
-verification_first_upload="\${verification_first[3]}"
-verification_first_claim="\${verification_first[4]}"
+verification_first_character="${verification_first[0]}"
+verification_first_local="${verification_first[1]}"
+verification_first_asset="${verification_first[2]}"
+verification_first_upload="${verification_first[3]}"
+verification_first_claim="${verification_first[4]}"
 created_characters+=("$verification_first_character")
 verification_first_attach="$(new_uuid)"
 verify_call "$verification_first_asset" "$verification_first_upload" "$verification_first_claim" >"$tmp/verify-wins.json" &
@@ -229,11 +229,11 @@ assert_attached "$verification_first_character" "$verification_first_asset" "$ve
 # can attach the now-ready staged asset without losing either transaction.
 attach_first_output="$(create_pending_fixture)"
 mapfile -t attach_first <<< "$attach_first_output"
-attach_first_character="\${attach_first[0]}"
-attach_first_local="\${attach_first[1]}"
-attach_first_asset="\${attach_first[2]}"
-attach_first_upload="\${attach_first[3]}"
-attach_first_claim="\${attach_first[4]}"
+attach_first_character="${attach_first[0]}"
+attach_first_local="${attach_first[1]}"
+attach_first_asset="${attach_first[2]}"
+attach_first_upload="${attach_first[3]}"
+attach_first_claim="${attach_first[4]}"
 created_characters+=("$attach_first_character")
 attach_first_operation="$(new_uuid)"
 psql "$DISPOSABLE_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 \
