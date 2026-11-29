@@ -19,6 +19,13 @@ This document is the working source of truth for the next implementation stages.
 - Mini Movie Studio has a local-first cloud sync implementation in `app.js`. Migration `0005_cloud_projects_and_storage.sql` was applied to live Supabase; `public.projects` and the private `studio-media` bucket were verified. A test movie row was independently confirmed in Supabase and remained visible after browser refresh. Cross-device persistence, conflict behavior, and deletion synchronization still require verification.
 - Audio Studio has a navigable UI and local microphone/file preview only. It does not yet upload media or call speech/music generation services.
 
+## Кати — статус на 2026-11-29
+
+- В основной ветке уже есть текстовый чат Кати для авторизованных пользователей, с историей диалогов в Supabase.
+- В отдельной ветке `feature/kati-russian-live-assistant` подготовлены единая русскоязычная личность Кати, экран с персонажем, анимация состояний «думает / ответила» и подписи ответов от имени Кати.
+- Голосовой ввод/озвучивание и гостевой вход не считаются включёнными в этой версии. Для гостевого входа требуется отдельная настройка Supabase и проверка ограничителя запросов.
+- Сайт и backend нельзя считать обновлёнными до прохождения проверок и публикации соответствующих изменений.
+
 ## Workstreams and acceptance criteria
 
 ### 1. AI Companion persistent history

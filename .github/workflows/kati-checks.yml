@@ -1,0 +1,53 @@
+name: Проверка Кати
+
+on:
+  push:
+    branches:
+      - main
+      - feature/kati-russian-live-assistant
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    name: Проверка JavaScript, Python и экрана Кати
+    runs-on: ubuntu-latest
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@v4
+      - name: Настроить Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Настроить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Проверить синтаксис JavaScript
+        run: node --check app.js
+      - name: Проверить синтаксис Python
+        run: python -m compileall -q backend/app
+      - name: Проверить наличие элементов Кати
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          css = Path("styles.css").read_text(encoding="utf-8")
+          js = Path("app.js").read_text(encoding="utf-8")
+          backend = Path("backend/app/main.py").read_text(encoding="utf-8")
+          required = {
+              "экран помощницы": 'id="view-assistant"' in html,
+              "форма чата": 'id="assistantForm"' in html,
+              "иллюстрация Кати": 'kati-avatar-large' in html,
+              "индикатор состояния": 'katiStateLabel' in html,
+              "анимация Кати": '.kati-stage{' in css,
+              "состояние ожидания": 'Кати обдумывает ответ' in js,
+              "имя в сообщениях": '"Кати: "' in js,
+              "русская личность на сервере": 'Тебя зовут Кати' in backend,
+          }
+          for name, ok in required.items():
+              print(("OK" if ok else "ОШИБКА") + ": " + name)
+          if not all(required.values()):
+              raise SystemExit(1)
+          PY
