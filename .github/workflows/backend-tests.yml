@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "supabase/migrations/**"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
