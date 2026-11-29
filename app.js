@@ -2602,6 +2602,82 @@ const movieHistoryStyle = document.createElement("style");
     const savedImagesStatus = $("#savedImagesStatus");
     let savedImagesCache = [];
     let savedImagesMode = "all";
+    let imageCollections = [];
+    const collectionsStatus = $("#imageCollectionsStatus");
+    const collectionsList = $("#imageCollectionsList");
+    const renderImageCollections = () => {
+      if (!collectionsList) return;
+      collectionsList.replaceChildren();
+      imageCollections.forEach(collection => {
+        const chip = document.createElement("span");
+        chip.className = "image-collection-chip";
+        chip.textContent = collection.name + " · " + collection.image_count;
+        collectionsList.append(chip);
+      });
+      savedImagesCache.forEach(asset => {
+        const card = [...savedImagesGrid.children].find(node => node.dataset.assetId === String(asset.id));
+        if (!card) return;
+        const details = card.querySelector(".saved-image-details");
+        if (!details || details.querySelector(".collection-add-row")) return;
+        const row = document.createElement("div");
+        row.className = "collection-add-row";
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", "Выбрать личную коллекцию");
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = imageCollections.length ? "Добавить в коллекцию…" : "Сначала создайте коллекцию";
+        select.append(placeholder);
+        imageCollections.forEach(collection => {
+          const option = document.createElement("option");
+          option.value = collection.id;
+          option.textContent = collection.name;
+          select.append(option);
+        });
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "secondary-button";
+        add.textContent = "＋ В коллекцию";
+        add.disabled = !imageCollections.length;
+        add.addEventListener("click", async () => {
+          if (!select.value) return;
+          add.disabled = true;
+          try {
+            await apiRequest("/api/media/collections/" + encodeURIComponent(select.value) + "/images/" + encodeURIComponent(asset.id), {method:"POST"});
+            if (collectionsStatus) collectionsStatus.textContent = "Изображение добавлено в коллекцию.";
+            await loadImageCollections();
+          } catch (error) {
+            if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось добавить изображение.";
+          } finally { add.disabled = false; }
+        });
+        row.append(select, add);
+        details.append(row);
+      });
+    };
+    const loadImageCollections = async () => {
+      if (!authSession?.access_token) return;
+      try {
+        imageCollections = await apiRequest("/api/media/collections");
+        if (collectionsStatus) collectionsStatus.textContent = imageCollections.length ? "Ваши личные коллекции. Они видны только вам." : "Пока коллекций нет — создайте первую.";
+        renderImageCollections();
+      } catch (error) {
+        if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось загрузить коллекции.";
+      }
+    };
+    $("#imageCollectionForm")?.addEventListener("submit", async event => {
+      event.preventDefault();
+      const input = $("#imageCollectionName");
+      const name = input?.value?.trim();
+      if (!name) return;
+      try {
+        await apiRequest("/api/media/collections", {method:"POST", body:JSON.stringify({name})});
+        if (input) input.value = "";
+        await loadImageCollections();
+        if (collectionsStatus) collectionsStatus.textContent = "Коллекция создана. Теперь добавляйте в неё изображения.";
+      } catch (error) {
+        if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось создать коллекцию.";
+      }
+    });
+
     const renderSavedImages = () => {
       if (!savedImagesGrid) return;
       const visible = savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache;
@@ -2615,6 +2691,7 @@ const movieHistoryStyle = document.createElement("style");
       visible.forEach(asset => {
         const card = document.createElement("article");
         card.className = "saved-image-card";
+        card.dataset.assetId = String(asset.id);
         const img = document.createElement("img");
         img.src = asset.image_url;
         img.alt = (asset.prompt || "Изображение из личной медиатеки").slice(0, 180);
@@ -2656,6 +2733,7 @@ const movieHistoryStyle = document.createElement("style");
         details.append(title, meta, favorite, link);
         savedImagesGrid.append(card);
       });
+      renderImageCollections();
     };
     const loadSavedImages = async () => {
       if (!savedImagesGrid) return;
@@ -2670,6 +2748,7 @@ const movieHistoryStyle = document.createElement("style");
         savedImagesCache = await apiRequest("/api/media/images");
         renderSavedImages();
         if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + savedImagesCache.length + ". Защищённые ссылки действуют 30 минут.";
+        await loadImageCollections();
       } catch (error) {
         savedImagesGrid.textContent = error.message || "Не удалось загрузить галерею.";
         if (savedImagesStatus) savedImagesStatus.textContent = "Попробуйте обновить галерею.";
