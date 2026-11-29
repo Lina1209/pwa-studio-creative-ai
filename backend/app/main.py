@@ -10,7 +10,7 @@ from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job, generation_capabilities)
 from app.services.speech_service import estimate_speech, generate_and_store_speech
 from app.services.music_service import estimate_music, generate_and_store_music
-from app.services.image_service import estimate_image, generate_and_store_image, list_saved_images, set_image_favorite, list_image_collections, create_image_collection, add_image_to_collection, remove_image_from_collection
+from app.services.image_service import estimate_image, generate_and_store_image, list_saved_images, set_image_favorite, list_image_collections, create_image_collection, add_image_to_collection, remove_image_from_collection, list_image_collection_assets
 from app.services.video_service import estimate_video, create_video_generation, check_video_generation
 from uuid import UUID
 from app.services.auth import StudioUser, get_current_user, require_admin
@@ -131,6 +131,13 @@ def post_saved_image_collection(payload: dict, user: StudioUser = Depends(get_cu
     if not isinstance(name, str):
         raise HTTPException(status_code=422, detail="Укажите название коллекции.")
     return create_image_collection(settings, user.user_id, name)
+
+
+
+@app.get(f"{settings.api_prefix}/media/collections/{{collection_id}}/images")
+def get_saved_image_collection_assets(collection_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return list_image_collection_assets(settings, user.user_id, str(collection_id))
 
 
 @app.post(f"{settings.api_prefix}/media/collections/{{collection_id}}/images/{{asset_id}}")

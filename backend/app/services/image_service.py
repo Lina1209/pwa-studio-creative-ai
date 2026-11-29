@@ -327,3 +327,22 @@ def remove_image_from_collection(settings: Settings, owner_id: str, collection_i
         "owner_id": f"eq.{owner_id}", "collection_id": f"eq.{collection_id}", "asset_id": f"eq.{asset_id}",
     })
     return {"collection_id": collection_id, "asset_id": asset_id, "added": False}
+
+
+def list_image_collection_assets(settings: Settings, owner_id: str, collection_id: str) -> list[dict]:
+    """Return signed URLs only for images in a collection owned by the caller."""
+    collection = _rest(settings, "GET", "media_asset_collections", params={
+        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}",
+        "select": "id", "limit": "1",
+    }) or []
+    if not collection:
+        raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
+    items = _rest(settings, "GET", "media_asset_collection_items", params={
+        "owner_id": f"eq.{owner_id}", "collection_id": f"eq.{collection_id}",
+        "select": "asset_id",
+    }) or []
+    asset_ids = {str(item.get("asset_id")) for item in items}
+    if not asset_ids:
+        return []
+    assets = list_saved_images(settings, owner_id, limit=60)
+    return [asset for asset in assets if str(asset.get("id")) in asset_ids]

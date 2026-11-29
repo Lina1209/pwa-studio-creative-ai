@@ -2603,15 +2603,42 @@ const movieHistoryStyle = document.createElement("style");
     let savedImagesCache = [];
     let savedImagesMode = "all";
     let imageCollections = [];
+    let activeCollectionId = null;
+    let activeCollectionImages = null;
     const collectionsStatus = $("#imageCollectionsStatus");
     const collectionsList = $("#imageCollectionsList");
     const renderImageCollections = () => {
       if (!collectionsList) return;
       collectionsList.replaceChildren();
+      const allChip = document.createElement("button");
+      allChip.type = "button";
+      allChip.className = "image-collection-chip";
+      allChip.textContent = "Все изображения";
+      allChip.setAttribute("aria-pressed", String(!activeCollectionId));
+      allChip.addEventListener("click", () => {
+        activeCollectionId = null;
+        activeCollectionImages = null;
+        if (collectionsStatus) collectionsStatus.textContent = "Показана вся личная галерея.";
+        renderSavedImages();
+      });
+      collectionsList.append(allChip);
       imageCollections.forEach(collection => {
-        const chip = document.createElement("span");
+        const chip = document.createElement("button");
+        chip.type = "button";
         chip.className = "image-collection-chip";
         chip.textContent = collection.name + " · " + collection.image_count;
+        chip.setAttribute("aria-pressed", String(activeCollectionId === collection.id));
+        chip.addEventListener("click", async () => {
+          chip.disabled = true;
+          try {
+            activeCollectionId = collection.id;
+            activeCollectionImages = await apiRequest("/api/media/collections/" + encodeURIComponent(collection.id) + "/images");
+            if (collectionsStatus) collectionsStatus.textContent = "Коллекция «" + collection.name + "»: " + activeCollectionImages.length + " изображений.";
+            renderSavedImages();
+          } catch (error) {
+            if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось открыть коллекцию.";
+          } finally { chip.disabled = false; }
+        });
         collectionsList.append(chip);
       });
       savedImagesCache.forEach(asset => {
@@ -2680,12 +2707,16 @@ const movieHistoryStyle = document.createElement("style");
 
     const renderSavedImages = () => {
       if (!savedImagesGrid) return;
-      const visible = savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache;
+      const visible = activeCollectionId
+        ? (activeCollectionImages || [])
+        : (savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache);
       savedImagesGrid.replaceChildren();
       if (!visible.length) {
-        savedImagesGrid.textContent = savedImagesMode === "favorites"
-          ? "В избранном пока пусто. Нажмите ☆ на понравившемся изображении."
-          : "Пока здесь пусто. Создайте первое изображение — оно появится в этой галерее.";
+        savedImagesGrid.textContent = activeCollectionId
+          ? "В этой коллекции пока нет изображений. Добавьте их из общей галереи."
+          : (savedImagesMode === "favorites"
+            ? "В избранном пока пусто. Нажмите ☆ на понравившемся изображении."
+            : "Пока здесь пусто. Создайте первое изображение — оно появится в этой галерее.");
         return;
       }
       visible.forEach(asset => {
@@ -2731,6 +2762,26 @@ const movieHistoryStyle = document.createElement("style");
         link.textContent = "Открыть / скачать";
         card.append(img, details);
         details.append(title, meta, favorite, link);
+        if (activeCollectionId) {
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "secondary-button";
+          remove.textContent = "Убрать из этой коллекции";
+          remove.addEventListener("click", async () => {
+            remove.disabled = true;
+            try {
+              await apiRequest("/api/media/collections/" + encodeURIComponent(activeCollectionId) + "/images/" + encodeURIComponent(asset.id), {method:"DELETE"});
+              activeCollectionImages = activeCollectionImages.filter(item => String(item.id) !== String(asset.id));
+              await loadImageCollections();
+              renderSavedImages();
+              if (collectionsStatus) collectionsStatus.textContent = "Убрано только из коллекции. Изображение сохранено в галерее.";
+            } catch (error) {
+              remove.disabled = false;
+              if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось убрать из коллекции.";
+            }
+          });
+          details.append(remove);
+        }
         savedImagesGrid.append(card);
       });
       renderImageCollections();
@@ -2755,6 +2806,8 @@ const movieHistoryStyle = document.createElement("style");
       }
     };
     savedImagesFilter?.addEventListener("change", () => {
+      activeCollectionId = null;
+      activeCollectionImages = null;
       savedImagesMode = savedImagesFilter.value === "favorites" ? "favorites" : "all";
       renderSavedImages();
     });
