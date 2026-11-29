@@ -159,3 +159,14 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 - Added an isolated Gemini TTS adapter that validates transcript length, voice/language inputs, provider response shape and audio MIME type. It is not wired to a public endpoint or worker, so no user request can trigger a paid provider call yet.
 - Added unit tests for audio extraction, invalid responses, missing credentials, transcript limits and the request contract, plus a GitHub Actions backend test workflow.
 - Next gate: obtain verified server-side Gemini API access, then implement cost estimate → explicit confirmation → worker dispatch → private audio asset → usage metering. Do not infer API access from a consumer subscription.
+
+
+### Gemini TTS execution path (2026-11-29)
+
+- Added authenticated estimate and generation routes. Estimates use the published Gemini 3.8 Flash TTS Standard paid-tier token rates through 2026-12-31 and return a low/high range; they do not call the provider.
+- Generation requires the exact quote ID and an explicit confirmation flag, creates an owner-scoped generation job, invokes the Gemini TTS adapter, uploads the WAV into the existing private `studio-media` bucket, registers `media_assets`, and returns a one-hour signed playback/download URL.
+- The UI in Audio Lab → Озвучка текста now supports Russian/English, voice selection, delivery style, quote review, explicit billing consent, playback and WAV download.
+- Server readiness requires `GEMINI_API_KEY`, Supabase service-role storage settings, and an explicit `GEMINI_API_TIER=paid`. The default is `unverified`; do not set it to paid until Google AI Studio confirms the Developer API project is on a paid tier. Consumer Gemini subscriptions are not proof of API billing.
+- Pricing is an estimate, not a hard cap. Current table must be refreshed after 2026-12-31. Google says free-tier data may be used to improve products; paid-tier data is not used for that purpose.
+- Supabase migrations `0005` and `0013` must already be applied. No production environment secrets were set by this code change.
+- Backend tests mock provider calls and are wired to GitHub Actions; no paid provider request has been sent during development.
