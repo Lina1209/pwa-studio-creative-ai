@@ -67,7 +67,7 @@ def health():
 @app.get(f"{settings.api_prefix}/voice/capabilities")
 def voice_capabilities():
     """Expose only safe, configured capabilities; never expose provider credentials."""
-    realtime_enabled = bool(settings.openai_realtime_enabled and settings.openai_api_key)
+    realtime_enabled = bool(settings.openai_realtime_enabled and settings.openai_api_key and settings.supabase_url and settings.supabase_service_role_key)
     return {
         "enabled": False,
         "realtime_enabled": realtime_enabled,
@@ -91,6 +91,44 @@ async def create_kati_realtime_token(user: StudioUser = Depends(get_current_user
         raise HTTPException(
             status_code=503,
             detail={"code": "realtime_voice_disabled", "message": "Голосовой разговор пока не включён."},
+        )
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "realtime_quota_unavailable", "message": "Голосовой режим пока не готов: не настроен защищённый учёт лимитов."},
+        )
+
+    quota_headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Content-Type": "application/json",
+    }
+    if settings.supabase_service_role_key.startswith("eyJ"):
+        quota_headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as quota_client:
+            quota_response = await quota_client.post(
+                f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/consume_kati_realtime_session",
+                headers=quota_headers,
+                json={
+                    "p_user_id": user.user_id,
+                    "p_hourly_limit": settings.kati_realtime_hourly_limit,
+                    "p_daily_limit": settings.kati_realtime_daily_limit,
+                },
+            )
+            quota_response.raise_for_status()
+            quota_allowed = quota_response.json()
+            if quota_allowed is not True:
+                raise HTTPException(
+                    status_code=429,
+                    detail={"code": "realtime_voice_rate_limited", "message": "Лимит голосовых разговоров на этот час или день исчерпан. Попробуйте позже."},
+                )
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError):
+        logger.warning("Kati Realtime quota check failed for authenticated user")
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "realtime_quota_unavailable", "message": "Не удалось проверить лимит голосовых разговоров. Попробуйте позже."},
         )
 
     safety_id = hashlib.sha256(user.user_id.encode("utf-8")).hexdigest()
