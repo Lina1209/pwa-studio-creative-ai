@@ -106,8 +106,9 @@
           if(row.id!==assetId||row.character_id!==characterId)fail("Cloud image identity does not match the upload reservation.");
           if(["upload_failed","cleanup_pending","deleted"].includes(row.status))fail("Cloud image upload did not reach a usable state ("+row.status+").");
           if(row.status==="ready"){
+            if(row.attachment_status!=="staged")fail("Verified cloud image is not in the staged, unattached state.");
             if(row.content_sha256!==expectedSha256.toLowerCase()||row.size_bytes!==expectedSizeBytes||row.file_type!==expectedMimeType)fail("Verified cloud image does not match the uploaded bytes.");
-            return Object.freeze({assetId,characterId,localReferenceId,status:"ready",sha256:row.content_sha256,sizeBytes:row.size_bytes,mimeType:row.file_type});
+            return Object.freeze({assetId,characterId,localReferenceId,status:"ready",attachmentStatus:"staged",sha256:row.content_sha256,sizeBytes:row.size_bytes,mimeType:row.file_type});
           }
           if(!["pending_upload","object_uploaded"].includes(row.status))fail("Cloud image verification returned an unknown state.");
         }
