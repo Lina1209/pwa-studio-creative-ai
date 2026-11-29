@@ -54,7 +54,7 @@ SQL
     -v owner_id="$PWA_TEST_OWNER_ID" -v character_id="$character_id" \
     -v local_id="$local_id" -v asset_id="$asset_id" \
     -v object_id="$object_id" -v upload_operation="$upload_operation" \
-    -v claim_token="$claim_token" <<'SQL'
+    -v claim_token="$claim_token" <<'SQL' >/dev/null
 select public.pwa_reserve_character_reference_upload_v2(
   :'owner_id'::uuid, :'character_id'::uuid, :'local_id',
   :'asset_id'::uuid, :'upload_operation'::uuid, :'upload_operation'::uuid,
