@@ -106,3 +106,23 @@ class ProfileUpdateRequest(BaseModel):
     bio: str | None = Field(default=None, max_length=500)
     visibility: str | None = Field(default=None, pattern=r"^(public|private)$")
     show_in_directory: bool | None = None
+
+
+class GenerationJobCreateRequest(BaseModel):
+    kind: Literal["image", "video", "speech", "music", "sound_effect", "render"]
+    prompt: str = Field(min_length=1, max_length=12000)
+    project_id: str | None = Field(default=None, min_length=36, max_length=36)
+    scene_id: str | None = Field(default=None, max_length=120)
+    settings: dict = Field(default_factory=dict)
+
+
+class GenerationJobResponse(BaseModel):
+    id: str
+    owner_id: str
+    project_id: str | None = None
+    scene_id: str | None = None
+    kind: str
+    status: str
+    prompt: str
+    settings: dict = Field(default_factory=dict)
+    created_at: str
