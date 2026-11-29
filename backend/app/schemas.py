@@ -19,6 +19,14 @@ class ChatResponse(BaseModel):
     model: str
 
 
+class VoiceSpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    locale: Literal["ru-RU", "en-US"] = "ru-RU"
+    voice: Literal["default"] = "default"
+    rate: float = Field(default=1.0, ge=0.75, le=1.25)
+    format: Literal["audio/mpeg", "audio/wav"] = "audio/mpeg"
+
+
 class PromptRequest(BaseModel):
     idea: str = Field(min_length=1, max_length=8000)
     purpose: str = Field(default="video", max_length=80)
