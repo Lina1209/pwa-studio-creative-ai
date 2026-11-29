@@ -183,3 +183,11 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 - No provider request or production billing was initiated during implementation. Server secrets and the paid-tier verification flag must be configured separately.
 
 - Added single-use quote protection for paid speech/music. Migration `0015_generation_quote_idempotency.sql` adds a partial unique index on owner + quote ID; apply it before production activation.
+
+
+### Local audio mixer (2026-11-29)
+
+- Replaced the static mixer card with three local tracks: voice/dialogue, music and sound effects.
+- Users can load local audio files, adjust track gain, mute tracks, render a combined WAV (16-bit PCM, 44.1 or 48 kHz), preview it and download it.
+- Processing uses browser Web Audio / OfflineAudioContext. Source files are never uploaded. Inputs are capped at 50 MB per file / 75 MB total and five minutes of duration to protect mobile memory.
+- This is a simple start-at-zero mix, not yet a timeline editor: per-clip trimming, positioning, fades, automation, project save and MP3 export remain future work.
