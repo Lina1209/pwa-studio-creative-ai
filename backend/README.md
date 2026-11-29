@@ -120,11 +120,12 @@ The Audio Lab mixer works locally in the browser: it accepts separate voice, mus
 
 - `POST /api/generation/image/estimate` calculates a fixed per-image estimate without calling Google.
 - `POST /api/generation/image` requires a registered account, moderation check, exact single-use quote ID and explicit billing consent.
-- Model: `gemini-3.1-flash-image` (Gemini 3.1 Flash Image / Nano Banana 2). Supports 1K and 2K images and aspect ratios 1:1, 3:4, 4:3, 9:16 and 16:9.
+- Model: `gemini-3.1-flash-image` (Gemini 3.1 Flash Image / Nano Banana 2). Uses the supported Gemini `generateContent` endpoint (not Interactions API); supports 1K and 2K images and aspect ratios 1:1, 3:4, 4:3, 9:16 and 16:9.
 - Pricing last checked 2026-11-29: $0.067 for 1K and $0.101 for 2K output. Recheck Google's pricing before changing model or activating the service.
 - Each account is limited to five image generations per rolling 24 hours. On success, PNG/JPEG/WebP is stored privately in `studio-media`, registered in `media_assets`, and returned as a one-hour signed URL. Successful provider output records the estimated image charge.
+- Optional reference input accepts PNG/JPEG/WebP up to 5 MiB. The client sends the image inline for the current estimate and generation only; backend quote binds to its SHA-256 digest, and raw image bytes are not written to `generation_jobs` or `media_assets`. Reference image input adds the estimated image-input token charge. Users must have rights/permission to use the image.
 - Apply migration `0016_image_quote_idempotency.sql` after `0015_generation_quote_idempotency.sql` before production activation; it extends the unique owner + quote index to image generation.
-- The current UI supports text-only image generation and avatar prompts. Reference-image upload, persistent character identity/reference locking, image editing and multi-image consistency are not implemented yet.
+- The UI supports text prompts plus an optional one-request reference image. This improves visual guidance but does not guarantee exact identity across separate generations. Persistent owner-managed character profiles, reference storage, image editing and multi-image consistency are not implemented yet.
 
 
 
