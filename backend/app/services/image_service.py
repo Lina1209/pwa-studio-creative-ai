@@ -39,7 +39,8 @@ def _decode_reference_image(image_base64: str | None, mime_type: str | None) -> 
 
 
 def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_size: str,
-                   reference_image_base64: str | None = None, reference_image_mime: str | None = None) -> dict:
+                   reference_image_base64: str | None = None, reference_image_mime: str | None = None,
+                   quote_nonce: str | None = None) -> dict:
     text = prompt.strip() if isinstance(prompt, str) else ""
     if not 10 <= len(text) <= 3000:
         raise HTTPException(status_code=422, detail="Описание изображения должно содержать от 10 до 3000 символов.")
@@ -47,14 +48,15 @@ def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_siz
         raise HTTPException(status_code=422, detail="Неподдерживаемый формат или размер изображения.")
     reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
     cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if reference_bytes else 0), 5)
+    nonce = quote_nonce or str(uuid4())
     quote_basis = {"prompt": text, "aspect_ratio": aspect_ratio, "image_size": image_size,
                    "model": settings.gemini_image_model, "price_usd": cost, "reference_sha256": reference_digest,
-                   "price_reviewed": "2026-11-29", "quote_nonce": str(uuid4())}
+                   "price_reviewed": "2026-11-29", "quote_nonce": nonce}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     ready = bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
                  and settings.gemini_api_tier.strip().lower() == "paid")
     return {
-        "quote_id": quote_id, "provider": "Google Gemini Nano Banana 2",
+        "quote_id": quote_id, "quote_nonce": nonce, "provider": "Google Gemini Nano Banana 2",
         "model": settings.gemini_image_model, "currency": "USD",
         "estimated_cost_usd": cost, "image_size": image_size, "aspect_ratio": aspect_ratio,
         "provider_configured": bool(settings.gemini_api_key),
@@ -92,11 +94,12 @@ def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=
 
 
 def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
-                             aspect_ratio: str, image_size: str, quote_id: str,
+                             aspect_ratio: str, image_size: str, quote_id: str, quote_nonce: str,
                              reference_image_base64: str | None = None,
                              reference_image_mime: str | None = None) -> dict:
     reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
-    quote = estimate_image(settings, prompt, aspect_ratio, image_size, reference_image_base64, reference_image_mime)
+    quote = estimate_image(settings, prompt, aspect_ratio, image_size, reference_image_base64, reference_image_mime,
+                            quote_nonce=quote_nonce)
     if quote_id != quote["quote_id"]:
         raise HTTPException(status_code=409, detail="Оценка изменилась. Рассчитайте стоимость заново.")
     if not quote["can_generate"]:
