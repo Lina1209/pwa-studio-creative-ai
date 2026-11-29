@@ -117,7 +117,7 @@ def saved_image_assets(user: StudioUser = Depends(get_current_user)):
     return list_saved_images(settings, user.user_id)
 
 
-@app.post(f"{settings.api_prefix}/media/images/{asset_id}/favorite")
+@app.post(f"{settings.api_prefix}/media/images/{{asset_id}}/favorite")
 def update_saved_image_favorite(asset_id: UUID, payload: dict, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     is_favorite = payload.get("is_favorite")
