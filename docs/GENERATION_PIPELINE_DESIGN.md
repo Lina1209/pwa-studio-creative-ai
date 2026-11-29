@@ -16,7 +16,7 @@ Status: foundation design; provider execution is not enabled by this document.
 
 ## Data contract
 
-Migration `0012_generation_jobs_and_assets.sql` introduces:
+Migration `0013_generation_jobs_and_assets.sql` introduces:
 
 - `generation_jobs`: owner, project/scene association, media kind, provider/model, prompt/settings, lifecycle status, confirmation timestamp, and cost fields.
 - `media_assets`: owner-scoped metadata for private files in `studio-media`.
