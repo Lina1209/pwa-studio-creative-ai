@@ -115,5 +115,29 @@ class StorageQuotaServiceTests(unittest.TestCase):
         ))
 
 
+    def test_missing_configuration_fails_closed_without_network(self):
+        settings = Settings(app_env="test")
+        with patch("app.services.storage_quota_service.httpx.post") as post:
+            with self.assertRaises(HTTPException) as raised:
+                reserve_storage_quota(
+                    settings, user_id=self.user_id, bucket_id="studio-media",
+                    object_path=self.object_path, reserved_bytes=1024, user_quota_bytes=2048,
+                )
+        self.assertEqual(raised.exception.status_code, 503)
+        post.assert_not_called()
+
+    @patch("app.services.storage_quota_service.httpx.post")
+    def test_finalize_malformed_response_requires_cleanup(self, post):
+        response = SimpleNamespace(json=lambda: {"accepted": "true"})
+        response.raise_for_status = lambda: None
+        post.return_value = response
+        result = finalize_storage_quota(
+            self.settings, reservation_id="00000000-0000-0000-0000-000000000010",
+            actual_bytes=512,
+        )
+        self.assertFalse(result["accepted"])
+        self.assertTrue(result["cleanup_required"])
+
+
 if __name__ == "__main__":
     unittest.main()
