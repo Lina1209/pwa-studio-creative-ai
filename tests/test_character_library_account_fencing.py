@@ -227,7 +227,9 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         backup = APP[start:end]
         self.assertIn("window.PWACharacterMediaBackupCoordinator", backup)
         self.assertIn("backupCharacterMedia({", backup)
-        self.assertNotIn("for(const addition of attachmentPlan.additions)", backup)
+        self.assertIn("for(const addition of attachmentPlan.additions)", backup)
+        self.assertIn("if(!hasLocalBlob)throw new Error(", backup)
+        self.assertNotIn("media.uploadAsset(", backup)
 
     def test_backup_coordinator_is_in_the_offline_app_shell(self):
         self.assertIn('const CACHE_NAME = "pwa-studio-shell-v38";', SERVICE_WORKER)
@@ -235,7 +237,7 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         self.assertIn('"/character-media-backup-coordinator.js"', SERVICE_WORKER)
 
     def test_backup_coordinator_checks_existing_manifest_before_upload_and_attaches_after_verification(self):
-        self.assertLess(COORDINATOR.index("if (attachedBySlot.has(slotId))"), COORDINATOR.index("mediaTransfer.uploadAsset"))
+        self.assertLess(COORDINATOR.index("if (attachedBySlot.has(slotId))"), COORDINATOR.index("const uploaded = await mediaTransfer.uploadAsset"))
         self.assertLess(COORDINATOR.index("mediaTransfer.uploadAsset"), COORDINATOR.index("mediaTransfer.waitForReady"))
         self.assertLess(COORDINATOR.index("mediaTransfer.waitForReady"), COORDINATOR.index("mediaTransfer.attachAsset"))
         self.assertIn("skippedAlreadyAttached", COORDINATOR)
