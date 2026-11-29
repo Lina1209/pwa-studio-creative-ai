@@ -43,13 +43,21 @@ class ImageServiceTests(unittest.TestCase):
                            "1:1", "1K", "aGVsbG8=", "image/gif")
         self.assertEqual(raised.exception.status_code, 422)
 
+
+    def test_same_prompt_receives_a_fresh_single_use_quote(self):
+        settings = Settings()
+        prompt = "A cinematic portrait of a fictional studio mascot."
+        first = estimate_image(settings, prompt, "1:1", "1K")
+        second = estimate_image(settings, prompt, "1:1", "1K")
+        self.assertNotEqual(first["quote_id"], second["quote_id"])
+
     def test_quote_id_changes_when_prompt_changes(self):
         settings = Settings()
         a = estimate_image(settings, "A cinematic portrait of a fictional studio mascot.", "1:1", "1K")
         b = estimate_image(settings, "A watercolor portrait of a fictional studio mascot.", "1:1", "1K")
         self.assertNotEqual(a["quote_id"], b["quote_id"])
 
-    @patch("app.services.image_service._rest", side_effect=[[], [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "4"}, {"id": "5"}]])
+    @patch("app.services.image_service._rest", side_effect=[[], False])
     @patch("app.services.image_service.create_generation_job")
     def test_sixth_daily_generation_is_blocked(self, create_job, rest):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
@@ -60,6 +68,7 @@ class ImageServiceTests(unittest.TestCase):
                                      prompt="A cinematic portrait of a fictional studio mascot.",
                                      aspect_ratio="1:1", image_size="1K", quote_id=quote["quote_id"])
         self.assertEqual(raised.exception.status_code, 429)
+        self.assertEqual(rest.call_args_list[-1].args[1], "POST")
         create_job.assert_not_called()
 
     @patch("app.services.image_service._rest", return_value=[{"id": "already-used"}])
