@@ -8,7 +8,11 @@
  <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#65c9b5"/><stop offset="1" stop-color="#176b70"/></linearGradient>
  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
 </defs>
-<style>@media (prefers-reduced-motion: reduce){#kati-blink-lids{display:none}}</style>
+<style>@media (prefers-reduced-motion: reduce){#kati-blink-lids{display:none}}@keyframes kati-mouth-talk{0%,100%{transform:scaleY(.72)}50%{transform:scaleY(1.12)}}
+#kati-speaking-mouth{transform-box:fill-box;transform-origin:center;}
+.is-speaking #kati-speaking-mouth{opacity:1!important;animation:kati-mouth-talk .18s ease-in-out infinite alternate;}
+.is-speaking #kati-smile{opacity:.22;}
+</style>
 <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
 <path d="M100 512c12-91 68-144 156-144s144 53 156 144" fill="#132f45" opacity=".35" filter="url(#shadow)"/>
