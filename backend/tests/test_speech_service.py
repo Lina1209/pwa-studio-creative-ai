@@ -18,6 +18,24 @@ class SpeechQuoteTests(unittest.TestCase):
         self.assertEqual(quote["pricing_valid_until"], "2026-12-31")
         self.assertFalse(quote["can_generate"])
 
+    def test_generation_requires_explicit_paid_tier_verification(self):
+        settings = Settings(
+            gemini_api_key="test-only",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="test-service-role",
+            gemini_api_tier="unverified",
+        )
+        quote = estimate_speech(settings, "Привет, Кати!", "Kore", "friendly", "ru-RU")
+        self.assertFalse(quote["can_generate"])
+        paid_settings = Settings(
+            gemini_api_key="test-only",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="test-service-role",
+            gemini_api_tier="paid",
+        )
+        paid_quote = estimate_speech(paid_settings, "Привет, Кати!", "Kore", "friendly", "ru-RU")
+        self.assertTrue(paid_quote["can_generate"])
+
     def test_quote_changes_when_text_changes(self):
         settings = Settings(gemini_tts_model="gemini-3.8-flash-tts")
         one = estimate_speech(settings, "Привет, я Кати.", "Kore", "friendly", "ru-RU")
