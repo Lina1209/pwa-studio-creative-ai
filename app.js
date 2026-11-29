@@ -1151,13 +1151,14 @@ const movieHistoryStyle = document.createElement("style");
       clearAssistantMessages();
       if (assistantHistoryList) assistantHistoryList.replaceChildren();
       setAssistantStatus("Гостевой режим активен. Диалог временный и будет доступен только в этой вкладке.");
+      button.textContent = "Гостевой режим активен";
       $("#assistantInput").focus();
     } catch (error) {
       const message = /anonymous|disabled|not enabled/i.test(error.message)
         ? "Гостевые входы пока не включены в Supabase. Включите Authentication → Providers → Anonymous, затем повторите попытку."
         : "Не удалось открыть гостевой режим: " + error.message;
       setAssistantStatus(message);
-    } finally { button.disabled = false; }
+    } finally { button.disabled = !!guestSession; }
   });
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
