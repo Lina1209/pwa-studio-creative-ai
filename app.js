@@ -2687,3 +2687,175 @@ const movieHistoryStyle = document.createElement("style");
   }
 
   // Quote-first asynchronous Gemini Omni video generation.
+  const videoGenerationForm = $("#videoGenerationForm");
+  if (videoGenerationForm) {
+    const videoPromptInput = $("#videoPrompt");
+    const videoQuoteBox = $("#videoQuote");
+    const videoEstimateButton = $("#estimateVideoCost");
+    const videoConsent = $("#confirmVideoCharge");
+    const videoGenerateButton = $("#generateVideoNow");
+    let activeVideoQuote = null;
+    let videoReferenceImageBase64 = null;
+    let videoReferenceImageMime = null;
+    const videoReferenceFileInput = $("#videoReferenceFile");
+    const videoReferenceStatus = $("#videoReferenceStatus");
+    let videoPollTimer = null;
+    let activeVideoJobId = null;
+    const videoRequestPayload = () => ({
+      prompt: videoPromptInput?.value.trim() || "",
+      aspect_ratio: $("#videoAspect")?.value || "16:9",
+      duration_seconds: Number($("#videoDuration")?.value || 5),
+      ...(videoReferenceImageBase64 ? {reference_image_base64: videoReferenceImageBase64, reference_image_mime: videoReferenceImageMime} : {})
+    });
+    const resetVideoQuote = () => {
+      activeVideoQuote = null;
+      if (videoConsent) videoConsent.checked = false;
+      if (videoGenerateButton) videoGenerateButton.disabled = true;
+      if (videoQuoteBox) videoQuoteBox.textContent = "Параметры изменены. Рассчитайте стоимость заново.";
+    };
+    videoGenerationForm.addEventListener("submit", event => event.preventDefault());
+    videoReferenceFileInput?.addEventListener("change", async () => {
+      resetVideoQuote();
+      videoReferenceImageBase64 = null;
+      videoReferenceImageMime = null;
+      const file = videoReferenceFileInput.files?.[0];
+      if (!file) {
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталонный кадр не выбран.";
+        return;
+      }
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+        videoReferenceFileInput.value = "";
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Выберите PNG, JPEG или WebP размером не более 5 МБ.";
+        return;
+      }
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать файл."));
+          reader.readAsDataURL(file);
+        });
+        videoReferenceImageBase64 = String(dataUrl).split(",")[1] || null;
+        videoReferenceImageMime = file.type;
+        if (!videoReferenceImageBase64) throw new Error("Файл не удалось подготовить.");
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталонный кадр прикреплён: " + file.name + ". Рассчитайте стоимость заново.";
+      } catch (error) {
+        videoReferenceFileInput.value = "";
+        videoReferenceImageBase64 = null;
+        videoReferenceImageMime = null;
+        if (videoReferenceStatus) videoReferenceStatus.textContent = error.message;
+      }
+    });
+    videoPromptInput?.addEventListener("input", resetVideoQuote);
+    $("#useKatiVideoPrompt")?.addEventListener("click", () => {
+      if (videoPromptInput) {
+        videoPromptInput.value = "Короткая кинематографичная заставка творческой AI-студии Mirror Studio. Фирменный вымышленный персонаж Кати: молодая взрослая девушка с длинными медно-рыжими волосами, лёгкими веснушками, серо-зелёными глазами и тёплой открытой улыбкой. Она смотрит прямо в камеру, мягко приветствует зрителя и делает небольшой дружелюбный жест рукой. Элегантный современный образ в сливовых, лавандовых и бирюзовых оттенках. На фоне — мягкие световые частицы и абстрактные творческие формы, без читаемого текста и логотипов. Плавное движение камеры, выразительная мимика, естественные движения, премиальная стилизованная 3D-анимация, мягкий кинематографичный свет.";
+        videoPromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
+    ["videoAspect", "videoDuration"].forEach(id => $("#" + id)?.addEventListener("change", resetVideoQuote));
+    videoConsent?.addEventListener("change", () => {
+      if (videoGenerateButton) videoGenerateButton.disabled = !activeVideoQuote || !videoConsent.checked;
+    });
+    videoEstimateButton?.addEventListener("click", async () => {
+      if (!authSession?.access_token) {
+        if (videoQuoteBox) videoQuoteBox.textContent = "Войдите в аккаунт, чтобы получить защищённую оценку.";
+        return;
+      }
+      const payload = videoRequestPayload();
+      if (payload.prompt.length < 10) {
+        if (videoQuoteBox) videoQuoteBox.textContent = "Опишите сцену подробнее — минимум 10 символов.";
+        return;
+      }
+      videoEstimateButton.disabled = true;
+      if (videoQuoteBox) videoQuoteBox.textContent = "Рассчитываем цену ролика…";
+      try {
+        const quote = await apiRequest("/api/generation/video/estimate", {
+          method: "POST", body: JSON.stringify(payload)
+        });
+        activeVideoQuote = quote.can_generate ? {quote_id: quote.quote_id, payload} : null;
+        if (videoConsent) videoConsent.checked = false;
+        if (videoGenerateButton) videoGenerateButton.disabled = true;
+        if (videoQuoteBox) videoQuoteBox.textContent =
+          "Ориентировочная цена: $" + Number(quote.estimated_cost_usd).toFixed(3) +
+          " · " + quote.duration_seconds + " сек. · " + quote.resolution + " · " + quote.model + ". " + quote.notice +
+          (quote.can_generate ? " Серверная конфигурация готова." : " Нужны Gemini API, платный уровень и Supabase Storage.");
+      } catch (error) {
+        activeVideoQuote = null;
+        if (videoQuoteBox) videoQuoteBox.textContent = error.message;
+      } finally { videoEstimateButton.disabled = false; }
+    });
+    const pollVideoJob = async jobId => {
+      let attempts = 0;
+      const poll = async () => {
+        attempts += 1;
+        try {
+          const result = await apiRequest("/api/generation/video/" + encodeURIComponent(jobId));
+          if (result.status === "processing") {
+            if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = result.message || "Видео создаётся…";
+            if (attempts < 36) videoPollTimer = setTimeout(poll, Math.max(8, Number(result.poll_after_seconds) || 10) * 1000);
+            else if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Генерация ещё выполняется. Нажмите «Обновить мои задания» позже, чтобы проверить результат.";
+            return;
+          }
+          if (result.status === "succeeded" && result.video_url) {
+            const player = $("#generatedVideoPreview");
+            const placeholder = $("#videoPlaceholder");
+            const download = $("#videoDownloadLink");
+            if (player) { player.src = result.video_url; player.hidden = false; player.load(); }
+            if (placeholder) placeholder.hidden = true;
+            if (download) { download.href = result.video_url; download.hidden = false; }
+            if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "ГОТОВО";
+            if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = true;
+            if ($("#videoGenerationResult")) $("#videoGenerationResult").textContent = result.message + " · MP4 · $" + Number(result.estimated_cost_usd).toFixed(3);
+            if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Ролик создан и сохранён в вашей медиатеке.";
+            if (videoQuoteBox) videoQuoteBox.textContent = "Генерация завершена. Для нового ролика рассчитайте новую стоимость.";
+            await loadGenerationJobs();
+            return;
+          }
+          if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = result.message || "Генерация завершилась с ошибкой.";
+          if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = true;
+          if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "НЕ ЗАВЕРШЕНО";
+          if (videoGenerateButton) videoGenerateButton.disabled = false;
+        } catch (error) {
+          if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Не удалось обновить статус: " + error.message + ". Попробуйте позже.";
+          if (attempts < 36) videoPollTimer = setTimeout(poll, 15000);
+          else if (videoGenerateButton) videoGenerateButton.disabled = false;
+        }
+      };
+      if (videoPollTimer) clearTimeout(videoPollTimer);
+      await poll();
+    };
+    $("#checkVideoStatus")?.addEventListener("click", async () => {
+      if (!activeVideoJobId) return;
+      $("#checkVideoStatus").disabled = true;
+      await pollVideoJob(activeVideoJobId);
+      $("#checkVideoStatus").disabled = false;
+    });
+    videoGenerateButton?.addEventListener("click", async () => {
+      if (!activeVideoQuote || !videoConsent?.checked) return;
+      videoGenerateButton.disabled = true;
+      if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Отправляем задание. После запуска ролик будет создаваться в фоне…";
+      if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "В РАБОТЕ";
+      try {
+        const result = await apiRequest("/api/generation/video", {
+          method: "POST",
+          body: JSON.stringify({...activeVideoQuote.payload, quote_id: activeVideoQuote.quote_id, confirm_provider_charge: true})
+        });
+        activeVideoJobId = result.job_id;
+        if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = false;
+        activeVideoQuote = null;
+        if (videoConsent) videoConsent.checked = false;
+        if (videoQuoteBox) videoQuoteBox.textContent = "Задание отправлено. Следующий запуск потребует новой оценки.";
+        if ($("#videoGenerationResult")) $("#videoGenerationResult").textContent = result.message || "Задание принято.";
+        await loadGenerationJobs();
+        await pollVideoJob(result.job_id);
+      } catch (error) {
+        if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = error.message;
+        if (videoGenerateButton) videoGenerateButton.disabled = false;
+        if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "ОШИБКА";
+      }
+    });
+  }
+
+
+})();
