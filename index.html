@@ -166,12 +166,14 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <p class="helper-text">* Поддержка форматов зависит от устройства и браузера. Плееры работают локально; это ещё не монтажная, не конвертер и не экспорт фильма.</p>
   </div><div class="empty-workspace panel"><div class="empty-icon">▤</div><h2>Монтажная скоро откроется</h2><p>Здесь появятся предпросмотр, дорожки видео и аудио, сцены, переходы и субтитры.</p><label class="movie-title-toggle" for="editorShowVideoTitles"><input type="checkbox" id="editorShowVideoTitles" checked> Показывать титры и надписи при экспорте</label><p class="helper-text">Та же настройка, что и в разделе «Создать видео». Реальный монтаж и экспорт пока не подключены.</p><button class="secondary-button" data-go="create">Подготовить новый проект →</button></div></section>
       <section class="view generation-view" id="view-library">
-  <div class="page-heading"><div class="eyebrow">YOUR ASSETS · AI IMAGE LAB</div><h1>Медиатека и <span class="gradient-text">генерация</span></h1><p>Подготовьте изображение для фильма, персонажа или отдельной сцены. Все запросы сохраняются в вашем аккаунте.</p></div>
+  <div class="page-heading"><div class="eyebrow">YOUR ASSETS · AI IMAGE LAB</div><h1>Медиатека и <span class="gradient-text">генераторы</span></h1><p>Готовьте запросы для изображений, видео, озвучки, музыки и звуковых эффектов. Задания сохраняются в вашем аккаунте.</p></div>
   <div class="generation-layout">
     <form class="panel generation-form" id="imageGenerationForm">
-      <div class="generation-kicker">✦ IMAGE GENERATOR · ПЕРВЫЙ ЭТАП</div>
-      <h2>Создать изображение</h2>
-      <label for="imagePrompt">Что должно быть на изображении?</label>
+      <div class="generation-kicker">✦ CREATIVE GENERATORS · ЕДИНАЯ ОЧЕРЕДЬ</div>
+      <h2>Подготовить генерацию</h2>
+      <label for="generationKind">Что будем создавать?</label>
+      <select id="generationKind" class="generation-kind-select"><option value="image">✧ Изображение</option><option value="video">▶ Видео</option><option value="speech">🗣 Озвучка текста</option><option value="music">♫ Музыка</option><option value="sound_effect">🔊 Звуковой эффект</option></select>
+      <label for="imagePrompt" id="generationPromptLabel">Опишите изображение</label>
       <textarea id="imagePrompt" rows="5" maxlength="12000" required placeholder="Например: кинематографичный кадр старого маяка на скалистом берегу, ранний туман, мягкий золотой рассвет, реалистичная живопись..."></textarea>
       <div class="generation-fields">
         <div><label for="imageStyle">Стиль</label><select id="imageStyle"><option value="cinematic">Кинематографичный</option><option value="photorealistic">Фотореализм</option><option value="illustration">Иллюстрация</option><option value="concept-art">Концепт-арт</option><option value="watercolor">Акварель</option><option value="anime">Аниме</option></select></div>
@@ -183,9 +185,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <p class="helper-text" id="imageGenerationFeedback" role="status">Сейчас доступно сохранение и подтверждение задания. Сервис генерации и расчёт стоимости ещё не подключены; платный запрос не отправляется.</p>
     </form>
     <div class="panel generation-preview">
-      <div class="result-head"><b>Ваше изображение</b><span class="draft-badge">ОЖИДАЕТ ПРОВАЙДЕРА</span></div>
+      <div class="result-head"><b>Результат генерации</b><span class="draft-badge">ОЖИДАЕТ ПРОВАЙДЕРА</span></div>
       <div class="generation-preview-art" aria-hidden="true"><span>✧</span><small>YOUR IDEA<br>WILL BECOME AN IMAGE</small></div>
-      <div id="imageGenerationResult" class="generation-result" aria-live="polite">После подключения провайдера здесь появится результат генерации. Пока здесь отображаются ваши задания.</div>
+      <div id="imageGenerationResult" class="generation-result" aria-live="polite">После подключения соответствующих провайдеров здесь появятся созданные материалы. Пока здесь отображаются сохранённые задания.</div>
       <button class="secondary-button full-button" id="refreshGenerationJobs" type="button">Обновить мои задания</button>
     </div>
   </div>
