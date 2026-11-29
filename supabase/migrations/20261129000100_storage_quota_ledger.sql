@@ -3,7 +3,7 @@ create table if not exists public.storage_quota_entries (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null,
     bucket_id text not null check (bucket_id in ('studio-media', 'studio-exports')),
-    object_path text not null unique,
+    object_path text not null,
     reserved_bytes bigint not null check (reserved_bytes > 0),
     actual_bytes bigint,
     status text not null default 'reserved'
@@ -11,6 +11,7 @@ create table if not exists public.storage_quota_entries (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     finalized_at timestamptz,
+    constraint storage_quota_bucket_object_unique unique (bucket_id, object_path),
     constraint storage_quota_actual_bytes_positive
       check (actual_bytes is null or actual_bytes > 0)
 );
@@ -64,7 +65,8 @@ begin
       from public.storage_quota_entries
      where user_id = p_user_id;
 
-    if v_used + p_reserved_bytes > p_user_quota_bytes then
+    if v_used > p_user_quota_bytes
+       or p_reserved_bytes > p_user_quota_bytes - v_used then
       return jsonb_build_object('allowed', false, 'used_bytes', v_used,
                                 'requested_bytes', p_reserved_bytes,
                                 'quota_bytes', p_user_quota_bytes);
