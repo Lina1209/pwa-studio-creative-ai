@@ -159,3 +159,14 @@ class ImageEstimateRequest(BaseModel):
 class ImageGenerateRequest(ImageEstimateRequest):
     quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
     confirm_provider_charge: bool = False
+
+
+class VideoEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    aspect_ratio: Literal["16:9", "9:16"] = "16:9"
+    duration_seconds: Literal[5, 8, 10] = 5
+
+
+class VideoGenerateRequest(VideoEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False
