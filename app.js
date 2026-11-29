@@ -2551,7 +2551,7 @@ const movieHistoryStyle = document.createElement("style");
         const quote = await apiRequest("/api/generation/image/estimate", {
           method: "POST", body: JSON.stringify(payload)
         });
-        activeImageQuote = quote.can_generate ? {quote_id: quote.quote_id, payload} : null;
+        activeImageQuote = quote.can_generate ? {quote_id: quote.quote_id, quote_nonce: quote.quote_nonce, payload} : null;
         if (imageConsent) imageConsent.checked = false;
         if (imageGenerateButton) imageGenerateButton.disabled = true;
         if (imageQuoteBox) imageQuoteBox.textContent =
@@ -2573,7 +2573,7 @@ const movieHistoryStyle = document.createElement("style");
       try {
         const result = await apiRequest("/api/generation/image", {
           method: "POST",
-          body: JSON.stringify({...activeImageQuote.payload, quote_id: activeImageQuote.quote_id, confirm_provider_charge: true})
+          body: JSON.stringify({...activeImageQuote.payload, quote_id: activeImageQuote.quote_id, quote_nonce: activeImageQuote.quote_nonce, confirm_provider_charge: true})
         });
         const preview = $("#imageGeneratedPreview");
         const placeholder = $("#imagePlaceholder");
