@@ -188,7 +188,13 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         video = extract_gemini_video(operation)
         if video.mime_type != "video/mp4" or not video.content or len(video.content) > MAX_VIDEO_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое видео.")
-        actual_cost = float(job.get("estimated_cost_usd") or 0)
+        usage = operation.get("usage") if isinstance(operation.get("usage"), dict) else {}
+        video_tokens = 0
+        for modality in usage.get("output_tokens_by_modality") or []:
+            if isinstance(modality, dict) and modality.get("modality") == "video":
+                video_tokens = int(modality.get("tokens") or 0)
+                break
+        actual_cost = round(video_tokens * 17.50 / 1_000_000, 6) if video_tokens else float(job.get("estimated_cost_usd") or 0)
         billed_at = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
