@@ -1271,6 +1271,15 @@ const movieHistoryStyle = document.createElement("style");
   };
   bindKatiRange("katiVoiceRate", "katiVoiceRateValue", value => value.toFixed(2).replace(".", ",") + "×");
   bindKatiRange("katiVoiceVolume", "katiVoiceVolumeValue", value => Math.round(value * 100) + "%");
+  const katiAutoSpeak = $("#katiAutoSpeak");
+  const KATI_AUTO_SPEAK_KEY = "pwa-studio-kati-auto-speak";
+  if (katiAutoSpeak) {
+    try { katiAutoSpeak.checked = localStorage.getItem(KATI_AUTO_SPEAK_KEY) === "true"; } catch {}
+    katiAutoSpeak.addEventListener("change", () => {
+      try { localStorage.setItem(KATI_AUTO_SPEAK_KEY, String(katiAutoSpeak.checked)); } catch {}
+      setAssistantStatus(katiAutoSpeak.checked ? "Автоозвучивание включено на этом устройстве." : "Автоозвучивание выключено.");
+    });
+  }
   const renderAssistantMessage = (role, content) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
@@ -1292,6 +1301,7 @@ const movieHistoryStyle = document.createElement("style");
       bubble.appendChild(speak);
     }
     assistantMessages.appendChild(bubble);
+    if (role !== "user" && katiAutoSpeak?.checked) speakKatiReply(content, bubble.querySelector(".assistant-speak-button"));
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = true;
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
