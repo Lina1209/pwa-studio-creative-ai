@@ -11,6 +11,7 @@ APP = (Path(__file__).resolve().parents[1] / "app.js").read_text(encoding="utf-8
 JOURNAL = (Path(__file__).resolve().parents[1] / "character-backup-journal.js").read_text(encoding="utf-8")
 COORDINATOR = (Path(__file__).resolve().parents[1] / "character-media-backup-coordinator.js").read_text(encoding="utf-8")
 INDEX = (Path(__file__).resolve().parents[1] / "index.html").read_text(encoding="utf-8")
+SERVICE_WORKER = (Path(__file__).resolve().parents[1] / "sw.js").read_text(encoding="utf-8")
 
 
 class CharacterLibraryAccountFencingTests(unittest.TestCase):
@@ -202,6 +203,7 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         self.assertIn('reference_data:{...payload.reference_data,referenceImages:[]}', backup)
         self.assertIn("attachmentPlan.additions.length", backup)
         self.assertIn("cloudMap=new Map([[local.id,cloudRow]])", backup)
+        self.assertIn("const hasLocalBlob=localReferences.some(ref=>ref&&", backup)
         self.assertIn("cloudRow=cloudMap.get(local.id)", backup)
         self.assertIn("expectedSha256: digest", COORDINATOR)
         self.assertIn("expectedSizeBytes: blob.size", COORDINATOR)
@@ -226,6 +228,11 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         self.assertIn("window.PWACharacterMediaBackupCoordinator", backup)
         self.assertIn("backupCharacterMedia({", backup)
         self.assertNotIn("for(const addition of attachmentPlan.additions)", backup)
+
+    def test_backup_coordinator_is_in_the_offline_app_shell(self):
+        self.assertIn('const CACHE_NAME = "pwa-studio-shell-v38";', SERVICE_WORKER)
+        self.assertIn('"./character-media-backup-coordinator.js?v=20261129-2"', SERVICE_WORKER)
+        self.assertIn('"/character-media-backup-coordinator.js"', SERVICE_WORKER)
 
     def test_backup_coordinator_checks_existing_manifest_before_upload_and_attaches_after_verification(self):
         self.assertLess(COORDINATOR.index("if (attachedBySlot.has(slotId))"), COORDINATOR.index("mediaTransfer.uploadAsset"))
