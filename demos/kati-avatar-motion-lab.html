@@ -10,7 +10,7 @@ main{width:min(100%,720px);text-align:center}.panel{padding:22px;border:1px soli
 h1{margin:0 0 8px;font-size:clamp(25px,5vw,38px)}p{color:#d7cce9;line-height:1.55}.avatar{width:min(100%,430px);margin:8px auto 16px;filter:drop-shadow(0 18px 28px #08061188);transition:filter .25s,transform .25s}
 .avatar svg{width:100%;height:auto;display:block;overflow:visible}
 .avatar.happy{filter:drop-shadow(0 0 24px #f4c77888)}.avatar.supportive{filter:drop-shadow(0 0 24px #8ecaff88)}.avatar.curious{filter:drop-shadow(0 0 24px #bba5ff99)}
-.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:12px 0}
+.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:12px 0}.voice-tools{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:14px 0}.voice-tools label{font-size:.9rem;color:#d7cce9}.voice-tools select{max-width:100%;min-width:220px;border:1px solid #cbb7ff55;background:#34294e;color:white;padding:11px 13px;border-radius:12px;font:inherit}button:disabled{opacity:.45;cursor:not-allowed}
 button{border:1px solid #cbb7ff55;background:#34294e;color:white;padding:12px 16px;border-radius:999px;font:inherit;cursor:pointer}
 button.primary{background:#7656a7;border-color:#a98bd4}button:focus-visible{outline:3px solid #f3d4a6;outline-offset:3px}
 #status{min-height:1.5em;color:#e4d6ff;font-size:.95rem}
@@ -91,7 +91,8 @@ small{display:block;color:#b9accd;margin-top:14px}
 <!-- signature star pin -->
 <path d="M340 160l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#f3c779" stroke="#fff0c8" stroke-width="2"/>
 </svg></div>
-<div class="controls"><button class="primary" id="speak">▶ Произнести приветствие</button><button id="stop">■ Остановить</button></div>
+<div class="voice-tools"><label for="voiceSelect">Голос Кати</label><select id="voiceSelect" aria-label="Выбрать голос для Кати"><option value="">Автоматический русский голос</option></select></div>
+<div class="controls"><button class="primary" id="speak">▶ Произнести приветствие</button><button id="pause" disabled>Ⅱ Пауза</button><button id="stop" disabled>■ Остановить</button></div>
 <div class="controls"><button data-emotion="neutral">Спокойная</button><button data-emotion="happy">Радостная</button><button data-emotion="supportive">Поддерживает</button><button data-emotion="curious">Любопытная</button></div>
 <div id="status" role="status" aria-live="polite">Кати рядом · готова общаться</div>
 <small>Моргание встроено в SVG. Движение рта сейчас демонстрационное: оно включается на время озвучивания, но пока не повторяет отдельные фонемы речи.</small>
@@ -99,23 +100,30 @@ small{display:block;color:#b9accd;margin-top:14px}
 <script>
 const avatar=document.getElementById('avatar'),svgEl=avatar.querySelector('svg'),status=document.getElementById('status'),speak=document.getElementById('speak');
 let active=null;
-function stop(){if('speechSynthesis'in window)window.speechSynthesis.cancel();svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';active=null;status.textContent='Кати рядом · готова общаться'}
+const pause=document.getElementById('pause'),stopButton=document.getElementById('stop'),voiceSelect=document.getElementById('voiceSelect');
+let russianVoices=[];
+function refreshVoices(){if(!('speechSynthesis'in window))return;const selected=voiceSelect.value;russianVoices=window.speechSynthesis.getVoices().filter(v=>/^ru(-|_)/i.test(v.lang));voiceSelect.replaceChildren(new Option('Автоматический русский голос',''));russianVoices.forEach((v,i)=>voiceSelect.add(new Option(v.name+' ('+v.lang+')',String(i)));if(selected&&russianVoices[Number(selected)])voiceSelect.value=selected}
+function setPlaybackControls(paused){pause.disabled=!active;stopButton.disabled=!active;pause.textContent=paused?'▶ Продолжить':'Ⅱ Пауза'}
+if('speechSynthesis'in window){refreshVoices();window.speechSynthesis.addEventListener?.('voiceschanged',refreshVoices)}
+function stop(){if('speechSynthesis'in window)window.speechSynthesis.cancel();svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';active=null;setPlaybackControls(false);status.textContent='Кати рядом · готова общаться'}
 speak.addEventListener('click',()=>{
  if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){status.textContent='Озвучивание не поддерживается этим браузером.';return}
  stop();const u=new SpeechSynthesisUtterance('Привет! Я Кати. Добро пожаловать в нашу творческую студию. Давай создавать что-нибудь прекрасное вместе!');
- u.lang='ru-RU';u.pitch=1.08;u.rate=.94;active=u;
- u.onstart=()=>{svgEl.classList.add('is-speaking');speak.textContent='Говорю…';status.textContent='Кати говорит'};
+ u.lang='ru-RU';u.pitch=1.08;u.rate=.94;const selectedVoice=voiceSelect.value;if(selectedVoice!==''&&russianVoices[Number(selectedVoice)])u.voice=russianVoices[Number(selectedVoice)];active=u;
+ u.onstart=()=>{svgEl.classList.add('is-speaking');speak.textContent='Говорю…';setPlaybackControls(false);status.textContent='Кати говорит'};
  u.onboundary=event=>{
   if(active!==u||event.name!=='word')return;
   svgEl.classList.remove('speech-beat');
   void svgEl.getBoundingClientRect();
   svgEl.classList.add('speech-beat');
  };
- u.onend=()=>{if(active===u){svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';status.textContent='Кати закончила говорить';active=null}};
- u.onerror=()=>{svgEl.classList.remove('is-speaking','speech-beat');status.textContent='Не удалось воспроизвести голос в этом браузере';active=null};
+ u.onend=()=>{if(active===u){svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';active=null;setPlaybackControls(false);status.textContent='Кати закончила говорить'}};
+ u.onerror=()=>{if(active===u){svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';active=null;setPlaybackControls(false);status.textContent='Не удалось воспроизвести голос в этом браузере'}};
  window.speechSynthesis.speak(u)
 });
 document.getElementById('stop').addEventListener('click',stop);
+pause.addEventListener('click',()=>{if(!active||!('speechSynthesis'in window))return;if(window.speechSynthesis.paused){window.speechSynthesis.resume();pause.textContent='Ⅱ Пауза';svgEl.classList.add('is-speaking');status.textContent='Кати продолжает говорить'}else{window.speechSynthesis.pause();pause.textContent='▶ Продолжить';svgEl.classList.remove('is-speaking','speech-beat');status.textContent='Кати на паузе'}});
+
 document.querySelectorAll('[data-emotion]').forEach(btn=>btn.addEventListener('click',()=>{
  avatar.classList.remove('happy','supportive','curious');const mood=btn.dataset.emotion;if(mood!=='neutral')avatar.classList.add(mood);
  status.textContent=({neutral:'Кати спокойна и готова общаться',happy:'Кати радуется вместе с вами',supportive:'Кати внимательно поддерживает',curious:'Кати заинтересовалась'})[mood]
