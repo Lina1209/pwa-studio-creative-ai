@@ -191,3 +191,13 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 - Users can load local audio files, adjust track gain, mute tracks, render a combined WAV (16-bit PCM, 44.1 or 48 kHz), preview it and download it.
 - Processing uses browser Web Audio / OfflineAudioContext. Source files are never uploaded. Inputs are capped at 30 MB per file / 50 MB total and three minutes of duration to protect mobile memory.
 - This is a simple start-at-zero mix, not yet a timeline editor: per-clip trimming, positioning, fades, automation, project save and MP3 export remain future work.
+
+
+### Gemini Nano Banana image and avatar generation (2026-11-29)
+
+- Added server-side Gemini Interactions API adapter for `gemini-3.1-flash-image`, using the image-only response format.
+- Added quote-first 1K/2K pricing, paid-tier and private-storage readiness checks, registered-account gate, content moderation, five-per-day quota, single-use quote protection, private storage and signed preview/download URLs.
+- Added an image lab UI that supports portrait/avatar prompts, visual style, aspect ratio, resolution, cost estimate and explicit billing consent.
+- Price checked 2026-11-29: $0.067 per 1K image and $0.101 per 2K image. This is an estimate based on the published paid-tier image-token price.
+- Added migration `0016_image_quote_idempotency.sql`; apply it after migration 0015 before enabling paid generation.
+- No real Gemini image request was sent. API credentials and paid tier remain server-side setup tasks. Character reference upload and persistent character consistency are still future work.
