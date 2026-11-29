@@ -43,3 +43,15 @@ Full voiceover: https://www.aidocmaker.com/g0/audio?name=b85319b6c6ff42c8ba171c1
 - Browser verification is still required on Android and desktop. In particular, confirm that the SVG loads inline, the fallback remains available, and the facial states update during a real request and playback.
 - A custom consistent Kati voice provider, high-quality server-side dynamic speech generation, true audio-driven lip-sync, animated 2D/2.5D avatar rig and 3D model: planned, not yet implemented.
 - Production deployment: do not publish from this feature branch without the owner's explicit approval.
+
+
+## Live voice conversation foundation — 2026-11-29
+
+A separate opt-in Realtime WebRTC path has been added to the feature branch:
+- Authenticated backend route `POST /api/voice/realtime-token` mints a short-lived client secret only when `OPENAI_REALTIME_ENABLED=true` and a server-side `OPENAI_API_KEY` is configured.
+- The browser shows a dedicated “Голосовой разговор” button only when the backend advertises the capability. Starting requires a click, a privacy confirmation, and browser microphone permission.
+- The browser uses WebRTC for two-way audio and shows available user/Kati transcript events. Stop, page hide, and errors close the peer connection and stop microphone tracks.
+- The default model is `gpt-realtime-2.1-mini`, voice preset `marin`; this is a configurable starting voice direction, not a final custom Kati voice identity.
+- The feature flag is OFF by default. No server key has been added to the repository and no production deployment has been made.
+
+Not yet complete: persistent user/global spend quotas, integration with saved text-chat history, device QA, a custom consistent voice identity, and true viseme-driven lip-sync. Do not enable the flag in production until spend limits and provider privacy settings are reviewed.
