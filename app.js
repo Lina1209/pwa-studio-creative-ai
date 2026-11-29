@@ -2621,6 +2621,8 @@ const movieHistoryStyle = document.createElement("style");
       allChip.addEventListener("click", () => {
         activeCollectionId = null;
         activeCollectionImages = null;
+        activeVersionGroupId = null;
+        activeVersionImages = null;
         if (collectionsStatus) collectionsStatus.textContent = "Показана вся личная галерея.";
         renderSavedImages();
       });
@@ -2635,6 +2637,8 @@ const movieHistoryStyle = document.createElement("style");
           chip.disabled = true;
           try {
             activeCollectionId = collection.id;
+            activeVersionGroupId = null;
+            activeVersionImages = null;
             activeCollectionImages = await apiRequest("/api/media/collections/" + encodeURIComponent(collection.id) + "/images");
             if (collectionsStatus) collectionsStatus.textContent = "Коллекция «" + collection.name + "»: " + activeCollectionImages.length + " изображений.";
             renderSavedImages();
