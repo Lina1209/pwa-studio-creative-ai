@@ -1165,10 +1165,29 @@ const movieHistoryStyle = document.createElement("style");
         resetKatiSpeechButton(button);
         katiActiveSpeakButton = null;
         katiSpeechUtterance = null;
+        const stage = document.querySelector(".kati-stage");
+        if (stage) {
+          delete stage.dataset.katiSpeechBeat;
+          stage.setAttribute("aria-label", "Кати рядом · готова общаться");
+        }
         setKatiPresence("idle", "Кати рядом · готова общаться");
       };
       utterance.onstart = () => {
-        if (katiSpeechUtterance === utterance) setKatiPresence("speaking", "Кати озвучивает ответ…");
+        if (katiSpeechUtterance !== utterance) return;
+        setKatiPresence("speaking", "Кати озвучивает ответ…");
+        const stage = document.querySelector(".kati-stage");
+        if (stage) {
+          stage.dataset.katiSpeechBeat = "on";
+          stage.setAttribute("aria-label", "Кати говорит");
+        }
+      };
+      // Browser speech boundary events follow spoken words/phrases. They drive a subtle
+      // speaking pulse; this is a visual speaking cue, not phoneme-accurate lip sync.
+      utterance.onboundary = event => {
+        if (katiSpeechUtterance !== utterance) return;
+        const stage = document.querySelector(".kati-stage");
+        if (!stage) return;
+        stage.dataset.katiSpeechBeat = event.name === "word" ? "on" : "off";
       };
       utterance.onend = finish;
       utterance.onerror = () => {
