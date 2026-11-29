@@ -1,7 +1,7 @@
 """Authenticated, quote-first Gemini TTS generation and private media storage."""
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
 from uuid import uuid4
@@ -107,6 +107,14 @@ def generate_and_store_speech(
     if not current_quote["can_generate"]:
         raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API и личное хранилище Supabase.")
     _supabase_headers(settings)
+    since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    recent_jobs = _rest(
+        settings, "GET", "generation_jobs",
+        params={"owner_id": f"eq.{owner_id}", "kind": "eq.speech",
+                "created_at": f"gte.{since}", "select": "id", "limit": "3"},
+    ) or []
+    if len(recent_jobs) >= 3:
+        raise HTTPException(status_code=429, detail="Лимит озвучки: не более трёх запусков в час на аккаунт.")
     job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
         kind="speech", prompt=text.strip(),
         settings={"voice": voice, "style": style, "language_code": language_code, "quote_id": quote_id},
