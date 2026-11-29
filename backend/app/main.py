@@ -1,7 +1,10 @@
 from uuid import uuid4
+import hashlib
 import logging
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+import httpx
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -63,17 +66,93 @@ def health():
 
 @app.get(f"{settings.api_prefix}/voice/capabilities")
 def voice_capabilities():
-    """Expose only verified voice capabilities; external TTS is not configured yet."""
+    """Expose only safe, configured capabilities; never expose provider credentials."""
+    realtime_enabled = bool(settings.openai_realtime_enabled and settings.openai_api_key)
     return {
         "enabled": False,
-        "mode": "browser_fallback",
+        "realtime_enabled": realtime_enabled,
+        "mode": "realtime_webrtc" if realtime_enabled else "browser_fallback",
         "locale": "ru-RU",
-        "formats": [],
-        "streaming": False,
+        "formats": ["audio/pcm"] if realtime_enabled else [],
+        "streaming": realtime_enabled,
         "lip_sync": False,
+        "model": settings.openai_realtime_model if realtime_enabled else None,
+        "voice": settings.openai_realtime_voice if realtime_enabled else None,
         "max_text_characters": 4000,
-        "message": "Серверный голосовой провайдер пока не подключён. Доступны только функции браузера.",
+        "message": "Голосовой разговор доступен." if realtime_enabled else "Серверный голосовой разговор не включён. Доступны функции браузера.",
     }
+
+
+@app.post(f"{settings.api_prefix}/voice/realtime-token")
+async def create_kati_realtime_token(user: StudioUser = Depends(get_current_user)):
+    """Mint a short-lived Realtime client secret after authenticated, explicit client action."""
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if not settings.openai_realtime_enabled or not settings.openai_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "realtime_voice_disabled", "message": "Голосовой разговор пока не включён."},
+        )
+
+    safety_id = hashlib.sha256(user.user_id.encode("utf-8")).hexdigest()
+    session_config = {
+        "type": "realtime",
+        "model": settings.openai_realtime_model,
+        "output_modalities": ["audio"],
+        "instructions": (
+            "Ты — Кати, виртуальная голосовая помощница PWA Studio. "
+            "Говори по-русски, если собеседник не перешёл на другой язык. "
+            "Твой характер: тёплая, дружелюбная, живая, любознательная, тактичная, "
+            "с лёгким чувством юмора. Ты помогаешь с творческими идеями и работой в студии. "
+            "Отвечай естественно и достаточно кратко, чтобы разговор звучал живо. "
+            "Не утверждай, что ты человек, и не выдумывай функции студии. "
+            "Если не знаешь — скажи честно. Голос синтетический, ты виртуальная героиня."
+        ),
+        "max_output_tokens": 512,
+        "audio": {
+            "input": {
+                "format": {"type": "audio/pcm", "rate": 24000},
+                "transcription": {"model": "gpt-4o-mini-transcribe", "language": "ru"},
+                "noise_reduction": {"type": "near_field"},
+                "turn_detection": {"type": "server_vad"},
+            },
+            "output": {
+                "format": {"type": "audio/pcm", "rate": 24000},
+                "voice": settings.openai_realtime_voice,
+                "speed": 1.0,
+            },
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            upstream = await client.post(
+                "https://api.openai.com/v1/realtime/client_secrets",
+                headers={
+                    "Authorization": f"Bearer {settings.openai_api_key}",
+                    "Content-Type": "application/json",
+                    "OpenAI-Safety-Identifier": safety_id,
+                },
+                json={
+                    "expires_after": {"anchor": "created_at", "seconds": 600},
+                    "session": session_config,
+                },
+            )
+        upstream.raise_for_status()
+        data = upstream.json()
+        secret = data.get("value")
+        expires_at = data.get("expires_at")
+        if not isinstance(secret, str) or not secret or not isinstance(expires_at, int):
+            raise ValueError("Incomplete Realtime client secret response")
+    except (httpx.HTTPError, ValueError, TypeError):
+        logger.warning("Kati Realtime token creation failed for authenticated user")
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "realtime_provider_unavailable", "message": "Не удалось начать голосовой разговор. Попробуйте позже."},
+        )
+
+    return JSONResponse(
+        {"client_secret": secret, "expires_at": expires_at, "model": settings.openai_realtime_model},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.post(f"{settings.api_prefix}/voice/speech")
