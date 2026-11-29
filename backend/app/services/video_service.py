@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+import base64
+import binascii
 import json
 from uuid import UUID, uuid4
 
@@ -19,18 +21,36 @@ from app.services.video_provider import (
 
 VIDEO_PRICE_PER_SECOND_USD = 0.10136
 MAX_VIDEO_BYTES = 60 * 1024 * 1024
+REFERENCE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+REFERENCE_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 
-def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_seconds: int) -> dict:
+def _decode_reference_image(image_base64: str | None, mime_type: str | None) -> tuple[bytes | None, str | None, str | None]:
+    if image_base64 is None and mime_type is None:
+        return None, None, None
+    if not image_base64 or mime_type not in REFERENCE_IMAGE_MIME_TYPES:
+        raise HTTPException(status_code=422, detail="Эталонное изображение должно быть PNG, JPEG или WebP.")
+    try:
+        data = base64.b64decode(image_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Не удалось прочитать эталонное изображение.") from exc
+    if not data or len(data) > REFERENCE_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Размер эталонного изображения не должен превышать 5 МБ.")
+    return data, mime_type, sha256(data).hexdigest()
+
+
+def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_seconds: int,
+                   reference_image_base64: str | None = None, reference_image_mime: str | None = None) -> dict:
     text = prompt.strip() if isinstance(prompt, str) else ""
     if not 10 <= len(text) <= 3000:
         raise HTTPException(status_code=422, detail="Описание видео должно содержать от 10 до 3000 символов.")
     if aspect_ratio not in {"16:9", "9:16"} or duration_seconds not in {5, 8, 10}:
         raise HTTPException(status_code=422, detail="Неподдерживаемый формат или длительность видео.")
-    cost = round(VIDEO_PRICE_PER_SECOND_USD * duration_seconds, 4)
+    reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
+    cost = round(VIDEO_PRICE_PER_SECOND_USD * duration_seconds + (0.00168 if reference_bytes else 0), 5)
     quote_basis = {"prompt": text, "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds,
                    "model": settings.gemini_video_model, "price_per_second": VIDEO_PRICE_PER_SECOND_USD,
-                   "resolution": "720p", "price_reviewed": "2026-11-29"}
+                   "reference_sha256": reference_digest, "resolution": "720p", "price_reviewed": "2026-11-29"}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     ready = bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
                  and settings.gemini_api_tier.strip().lower() == "paid")
@@ -44,7 +64,8 @@ def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_
         "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
         "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
         "can_generate": ready,
-        "notice": "Оценка для видео 720p по опубликованной цене Gemini Omni Flash: около $0,10 за секунду. Итог зависит от фактического потребления токенов и счёта Google.",
+        "reference_image_attached": bool(reference_bytes),
+        "notice": "Оценка для видео 720p по опубликованной цене Gemini Omni Flash: около $0,10 за секунду. Для эталонного кадра добавлена оценка входных image-токенов. Итог зависит от фактического потребления токенов и счёта Google.",
     }
 
 
@@ -86,8 +107,11 @@ def _signed_video_url(settings: Settings, object_path: str) -> str:
 
 
 def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
-                            aspect_ratio: str, duration_seconds: int, quote_id: str) -> dict:
-    quote = estimate_video(settings, prompt, aspect_ratio, duration_seconds)
+                            aspect_ratio: str, duration_seconds: int, quote_id: str,
+                            reference_image_base64: str | None = None,
+                            reference_image_mime: str | None = None) -> dict:
+    reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
+    quote = estimate_video(settings, prompt, aspect_ratio, duration_seconds, reference_image_base64, reference_image_mime)
     if quote_id != quote["quote_id"]:
         raise HTTPException(status_code=409, detail="Оценка изменилась. Рассчитайте стоимость заново.")
     if not quote["can_generate"]:
@@ -108,7 +132,8 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
     job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
         kind="video", prompt=prompt.strip(),
         settings={"provider": "gemini_omni", "model": quote["model"], "quote_id": quote_id,
-                  "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds, "resolution": "720p"},
+                  "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds, "resolution": "720p",
+                  "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
     ))
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
@@ -118,7 +143,8 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
                      "confirmed_at": now, "estimated_cost_usd": quote["estimated_cost_usd"],
                      "updated_at": now})
     try:
-        operation = start_gemini_video(settings, prompt, aspect_ratio=aspect_ratio, duration_seconds=duration_seconds)
+        operation = start_gemini_video(settings, prompt, aspect_ratio=aspect_ratio, duration_seconds=duration_seconds,
+                                        reference_image=reference_bytes, reference_image_mime=reference_mime)
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
               json_body={"provider_job_id": operation.interaction_id,
