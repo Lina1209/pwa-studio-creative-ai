@@ -1101,6 +1101,7 @@ const movieHistoryStyle = document.createElement("style");
     if (katiRealtimeAudio) {
       katiRealtimeAudio.pause();
       katiRealtimeAudio.srcObject = null;
+      katiRealtimeAudio.hidden = true;
     }
     if (katiRealtimeButton) {
       katiRealtimeButton.textContent = "☎️ Голосовой разговор";
@@ -1154,9 +1155,20 @@ const movieHistoryStyle = document.createElement("style");
       peer.ontrack = async event => {
         if (!katiRealtimeAudio) return;
         katiRealtimeAudio.srcObject = event.streams[0];
+        katiRealtimeAudio.controls = true;
+        katiRealtimeAudio.hidden = false;
         try { await katiRealtimeAudio.play(); }
-        catch { setKatiRealtimeStatus("Разрешите воспроизведение звука в браузере, чтобы услышать Кати."); }
+        catch { setKatiRealtimeStatus("Нажмите ▶ в аудиоплеере ниже, чтобы услышать Кати."); }
       };
+      if (katiRealtimeAudio) {
+        katiRealtimeAudio.onplaying = () => setKatiPresence("speaking", "Кати говорит · голосовой разговор");
+        katiRealtimeAudio.onpause = () => {
+          if (katiRealtimeActive) setKatiPresence("listening", "Кати слушает · голосовой разговор");
+        };
+      }
+      peer.addEventListener("connectionstatechange", () => {
+        if (peer.connectionState === "failed") stopKatiRealtime("Связь прервалась. Микрофон выключен; попробуйте начать разговор снова.");
+      });
       const channel = peer.createDataChannel("kati-events");
       katiRealtimeChannel = channel;
       channel.addEventListener("message", event => {
@@ -1204,6 +1216,9 @@ const movieHistoryStyle = document.createElement("style");
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && (katiRealtimeActive || katiRealtimeBusy)) stopKatiRealtime("Вкладка скрыта — голосовой разговор остановлен, микрофон выключен.");
   });
+  $(".nav-item").forEach(item => item.addEventListener("click", () => {
+    if (katiRealtimeActive || katiRealtimeBusy) stopKatiRealtime("Вы перешли в другой раздел — голосовой разговор остановлен.");
+  }));
   const refreshKatiVoiceCapabilities = async () => {
     if (!katiVoiceNote) return;
     try {
