@@ -124,31 +124,33 @@ The connected Everygen integration exposes a voice picker and a text-to-voiceove
 
 ## Live voice conversation — Realtime WebRTC adapter (2026-11-29)
 
-A first authenticated Realtime session bootstrap has been added behind an explicit server feature flag. It is separate from the single-reply Speech API: it creates a short-lived client secret for a browser WebRTC session, so microphone input and generated audio can flow in a live two-way conversation.
+An authenticated, server-mediated Realtime WebRTC path is implemented behind an explicit server feature flag. It is a two-way audio session, not a one-reply TTS call.
 
 ### Server configuration
 
 - `OPENAI_API_KEY`: server-only OpenAI API key with Realtime API access and billing configured.
-- `OPENAI_REALTIME_ENABLED=false`: must remain false until the owner has verified account access, budget controls, and privacy/retention settings.
+- `OPENAI_REALTIME_ENABLED=false`: stays false until account access, provider spend limits, and privacy/retention settings are verified.
 - `OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini`.
 - `OPENAI_REALTIME_VOICE=marin`.
+- Supabase server credentials are required for the quota RPC.
 
-The key is never returned to the browser. The authenticated endpoint `POST /api/voice/realtime-session` accepts one bounded SDP offer and creates the call server-side through the Realtime WebRTC unified interface. The long-lived API key and any ephemeral token are never exposed to the browser. It includes a hashed internal user identifier in the upstream safety header. Suspended users are rejected. The session is configured for Russian input transcription, server voice activity detection, audio output, and a 512-token response ceiling.
+The authenticated endpoint `POST /api/voice/realtime-session` accepts one bounded SDP offer and creates the call server-side through the Realtime WebRTC unified interface. Neither the long-lived API key nor an ephemeral provider token is exposed to the browser. A hashed internal user identifier is sent in the upstream safety header. Suspended users are rejected. The session uses Russian input transcription, server voice activity detection, audio output, and a 512-token response ceiling.
 
-### Browser behavior
+### Durable quota and browser behavior
 
-The new “Голосовой разговор” control is hidden unless the server reports `realtime_enabled: true`. Starting it requires an explicit button click, a confirmation explaining that microphone audio is sent to the configured AI provider for processing, and browser microphone permission. It uses WebRTC and an ephemeral token; it never embeds the long-lived API key in the page. A stop button closes the peer connection, stops every microphone track, and clears remote audio. Hiding the page also stops the session. The current prototype displays recognized and generated transcript events in a small live transcript area.
+Migration `supabase/migrations/0014_kati_realtime_voice_quotas.sql` creates an RLS-protected table and atomic RPC. Default limits are 3 session starts per user per UTC hour and 10 per UTC day. The capability endpoint checks that the quota table is reachable before showing the voice button. The browser additionally ends each session after 10 minutes, on explicit stop, page hide, page close, or connection failure.
+
+Starting a session requires an explicit button click, a privacy confirmation explaining that microphone audio is sent to the configured AI provider for processing, and browser microphone permission. The UI displays available user/Kati transcript events. The microphone tracks and peer connection are stopped on cleanup.
 
 ### Important limitations before enabling
 
-- The flag is off by default. The code is not live until an owner configures a server secret and deliberately enables it.
-- This bootstrap does not add a persistent per-user usage ledger or global spend cap. Add durable quotas and provider budget alerts before enabling in production; the 10-minute token expiry and output-token ceiling are not a substitute for quota controls.
-- The Realtime session is a separate voice conversation; it is not yet synchronized with the saved text-chat history or the normal `/api/chat` context. The browser ends a session after 10 minutes, on explicit stop, page hide, or page close.
-- Realtime audio output is not viseme data. Accurate lip-sync is still not implemented; do not animate mouth phonemes from audio duration.
-- Browser and mobile WebRTC behavior still requires device testing, including Android Chrome and desktop Chrome.
-- The voice is AI-generated and must be disclosed to users. Provider-side processing and retention are governed by the configured provider's terms and account controls; do not claim that provider processing is zero-retention unless verified.
+- The feature flag is off by default. The migration must be applied, server secrets configured, and provider account access verified before the button appears.
+- The per-user session quota is not a global spend cap. Configure provider-wide budget limits and alerts before enabling in production.
+- The Realtime conversation is not yet synchronized with saved text-chat history or the normal `/api/chat` context.
+- Realtime audio output is not viseme data. Accurate lip-sync is not implemented.
+- Android Chrome and desktop browser QA is still required.
+- The voice is AI-generated. Provider-side processing and retention follow the provider's terms and account controls; do not claim zero retention unless verified.
 
 Official integration references:
-- Realtime client secrets: https://developers.openai.com/api/reference/resources/realtime/subresources/client_secrets/methods/create
-- WebRTC browser connection: https://developers.openai.com/api/docs/guides/voice-webrtc
-- Realtime guide: https://developers.openai.com/api/docs/guides/realtime
+- Realtime WebRTC server-mediated and browser flows: https://developers.openai.com/api/docs/guides/voice-webrtc
+- Realtime sessions and events: https://developers.openai.com/api/docs/guides/realtime
