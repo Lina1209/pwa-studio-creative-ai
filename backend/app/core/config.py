@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     gemini_tts_model: str = "gemini-3.8-flash-tts"
     # Must be explicitly set to 'paid' after verifying Gemini Developer API billing tier.
     gemini_api_tier: str = "unverified"
+    gemini_music_model: str = "lyria-3.5"
     ollama_api_base: str = "http://localhost:11434"
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
