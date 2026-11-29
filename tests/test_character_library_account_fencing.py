@@ -164,7 +164,7 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         self.assertIn("do{", backup)
         self.assertIn("}while(cursor);", backup)
         self.assertIn("stableCharacterJson(cloudRow.reference_data||{})", backup)
-        self.assertIn("Локальная библиотека сохранена.", backup)
+        self.assertIn("локальные карточки и изображения не изменены", backup)
         self.assertIn("изображений прикреплено", backup)
 
     def test_character_backup_preserves_cloud_reference_manifest(self):
