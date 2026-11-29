@@ -160,6 +160,7 @@ class ImageEstimateRequest(BaseModel):
 
 class ImageGenerateRequest(ImageEstimateRequest):
     quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    quote_nonce: str = Field(min_length=36, max_length=36, pattern=r"^[0-9a-f-]{36}$")
     confirm_provider_charge: bool = False
 
 
