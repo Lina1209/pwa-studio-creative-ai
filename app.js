@@ -1216,6 +1216,21 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  // Local emotion cues for Kati's character animation; no separate telemetry.
+  const setKatiEmotion = (emotion = "neutral") => {
+    const stage = document.querySelector(".kati-stage");
+    if (!stage) return;
+    const allowed = ["neutral", "happy", "supportive", "curious", "surprised"];
+    stage.dataset.katiEmotion = allowed.includes(emotion) ? emotion : "neutral";
+  };
+  const inferKatiEmotion = text => {
+    const t = String(text || "").toLocaleLowerCase("ru-RU");
+    if (/(спасибо|благодар|ура|супер|класс|получилось|радост|счастлив|люблю)/.test(t)) return "happy";
+    if (/(груст|плохо|тяжело|одинок|страшно|больно|устал|не могу|плачу)/.test(t)) return "supportive";
+    if (/(почему|как|что такое|расскажи|интересно|идея|можно ли)/.test(t)) return "curious";
+    if (/(ого|вау|неожидан|вот это|удив)/.test(t)) return "surprised";
+    return "neutral";
+  };
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
@@ -1241,6 +1256,7 @@ const movieHistoryStyle = document.createElement("style");
       if (userSaveError) throw userSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("user", value);
+      setKatiEmotion(inferKatiEmotion(value));
       setKatiPresence("thinking", "Кати обдумывает ответ…");
       const { data: titleRow } = await supabaseClient.from("assistant_conversations")
         .select("title").eq("id", conversationId).eq("user_id", requestUserId).single();
@@ -1257,6 +1273,7 @@ const movieHistoryStyle = document.createElement("style");
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply);
+      setKatiEmotion(inferKatiEmotion(result.reply));
       setKatiPresence("answering", "Кати ответила · можно продолжать");
       await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
