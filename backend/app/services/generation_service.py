@@ -10,20 +10,29 @@ ALLOWED_KINDS = {"image", "video", "speech", "music", "sound_effect", "render"}
 ALLOWED_STATUSES = {"awaiting_confirmation", "queued", "processing", "succeeded", "failed", "cancelled"}
 
 
-def generation_capabilities() -> dict:
-    """Report the honest execution state; queue persistence is not provider execution."""
+def generation_capabilities(settings: Settings) -> dict:
+    """Report configured providers without claiming credentials have been live-tested."""
+    speech_configured = bool(
+        settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
+    )
+    studios = [
+        {"id": "speech", "label": "Генератор голоса", "job_kind": "speech",
+         "status": "ready" if speech_configured else "provider_not_configured"},
+        {"id": "music", "label": "Генератор музыки", "job_kind": "music", "status": "provider_not_configured"},
+        {"id": "sound_effect", "label": "Звуковые эффекты", "job_kind": "sound_effect", "status": "provider_not_configured"},
+        {"id": "image", "label": "Генератор изображений и аватаров", "job_kind": "image", "status": "provider_not_configured"},
+        {"id": "video", "label": "Видеогенератор", "job_kind": "video", "status": "provider_not_configured"},
+        {"id": "render", "label": "Сборка и рендер", "job_kind": "render", "status": "provider_not_configured"},
+    ]
     return {
-        "execution_enabled": False,
-        "provider_adapters_configured": False,
-        "message": "Заявки можно сохранять и подтверждать, но генераторы ещё не подключены к провайдерам.",
-        "studios": [
-            {"id": "speech", "label": "Генератор голоса", "job_kind": "speech", "status": "provider_not_configured"},
-            {"id": "music", "label": "Генератор музыки", "job_kind": "music", "status": "provider_not_configured"},
-            {"id": "sound_effect", "label": "Звуковые эффекты", "job_kind": "sound_effect", "status": "provider_not_configured"},
-            {"id": "image", "label": "Генератор изображений и аватаров", "job_kind": "image", "status": "provider_not_configured"},
-            {"id": "video", "label": "Видеогенератор", "job_kind": "video", "status": "provider_not_configured"},
-            {"id": "render", "label": "Сборка и рендер", "job_kind": "render", "status": "provider_not_configured"},
-        ],
+        "execution_enabled": speech_configured,
+        "provider_adapters_configured": speech_configured,
+        "message": (
+            "Синтез речи Gemini настроен по переменным сервера; реальный доступ проверяется только при запросе."
+            if speech_configured else
+            "Синтез речи ждёт серверный ключ Gemini и подключённое личное хранилище Supabase."
+        ),
+        "studios": studios,
     }
 
 
