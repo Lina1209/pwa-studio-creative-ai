@@ -40,6 +40,8 @@ declare
   v_replay jsonb;
   v_conflict jsonb;
   v_version bigint;
+  v_asset_version_before bigint;
+  v_asset_version_after bigint;
   v_manifest jsonb;
   v_attachment_status text;
   v_receipt_count bigint;
@@ -82,6 +84,9 @@ begin
     v_digest,128,'image/png',8,8
   );
 
+  select version into v_asset_version_before
+  from public.media_assets where id=v_asset_id and owner_id=v_owner;
+
   -- Fingerprint mismatch must leave the verified asset staged and the passport untouched.
   begin
     perform public.pwa_attach_character_reference_v1(
@@ -95,6 +100,10 @@ begin
   select version,reference_data into v_version,v_manifest
   from public.characters where id=v_character_id and owner_id=v_owner;
   select attachment_status into v_attachment_status
+  from public.media_assets where id=v_asset_id and owner_id=v_owner;
+  select version into v_asset_version_after
+  from public.media_assets where id=v_asset_id and owner_id=v_owner;
+  select version into v_asset_version_after
   from public.media_assets where id=v_asset_id and owner_id=v_owner;
   if v_version <> 1 or jsonb_array_length(v_manifest->'referenceImages') <> 0
      or v_attachment_status <> 'staged' then
@@ -123,7 +132,8 @@ begin
   from public.character_reference_attach_receipts
   where owner_id=v_owner and operation_id=v_attach_operation_id;
   if v_version <> 1 or jsonb_array_length(v_manifest->'referenceImages') <> 0
-     or v_attachment_status <> 'staged' or v_receipt_count <> 0 then
+     or v_attachment_status <> 'staged' or v_receipt_count <> 0
+     or v_asset_version_after <> v_asset_version_before then
     raise exception 'failed attachment did not roll back all four records';
   end if;
 
@@ -150,6 +160,7 @@ begin
      or v_manifest->'referenceImages'->0->>'slot_id' <> v_slot_id
      or v_manifest->'referenceImages'->0->>'asset_local_reference_id' <> v_local_reference_id
      or v_attachment_status <> 'attached'
+     or v_asset_version_after <> v_asset_version_before + 1
      or v_receipt_count <> 1 then
     raise exception 'successful attach did not atomically persist manifest, asset and receipt';
   end if;
