@@ -2052,6 +2052,7 @@ const movieHistoryStyle = document.createElement("style");
   const generationFeedback = $("#imageGenerationFeedback");
   const generationJobsList = $("#generationJobsList");
   const generationResult = $("#imageGenerationResult");
+  const generationKindNames = {image:"✧ Изображение",video:"▶ Видео",speech:"🗣 Озвучка",music:"♫ Музыка",sound_effect:"🔊 Звуковой эффект"};
   const generationStatusLabel = status => ({
     awaiting_confirmation: "Ожидает подтверждения",
     queued: "В очереди · провайдер не подключён",
@@ -2073,7 +2074,7 @@ const movieHistoryStyle = document.createElement("style");
       const top = document.createElement("div");
       top.className = "generation-job-top";
       const kind = document.createElement("b");
-      kind.textContent = job.kind === "image" ? "✧ Изображение" : String(job.kind || "Задание");
+      kind.textContent = generationKindNames[job.kind] || String(job.kind || "Задание");
       const status = document.createElement("span");
       status.className = "generation-job-status";
       status.textContent = generationStatusLabel(job.status);
@@ -2127,6 +2128,15 @@ const movieHistoryStyle = document.createElement("style");
   };
   if (imageGenerationForm) {
     imageGenerationForm.addEventListener("submit", async event => {
+      const generationKindSelect = $("#generationKind");
+      const generationPromptLabel = $("#generationPromptLabel");
+      const generationPromptPlaceholders = {image:"Опишите изображение",video:"Опишите видео и движение в кадре",speech:"Вставьте текст для озвучки или опишите голос",music:"Опишите музыку, жанр и настроение",sound_effect:"Опишите нужный звуковой эффект"};
+      generationKindSelect?.addEventListener("change", () => {
+        const selected = generationKindSelect.value;
+        if (generationPromptLabel) generationPromptLabel.textContent = generationPromptPlaceholders[selected] || "Опишите результат";
+        $("#imagePrompt").placeholder = selected==="speech" ? "Текст для озвучки, например: Добро пожаловать в нашу творческую студию…" : selected==="music" ? "Например: мягкая кинематографичная тема, фортепиано и струнные, спокойное вдохновляющее настроение…" : selected==="sound_effect" ? "Например: далёкий раскат грома, ветер в соснах и тихий дождь…" : selected==="video" ? "Например: камера медленно приближается к старому маяку на рассвете, туман движется над морем…" : "Например: кинематографичный кадр старого маяка на скалистом берегу…";
+      });
+
       event.preventDefault();
       if (!authSession?.access_token) {
         if (generationFeedback) generationFeedback.textContent = "Сначала войдите в аккаунт PWA Studio.";
@@ -2143,12 +2153,13 @@ const movieHistoryStyle = document.createElement("style");
       button.disabled = true;
       if (generationFeedback) generationFeedback.textContent = "Сохраняем задание в вашем аккаунте…";
       try {
+        const selectedKind = $("#generationKind")?.value || "image";
         const job = await apiRequest("/api/generation/jobs", { method: "POST", body: JSON.stringify({
-          kind: "image", prompt, project_id: projectRaw || null,
+          kind: selectedKind, prompt, project_id: projectRaw || null,
           settings: { style: $("#imageStyle").value, aspect_ratio: $("#imageAspect").value }
         }) });
-        if (generationResult) generationResult.textContent = "Запрос сохранён. До подтверждения платная генерация не запускается. Провайдер пока не подключён.";
-        if (generationFeedback) generationFeedback.textContent = "Задание сохранено. Ни один внешний генератор не вызывался и списания не было.";
+        if (generationResult) generationResult.textContent = "Запрос сохранён. До подтверждения платная генерация не запускается. Провайдер для выбранного типа пока не подключён.";
+        if (generationFeedback) generationFeedback.textContent = "Задание сохранено. Внешний генератор не вызывался и списания не было.";
         await loadGenerationJobs();
       } catch (error) {
         if (generationFeedback) generationFeedback.textContent = error.message;
