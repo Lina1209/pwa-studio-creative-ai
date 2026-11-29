@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- Feature-only attachment foundation checks. Runs only on disposable CI PostgreSQL.
 select set_config('pwa.test.owner_id', :'PWA_TEST_OWNER_ID', false);
