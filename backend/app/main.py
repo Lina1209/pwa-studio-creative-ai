@@ -115,7 +115,8 @@ def create_music_request(payload: MusicGenerateRequest, user: StudioUser = Depen
 def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.prompt)
-    return estimate_image(settings, payload.prompt, payload.aspect_ratio, payload.image_size)
+    return estimate_image(settings, payload.prompt, payload.aspect_ratio, payload.image_size,
+                          payload.reference_image_base64, payload.reference_image_mime)
 
 
 @app.post(f"{settings.api_prefix}/generation/image", status_code=201)
@@ -129,6 +130,7 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
     return generate_and_store_image(
         settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
         image_size=payload.image_size, quote_id=payload.quote_id,
+        reference_image_base64=payload.reference_image_base64, reference_image_mime=payload.reference_image_mime,
     )
 
 
