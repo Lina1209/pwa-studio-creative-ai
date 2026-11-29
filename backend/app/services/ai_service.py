@@ -31,6 +31,9 @@ def _provider_credentials(settings: Settings) -> tuple[str, str | None]:
         return settings.ai_model, settings.openai_api_key
     if provider == "deepseek":
         return settings.ai_model if settings.ai_model.startswith("deepseek/") else f"deepseek/{settings.ai_model}", settings.deepseek_api_key
+    if provider == "gemini":
+        model = settings.ai_model if settings.ai_model.startswith("gemini/") else f"gemini/{settings.ai_model}"
+        return model, settings.gemini_api_key
     if provider in {"anthropic", "claude"}:
         model = settings.ai_model if settings.ai_model.startswith("anthropic/") else f"anthropic/{settings.ai_model}"
         return model, settings.anthropic_api_key
