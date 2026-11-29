@@ -499,3 +499,41 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
     transition: none !important;
   }
 }
+
+
+/* Kati expression layer: small, inexpensive emotional cues on the existing SVG. */
+.kati-stage .kati-mouth,
+.kati-stage .kati-eyes,
+.kati-stage .kati-avatar-large {
+  transition: transform 220ms ease, opacity 220ms ease, filter 220ms ease;
+}
+.kati-stage[data-kati-state="answering"] .kati-avatar-large {
+  filter: drop-shadow(0 7px 15px rgba(145, 91, 225, .2));
+}
+.kati-stage[data-kati-state="answering"] .kati-smile {
+  stroke-width: 4.8;
+  transform: scale(1.06);
+  transform-origin: center;
+}
+.kati-stage[data-kati-state="thinking"] .kati-eyes {
+  transform: translateY(-1px) rotate(-3deg);
+}
+.kati-stage[data-kati-state="listening"] .kati-avatar-large {
+  filter: drop-shadow(0 0 12px rgba(125, 190, 255, .32));
+}
+.kati-stage[data-kati-state="error"] .kati-avatar-large {
+  filter: saturate(.82);
+}
+.kati-stage[data-kati-state="error"] .kati-smile {
+  opacity: .45;
+}
+.kati-stage[data-kati-state="idle"] .kati-avatar-large {
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kati-stage .kati-mouth,
+  .kati-stage .kati-eyes,
+  .kati-stage .kati-avatar-large {
+    transition: none !important;
+  }
+}
