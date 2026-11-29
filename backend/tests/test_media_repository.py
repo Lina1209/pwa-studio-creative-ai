@@ -138,7 +138,7 @@ class CharacterMediaAssetListTests(unittest.TestCase):
     def test_list_rejects_duplicate_asset_ids(self, get):
         row = {
             "id": ASSET, "owner_id": OWNER, "character_id": CHARACTER,
-            "status": "ready",
+            "status": "ready", "attachment_status": "staged", "attached_at": None,
         }
         get.return_value = [row, row]
         with self.assertRaises(HTTPException) as caught:
@@ -151,7 +151,8 @@ class CharacterMediaAssetListTests(unittest.TestCase):
         row = {
             "id": ASSET, "owner_id": OWNER, "character_id": CHARACTER,
             "local_reference_id": reference_id, "file_name": "hero.png",
-            "file_type": "image/png", "status": "ready", "size_bytes": 27,
+            "file_type": "image/png", "status": "ready",
+            "attachment_status": "staged", "attached_at": None, "size_bytes": 27,
             "content_sha256": "a" * 64, "width": 3, "height": 3,
         }
         get.return_value = [row, {**row, "id": PROJECT}]
@@ -267,6 +268,7 @@ class CharacterMediaBulkCatalogTests(unittest.TestCase):
             "id": ASSET, "owner_id": OWNER, "character_id": CHARACTER,
             "local_reference_id": "55555555-5555-4555-8555-555555555555-66666666-6666-4666-8666-666666666666",
             "file_name": "hero.png", "file_type": "image/png", "status": "ready",
+            "attachment_status": "attached", "attached_at": "now",
             "size_bytes": 27, "content_sha256": "a" * 64, "width": 3, "height": 3,
         }
         get.return_value = [row, {**row, "id": PROJECT}]
