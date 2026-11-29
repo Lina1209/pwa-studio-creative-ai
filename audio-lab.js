@@ -57,6 +57,7 @@
 
   const showPreview = (blob, name) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (mixPreviewUrl) URL.revokeObjectURL(mixPreviewUrl);
     previewUrl = URL.createObjectURL(blob);
     preview.src = previewUrl;
     preview.hidden = false;
@@ -258,6 +259,123 @@
       }catch(error){document.querySelector("#audioStoryResultStatus").textContent="Не удалось перенести проект: "+error.message}
     });
   }
+
+  // Local multitrack mixer: decode, gain-stage, render and export PCM WAV without uploading source files.
+  let mixPreviewUrl = null;
+  const mixStatus = $("#mixStatus");
+  const mixRenderButton = $("#mixRenderButton");
+  const mixTracks = [
+    {key:"Voice", file:"#mixVoiceFile", volume:"#mixVoiceVolume", mute:"#mixVoiceMute", output:"#mixVoiceVolumeValue"},
+    {key:"Music", file:"#mixMusicFile", volume:"#mixMusicVolume", mute:"#mixMusicMute", output:"#mixMusicVolumeValue"},
+    {key:"Effects", file:"#mixEffectsFile", volume:"#mixEffectsVolume", mute:"#mixEffectsMute", output:"#mixEffectsVolumeValue"}
+  ];
+  mixTracks.forEach(track => {
+    $(track.volume)?.addEventListener("input", () => {
+      const output = $(track.output);
+      if (output) output.textContent = $(track.volume).value + "%";
+    });
+  });
+  const encodeWav = (audioBuffer) => {
+    const channels = Math.min(2, audioBuffer.numberOfChannels);
+    const frames = audioBuffer.length;
+    const bytesPerSample = 2;
+    const dataSize = frames * channels * bytesPerSample;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const writeText = (offset, value) => {
+      for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+    };
+    writeText(0, "RIFF"); view.setUint32(4, 36 + dataSize, true);
+    writeText(8, "WAVE"); writeText(12, "fmt "); view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+    view.setUint32(24, audioBuffer.sampleRate, true);
+    view.setUint32(28, audioBuffer.sampleRate * channels * bytesPerSample, true);
+    view.setUint16(32, channels * bytesPerSample, true); view.setUint16(34, 16, true);
+    writeText(36, "data"); view.setUint32(40, dataSize, true);
+    const channelData = Array.from({length:channels}, (_, i) => audioBuffer.getChannelData(i));
+    let offset = 44;
+    for (let frame = 0; frame < frames; frame++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const sample = Math.max(-1, Math.min(1, channelData[channel][frame]));
+        view.setInt16(offset, sample < 0 ? sample * 32768 : sample * 32767, true);
+        offset += 2;
+      }
+    }
+    return new Blob([buffer], {type:"audio/wav"});
+  };
+  mixRenderButton?.addEventListener("click", async () => {
+    const selected = mixTracks.map(track => ({...track, file:$(track.file)?.files?.[0]})).filter(track => track.file);
+    if (!selected.length) { if (mixStatus) mixStatus.textContent = "Сначала добавьте хотя бы одну аудиодорожку."; return; }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const OfflineContextClass = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!AudioContextClass || !OfflineContextClass) {
+      if (mixStatus) mixStatus.textContent = "Этот браузер не поддерживает локальное микширование. Попробуйте Chrome или другой современный браузер.";
+      return;
+    }
+    mixRenderButton.disabled = true;
+    if (mixStatus) mixStatus.textContent = "Читаем и подготавливаем аудиодорожки…";
+    let decodeContext;
+    try {
+      decodeContext = new AudioContextClass();
+      const decoded = [];
+      for (const track of selected) {
+        const bytes = await track.file.arrayBuffer();
+        const audio = await decodeContext.decodeAudioData(bytes.slice(0));
+        decoded.push({track, audio});
+      }
+      const duration = Math.max(...decoded.map(item => item.audio.duration));
+      const sampleRate = Number($("#mixSampleRate")?.value || 44100);
+      const frameCount = Math.ceil(duration * sampleRate);
+      const offline = new OfflineContextClass(2, frameCount, sampleRate);
+      const compressor = offline.createDynamicsCompressor();
+      compressor.threshold.value = -1;
+      compressor.knee.value = 0;
+      compressor.ratio.value = 12;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.22;
+      compressor.connect(offline.destination);
+      decoded.forEach(({track, audio}) => {
+        const source = offline.createBufferSource();
+        source.buffer = audio;
+        const gain = offline.createGain();
+        gain.gain.value = $(track.mute)?.checked ? 0 : Number($(track.volume)?.value || 100) / 100;
+        source.connect(gain);
+        gain.connect(compressor);
+        source.start(0);
+      });
+      if (mixStatus) mixStatus.textContent = "Сводим " + decoded.length + " дорожки…";
+      const rendered = await offline.startRendering();
+      const wav = encodeWav(rendered);
+      if (mixPreviewUrl) URL.revokeObjectURL(mixPreviewUrl);
+      mixPreviewUrl = URL.createObjectURL(wav);
+      const player = $("#mixResultPlayer");
+      const download = $("#mixDownloadLink");
+      const card = $("#mixResultCard");
+      if (player) { player.src = mixPreviewUrl; player.load(); }
+      if (download) download.href = mixPreviewUrl;
+      if (card) card.hidden = false;
+      const meta = $("#mixResultMeta");
+      if (meta) meta.textContent = "WAV · 16-bit PCM · " + sampleRate / 1000 + " кГц · " + Math.round(wav.size / 1024) + " КБ · " + Math.floor(duration / 60) + ":" + String(Math.floor(duration % 60)).padStart(2,"0");
+      if (mixStatus) mixStatus.textContent = "✓ Микс готов. Исходные файлы остались на устройстве; экспорт создан локально.";
+    } catch (error) {
+      if (mixStatus) mixStatus.textContent = "Не удалось собрать микс. Проверьте формат файлов и свободную память устройства.";
+    } finally {
+      if (decodeContext) decodeContext.close().catch(() => {});
+      mixRenderButton.disabled = false;
+    }
+  });
+  $("#mixClearButton")?.addEventListener("click", () => {
+    mixTracks.forEach(track => {
+      const file = $(track.file);
+      if (file) file.value = "";
+    });
+    if (mixPreviewUrl) URL.revokeObjectURL(mixPreviewUrl);
+    mixPreviewUrl = null;
+    const player = $("#mixResultPlayer");
+    if (player) { player.pause(); player.removeAttribute("src"); player.load(); }
+    if ($("#mixResultCard")) $("#mixResultCard").hidden = true;
+    if (mixStatus) mixStatus.textContent = "Дорожки очищены. Выберите новые аудиофайлы.";
+  });
 
   window.addEventListener("beforeunload", () => {
     mediaStream?.getTracks().forEach((track) => track.stop());
