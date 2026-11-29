@@ -29,6 +29,19 @@ class MusicQuoteTests(unittest.TestCase):
         second = estimate_music(settings, "A calm acoustic guitar theme for a quiet morning.", "lyria-3.5")
         self.assertNotEqual(first["quote_id"], second["quote_id"])
 
+    @patch("app.services.music_service._rest", return_value=[{"id": "already-used"}])
+    @patch("app.services.music_service.create_generation_job")
+    def test_replayed_quote_is_rejected_before_provider_call(self, create_job, rest):
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        quote = estimate_music(settings, "A cinematic orchestral theme for a fantasy film.", "lyria-3.5")
+        with self.assertRaises(HTTPException) as raised:
+            generate_and_store_music(settings, "00000000-0000-0000-0000-000000000001",
+                                     prompt="A cinematic orchestral theme for a fantasy film.",
+                                     model="lyria-3.5", quote_id=quote["quote_id"])
+        self.assertEqual(raised.exception.status_code, 409)
+        create_job.assert_not_called()
+
     @patch("app.services.music_service._rest", return_value=[{"id": "1"}, {"id": "2"}, {"id": "3"}])
     @patch("app.services.music_service.create_generation_job")
     def test_daily_limit_blocks_fourth_music_request(self, create_job, rest):
