@@ -1186,6 +1186,7 @@ const movieHistoryStyle = document.createElement("style");
       });
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
+      if (runId !== katiRealtimeRunId) return;
       const answerResponse = await fetch(getApiBase() + "/api/voice/realtime-session", {
         method: "POST",
         headers: { Authorization: "Bearer " + authSession.access_token, "Content-Type": "application/sdp" },
