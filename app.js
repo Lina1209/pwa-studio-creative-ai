@@ -2208,7 +2208,7 @@ const movieHistoryStyle = document.createElement("style");
         name.textContent = capabilityNames[studio.id] || studio.label || studio.id || "Генератор";
         const state = document.createElement("span");
         state.className = "capability-state";
-        state.textContent = studio.status === "ready" ? "Доступен" :
+        state.textContent = studio.status === "ready" ? "Настроен · проверка при запросе" :
           studio.status === "provider_not_configured" ? "Ожидает подключения" :
           studio.status === "coming_soon" ? "В планах" : "Статус уточняется";
         item.append(name, state);
