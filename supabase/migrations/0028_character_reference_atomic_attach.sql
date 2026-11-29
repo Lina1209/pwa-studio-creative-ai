@@ -301,6 +301,7 @@ begin
   update public.media_assets
   set attachment_status='attached',
       attached_at=clock_timestamp(),
+      version=version+1,
       attachment_operation_id=p_operation_id
   where id=v_new_asset_id and owner_id=p_owner_id
     and character_id=p_character_id and local_reference_id=p_asset_local_reference_id
