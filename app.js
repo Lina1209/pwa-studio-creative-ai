@@ -2729,6 +2729,7 @@ const movieHistoryStyle = document.createElement("style");
       try {
         imageVersionGroups = await apiRequest("/api/media/image-version-groups");
         renderImageVersionGroups();
+        renderSavedImages();
       } catch (error) {
         if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось загрузить историю работ.";
       }
