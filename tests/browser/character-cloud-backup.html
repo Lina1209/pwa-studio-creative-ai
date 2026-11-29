@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Character cloud backup browser tests</title></head>
+<body><pre id="results">running</pre>
+<script src="../../character-cloud-restore.js"></script>
+<script src="../../character-media-transfer.js"></script>
+<script>
+(async()=>{
+  const out=document.querySelector("#results"),lines=[];
+  const pass=(name)=>lines.push("PASS "+name);
+  const assert=(condition,message)=>{if(!condition)throw new Error(message);};
+  const ownerA="11111111-1111-4111-8111-111111111111";
+  const ownerB="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const character="22222222-2222-4222-8222-222222222222";
+  const ref1="33333333-3333-4333-8333-333333333333";
+  const ref2="44444444-4444-4444-8444-444444444444";
+  const slot1="55555555-5555-4555-8555-555555555555";
+  const slot2="66666666-6666-4666-8666-666666666666";
+  const digest1="1".repeat(64),digest2="2".repeat(64);
+  const blobs=new Map([[ref1,new Blob(["first image"],{type:"image/png"})],[ref2,new Blob(["second image"],{type:"image/png"})]]);
+  const makeState=()=>({owner:ownerA,version:1,assets:new Map(),manifest:[],calls:[],failSecondOnce:false,loseFirstAttachOnce:false,switchOwnerAfterUpload:false,uploadCount:0,attachCount:0});
+  const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
+  const createAdapter=state=>globalThis.PWACharacterMediaTransfer.createCharacterMediaTransferAdapter({
+    apiBase:"https://api.example.test",
+    getAccessToken:()=>"test-token",
+    getOwnerId:()=>state.owner,
+    getContextVersion:()=>state.owner===ownerA?1:2,
+    isCurrent:(id,version)=>id===state.owner&&version===(state.owner===ownerA?1:2),
+    fetchImpl:async(url,init)=>{
+      const path=new URL(url).pathname,method=init.method||"GET";
+      state.calls.push(method+" "+path);
+      if(method==="POST"&&path.endsWith("/references")){
+        const form=init.body,localReferenceId=form.get("local_reference_id");
+        const assetId=localReferenceId===ref1?"77777777-7777-4777-8777-777777777777":"88888888-8888-4888-8888-888888888888";
+        const blob=form.get("file"),digest=localReferenceId===ref1?digest1:digest2;
+        state.assets.set(localReferenceId,{id:assetId,character_id:character,local_reference_id:localReferenceId,file_type:blob.type,size_bytes:blob.size,content_sha256:digest,width:8,height:8,status:"pending_upload",attachment_status:"staged"});
+        state.uploadCount++;
+        if(state.switchOwnerAfterUpload){state.owner=ownerB;state.switchOwnerAfterUpload=false;}
+        return json({asset:state.assets.get(localReferenceId),verification:"pending"});
+      }
+      if(method==="GET"&&path.endsWith("/references")){
+        for(const asset of state.assets.values())if(asset.status==="pending_upload")asset.status="ready";
+        return json([...state.assets.values()]);
+      }
+      if(method==="POST"&&path.endsWith("/references/attach")){
+        const body=JSON.parse(init.body),local=body.asset_local_reference_id;
+        if(state.failSecondOnce&&local===ref2){state.failSecondOnce=false;return json({detail:"temporary failure"},503);}
+        const asset=state.assets.get(local);
+        assert(asset&&asset.status==="ready","only verified assets may attach");
+        if(!state.manifest.some(x=>x.asset_local_reference_id===local)){
+          state.version++;
+          state.manifest.push({slot_id:body.slot_id,asset_local_reference_id:local,name:body.display_name,type:body.expected_file_type});
+          asset.attachment_status="attached";
+        }
+        state.attachCount++;
+        if(state.loseFirstAttachOnce&&local===ref1){state.loseFirstAttachOnce=false;throw new TypeError("simulated lost response after server commit");}
+        return json({character_id:character,character_version:state.version,slot_id:body.slot_id,asset_local_reference_id:local,asset_id:asset.id,attachment_status:"attached",operation_id:body.operation_id,receipt_id:"99999999-9999-4999-8999-999999999999"});
+      }
+      throw new Error("Unexpected request "+method+" "+path);
+    }
+  });
+  const descriptors=[
+    {slot_id:slot1,asset_local_reference_id:ref1,name:"front.png",type:"image/png"},
+    {slot_id:slot2,asset_local_reference_id:ref2,name:"side.png",type:"image/png"}
+  ];
+  const runPass=async(state)=>{
+    const adapter=createAdapter(state);
+    const plan=globalThis.PWACharacterCloudRestore.validateStableReferenceManifest(state.manifest,descriptors);
+    for(const addition of plan.additions){
+      const blob=blobs.get(addition.assetLocalReferenceId);
+      const uploaded=await adapter.uploadAsset({characterId:character,localReferenceId:addition.assetLocalReferenceId,fileName:addition.name,blob});
+      const verified=await adapter.waitForReady({characterId:character,assetId:uploaded.assetId,localReferenceId:addition.assetLocalReferenceId,expectedSha256:uploaded.sha256,expectedSizeBytes:uploaded.sizeBytes,expectedMimeType:uploaded.mimeType,timeoutMs:1000,pollIntervalMs:100});
+      await adapter.attachAsset({characterId:character,expectedCharacterVersion:state.version,slotId:addition.slotId,assetLocalReferenceId:addition.assetLocalReferenceId,operationId:crypto.randomUUID(),expectedSha256:verified.sha256,expectedSizeBytes:verified.sizeBytes,expectedMimeType:verified.mimeType,displayName:addition.name});
+    }
+  };
+  try{
+    const partial=makeState();partial.failSecondOnce=true;
+    try{await runPass(partial);throw new Error("second attachment should fail");}catch(e){assert(/HTTP 503/.test(e.message),"unexpected partial failure: "+e.message);}
+    assert(partial.manifest.length===1&&partial.manifest[0].asset_local_reference_id===ref1,"first attachment must remain committed");
+    assert(partial.assets.get(ref2).attachment_status==="staged","failed second image must remain staged");
+    await runPass(partial);
+    assert(partial.manifest.length===2&&partial.assets.get(ref2).attachment_status==="attached","retry must finish remaining image");
+    assert(partial.uploadCount===3,"retry should re-upload only the unfinished image");
+    pass("partial attachment is preserved and retry uploads only the remaining image");
+
+    const lost=makeState();lost.loseFirstAttachOnce=true;
+    try{await runPass(lost);throw new Error("lost response should reject");}catch(e){assert(/lost response/.test(e.message),"unexpected lost-response failure: "+e.message);}
+    assert(lost.manifest.length===1&&lost.assets.get(ref1).attachment_status==="attached","server commit must survive lost response");
+    const before=lost.uploadCount;
+    await runPass(lost);
+    assert(lost.manifest.length===2,"retry should attach the remaining image");
+    assert(lost.uploadCount===before+1,"already attached image must not be uploaded again");
+    pass("lost attach response is recovered from the cloud manifest without duplicating the committed image");
+
+    const switched=makeState();switched.switchOwnerAfterUpload=true;
+    try{await runPass(switched);throw new Error("account switch should abort");}catch(e){assert(/Account changed/.test(e.message),"unexpected account-switch result: "+e.message);}
+    assert(switched.owner===ownerB,"test must switch to the second account");
+    assert(switched.calls.filter(x=>x.includes("/references/attach")).length===0,"no attach request may run after account switch");
+    assert(switched.calls.filter(x=>x.includes("GET")&&x.endsWith("/references")).length===0,"no verification request may run after account switch");
+    pass("account switch fences verification and attachment requests");
+    out.textContent=lines.join("\n");document.documentElement.dataset.testResult="passed";
+  }catch(error){out.textContent=lines.join("\n")+"\nFAIL "+error.stack;document.documentElement.dataset.testResult="failed";}
+})();
+</script></body></html>
