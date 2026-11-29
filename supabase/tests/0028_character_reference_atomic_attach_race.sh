@@ -32,7 +32,7 @@ select (public.pwa_create_character_idempotent(
 ))->>'id';
 SQL
   )"
-  psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+  psql "$DISPOSABLE_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 \
     -v owner_id="$PWA_TEST_OWNER_ID" -v character_id="$character_id" \
     -v local_id="$local_id" -v asset_id="$asset_id" \
     -v object_id="$object_id" -v upload_op="$upload_op" <<'SQL'
