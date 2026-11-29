@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Server-only Gemini Developer API credentials for speech synthesis.
     gemini_api_key: str | None = None
     gemini_tts_model: str = "gemini-3.8-flash-tts"
+    # Must be explicitly set to 'paid' after verifying Gemini Developer API billing tier.
+    gemini_api_tier: str = "unverified"
     ollama_api_base: str = "http://localhost:11434"
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
