@@ -1,6 +1,6 @@
 # PWA Studio — implementation roadmap and status
 
-Last reviewed: 2026-11-21
+Last reviewed: 2026-11-29
 
 For the complete product vision, platform rules, prohibited-content taxonomy, filters, bans, appeals, privacy/security requirements, rights/consent, testing strategy, and phased plan, see [ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md](./ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md).
 
@@ -18,6 +18,14 @@ This document is the working source of truth for the next implementation stages.
 - AI Companion history is connected to Supabase; a new conversation and both messages were visible after a browser refresh on 2026-11-21. RLS owner policies are present; logout/login, account-switch behavior, and two-account isolation still require end-to-end verification.
 - Mini Movie Studio has a local-first cloud sync implementation in `app.js`. Migration `0005_cloud_projects_and_storage.sql` was applied to live Supabase; `public.projects` and the private `studio-media` bucket were verified. A test movie row was independently confirmed in Supabase and remained visible after browser refresh. Cross-device persistence, conflict behavior, and deletion synchronization still require verification.
 - Audio Studio has a navigable UI and local microphone/file preview only. It does not yet upload media or call speech/music generation services.
+
+## Kati assistant and guest access (2026-11-29)
+
+- PR #27, `feature/kati-russian-live-assistant`, was merged into `main`. It adds the Russian-language Kati persona, the assistant screen and character states, and the existing authenticated chat integration. The dedicated GitHub Actions run for the PR head completed successfully.
+- The merge and CI result do **not** prove that the static frontend and Render backend have both been deployed. Follow the release steps in [KATI_ASSISTANT_LAUNCH.md](./KATI_ASSISTANT_LAUNCH.md) and verify a real signed-in conversation plus persisted history before calling the launch complete.
+- Guest chat remains a separate draft in PR #25 (`feature/kati-guest-chat-foundation`). It requires enabling Supabase Anonymous Sign-Ins, applying migration `0014_guest_chat_rate_limits.sql`, and deploying/testing the backend. The migration has not been verified against the live database; do not enable the guest entry point yet.
+- PR #26 (`feature/studio-generators-foundation`) is a draft stacked on PR #25. It adds an authenticated capabilities endpoint and explicit provider-not-configured states. No speech, music, image, video, avatar, or rendering provider worker is connected by this change.
+- Keep PR #25 and PR #26 unmerged and undeployed until their dependency chain, CI checks, Supabase setup, ownership/RLS, and end-to-end acceptance tests are verified.
 
 ## Creative generation platform foundation (2026-11-29)
 
