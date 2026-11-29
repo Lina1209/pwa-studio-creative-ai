@@ -58,3 +58,10 @@ Before enabling this in production:
 4. Make one authenticated chat or prompt request, then inspect the new row in Supabase Table Editor. Verify user, endpoint, model, token counts and cost fields.
 
 This phase only measures usage. It does not create wallets, deduct credits, charge users, or change plans. Rows are accessible only to the server-side service role because RLS is enabled and no client policies are granted.
+
+
+## Gemini speech adapter preparation
+
+The backend has server-only settings for `GEMINI_API_KEY` and `GEMINI_TTS_MODEL` (default `gemini-3.8-flash-tts`). The adapter is not yet exposed as a public endpoint and cannot be triggered by the browser. Do not put a real key in this repository, `.env.example`, frontend code, or chat. Configure the key only in the backend host's secret environment after confirming Gemini Developer API access and billing/quota for the selected project. A paid consumer subscription alone does not guarantee API access.
+
+The next release gate is an authenticated estimate-and-confirm flow, per-user quotas, private audio storage, usage metering and worker execution. The TTS model and pricing must be checked against Google's current [speech generation guide](https://ai.google.dev/gemini-api/docs/speech-generation) and [pricing page](https://ai.google.dev/gemini-api/docs/pricing) before activation.
