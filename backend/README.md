@@ -8,7 +8,7 @@ FastAPI backend for PWA Studio — Creative AI.
 - `GET /api/health` — safe health/configuration status (never returns secrets)
 - `GET /api/auth/me` — validates a Supabase access token and returns the server-assigned role
 - `GET /api/admin/me` — owner-only authorization check
-- `POST /api/chat` — authenticated Studio Кати; text safety checks run before provider calls
+- `POST /api/chat` — authenticated чат Кати; text safety checks run before provider calls
 - `POST /api/prompts` — authenticated prompt generation; text safety checks run before provider calls
 
 ## Accounts and roles
