@@ -200,6 +200,11 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <button class="secondary-button full-button" id="refreshGenerationJobs" type="button">Обновить мои задания</button>
     </div>
   </div>
+  <section class="panel saved-images-panel" aria-labelledby="savedImagesHeading">
+    <div class="result-head"><div><b id="savedImagesHeading">Мои изображения</b><p class="helper-text">Личная галерея сохранённых генераций. Доступна только после входа в ваш аккаунт.</p></div><button class="secondary-button" id="refreshSavedImages" type="button">↻ Обновить</button></div>
+    <p id="savedImagesStatus" class="helper-text" role="status" aria-live="polite">Загрузка личной галереи…</p>
+    <div id="savedImagesGrid" class="saved-images-grid"><p class="helper-text">Загружаем изображения…</p></div>
+  </section>
   <div class="generation-layout video-generation-layout">
     <form class="panel generation-form" id="videoGenerationForm">
       <div class="generation-kicker">✦ GEMINI OMNI FLASH · VIDEO LAB</div>
@@ -610,6 +615,11 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     .auth-form .primary-button{width:100%;justify-content:center;margin-top:12px}.auth-link{color:#c7a9ff;padding:10px;font-size:13px}
     .auth-feedback{min-height:24px;margin:12px 0 0!important;font-size:13px}.profile{cursor:default}
     @media(max-width:480px){.auth-card{padding:23px 19px}.auth-card h1{font-size:24px}.backend-pill{display:none}.auth-top-button{padding:7px 8px;font-size:11px}}
+  </style>
+
+
+  <style>
+    .saved-images-panel{margin-top:18px}.saved-images-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:12px}.saved-image-card{min-width:0;overflow:hidden;border:1px solid rgba(170,140,255,.2);border-radius:14px;background:rgba(120,90,170,.07)}.saved-image-card img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#171426}.saved-image-details{display:grid;gap:7px;padding:10px}.saved-image-details p{margin:0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.saved-image-details small{color:var(--muted,#aaa);font-size:11px}.saved-image-details a{justify-content:center;font-size:12px;padding:8px}
   </style>
 
   <button class="kati-float" type="button" data-go="assistant" aria-label="Позвать Кати"><span>✦</span><b>Кати</b></button>

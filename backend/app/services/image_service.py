@@ -209,3 +209,40 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         if isinstance(exc, httpx.HTTPStatusError):
             raise HTTPException(status_code=502, detail="Не удалось загрузить или зарегистрировать изображение.") from exc
         raise HTTPException(status_code=502, detail="Не удалось завершить генерацию изображения.") from exc
+
+def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> list[dict]:
+    """Return only the caller's image metadata with short-lived private playback URLs."""
+    rows = _rest(settings, "GET", "media_assets", params={
+        "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "bucket_id": "eq.studio-media",
+        "select": "id,generation_job_id,object_path,mime_type,file_size_bytes,metadata,created_at",
+        "order": "created_at.desc", "limit": str(max(1, min(limit, 60))),
+    }) or []
+    results = []
+    for row in rows:
+        path = row.get("object_path")
+        if not isinstance(path, str) or not path.startswith(f"{owner_id}/images/"):
+            continue
+        try:
+            url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/studio-media/{path}"
+            with httpx.Client(timeout=15.0) as client:
+                response = client.post(url, json={"expiresIn": 1800}, headers=_headers(settings))
+                response.raise_for_status()
+                signed = response.json()
+            signed_path = signed.get("signedURL") or signed.get("signedUrl")
+            if not isinstance(signed_path, str) or not signed_path:
+                continue
+            image_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
+        except (httpx.HTTPError, ValueError):
+            continue
+        metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+        results.append({
+            "id": row["id"], "generation_job_id": row.get("generation_job_id"),
+            "image_url": image_url, "mime_type": row.get("mime_type"),
+            "file_size_bytes": row.get("file_size_bytes"),
+            "prompt": metadata.get("prompt", ""),
+            "aspect_ratio": metadata.get("aspect_ratio"),
+            "image_size": metadata.get("image_size"),
+            "created_at": row.get("created_at"),
+        })
+    return results
