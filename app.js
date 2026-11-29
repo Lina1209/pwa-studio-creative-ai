@@ -1082,11 +1082,16 @@ const movieHistoryStyle = document.createElement("style");
   let katiRealtimeBusy = false;
   let katiRealtimeActive = false;
   let katiRealtimeRunId = 0;
+  let katiRealtimeTimeout = null;
   const setKatiRealtimeStatus = message => {
     if (katiRealtimeNote) katiRealtimeNote.textContent = message;
   };
   const stopKatiRealtime = (message = "Голосовой разговор завершён. Микрофон выключен.") => {
     katiRealtimeRunId += 1;
+    if (katiRealtimeTimeout) {
+      window.clearTimeout(katiRealtimeTimeout);
+      katiRealtimeTimeout = null;
+    }
     katiRealtimeActive = false;
     if (katiRealtimeChannel) {
       try { katiRealtimeChannel.close(); } catch {}
@@ -1194,6 +1199,9 @@ const movieHistoryStyle = document.createElement("style");
       await peer.setRemoteDescription({ type: "answer", sdp: answerSdp });
       if (runId !== katiRealtimeRunId) return;
       katiRealtimeActive = true;
+      katiRealtimeTimeout = window.setTimeout(() => {
+        stopKatiRealtime("Десятиминутный сеанс завершён. Микрофон выключен; при необходимости начните новый разговор.");
+      }, 10 * 60 * 1000);
       if (katiRealtimeButton) {
         katiRealtimeButton.disabled = false;
         katiRealtimeButton.textContent = "■ Завершить разговор";
