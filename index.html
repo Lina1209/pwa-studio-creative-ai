@@ -169,23 +169,30 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <div class="page-heading"><div class="eyebrow">YOUR ASSETS · AI IMAGE LAB</div><h1>Медиатека и <span class="gradient-text">генерация</span></h1><p>Подготовьте изображение для фильма, персонажа или отдельной сцены. Все запросы сохраняются в вашем аккаунте.</p></div>
   <div class="generation-layout">
     <form class="panel generation-form" id="imageGenerationForm">
-      <div class="generation-kicker">✦ IMAGE GENERATOR · ПЕРВЫЙ ЭТАП</div>
-      <h2>Создать изображение</h2>
-      <label for="imagePrompt">Что должно быть на изображении?</label>
-      <textarea id="imagePrompt" rows="5" maxlength="12000" required placeholder="Например: кинематографичный кадр старого маяка на скалистом берегу, ранний туман, мягкий золотой рассвет, реалистичная живопись..."></textarea>
+      <div class="generation-kicker">✦ GEMINI 3.1 FLASH IMAGE · NANO BANANA 2</div>
+      <h2>Генератор изображений и аватаров</h2>
+      <p class="helper-text">Создавайте персонажей, портреты, обложки и кадры для фильмов. Ключ Gemini хранится только на сервере.</p>
+      <label for="imagePrompt">Опишите изображение или персонажа</label>
+      <textarea id="imagePrompt" rows="7" maxlength="3000" required placeholder="Опишите внешность, одежду, позу, настроение, фон и художественный стиль."></textarea>
       <div class="generation-fields">
-        <div><label for="imageStyle">Стиль</label><select id="imageStyle"><option value="cinematic">Кинематографичный</option><option value="photorealistic">Фотореализм</option><option value="illustration">Иллюстрация</option><option value="concept-art">Концепт-арт</option><option value="watercolor">Акварель</option><option value="anime">Аниме</option></select></div>
-        <div><label for="imageAspect">Формат кадра</label><select id="imageAspect"><option value="16:9">16:9 — фильм</option><option value="1:1">1:1 — квадрат</option><option value="9:16">9:16 — вертикальный</option><option value="4:3">4:3 — классический</option></select></div>
+        <div><label for="imageStyle">Визуальный стиль</label><select id="imageStyle"><option value="cinematic portrait">Кинематографичный портрет</option><option value="photorealistic">Фотореализм</option><option value="stylized 3D animation">Объёмная 3D-анимация</option><option value="editorial illustration">Авторская иллюстрация</option><option value="concept art">Концепт-арт</option><option value="watercolor painting">Акварель</option><option value="anime illustration">Аниме</option></select></div>
+        <div><label for="imageAspect">Формат</label><select id="imageAspect"><option value="1:1">1:1 — аватар</option><option value="3:4">3:4 — портрет</option><option value="9:16">9:16 — вертикальный</option><option value="16:9">16:9 — обложка</option><option value="4:3">4:3 — классический</option></select></div>
+        <div><label for="imageSize">Разрешение</label><select id="imageSize"><option value="1K">1K — стандартное</option><option value="2K">2K — высокое</option></select></div>
       </div>
-      <label for="imageProjectId">ID проекта (необязательно)</label>
-      <input id="imageProjectId" type="text" maxlength="36" placeholder="UUID проекта из облачного хранилища">
-      <button class="primary-button" id="prepareImageJob" type="submit">Подготовить запрос <span>→</span></button>
-      <p class="helper-text" id="imageGenerationFeedback" role="status">Сейчас доступно сохранение и подтверждение задания. Сервис генерации и расчёт стоимости ещё не подключены; платный запрос не отправляется.</p>
+      <div class="generation-actions">
+        <button class="secondary-button" id="estimateImageCost" type="button">Рассчитать стоимость</button>
+        <button class="primary-button" id="generateImageNow" type="button" disabled>Создать изображение <span>✦</span></button>
+      </div>
+      <label class="generation-consent"><input id="confirmImageCharge" type="checkbox"> Я подтверждаю возможную оплату Google Gemini за одну генерацию.</label>
+      <p class="helper-text" id="imageQuote" role="status">Сначала получите оценку. Внешний запрос и списание не выполняются до отдельного подтверждения.</p>
+      <p class="helper-text" id="imageGenerationFeedback" role="status">Генерация доступна только после настройки серверного Gemini API, платного уровня и личного хранилища.</p>
     </form>
     <div class="panel generation-preview">
-      <div class="result-head"><b>Ваше изображение</b><span class="draft-badge">ОЖИДАЕТ ПРОВАЙДЕРА</span></div>
-      <div class="generation-preview-art" aria-hidden="true"><span>✧</span><small>YOUR IDEA<br>WILL BECOME AN IMAGE</small></div>
-      <div id="imageGenerationResult" class="generation-result" aria-live="polite">После подключения провайдера здесь появится результат генерации. Пока здесь отображаются ваши задания.</div>
+      <div class="result-head"><b>Ваше изображение</b><span class="draft-badge" id="imageResultBadge">ОЖИДАЕТ ЗАПРОСА</span></div>
+      <div class="generation-preview-art" id="imagePlaceholder" aria-hidden="true"><span>✧</span><small>YOUR CHARACTER<br>YOUR VISUAL STORY</small></div>
+      <img id="imageGeneratedPreview" class="generated-image-preview" alt="Созданное изображение" hidden>
+      <a id="imageDownloadLink" class="secondary-button full-button" download="mirror-studio-avatar.png" hidden>Скачать изображение</a>
+      <div id="imageGenerationResult" class="generation-result" aria-live="polite">Здесь появится созданный портрет, персонаж или кадр.</div>
       <button class="secondary-button full-button" id="refreshGenerationJobs" type="button">Обновить мои задания</button>
     </div>
   </div>
