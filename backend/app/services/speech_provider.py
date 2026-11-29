@@ -61,12 +61,6 @@ def _audio_part(payload: dict) -> tuple[bytes, str]:
             direct_audio.get("mime_type") or direct_audio.get("mimeType") or "audio/wav",
         )
 
-    """Extract audio from the Gemini Interactions REST response.
-
-    The Interactions API returns audio in steps[].content[] items with type
-    "audio" and base64 data. The candidates/inlineData shape belongs to the
-    older generateContent API and is retained only as a defensive fallback.
-    """
     steps = payload.get("steps")
     if isinstance(steps, list):
         for step in steps:
