@@ -1,7 +1,9 @@
 \set ON_ERROR_STOP on
 
+begin;
+
 -- Feature-only attachment foundation checks. Runs only on disposable CI PostgreSQL.
-select set_config('pwa.test.owner_id', :'PWA_TEST_OWNER_ID', false);
+select set_config('pwa.test.owner_id', :'PWA_TEST_OWNER_ID', true);
 
 do $$
 declare
@@ -142,3 +144,5 @@ end
 $$;
 
 select '0027 character reference attachment foundation: PASS' as result;
+
+rollback;
