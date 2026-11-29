@@ -145,10 +145,7 @@ def ensure_target_not_owner(settings: Settings, target_id: str):
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Administrator protection is temporarily unavailable.")
 
-    headers = {
-        "apikey": settings.supabase_service_role_key,
-        "Authorization": f"Bearer {settings.supabase_service_role_key}",
-    }
+    headers = service_role_headers(settings.supabase_service_role_key, prefer=None)
     try:
         response = httpx.get(
             f"{settings.supabase_url.rstrip('/')}/auth/v1/admin/users/{target}",
