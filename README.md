@@ -13,7 +13,7 @@
 
 ### Frontend
 - Адаптивная PWA-оболочка, мобильная навигация, светлая и тёмная темы.
-- Разделы студии: главная, создание видео, Миникиностудия, Prompt Studio, медиатека, голосовая мастерская, сценарий и сцены, AI Companion, личный кабинет, путеводитель и правила.
+- Разделы студии: главная, создание видео, Миникиностудия, Prompt Studio, медиатека, голосовая мастерская, сценарий и сцены, Кати, личный кабинет, путеводитель и правила.
 - Supabase sign-in, sign-up and password reset request.
 - Mini Movie Studio: создание локальных черновиков, компактный список, редактирование параметров, копирование проекта, удаление с подтверждением, история версий и последовательные этапы сценария, персонажей, голосов и плана монтажа.
 - Черновики Миникиностудии сохраняются локально и автоматически синхронизируются с `public.projects` после применения миграции 0005; облачное сохранение и синхронизация между устройствами пока ожидают проверки в live Supabase.
@@ -21,7 +21,7 @@
 ### Backend
 - FastAPI health endpoint.
 - JWT verification against Supabase JWKS.
-- Authenticated AI Companion and prompt-generation endpoints.
+- Authenticated Кати and prompt-generation endpoints.
 - LiteLLM adapter for configured OpenAI, DeepSeek, Anthropic or Ollama provider.
 - Initial text safety checks. This is not full multimodal moderation.
 
