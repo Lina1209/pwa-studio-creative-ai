@@ -186,9 +186,10 @@ A separate explicit approval is required before any production migration, deploy
 
 ## 10. Remaining implementation order
 
-1. Review staged-asset expiry and legacy reconciliation as separate workflows; never guess old passport-to-asset mappings.
-2. Design replacement/removal as a separate atomic transaction with cleanup receipts. Do not reuse the whole-character cleanup worker.
-3. Only after all release gates and separate approval may production migration/deployment be considered.
+1. Implement a read-only legacy reconciliation preview and its exact, all-or-none confirmation transaction, following `docs/TECH_LIBRARY/CHARACTER_MEDIA_STAGED_EXPIRY_AND_LEGACY_RECONCILIATION_DESIGN.md`.
+2. Separately implement staged-asset expiry reservation and its dedicated worker protocol. Do not reuse the whole-character cleanup claim/finalize path.
+3. Design replacement/removal as a separate atomic transaction with cleanup receipts. Do not reuse the whole-character cleanup worker.
+4. Only after all release gates and separate approval may production migration/deployment be considered.
 
 ## 11. Feature-branch implementation snapshot
 
