@@ -14,8 +14,8 @@ does not expose an upload API or change the Storage bucket policies.
   Supabase Storage metadata. Never pass a browser-reported size to
   `finalize_storage_quota`.
 - Finalization accepts only a positive actual size no larger than the
-  reservation. An oversized object is marked rejected and must be deleted by
-  the server before the reservation workflow is considered complete.
+  reservation. An oversized object is marked rejected; its reserved bytes remain
+  charged until the server confirms deletion and marks the ledger row deleted.
 - A completed object's quota is released only after the server confirms the
   Storage deletion succeeded and then calls `mark_storage_object_deleted`.
 - A reservation may be released only after the server has confirmed that no
