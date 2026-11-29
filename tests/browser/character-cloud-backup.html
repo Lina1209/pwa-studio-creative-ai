@@ -15,8 +15,9 @@
   const ref2="44444444-4444-4444-8444-444444444444";
   const slot1="55555555-5555-4555-8555-555555555555";
   const slot2="66666666-6666-4666-8666-666666666666";
-  const digest1="1".repeat(64),digest2="2".repeat(64);
   const blobs=new Map([[ref1,new Blob(["first image"],{type:"image/png"})],[ref2,new Blob(["second image"],{type:"image/png"})]]);
+  const sha256=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await blob.arrayBuffer())),byte=>byte.toString(16).padStart(2,"0")).join("");
+  const digest1=await sha256(blobs.get(ref1)),digest2=await sha256(blobs.get(ref2));
   const makeState=()=>({owner:ownerA,version:1,assets:new Map(),manifest:[],calls:[],failSecondOnce:false,loseFirstAttachOnce:false,switchOwnerAfterUpload:false,uploadCount:0,attachCount:0});
   const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
   const createAdapter=state=>globalThis.PWACharacterMediaTransfer.createCharacterMediaTransferAdapter({
