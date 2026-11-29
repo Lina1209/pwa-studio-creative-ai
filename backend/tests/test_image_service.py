@@ -114,5 +114,24 @@ class ImageServiceTests(unittest.TestCase):
         rest.assert_called_once()
 
 
+    @patch("app.services.image_service._rest", side_effect=[[{"id": "collection-1"}], [{"id": "asset-1"}], None])
+    def test_add_image_to_owned_collection_checks_both_owners(self, rest):
+        from app.services.image_service import add_image_to_collection
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = add_image_to_collection(settings, "owner-1", "collection-1", "asset-1")
+        self.assertTrue(result["added"])
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["owner_id"], "eq.owner-1")
+        self.assertEqual(rest.call_args_list[2].args[2], "media_asset_collection_items")
+
+    @patch("app.services.image_service._rest", return_value=[])
+    def test_cannot_add_another_users_asset_to_collection(self, rest):
+        from app.services.image_service import add_image_to_collection
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            add_image_to_collection(settings, "owner-1", "collection-1", "asset-owned-by-other")
+        self.assertEqual(raised.exception.status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
