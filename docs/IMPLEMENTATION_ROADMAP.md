@@ -189,5 +189,5 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 
 - Replaced the static mixer card with three local tracks: voice/dialogue, music and sound effects.
 - Users can load local audio files, adjust track gain, mute tracks, render a combined WAV (16-bit PCM, 44.1 or 48 kHz), preview it and download it.
-- Processing uses browser Web Audio / OfflineAudioContext. Source files are never uploaded. Inputs are capped at 50 MB per file / 75 MB total and five minutes of duration to protect mobile memory.
+- Processing uses browser Web Audio / OfflineAudioContext. Source files are never uploaded. Inputs are capped at 30 MB per file / 50 MB total and three minutes of duration to protect mobile memory.
 - This is a simple start-at-zero mix, not yet a timeline editor: per-clip trimming, positioning, fades, automation, project save and MP3 export remain future work.
