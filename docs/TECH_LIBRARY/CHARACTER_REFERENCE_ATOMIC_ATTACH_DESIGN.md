@@ -170,23 +170,37 @@ All SQL tests must run only against disposable CI PostgreSQL. No live Supabase a
 
 ## 9. Rollout gates
 
-Do not connect this operation to the backup UI until all gates pass:
-- migration reviewed for constraints, backfill, RLS, grants, SECURITY DEFINER search path, and trigger compatibility;
-- operation receipt uniqueness and immutability tested;
+The feature branch now contains the narrow authenticated attach route and the backup UI coordinator. This is an isolated development integration, not a production release.
+
+Production rollout remains blocked until all gates pass:
+- migration review confirms constraints, legacy quarantine (not guessed backfill), RLS, grants, SECURITY DEFINER search path, and trigger compatibility;
+- operation receipt uniqueness, replay semantics, and service-role-only append privileges are tested;
 - route-level auth, owner fencing, strict validation, conflict, and idempotency tests pass;
-- disposable PostgreSQL rollback and two-session race matrix passes;
-- catalog/restore contract proves staged assets are excluded and attached assets map exactly;
-- browser account-switch and partial-attach behavior passes;
-- separate read-only review confirms no production schema, secrets, Render service, or live Supabase changes.
+- disposable PostgreSQL rollback, identical-retry race, and competing-version race tests pass;
+- the catalog/restore contract proves staged and reconciliation-required assets are excluded and attached assets map exactly;
+- attach-vs-cleanup, attach-vs-versioned-edit, attach-vs-verification, and overlapping advisory-key races are covered;
+- browser account-switch, interrupted upload, partial attach, and retry behavior passes end-to-end;
+- a separate read-only review confirms no production schema, secrets, Render service, or live Supabase changes.
 
 A separate explicit approval is required before any production migration, deployment, or live-data operation.
 
-## 10. Next implementation order
+## 10. Remaining implementation order
 
-1. Implement and test the feature-only attachment-state migration and legacy backfill in disposable PostgreSQL.
-2. Implement the narrow atomic attach RPC and receipt table.
-3. Extend the PostgreSQL harness with rollback, idempotency, and race tests.
-4. Update the canonical catalog to filter by committed attachment state and add a separate staged/reconciliation status view.
-5. Add the authenticated backend route and repository tests.
-6. Only then implement the frontend upload/attach coordinator with account-context fencing and partial-result recovery.
-7. Treat staged expiry/reconciliation and replacement cleanup as separate future projects. Do not reuse the whole-character cleanup worker.
+1. Add attach-specific two-session tests for whole-character cleanup, versioned metadata updates, upload-verification completion, and overlapping object-key sets.
+2. Complete a real-browser backup test for partial attach, account switching, and safe retry after a lost response.
+3. Review staged-asset expiry and legacy reconciliation as separate workflows; never guess old passport-to-asset mappings.
+4. Design replacement/removal as a separate atomic transaction with cleanup receipts. Do not reuse the whole-character cleanup worker.
+5. Only after all release gates and separate approval may production migration/deployment be considered.
+
+## 11. Feature-branch implementation snapshot
+
+The following is implemented on `feature/character-library-foundation` only:
+
+- Migration `0027` adds `staged`, `attached`, and `reconciliation_required` states. Existing media rows are quarantined as `reconciliation_required`; no legacy slot mapping is inferred. New rows default to `staged`.
+- Migration `0028` adds the service-role-only `pwa_attach_character_reference_v1` transaction. It locks the character first, validates the exact owner/character/local-reference identity and verified fingerprint, acquires the relevant object locks in deterministic order, appends one v2 slot, increments character and media versions once, changes staged -> attached, and inserts the idempotency receipt in the same transaction.
+- The authenticated route is `POST /api/characters/{character_id}/references/attach`. The browser never receives the service-role key or storage object path.
+- The status endpoint reports attachment lifecycle state; the canonical restore catalog returns only ready, attached assets with a stable local-reference mapping.
+- The feature-branch backup flow creates an empty cloud manifest, then uploads, waits for server verification, and attaches each new image sequentially. Local IndexedDB blobs are not deleted or rewritten. Partial cloud progress is retryable.
+- Disposable CI coverage includes foundation constraints, transaction rollback, fingerprint rejection, idempotent replay, changed-input conflict, stale-version conflict, media/character version increments, service-role grants, and two-session races for identical retries and competing expected versions.
+- Latest observed CI run at the time of this note: backend unit tests and browser tests completed successfully; migration 0027, atomic attach SQL tests, and the attach two-session race step completed successfully. The remaining integration job was still running, so the overall workflow was not yet declared green.
+- No live Supabase migration, Render change, production secret change, deployment, or PR merge was performed.
