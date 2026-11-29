@@ -2466,6 +2466,10 @@ const movieHistoryStyle = document.createElement("style");
     const imageConsent = $("#confirmImageCharge");
     const imageGenerateButton = $("#generateImageNow");
     let activeImageQuote = null;
+    let referenceImageBase64 = null;
+    let referenceImageMime = null;
+    const referenceFileInput = $("#imageReferenceFile");
+    const referenceStatus = $("#imageReferenceStatus");
     const imageStyleLabels = {
       "cinematic portrait": "кинематографичный портрет",
       photorealistic: "фотореализм",
@@ -2478,7 +2482,8 @@ const movieHistoryStyle = document.createElement("style");
     const imageRequestPayload = () => ({
       prompt: [imagePromptInput?.value.trim() || "", "Визуальный стиль: " + (imageStyleLabels[$("#imageStyle")?.value] || "кинематографичный портрет") + ". Высокое качество, выразительная композиция, чистая детализация."].join("\n\n"),
       aspect_ratio: $("#imageAspect")?.value || "1:1",
-      image_size: $("#imageSize")?.value || "1K"
+      image_size: $("#imageSize")?.value || "1K",
+      ...(referenceImageBase64 ? {reference_image_base64: referenceImageBase64, reference_image_mime: referenceImageMime} : {})
     });
     const resetImageQuote = (message = "Параметры изменены. Рассчитайте стоимость заново.") => {
       activeImageQuote = null;
@@ -2491,6 +2496,38 @@ const movieHistoryStyle = document.createElement("style");
       if (imagePromptInput) {
         imagePromptInput.value = "Создай фирменный портрет вымышленного персонажа Кати — узнаваемой доброжелательной помощницы нашей творческой AI-студии. Молодая взрослая девушка с длинными медно-рыжими волосами, лёгкими естественными веснушками, выразительными серо-зелёными глазами и тёплой открытой улыбкой. Современный творческий образ: элегантная одежда в глубоких сливовых, лавандовых и мягких бирюзовых оттенках, небольшая звёздная деталь как знак студии. Кадр по плечи, взгляд в камеру, мягкий кинематографичный свет, чистый стильный фон с деликатными световыми частицами, премиальная стилизованная 3D-анимация, выразительное лицо, естественные пропорции, высокая детализация. Персонаж оригинальный, не копировать известных людей или существующих героев. Без текста, логотипов и водяных знаков.";
         imagePromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
+    referenceFileInput?.addEventListener("change", async () => {
+      resetImageQuote();
+      referenceImageBase64 = null;
+      referenceImageMime = null;
+      const file = referenceFileInput.files?.[0];
+      if (!file) {
+        if (referenceStatus) referenceStatus.textContent = "Эталонное изображение не выбрано.";
+        return;
+      }
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+        referenceFileInput.value = "";
+        if (referenceStatus) referenceStatus.textContent = "Выберите PNG, JPEG или WebP размером не более 5 МБ.";
+        return;
+      }
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать файл."));
+          reader.readAsDataURL(file);
+        });
+        referenceImageBase64 = String(dataUrl).split(",")[1] || null;
+        referenceImageMime = file.type;
+        if (!referenceImageBase64) throw new Error("Файл не удалось подготовить.");
+        if (referenceStatus) referenceStatus.textContent = "Эталон прикреплён: " + file.name + ". Оцените стоимость заново.";
+      } catch (error) {
+        referenceFileInput.value = "";
+        referenceImageBase64 = null;
+        referenceImageMime = null;
+        if (referenceStatus) referenceStatus.textContent = error.message;
       }
     });
     imagePromptInput?.addEventListener("input", () => resetImageQuote());
