@@ -55,6 +55,14 @@
 </path>
 <!-- hair side locks -->
 <path d="M151 211c-25 54-17 129 2 177 20 41 43 52 58 42-29-40-37-90-33-145zM357 205c25 59 16 137-6 181-18 36-40 49-55 41 30-40 39-91 34-145z" fill="url(#hair)"/>
+<!-- Kati's signature cozy studio mug -->
+<g id="kati-signature-mug" transform="translate(322 390) rotate(-8)">
+ <path d="M0 12h62v51q-2 14-15 14H15Q1 75 0 62z" fill="#f4e8d9" stroke="#d7b995" stroke-width="4"/>
+ <path d="M62 23h12q19 0 16 17-2 17-20 17h-8" fill="none" stroke="#f4e8d9" stroke-width="9" stroke-linecap="round"/>
+ <path d="M8 25h46v10H8z" fill="#b56b48" opacity=".9"/>
+ <path d="M20 2q-8-10 0-18M38 2q-8-10 0-18" fill="none" stroke="#f3d7b4" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+ <path d="M22 47l7 7 15-17" fill="none" stroke="#398a7e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
 <!-- signature star pin -->
 <path d="M340 160l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#f3c779" stroke="#fff0c8" stroke-width="2"/>
 </svg>
