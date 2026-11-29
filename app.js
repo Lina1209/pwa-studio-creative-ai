@@ -2224,6 +2224,7 @@ const movieHistoryStyle = document.createElement("style");
   };
   $("#refreshGenerationCapabilities")?.addEventListener("click", loadGenerationCapabilities);
   const loadGenerationJobs = async () => {
+    loadGenerationCapabilities();
     if (!generationJobsList) return;
     if (!authSession?.access_token) {
       generationJobsList.textContent = "Войдите в аккаунт, чтобы увидеть личные задания.";
