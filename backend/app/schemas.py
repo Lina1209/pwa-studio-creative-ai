@@ -138,3 +138,13 @@ class SpeechEstimateRequest(BaseModel):
 class SpeechGenerateRequest(SpeechEstimateRequest):
     quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
     confirm_provider_charge: bool = False
+
+
+class MusicEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    model: Literal["lyria-3.5", "lyria-3-clip-preview"] = "lyria-3.5"
+
+
+class MusicGenerateRequest(MusicEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False
