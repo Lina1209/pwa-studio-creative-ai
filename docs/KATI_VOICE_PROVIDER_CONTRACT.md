@@ -133,7 +133,7 @@ A first authenticated Realtime session bootstrap has been added behind an explic
 - `OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini`.
 - `OPENAI_REALTIME_VOICE=marin`.
 
-The key is never returned to the browser. The authenticated endpoint `POST /api/voice/realtime-token` returns only a short-lived client secret (10-minute issuance lifetime), expiry and selected model. It includes a hashed internal user identifier in the upstream safety header. Suspended users are rejected. The session is configured for Russian input transcription, server voice activity detection, audio output, and a 512-token response ceiling.
+The key is never returned to the browser. The authenticated endpoint `POST /api/voice/realtime-session` accepts one bounded SDP offer and creates the call server-side through the Realtime WebRTC unified interface. The long-lived API key and any ephemeral token are never exposed to the browser. It includes a hashed internal user identifier in the upstream safety header. Suspended users are rejected. The session is configured for Russian input transcription, server voice activity detection, audio output, and a 512-token response ceiling.
 
 ### Browser behavior
 
@@ -143,7 +143,7 @@ The new “Голосовой разговор” control is hidden unless the s
 
 - The flag is off by default. The code is not live until an owner configures a server secret and deliberately enables it.
 - This bootstrap does not add a persistent per-user usage ledger or global spend cap. Add durable quotas and provider budget alerts before enabling in production; the 10-minute token expiry and output-token ceiling are not a substitute for quota controls.
-- The Realtime session is a separate voice conversation; it is not yet synchronized with the saved text-chat history or the normal `/api/chat` context.
+- The Realtime session is a separate voice conversation; it is not yet synchronized with the saved text-chat history or the normal `/api/chat` context. The browser ends a session after 10 minutes, on explicit stop, page hide, or page close.
 - Realtime audio output is not viseme data. Accurate lip-sync is still not implemented; do not animate mouth phonemes from audio duration.
 - Browser and mobile WebRTC behavior still requires device testing, including Android Chrome and desktop Chrome.
 - The voice is AI-generated and must be disclosed to users. Provider-side processing and retention are governed by the configured provider's terms and account controls; do not claim that provider processing is zero-retention unless verified.
