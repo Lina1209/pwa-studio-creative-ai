@@ -22,7 +22,14 @@
 .is-speaking #kati-smile{opacity:.22;}
 .speech-beat #kati-speaking-mouth{animation:kati-mouth-talk .16s ease-out 1;}
 @media(prefers-reduced-motion:reduce){.speech-beat #kati-speaking-mouth{animation:none!important}}
-</style>
+<style>
+#kati-eye-gaze{transition:transform .28s ease;transform-box:view-box;transform-origin:256px 262px}
+.kati-curious #kati-eye-gaze{transform:translateY(-2px) scale(1.015)}
+.kati-supportive #kati-eye-gaze{transform:translateY(2px)}
+.kati-happy #kati-eye-gaze{transform:translateY(-1px)}
+.kati-inline-portrait #kati-blink-lids animate{animation:none}
+@media(prefers-reduced-motion:reduce){#kati-eye-gaze{transition:none!important}}
+</style></style>
 <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
 <path d="M100 512c12-91 68-144 156-144s144 53 156 144" fill="#132f45" opacity=".35" filter="url(#shadow)"/>
@@ -46,9 +53,10 @@
 <g id="kati-brows" data-face-layer="eyebrows"><path id="kati-left-brow" d="M181 231q29-19 55 0" fill="none" stroke="#85452f" stroke-width="7" stroke-linecap="round"/><path id="kati-right-brow" d="M278 231q29-19 55 0" fill="none" stroke="#85452f" stroke-width="7" stroke-linecap="round"/></g>
 <!-- eyes -->
 <g id="kati-left-eye"><ellipse cx="210" cy="260" rx="19" ry="23" fill="#fff"/></g><g id="kati-right-eye"><ellipse cx="302" cy="260" rx="19" ry="23" fill="#fff"/></g>
-<ellipse cx="212" cy="262" rx="11" ry="16" fill="#5c927b"/><ellipse cx="300" cy="262" rx="11" ry="16" fill="#5c927b"/>
-<circle cx="214" cy="263" r="6" fill="#273c3a"/><circle cx="302" cy="263" r="6" fill="#273c3a"/>
-<circle cx="218" cy="255" r="5" fill="#fff"/><circle cx="306" cy="255" r="5" fill="#fff"/>
+<g id="kati-eye-gaze" data-face-layer="gaze">
+ <g id="kati-left-pupil"><ellipse cx="212" cy="262" rx="11" ry="16" fill="#5c927b"/><circle cx="214" cy="263" r="6" fill="#273c3a"/><circle cx="218" cy="255" r="5" fill="#fff"/></g>
+ <g id="kati-right-pupil"><ellipse cx="300" cy="262" rx="11" ry="16" fill="#5c927b"/><circle cx="302" cy="263" r="6" fill="#273c3a"/><circle cx="306" cy="255" r="5" fill="#fff"/></g>
+</g>
 <!-- Soft eyelids: a natural blink, independent of the surrounding page CSS -->
 <g id="kati-blink-lids" data-face-layer="eyelids" opacity="0">
  <path d="M188 259q22-22 44 0q-22 20-44 0z" fill="#e9b99d"/>
