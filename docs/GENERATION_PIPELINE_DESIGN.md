@@ -50,4 +50,4 @@ Adapters must implement a common contract: capability discovery, cost/quote wher
 
 ## Current scope of this first foundation change
 
-This branch adds the durable database contract and provider-independent workflow specification. It does not yet activate image/video/audio providers, apply the migration to live Supabase, create paid jobs, or change the deployed site. Those are separate verified steps.
+This branch adds the durable database contract, provider-independent workflow specification, a unified request form for image/video/speech/music/sound-effect jobs, and browser-only audio/video preview. It does not yet activate external image/video/audio providers, apply the migration to live Supabase, create billable generation jobs, or change the deployed site. Those are separate verified steps.
