@@ -27,8 +27,10 @@ def _headers(settings: Settings) -> dict[str, str]:
 def _request(settings: Settings, method: str, path: str, **kwargs):
     url = f"{settings.supabase_url.rstrip('/')}/rest/v1/{path.lstrip('/')}"
     try:
+        request_headers = _headers(settings)
+        request_headers.update(kwargs.pop('headers', {}) or {})
         with httpx.Client(timeout=12.0) as client:
-            response = client.request(method, url, headers=_headers(settings), **kwargs)
+            response = client.request(method, url, headers=request_headers, **kwargs)
             response.raise_for_status()
             if response.status_code == 204 or not response.content:
                 return None
