@@ -51,3 +51,23 @@ deletion. Failed cleanup must retain the quota charge for reconciliation.
 
 This migration intentionally fails closed. Do not restore client write
 policies merely to make an upload UI work.
+## Historical migration drift discovered during review
+
+The repository contains materially different historical Storage definitions:
+
+- `0002_storage_and_moderation.sql` creates both private buckets, sets
+  `studio-media` to 250 MiB, and grants owner-scoped reads across both buckets.
+- `0005_cloud_projects_and_storage.sql` later upserts only
+  `studio-media` at 100 MiB and recreates the named read policy for
+  `studio-media` only.
+- A separate file, `0005_moderation_admin.sql`, shares the same numeric
+  migration prefix. The actual applied migration ledger therefore matters;
+  filename order alone is not a safe rollout plan.
+
+The lockdown migration removes the three named write policies regardless of
+which historical definition created them. It does not reconcile bucket limits,
+restore export reads, or prove which policy definition is currently effective.
+Before rollout, explicitly verify the live `studio-media` and
+`studio-exports` limits and read policies, and confirm the application does
+not depend on browser writes or export reads. Treat the 100 MiB versus 250 MiB
+conflict as unresolved until the live bucket metadata is inspected.
