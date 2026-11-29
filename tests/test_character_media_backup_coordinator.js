@@ -16,7 +16,7 @@ const reference = "44444444-4444-4444-8444-444444444444";
 const asset = "55555555-5555-4555-8555-555555555555";
 const blob = new Blob(["image-bytes"], { type: "image/png" });
 const localItems = [{ id: localCharacter, referenceImages: [{ id: reference, name: "face.png" }] }];
-const cloudByLocalId = new Map([[localCharacter, { id: cloudCharacter, source_local_id: localCharacter, version: 1, reference_data: { referenceImages: [] } }]]);
+const freshCloudMap = () => new Map([[localCharacter, { id: cloudCharacter, source_local_id: localCharacter, version: 1, reference_data: { referenceImages: [] } }]]);\nconst cloudByLocalId = freshCloudMap();
 const digest = async value => Buffer.from(await webcrypto.subtle.digest("SHA-256", await value.arrayBuffer())).toString("hex");
 
 function transfer(overrides = {}) {
@@ -92,7 +92,7 @@ function transfer(overrides = {}) {
   await assert.rejects(() => coordinator.backupCharacterMedia({
     ownerId: owner, localItems, cloudByLocalId,
     getLocalBlob: async () => { current = false; return blob; },
-    mediaTransfer: { async uploadAsset() { uploadCalls++; }, async waitForReady() {} },
+    mediaTransfer: { async uploadAsset() { uploadCalls++; }, async waitForReady() {}, async attachAsset() {} },
     isCurrent: () => current
   }), /Account changed/);
   assert.equal(uploadCalls, 0);
