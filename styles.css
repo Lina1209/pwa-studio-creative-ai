@@ -307,3 +307,12 @@ body.light .message-new-form input,body.light .direct-message-form input{backgro
 body.light .kati-stage{background:radial-gradient(ellipse at 50% 80%,#9b7bff24,transparent 65%),linear-gradient(145deg,#f1ecff,#e9e8fa);border-color:#a58aff55}
 @media(max-width:720px){.kati-stage{height:210px;width:min(100%,230px)}.kati-avatar-large{width:170px;height:188px}.kati-float{right:14px;bottom:14px;padding:8px 12px 8px 9px}.kati-float b{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.kati-avatar,.kati-spark{animation:none}.kati-float{transition:none}}
+
+
+/* Kati presence and communication modes — honest capability states */
+.kati-presence{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0 10px;padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(110deg,rgba(155,123,255,.10),rgba(101,183,255,.045))}
+.kati-presence-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#65d6a0;box-shadow:0 0 0 4px rgba(101,214,160,.12)}
+.kati-mode-current{font-size:11px;font-weight:700;color:var(--text)}
+.kati-mode-soon{margin-left:auto;border:1px solid #a58aff55;border-radius:999px;padding:6px 10px;background:rgba(155,123,255,.10);color:var(--muted);font-size:10px;font-weight:700;cursor:not-allowed;opacity:.78}
+.kati-mode-note{flex-basis:100%;padding-left:17px;color:var(--muted);font-size:10px;line-height:1.45}
+@media(max-width:520px){.kati-presence{gap:7px}.kati-mode-soon{margin-left:0}.kati-mode-note{padding-left:0}}
