@@ -346,3 +346,9 @@ body.light .kati-stage{background:radial-gradient(ellipse at 50% 80%,#9b7bff24,t
 body.light .local-player-card{background:#faf9ff;border-color:#e4deef}
 body.light .local-player-options select{background:#fff;color:#28223c}
 @media(max-width:720px){.local-media-workbench{padding:16px}.local-media-heading{display:block}.local-media-badge{display:inline-flex;margin-top:12px}.local-media-grid{grid-template-columns:1fr}.local-player-card{padding:14px}}
+
+
+/* Kati guest-chat controls */
+.assistant-history-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.assistant-history-actions button{white-space:nowrap}
+@media(max-width:560px){.assistant-history-toolbar{align-items:flex-start;flex-direction:column;gap:12px}.assistant-history-actions{width:100%;justify-content:flex-start}.assistant-history-actions button{flex:1 1 auto}}
