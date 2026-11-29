@@ -61,6 +61,21 @@ def health():
     }
 
 
+@app.get(f"{settings.api_prefix}/voice/capabilities")
+def voice_capabilities():
+    """Expose only verified voice capabilities; external TTS is not configured yet."""
+    return {
+        "enabled": False,
+        "mode": "browser_fallback",
+        "locale": "ru-RU",
+        "formats": [],
+        "streaming": False,
+        "lip_sync": False,
+        "max_text_characters": 4000,
+        "message": "Серверный голосовой провайдер пока не подключён. Доступны только функции браузера.",
+    }
+
+
 @app.post(f"{settings.api_prefix}/generation/jobs", status_code=201)
 def create_generation_request(payload: GenerationJobCreateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
