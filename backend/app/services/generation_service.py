@@ -10,6 +10,23 @@ ALLOWED_KINDS = {"image", "video", "speech", "music", "sound_effect", "render"}
 ALLOWED_STATUSES = {"awaiting_confirmation", "queued", "processing", "succeeded", "failed", "cancelled"}
 
 
+def generation_capabilities() -> dict:
+    """Report the honest execution state; queue persistence is not provider execution."""
+    return {
+        "execution_enabled": False,
+        "provider_adapters_configured": False,
+        "message": "Заявки можно сохранять и подтверждать, но генераторы ещё не подключены к провайдерам.",
+        "studios": [
+            {"id": "speech", "label": "Генератор голоса", "job_kind": "speech", "status": "provider_not_configured"},
+            {"id": "music", "label": "Генератор музыки", "job_kind": "music", "status": "provider_not_configured"},
+            {"id": "sound_effect", "label": "Звуковые эффекты", "job_kind": "sound_effect", "status": "provider_not_configured"},
+            {"id": "image", "label": "Генератор изображений и аватаров", "job_kind": "image", "status": "provider_not_configured"},
+            {"id": "video", "label": "Видеогенератор", "job_kind": "video", "status": "provider_not_configured"},
+            {"id": "render", "label": "Сборка и рендер", "job_kind": "render", "status": "provider_not_configured"},
+        ],
+    }
+
+
 def _headers(settings: Settings) -> dict[str, str]:
     key = settings.supabase_service_role_key
     if not settings.supabase_url or not key:
