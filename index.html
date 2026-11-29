@@ -174,6 +174,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <p class="helper-text">Создавайте персонажей, портреты, обложки и кадры для фильмов. Ключ Gemini хранится только на сервере.</p>
       <label for="imagePrompt">Опишите изображение или персонажа</label>
       <textarea id="imagePrompt" rows="7" maxlength="3000" required placeholder="Опишите внешность, одежду, позу, настроение, фон и художественный стиль."></textarea>
+      <button class="secondary-button" id="useKatiAvatarPrompt" type="button">✦ Вставить фирменное описание Кати</button>
       <div class="generation-fields">
         <div><label for="imageStyle">Визуальный стиль</label><select id="imageStyle"><option value="cinematic portrait">Кинематографичный портрет</option><option value="photorealistic">Фотореализм</option><option value="stylized 3D animation">Объёмная 3D-анимация</option><option value="editorial illustration">Авторская иллюстрация</option><option value="concept art">Концепт-арт</option><option value="watercolor painting">Акварель</option><option value="anime illustration">Аниме</option></select></div>
         <div><label for="imageAspect">Формат</label><select id="imageAspect"><option value="1:1">1:1 — аватар</option><option value="3:4">3:4 — портрет</option><option value="9:16">9:16 — вертикальный</option><option value="16:9">16:9 — обложка</option><option value="4:3">4:3 — классический</option></select></div>
