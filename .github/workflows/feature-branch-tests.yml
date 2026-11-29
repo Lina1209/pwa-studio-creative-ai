@@ -229,6 +229,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Run real-browser IndexedDB backup journal tests
         run: python tests/browser/run_character_backup_journal.py
+      - name: Run real-browser cloud backup partial retry and account-switch tests
+        run: python tests/browser/run_character_cloud_backup.py
       - name: Run real-browser durable restore checkpoint journal tests
         run: python tests/browser/run_character_restore_journal.py
       - name: Run real-browser restore coordinator integration tests
@@ -251,6 +253,8 @@ jobs:
         run: |
           node --check profile-avatar-catalog.js
           node --check app.js
+          node --check character-media-transfer.js
+          node --check character-cloud-restore.js
           node --check movie-storage-guard.js
           node tests/test_movie_storage_guard.js
           node --check site-cache-tools.js
