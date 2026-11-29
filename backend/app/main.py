@@ -1,9 +1,10 @@
 from uuid import uuid4
 import hashlib
+import json
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import Response
 import httpx
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -83,9 +84,9 @@ def voice_capabilities():
     }
 
 
-@app.post(f"{settings.api_prefix}/voice/realtime-token")
-async def create_kati_realtime_token(user: StudioUser = Depends(get_current_user)):
-    """Mint a short-lived Realtime client secret after authenticated, explicit client action."""
+@app.post(f"{settings.api_prefix}/voice/realtime-session")
+async def create_kati_realtime_session(request: Request, user: StudioUser = Depends(get_current_user)):
+    """Create one authenticated WebRTC call without exposing an API or ephemeral key to the browser."""
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     if not settings.openai_realtime_enabled or not settings.openai_api_key:
         raise HTTPException(
@@ -97,6 +98,17 @@ async def create_kati_realtime_token(user: StudioUser = Depends(get_current_user
             status_code=503,
             detail={"code": "realtime_quota_unavailable", "message": "Голосовой режим пока не готов: не настроен защищённый учёт лимитов."},
         )
+
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/sdp":
+        raise HTTPException(status_code=415, detail={"code": "invalid_sdp_type", "message": "Ожидается WebRTC SDP offer."})
+    offer = await request.body()
+    if not offer or len(offer) > 65536:
+        raise HTTPException(status_code=400, detail={"code": "invalid_sdp_offer", "message": "Не удалось прочитать запрос голосового соединения."})
+    try:
+        offer_text = offer.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail={"code": "invalid_sdp_offer", "message": "Некорректный формат голосового соединения."})
 
     quota_headers = {
         "apikey": settings.supabase_service_role_key,
@@ -116,8 +128,7 @@ async def create_kati_realtime_token(user: StudioUser = Depends(get_current_user
                 },
             )
             quota_response.raise_for_status()
-            quota_allowed = quota_response.json()
-            if quota_allowed is not True:
+            if quota_response.json() is not True:
                 raise HTTPException(
                     status_code=429,
                     detail={"code": "realtime_voice_rate_limited", "message": "Лимит голосовых разговоров на этот час или день исчерпан. Попробуйте позже."},
@@ -161,34 +172,32 @@ async def create_kati_realtime_token(user: StudioUser = Depends(get_current_user
         },
     }
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             upstream = await client.post(
-                "https://api.openai.com/v1/realtime/client_secrets",
+                "https://api.openai.com/v1/realtime/calls",
                 headers={
                     "Authorization": f"Bearer {settings.openai_api_key}",
-                    "Content-Type": "application/json",
                     "OpenAI-Safety-Identifier": safety_id,
                 },
-                json={
-                    "expires_after": {"anchor": "created_at", "seconds": 600},
-                    "session": session_config,
+                files={
+                    "sdp": (None, offer_text),
+                    "session": (None, json.dumps(session_config)),
                 },
             )
         upstream.raise_for_status()
-        data = upstream.json()
-        secret = data.get("value")
-        expires_at = data.get("expires_at")
-        if not isinstance(secret, str) or not secret or not isinstance(expires_at, int):
-            raise ValueError("Incomplete Realtime client secret response")
-    except (httpx.HTTPError, ValueError, TypeError):
-        logger.warning("Kati Realtime token creation failed for authenticated user")
+        answer_sdp = upstream.text
+        if not answer_sdp.strip():
+            raise ValueError("Empty Realtime SDP answer")
+    except (httpx.HTTPError, ValueError):
+        logger.warning("Kati Realtime call creation failed for authenticated user")
         raise HTTPException(
             status_code=502,
             detail={"code": "realtime_provider_unavailable", "message": "Не удалось начать голосовой разговор. Попробуйте позже."},
         )
 
-    return JSONResponse(
-        {"client_secret": secret, "expires_at": expires_at, "model": settings.openai_realtime_model},
+    return Response(
+        content=answer_sdp,
+        media_type="application/sdp",
         headers={"Cache-Control": "no-store"},
     )
 
