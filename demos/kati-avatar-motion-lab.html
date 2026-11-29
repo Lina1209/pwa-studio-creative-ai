@@ -103,6 +103,7 @@ small{display:block;color:#b9accd;margin-top:14px}
 <path d="M340 160l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#f3c779" stroke="#fff0c8" stroke-width="2"/>
 </svg>
 <div class="voice-tools"><label for="voiceSelect">Голос Кати</label><select id="voiceSelect" aria-label="Выбрать голос для Кати"><option value="">Автоматический русский голос</option></select></div>
+<div class="voice-tools"><button class="primary" id="micStart" type="button">🎙️ Сказать Кати</button><button id="micStop" type="button" disabled>■ Стоп</button></div><label for="transcript" style="display:block;text-align:left;color:#d7cce9">Распознанный текст (не отправляется автоматически)</label><textarea id="transcript" rows="3" placeholder="Здесь появятся ваши слова…" style="width:100%;resize:vertical;border:1px solid #cbb7ff55;background:#171426;color:#fff;padding:12px;border-radius:12px;font:inherit"></textarea>
 <div class="controls"><button class="primary" id="speak">▶ Произнести приветствие</button><button id="pause" disabled>Ⅱ Пауза</button><button id="stop" disabled>■ Остановить</button></div>
 <div class="controls"><button data-emotion="neutral">Спокойная</button><button data-emotion="happy">Радостная</button><button data-emotion="supportive">Поддерживает</button><button data-emotion="curious">Любопытная</button></div>
 <div id="status" role="status" aria-live="polite">Кати рядом · готова общаться</div>
@@ -139,5 +140,24 @@ document.querySelectorAll('[data-emotion]').forEach(btn=>btn.addEventListener('c
  avatar.classList.remove('happy','supportive','curious');svgEl.classList.remove('kati-happy','kati-supportive','kati-curious');const mood=btn.dataset.emotion;if(mood!=='neutral'){avatar.classList.add(mood);svgEl.classList.add('kati-'+mood);}
  status.textContent=({neutral:'Кати спокойна и готова общаться',happy:'Кати радуется вместе с вами',supportive:'Кати внимательно поддерживает',curious:'Кати заинтересовалась'})[mood]
 }));
+// Opt-in voice input demo. Recognition only fills the transcript; it never sends it.
+const micStart=document.getElementById('micStart'),micStop=document.getElementById('micStop'),transcript=document.getElementById('transcript');
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;let recognition=null;
+if(!Recognition){micStart.disabled=true;micStart.textContent='🎙️ Голосовой ввод не поддерживается';}
+else{
+ micStart.addEventListener('click',()=>{
+  if(recognition)return;
+  try{
+   recognition=new Recognition();recognition.lang='ru-RU';recognition.continuous=false;recognition.interimResults=true;recognition.maxAlternatives=1;
+   recognition.onstart=()=>{micStart.disabled=true;micStop.disabled=false;status.textContent='Кати слушает · говорите';};
+   recognition.onresult=e=>{let final='',interim='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0]?.transcript||'';if(e.results[i].isFinal)final+=t;else interim+=t;}if(final)transcript.value=(transcript.value?transcript.value.trim()+' ':'')+final.trim();if(interim)status.textContent='Распознаю: '+interim;};
+   recognition.onerror=e=>{status.textContent=e.error==='not-allowed'?'Доступ к микрофону запрещён':e.error==='no-speech'?'Не услышала речь':'Ошибка распознавания · можно попробовать ещё раз';};
+   recognition.onend=()=>{recognition=null;micStart.disabled=false;micStop.disabled=true;if(!active)status.textContent='Голосовой ввод завершён · текст не отправлен';};
+   recognition.start();
+  }catch(e){recognition=null;micStart.disabled=false;micStop.disabled=true;status.textContent='Не удалось запустить микрофон: '+e.message;}
+ });
+ micStop.addEventListener('click',()=>{if(recognition){try{recognition.stop();}catch{}}});
+}
+window.addEventListener('pagehide',()=>{if(recognition){try{recognition.abort();}catch{}}});
 window.addEventListener('pagehide',stop);
 </script></body></html>
