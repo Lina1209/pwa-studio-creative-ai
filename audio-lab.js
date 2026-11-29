@@ -42,6 +42,143 @@
     speechCount.textContent = speechText.value.length + " / 5000";
   });
 
+  // Quote-first Gemini TTS flow. No provider request is sent until the user
+  // explicitly confirms the displayed estimate and presses Generate.
+  const speechVoice = $("#audioSpeechVoice");
+  const speechLanguage = $("#audioSpeechLanguage");
+  const speechStyle = $("#audioSpeechStyle");
+  const estimateSpeechButton = $("#estimateSpeechCost");
+  const generateSpeechButton = $("#generateSpeechNow");
+  const speechConsent = $("#confirmSpeechCharge");
+  const speechQuoteBox = $("#speechQuote");
+  const speechStatus = $("#speechGenerationStatus");
+  const speechResultCard = $("#speechResultCard");
+  const speechResultPlayer = $("#speechResultPlayer");
+  const speechResultMeta = $("#speechResultMeta");
+  const speechDownloadLink = $("#speechDownloadLink");
+  let activeSpeechQuote = null;
+
+  const speechPayload = () => ({
+    text: speechText?.value.trim() || "",
+    voice: speechVoice?.value || "Kore",
+    language_code: speechLanguage?.value || "ru-RU",
+    style: speechStyle?.value || "friendly, warm, clear Russian female narration"
+  });
+  const updateSpeechGenerateState = () => {
+    if (generateSpeechButton) {
+      generateSpeechButton.disabled = !activeSpeechQuote?.can_generate || !speechConsent?.checked;
+    }
+  };
+  const invalidateSpeechQuote = () => {
+    activeSpeechQuote = null;
+    if (speechConsent) speechConsent.checked = false;
+    updateSpeechGenerateState();
+    if (speechQuoteBox) speechQuoteBox.textContent = "Параметры изменились. Рассчитайте стоимость заново.";
+  };
+  [speechText, speechVoice, speechLanguage, speechStyle].forEach((field) => {
+    field?.addEventListener("input", invalidateSpeechQuote);
+    field?.addEventListener("change", invalidateSpeechQuote);
+  });
+  speechConsent?.addEventListener("change", updateSpeechGenerateState);
+
+  estimateSpeechButton?.addEventListener("click", async () => {
+    const payload = speechPayload();
+    if (!payload.text) {
+      if (speechQuoteBox) speechQuoteBox.textContent = "Введите текст, который нужно озвучить.";
+      return;
+    }
+    if (payload.text.length > 5000) {
+      if (speechQuoteBox) speechQuoteBox.textContent = "Максимальная длина текста — 5000 символов.";
+      return;
+    }
+    estimateSpeechButton.disabled = true;
+    activeSpeechQuote = null;
+    if (speechConsent) speechConsent.checked = false;
+    updateSpeechGenerateState();
+    if (speechQuoteBox) speechQuoteBox.textContent = "Рассчитываем примерную стоимость…";
+    try {
+      if (!window.PWAStudioAudioBridge?.estimateSpeech) {
+        throw new Error("Связь с API озвучки пока не готова. Обновите страницу позже.");
+      }
+      const quote = await window.PWAStudioAudioBridge.estimateSpeech(payload);
+      activeSpeechQuote = { ...quote, payload };
+      const minCost = Number(quote.estimated_cost_min_usd || 0).toFixed(6);
+      const maxCost = Number(quote.estimated_cost_max_usd || 0).toFixed(6);
+      const minSeconds = Number(quote.estimated_duration_min_seconds || 0);
+      const maxSeconds = Number(quote.estimated_duration_max_seconds || 0);
+      const blockers = [];
+      if (!quote.provider_configured) blockers.push("не задан серверный ключ Gemini");
+      if (!quote.storage_configured) blockers.push("не настроено личное хранилище Supabase");
+      if (!quote.provider_tier_verified) blockers.push("платный уровень Gemini ещё не подтверждён");
+      const readiness = quote.can_generate
+        ? "Сервер готов. Для запуска отметьте согласие ниже."
+        : "Пока нельзя запускать: " + blockers.join("; ") + ".";
+      if (speechQuoteBox) {
+        speechQuoteBox.textContent = "Оценка Gemini Standard: $" + minCost + "–$" + maxCost +
+          " · длительность примерно " + minSeconds + "–" + maxSeconds + " сек. · " +
+          quote.model + ". " + readiness +
+          " Фактическая сумма определяется Google и может отличаться.";
+      }
+      if (speechStatus) speechStatus.textContent = quote.can_generate
+        ? "Оценка готова. Генерация начнётся только после вашего отдельного подтверждения."
+        : "Генерация пока выключена настройками сервера. Оценку можно посмотреть без платного запроса.";
+      updateSpeechGenerateState();
+    } catch (error) {
+      activeSpeechQuote = null;
+      if (speechQuoteBox) speechQuoteBox.textContent = error.message;
+      updateSpeechGenerateState();
+    } finally {
+      estimateSpeechButton.disabled = false;
+    }
+  });
+
+  generateSpeechButton?.addEventListener("click", async () => {
+    if (!activeSpeechQuote?.can_generate || !speechConsent?.checked) return;
+    const quote = activeSpeechQuote;
+    generateSpeechButton.disabled = true;
+    estimateSpeechButton.disabled = true;
+    if (speechStatus) speechStatus.textContent = "Отправляем подтверждённый запрос Gemini и сохраняем WAV в личную медиатеку…";
+    if (speechResultCard) speechResultCard.hidden = true;
+    try {
+      if (!window.PWAStudioAudioBridge?.generateSpeech) {
+        throw new Error("Связь с API озвучки пока не готова. Обновите страницу позже.");
+      }
+      const result = await window.PWAStudioAudioBridge.generateSpeech({
+        ...quote.payload,
+        quote_id: quote.quote_id,
+        confirm_provider_charge: true
+      });
+      if (!result.audio_url) throw new Error("Сервер не вернул ссылку на готовую озвучку.");
+      if (speechResultPlayer) {
+        speechResultPlayer.pause();
+        speechResultPlayer.src = result.audio_url;
+        speechResultPlayer.load();
+      }
+      if (speechDownloadLink) {
+        speechDownloadLink.href = result.audio_url;
+        speechDownloadLink.hidden = false;
+      }
+      if (speechResultMeta) {
+        speechResultMeta.textContent = quote.payload.voice + " · " + quote.payload.language_code +
+          " · " + quote.model + " · WAV";
+      }
+      if (speechResultCard) speechResultCard.hidden = false;
+      if (speechStatus) speechStatus.textContent = "✓ Озвучка готова. Ссылка на прослушивание действует один час; файл сохранён в личной медиатеке.";
+      if (speechQuoteBox) speechQuoteBox.textContent = "Этот расчёт использован. Для следующего варианта получите новую оценку.";
+      activeSpeechQuote = null;
+      if (speechConsent) speechConsent.checked = false;
+    } catch (error) {
+      if (speechStatus) speechStatus.textContent = "Не удалось завершить озвучку: " + error.message +
+        " Получите новую оценку перед следующей попыткой.";
+      activeSpeechQuote = null;
+      if (speechConsent) speechConsent.checked = false;
+    } finally {
+      estimateSpeechButton.disabled = false;
+      updateSpeechGenerateState();
+    }
+  });
+
+
   const recordStart = $("#audioRecordStart");
   const recordStop = $("#audioRecordStop");
   const recordStatus = $("#audioRecordStatus");
