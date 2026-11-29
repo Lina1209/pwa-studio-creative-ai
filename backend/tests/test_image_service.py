@@ -4,7 +4,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.image_service import estimate_image, generate_and_store_image
+from app.services.image_service import estimate_image, generate_and_store_image, set_image_favorite
 
 
 class ImageServiceTests(unittest.TestCase):
@@ -85,6 +85,33 @@ class ImageServiceTests(unittest.TestCase):
                                      quote_nonce=quote["quote_nonce"])
         self.assertEqual(raised.exception.status_code, 409)
         create_job.assert_not_called()
+
+    @patch("app.services.image_service._rest", side_effect=[[{"id": "asset-1"}], None])
+    def test_favorite_add_is_owner_scoped_and_idempotent(self, rest):
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = set_image_favorite(settings, "owner-1", "asset-1", True)
+        self.assertEqual(result, {"asset_id": "asset-1", "is_favorite": True})
+        self.assertEqual(rest.call_args_list[0].args[1], "GET")
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
+        self.assertEqual(rest.call_args_list[1].args[1], "POST")
+        self.assertIn("merge-duplicates", rest.call_args_list[1].kwargs["headers"]["Prefer"])
+
+    @patch("app.services.image_service._rest", side_effect=[[{"id": "asset-1"}], None])
+    def test_unfavorite_removes_only_relation_not_media_asset(self, rest):
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = set_image_favorite(settings, "owner-1", "asset-1", False)
+        self.assertEqual(result, {"asset_id": "asset-1", "is_favorite": False})
+        self.assertEqual(rest.call_args_list[1].args[1], "DELETE")
+        self.assertEqual(rest.call_args_list[1].args[2], "media_asset_favorites")
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["asset_id"], "eq.asset-1")
+
+    @patch("app.services.image_service._rest", return_value=[])
+    def test_cannot_favorite_another_users_image(self, rest):
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            set_image_favorite(settings, "owner-1", "asset-owned-by-someone-else", True)
+        self.assertEqual(raised.exception.status_code, 404)
+        rest.assert_called_once()
 
 
 if __name__ == "__main__":
