@@ -4,7 +4,7 @@ Only a bounded prefix is inspected. This is format validation, not a decoder,
 malware scanner, or content moderation system.
 """
 
-from app.services.media_upload_policy import validate_media_signature
+from app.services.media_signature import validate_media_signature
 
 
 def test_accepts_supported_image_signatures():
