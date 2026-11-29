@@ -47,6 +47,14 @@ declare
   v_receipt_count bigint;
   v_digest text := repeat('a',64);
   v_path text;
+  v_collision_local_id text := gen_random_uuid()::text;
+  v_collision_slot_id text := gen_random_uuid()::text;
+  v_collision_asset_id uuid := gen_random_uuid();
+  v_collision_upload_operation_id uuid := gen_random_uuid();
+  v_collision_attach_operation_id uuid := gen_random_uuid();
+  v_collision_claim_token uuid := gen_random_uuid();
+  v_collision_upload_result jsonb;
+  v_collision_claim jsonb;
 begin
   if not exists(select 1 from auth.users where id=v_owner) then
     raise exception 'PWA_TEST_OWNER_ID must identify an existing disposable auth user';
@@ -202,6 +210,50 @@ begin
   );
   if v_conflict->>'conflict' <> 'true' or v_conflict->>'version' <> '2' then
     raise exception 'stale expected version did not return a conflict';
+  end if;
+
+  -- A second verified asset with the same object key is not attachable even
+  -- when its local reference ID is different. The manifest must never alias
+  -- two logical references to one physical Storage object.
+  v_collision_upload_result := public.pwa_reserve_character_reference_upload_v2(
+    v_owner,v_character_id,v_collision_local_id,v_collision_asset_id,
+    v_collision_upload_operation_id,v_collision_upload_operation_id,
+    'attach-collision-upload-' || v_collision_upload_operation_id::text,
+    'collision-reference.png','image/png','studio-media',v_path,
+    128,v_digest,8,8
+  );
+  perform public.pwa_mark_character_reference_object_uploaded(
+    v_owner,v_collision_asset_id,v_collision_upload_operation_id
+  );
+  v_collision_claim := public.pwa_claim_media_upload_verification(v_collision_claim_token,120);
+  if v_collision_claim->>'asset_id' <> v_collision_asset_id::text then
+    raise exception 'duplicate-object-key verification event was not claimed';
+  end if;
+  perform public.pwa_complete_media_upload_verification(
+    v_owner,v_collision_asset_id,v_collision_upload_operation_id,v_collision_claim_token,
+    v_digest,128,'image/png',8,8
+  );
+
+  begin
+    perform public.pwa_attach_character_reference_v1(
+      v_owner,v_character_id,2,v_collision_slot_id,v_collision_local_id,
+      v_collision_attach_operation_id,v_digest,128,'image/png','Aliased object'
+    );
+    raise exception 'two logical references sharing one object key unexpectedly attached';
+  exception when check_violation then
+    null;
+  end;
+
+  select version,reference_data into v_version,v_manifest
+  from public.characters where id=v_character_id and owner_id=v_owner;
+  select attachment_status into v_attachment_status
+  from public.media_assets where id=v_collision_asset_id and owner_id=v_owner;
+  select count(*) into v_receipt_count
+  from public.character_reference_attach_receipts
+  where owner_id=v_owner and operation_id=v_collision_attach_operation_id;
+  if v_version <> 2 or jsonb_array_length(v_manifest->'referenceImages') <> 1
+     or v_attachment_status <> 'staged' or v_receipt_count <> 0 then
+    raise exception 'duplicate object key changed the passport or attachment state';
   end if;
 
   if has_function_privilege('authenticated',
