@@ -138,7 +138,8 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
 def estimate_video_request(payload: VideoEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.prompt)
-    return estimate_video(settings, payload.prompt, payload.aspect_ratio, payload.duration_seconds)
+    return estimate_video(settings, payload.prompt, payload.aspect_ratio, payload.duration_seconds,
+                          payload.reference_image_base64, payload.reference_image_mime)
 
 
 @app.post(f"{settings.api_prefix}/generation/video", status_code=202)
@@ -152,6 +153,7 @@ def create_video_request(payload: VideoGenerateRequest, user: StudioUser = Depen
     return create_video_generation(
         settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
         duration_seconds=payload.duration_seconds, quote_id=payload.quote_id,
+        reference_image_base64=payload.reference_image_base64, reference_image_mime=payload.reference_image_mime,
     )
 
 
