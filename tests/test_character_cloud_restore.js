@@ -344,12 +344,31 @@ const run = async (name, fn) => { await fn(); process.stdout.write("PASS "+name+
     const legacy={id:referenceId,name:"front.png",type:"image/png"};
     const v2={slot_id:localId2,asset_local_reference_id:localId,name:"side.png",type:"image/jpeg"};
     const result=planner.validateStableReferenceManifest([legacy,v2],[legacy,v2]);
-    assert.deepEqual(result,{safe:true,existingCount:2,proposedCount:2,addedCount:0});
+    assert.deepEqual(result,{safe:true,existingCount:2,proposedCount:2,addedCount:0,additions:[]});
   });
-  await run("cloud reference additions are blocked until atomic verified attachment",async()=>{
+  await run("cloud reference additions are planned for atomic verified attachment",async()=>{
     const existing={id:referenceId,name:"front.png",type:"image/png"};
     const added={id:"77777777-7777-4777-8777-777777777777",name:"detail.png",type:"image/webp"};
-    assert.throws(()=>planner.validateStableReferenceManifest([existing],[existing,added]),/additions are blocked/);
+    const result=planner.validateStableReferenceManifest([existing],[existing,added]);
+    assert.equal(result.safe,true);
+    assert.equal(result.addedCount,1);
+    assert.deepEqual(result.additions,[{
+      slotId:added.id,
+      assetLocalReferenceId:added.id,
+      name:"detail.png",
+      type:"image/webp"
+    }]);
+  });
+  await run("cloud reference v2 additions preserve separate slot and immutable asset identities",async()=>{
+    const existing={id:referenceId,name:"front.png",type:"image/png"};
+    const added={slot_id:localId2,asset_local_reference_id:localId,name:"side.png",type:"image/jpeg"};
+    const result=planner.validateStableReferenceManifest([existing],[existing,added]);
+    assert.deepEqual(result.additions,[{
+      slotId:localId2,
+      assetLocalReferenceId:localId,
+      name:"side.png",
+      type:"image/jpeg"
+    }]);
   });
   await run("cloud reference removal is blocked before metadata update",async()=>{
     assert.throws(()=>planner.validateStableReferenceManifest(
