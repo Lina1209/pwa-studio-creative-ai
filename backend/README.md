@@ -138,5 +138,5 @@ The Audio Lab mixer works locally in the browser: it accepts separate voice, mus
 - Price checked 2026-11-29: Google lists $17.50 per 1M video output tokens and 5,792 tokens/second at 720p, approximately $0.10136/second. The quote is an estimate; successful output usage tokens are used for final cost metering when available.
 - Each account is limited to two video generations per rolling 24 hours. Provider interactions are polled by the signed-in client and retained by Google for a limited time; this is not yet a durable background worker.
 - Apply migration `0017_video_quote_idempotency.sql` after migrations 0015 and 0016 before enabling paid video generation.
-- Current flow is text-to-video only. Reference-image-to-video, video editing/extension, resumable queue workers and retry orchestration remain future work.
+- Optional image-to-video accepts a PNG/JPEG/WebP reference frame up to 5 MiB. The quote binds to the reference SHA-256 digest; raw reference bytes are sent inline only for the current request and are not stored in job metadata. This guides the first frame but does not guarantee exact character identity throughout the clip. Video editing/extension, resumable queue workers and retry orchestration remain future work.
 
