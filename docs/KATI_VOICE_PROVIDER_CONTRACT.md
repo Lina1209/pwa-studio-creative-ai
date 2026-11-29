@@ -1,6 +1,6 @@
 # Kati voice provider contract
 
-Status: implementation-ready architecture proposal; no external voice provider is enabled by this document.
+Status: API contract scaffold added; no external voice provider is enabled.
 
 ## Purpose and boundaries
 
@@ -98,7 +98,8 @@ Audio playback and avatar animation must share one playback clock. On pause, sto
 
 ## Acceptance checklist
 
-- [ ] Capabilities endpoint reports disabled/browser fallback until a real adapter is configured.
+- [x] Capabilities endpoint reports disabled/browser fallback until a real adapter is configured.
+- [x] Speech request endpoint validates inputs and returns a safe `voice_disabled` response until a real adapter is configured.
 - [ ] No provider secret or vendor-specific internal detail is exposed to the browser.
 - [ ] Text, locale, voice alias, rate, format, authentication, and quotas are validated server-side.
 - [ ] No paid request occurs without explicit user confirmation where the action is a studio generation job.
@@ -110,7 +111,7 @@ Audio playback and avatar animation must share one playback clock. On pause, sto
 
 ## Current implementation truth
 
-The existing browser voice controls use Web Speech APIs where available. The backend currently has a generic `speech` generation-job kind, but its confirmation step only records consent and returns `execution: "not_configured"`. No neural TTS provider, streaming voice endpoint, speech worker, or lip-sync timing service is enabled by this document.
+The existing browser voice controls use Web Speech APIs where available. The backend now exposes `POST /api/voice/speech` with authenticated access, suspension/content checks, and validated request fields (`text`, `locale`, `voice`, `rate`, `format`). Until a verified provider adapter is configured, it returns HTTP 503 with the stable `voice_disabled` code; it does not synthesize audio. The generic `speech` generation-job confirmation still only records consent and returns `execution: "not_configured"`. No neural TTS provider, streaming audio response, speech worker, or lip-sync timing service is enabled.
 
 ## Provider discovery note — 2026-11-29
 
