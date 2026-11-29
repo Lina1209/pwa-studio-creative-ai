@@ -14,7 +14,9 @@ Transcript:
 
 > Привет! Я Кати. Добро пожаловать в нашу творческую вселенную! Не знаешь, с чего начать? Не переживай — я всё покажу и помогу. А если просто захочешь поболтать, я тоже здесь.
 
-Preview: https://storage.googleapis.com/adm--audio-playback--7d--public/mcp-preview/d615d140-2b72-4e30-97a0-9f745558d5f4.mp3
+Preview: https://storage.googleapis.com/adm--audio-playback--7d--public/mcp-preview/3bc2d4ce-9dbf-4af4-948d-006b48329b73.mp3
+
+Additional voice audition (2026-11-29): a warmer, more conversational welcome sample was generated with the `delicate` preset. Transcript: “Привет! Я Кати. Добро пожаловать в нашу творческую вселенную! Я так рада знакомству. Если у тебя уже есть идея — давай вместе превратим её в красивую историю. А если пока ничего не придумалось, ничего страшного: можем просто поболтать.” Preview: https://storage.googleapis.com/adm--audio-playback--7d--public/mcp-preview/3bc2d4ce-9dbf-4af4-948d-006b48329b73.mp3 · Full audio: https://www.aidocmaker.com/g0/audio?name=aef08a7689bf412599359895b44cdade
 
 Full voiceover: https://www.aidocmaker.com/g0/audio?name=b85319b6c6ff42c8ba171c173d089cb5
 
