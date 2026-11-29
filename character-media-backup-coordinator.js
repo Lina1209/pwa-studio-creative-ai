@@ -26,14 +26,15 @@
     if (!Array.isArray(localItems) || localItems.length > 100) fail("Local character inventory is invalid.");
     if (!(cloudByLocalId instanceof Map)) fail("Cloud character identity map is required.");
     if (typeof getLocalBlob !== "function") fail("Owner-scoped local Blob reader is required.");
-    if (!mediaTransfer || typeof mediaTransfer.uploadAsset !== "function" || typeof mediaTransfer.waitForReady !== "function")
-      fail("Verified cloud media transfer adapter is incomplete.");
+    if (!mediaTransfer || typeof mediaTransfer.uploadAsset !== "function" || typeof mediaTransfer.waitForReady !== "function" || typeof mediaTransfer.attachAsset !== "function")
+      fail("Verified cloud media transfer and atomic attachment adapter is incomplete.");
     current(isCurrent, ownerId);
 
     const seenCharacters = new Set();
     const seenReferences = new Set();
     const results = [];
     let skippedWithoutLocalReferences = 0;
+    let skippedAlreadyAttached = 0;
 
     for (const local of localItems) {
       current(isCurrent, ownerId);
@@ -43,6 +44,17 @@
       const cloud = cloudByLocalId.get(local.id);
       if (!cloud || typeof cloud.id !== "string" || !UUID.test(cloud.id) || cloud.source_local_id !== local.id)
         fail("Cloud passport mapping is missing or does not match the local character.");
+      if (!Number.isSafeInteger(cloud.version) || cloud.version < 1) fail("Cloud character version is invalid.");
+      let existingManifest = cloud.reference_data?.referenceImages === undefined ? [] : cloud.reference_data.referenceImages;
+      if (!Array.isArray(existingManifest) || existingManifest.length > 6) fail("Cloud reference manifest is invalid.");
+      const attachedBySlot = new Map(), attachedAssets = new Set();
+      for (const item of existingManifest) {
+        const slot = item?.slot_id ?? item?.slotId ?? item?.id;
+        const assetIdentity = item?.asset_local_reference_id ?? item?.assetLocalReferenceId ?? item?.id;
+        if (typeof slot !== "string" || !LOCAL_REFERENCE.test(slot) || typeof assetIdentity !== "string" || !LOCAL_REFERENCE.test(assetIdentity) || attachedBySlot.has(slot) || attachedAssets.has(assetIdentity))
+          fail("Cloud reference manifest contains invalid or duplicate identities.");
+        attachedBySlot.set(slot, assetIdentity); attachedAssets.add(assetIdentity);
+      }
       const refs = Array.isArray(local.referenceImages) ? local.referenceImages : [];
       if (refs.length > 6) fail("A character contains more than six local references.");
       if (!refs.length) { skippedWithoutLocalReferences++; continue; }
@@ -65,6 +77,12 @@
         const pairKey = cloud.id + ":" + slotId;
         if (seenReferences.has(pairKey)) fail("Duplicate cloud character/reference pair.");
         seenReferences.add(pairKey);
+        if (attachedBySlot.has(slotId)) {
+          if (attachedBySlot.get(slotId) !== localReferenceId) fail("Cloud reference slot is already bound to a different immutable asset.");
+          skippedAlreadyAttached++;
+          continue;
+        }
+        if (attachedAssets.has(localReferenceId)) fail("Cloud immutable asset identity is already attached to another slot.");
         const fileName = typeof ref.name === "string" && ref.name.trim() ? ref.name.trim().slice(0, 255) : "reference-image";
         // The local IndexedDB key and immutable cloud upload identity may differ
         // after restore. Read by the former; bind the upload by the latter.
@@ -102,6 +120,35 @@
             ready.sha256 !== digest || ready.sizeBytes !== blob.size || ready.mimeType !== blob.type)
           fail("Cloud media asset did not reach the exact verified ready state.");
 
+        const operationId = globalThis.crypto?.randomUUID?.();
+        if (typeof operationId !== "string" || !UUID.test(operationId)) fail("Secure attachment operation ID is unavailable.");
+        const attached = await mediaTransfer.attachAsset({
+          characterId: cloud.id,
+          expectedCharacterVersion: cloud.version,
+          slotId,
+          assetLocalReferenceId: localReferenceId,
+          operationId,
+          expectedSha256: digest,
+          expectedSizeBytes: blob.size,
+          expectedMimeType: blob.type,
+          displayName: fileName.slice(0, 120)
+        });
+        current(isCurrent, ownerId);
+        if (!attached || attached.characterId !== cloud.id || attached.characterVersion !== cloud.version + 1 ||
+            attached.slotId !== slotId || attached.assetLocalReferenceId !== localReferenceId ||
+            attached.attachmentStatus !== "attached" || attached.operationId !== operationId ||
+            typeof attached.assetId !== "string" || !UUID.test(attached.assetId) ||
+            typeof attached.receiptId !== "string" || !UUID.test(attached.receiptId))
+          fail("Atomic cloud attachment acknowledgement does not match the exact reference operation.");
+        cloud.version = attached.characterVersion;
+        cloud.reference_data = cloud.reference_data && typeof cloud.reference_data === "object" ? cloud.reference_data : {};
+        existingManifest = [...existingManifest, {
+          slot_id: slotId, asset_local_reference_id: localReferenceId,
+          name: fileName.slice(0, 120), type: blob.type
+        }];
+        cloud.reference_data.referenceImages = existingManifest;
+        attachedBySlot.set(slotId, localReferenceId);
+        attachedAssets.add(localReferenceId);
         results.push(Object.freeze({
           localCharacterId: local.id,
           cloudCharacterId: cloud.id,
@@ -112,7 +159,9 @@
           sha256: digest,
           sizeBytes: blob.size,
           mimeType: blob.type,
-          status: "ready"
+          status: "attached",
+          characterVersion: attached.characterVersion,
+          receiptId: attached.receiptId
         }));
       }
     }
@@ -120,6 +169,8 @@
     return Object.freeze({
       ownerId,
       uploadedAndVerified: results.length,
+      attached: results.length,
+      skippedAlreadyAttached,
       skippedWithoutLocalReferences,
       results: Object.freeze(results)
     });
