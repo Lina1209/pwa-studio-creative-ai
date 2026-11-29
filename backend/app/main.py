@@ -81,10 +81,10 @@ def estimate_speech_request(payload: SpeechEstimateRequest, user: StudioUser = D
 def create_speech_request(payload: SpeechGenerateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     if user.is_anonymous:
-        raise HTTPException(status_code=403, detail="Для платной генерации речи войдите в зарегистрированный аккаунт.")
+        raise HTTPException(status_code=403, detail="Для озвучивания войдите в зарегистрированный аккаунт.")
     check_content(payload.text)
     if not payload.confirm_provider_charge:
-        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+        raise HTTPException(status_code=400, detail="Подтвердите отправку текста в Gemini перед запуском.")
     return generate_and_store_speech(
         settings, user.user_id, text=payload.text, voice=payload.voice,
         style=payload.style, language_code=payload.language_code, quote_id=payload.quote_id,
