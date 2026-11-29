@@ -19,6 +19,13 @@ This document is the working source of truth for the next implementation stages.
 - Mini Movie Studio has a local-first cloud sync implementation in `app.js`. Migration `0005_cloud_projects_and_storage.sql` was applied to live Supabase; `public.projects` and the private `studio-media` bucket were verified. A test movie row was independently confirmed in Supabase and remained visible after browser refresh. Cross-device persistence, conflict behavior, and deletion synchronization still require verification.
 - Audio Studio has a navigable UI and local microphone/file preview only. It does not yet upload media or call speech/music generation services.
 
+## Creative generation platform foundation (2026-11-29)
+
+- Added an authenticated `GET /api/generation/capabilities` endpoint. It explicitly reports that paid generation adapters are not configured yet; queued requests must not be mistaken for completed provider work.
+- Existing `generation_jobs` and `media_assets` schema is the shared foundation for audio, voice, video, image/avatar and rendering workflows.
+- Next implementation priority: speech synthesis adapter and worker, then music/sound effects, followed by video and avatar workflows. Provider selection and credentials are intentionally not guessed or hardcoded.
+- Full contracts and release gates: [CREATIVE_GENERATION_PLATFORM_CONTRACT.md](./CREATIVE_GENERATION_PLATFORM_CONTRACT.md).
+
 ## Workstreams and acceptance criteria
 
 ### 1. AI Companion persistent history
