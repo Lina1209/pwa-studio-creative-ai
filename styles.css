@@ -410,3 +410,12 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 @keyframes kati-mouth-talk{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
 @keyframes kati-mouth-warm{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.kati-mouth,.kati-mouth-open{animation:none!important;transition:none!important}.kati-stage[data-kati-state="speaking"] .kati-mouth-open{opacity:1}}
+
+/* Contextual facial reactions */
+.kati-stage[data-kati-emotion="happy"] .kati-avatar{filter:drop-shadow(0 0 10px #ffcf8b55)}
+.kati-stage[data-kati-emotion="happy"] .kati-smile{stroke-width:5}
+.kati-stage[data-kati-emotion="supportive"] .kati-avatar{filter:drop-shadow(0 0 10px #8ecaff35);animation:kati-comfort 2.2s ease-in-out infinite}
+.kati-stage[data-kati-emotion="curious"] .kati-avatar{transform:rotate(2deg)}
+.kati-stage[data-kati-emotion="surprised"] .kati-eyes{transform:scale(1.08)}
+@keyframes kati-comfort{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.kati-stage[data-kati-emotion="supportive"] .kati-avatar{animation:none!important}}
