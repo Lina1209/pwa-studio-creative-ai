@@ -1042,6 +1042,8 @@ const movieHistoryStyle = document.createElement("style");
           try { katiRecognition.stop(); } catch {}
           return;
         }
+        // Avoid overlapping microphone capture and spoken playback.
+        if (katiSpeechUtterance) stopKatiSpeech();
         try {
           const recognition = new KatiSpeechRecognition();
           katiRecognition = recognition;
@@ -1063,7 +1065,10 @@ const movieHistoryStyle = document.createElement("style");
               const chunk=event.results[n][0]?.transcript || "";
               if (event.results[n].isFinal) finalText += chunk; else interimText += chunk;
             }
-            if (finalText) input.value = (input.value ? input.value.trim()+" " : "")+finalText.trim();
+            if (finalText) {
+              input.value = (input.value ? input.value.trim()+" " : "")+finalText.trim();
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+            }
             if (interimText) setAssistantStatus("Распознаю: "+interimText);
           };
           recognition.onerror = event => {
@@ -1129,7 +1134,10 @@ const movieHistoryStyle = document.createElement("style");
       stopKatiSpeech();
       return;
     }
-    // Only one reply may speak at a time; reset the previous message control too.
+    // Only one reply may speak at a time; stop microphone capture before playback.
+    if (katiRecognition) {
+      try { katiRecognition.stop(); } catch {}
+    }
     if (katiActiveSpeakButton) stopKatiSpeech();
     try {
       const utterance = new SpeechSynthesisUtterance(String(content || "").slice(0, 5000));
