@@ -55,6 +55,17 @@ class SpeechProviderTests(unittest.TestCase):
         self.assertEqual(audio, b"RIFF-test-audio")
         self.assertEqual(mime, "audio/wav")
 
+    def test_extracts_audio_from_documented_output_audio_field(self):
+        payload = {
+            "output_audio": {
+                "data": base64.b64encode(b"RIFF-direct-audio").decode("ascii"),
+                "mime_type": "audio/wav",
+            }
+        }
+        audio, mime = _audio_part(payload)
+        self.assertEqual(audio, b"RIFF-direct-audio")
+        self.assertEqual(mime, "audio/wav")
+
     def test_rejects_missing_audio(self):
         with self.assertRaises(SpeechProviderError):
             _audio_part({"steps": [{"type": "model_output", "content": [{"type": "text", "text": "no audio"}]}]})
