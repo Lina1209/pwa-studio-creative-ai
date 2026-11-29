@@ -48,10 +48,10 @@ Full voiceover: https://www.aidocmaker.com/g0/audio?name=b85319b6c6ff42c8ba171c1
 ## Live voice conversation foundation — 2026-11-29
 
 A separate opt-in Realtime WebRTC path has been added to the feature branch:
-- Authenticated backend route `POST /api/voice/realtime-token` mints a short-lived client secret only when `OPENAI_REALTIME_ENABLED=true` and a server-side `OPENAI_API_KEY` is configured.
+- Authenticated backend route `POST /api/voice/realtime-session` accepts a bounded SDP offer and creates the call server-side only when `OPENAI_REALTIME_ENABLED=true`, a server-side `OPENAI_API_KEY`, and the Supabase quota store are configured. The browser never receives a long-lived or ephemeral provider key.
 - The browser shows a dedicated “Голосовой разговор” button only when the backend advertises the capability. Starting requires a click, a privacy confirmation, and browser microphone permission.
-- The browser uses WebRTC for two-way audio and shows available user/Kati transcript events. Stop, page hide, and errors close the peer connection and stop microphone tracks.
+- The browser uses WebRTC for two-way audio and shows available user/Kati transcript events. Stop, a 10-minute session cap, page hide, page close, and errors close the peer connection and stop microphone tracks.
 - The default model is `gpt-realtime-2.1-mini`, voice preset `marin`; this is a configurable starting voice direction, not a final custom Kati voice identity.
 - The feature flag is OFF by default. No server key has been added to the repository and no production deployment has been made.
 
-Not yet complete: persistent user/global spend quotas, integration with saved text-chat history, device QA, a custom consistent voice identity, and true viseme-driven lip-sync. Do not enable the flag in production until spend limits and provider privacy settings are reviewed.
+A durable Supabase RPC quota is included: by default it allows up to 3 session starts per user per UTC hour and 10 per UTC day. The SQL migration `supabase/migrations/0014_kati_realtime_voice_quotas.sql` must be applied before the capability appears. A provider-wide spend cap/alert still must be configured before enabling the flag. Not yet complete: integration with saved text-chat history, device QA, a custom consistent voice identity, and true viseme-driven lip-sync.
