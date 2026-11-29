@@ -9,6 +9,8 @@ import unittest
 
 APP = (Path(__file__).resolve().parents[1] / "app.js").read_text(encoding="utf-8")
 JOURNAL = (Path(__file__).resolve().parents[1] / "character-backup-journal.js").read_text(encoding="utf-8")
+COORDINATOR = (Path(__file__).resolve().parents[1] / "character-media-backup-coordinator.js").read_text(encoding="utf-8")
+INDEX = (Path(__file__).resolve().parents[1] / "index.html").read_text(encoding="utf-8")
 
 
 class CharacterLibraryAccountFencingTests(unittest.TestCase):
@@ -183,10 +185,12 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         end = APP.index('$("#backupCharacterLibrary")?.addEventListener', start)
         backup = APP[start:end]
         self.assertIn("getCharacterImage(", backup)
-        self.assertIn("media.uploadAsset(", backup)
-        self.assertIn("media.waitForReady(", backup)
-        self.assertIn("media.attachAsset(", backup)
-        self.assertIn("expectedCharacterVersion:cloudRow.version", backup)
+        self.assertIn("coordinator.backupCharacterMedia(", backup)
+        self.assertIn("getLocalBlob:(blobId,requestedOwner)=>getCharacterImage(blobId,requestedOwner)", backup)
+        self.assertIn("mediaTransfer:getTransfer()", backup)
+        self.assertIn("isCurrent:requestedOwner=>requestedOwner===ownerId&&stillOwner()", backup)
+        self.assertIn("typeof mediaTransfer.attachAsset", COORDINATOR)
+        self.assertIn("typeof mediaTransfer.waitForReady", COORDINATOR)
         self.assertNotIn("supabaseClient.storage", backup)
         self.assertNotIn("saveCharacterImage(", backup)
         self.assertNotIn("deleteCharacterImage(", backup)
@@ -196,12 +200,15 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         end = APP.index('$("#backupCharacterLibrary")?.addEventListener', start)
         backup = APP[start:end]
         self.assertIn('reference_data:{...payload.reference_data,referenceImages:[]}', backup)
-        self.assertIn('expectedSha256:verified.sha256', backup)
-        self.assertIn('expectedSizeBytes:verified.sizeBytes', backup)
-        self.assertIn('expectedMimeType:verified.mimeType', backup)
-        self.assertIn('operationId:makeOperationId()', backup)
-        self.assertIn('referenceImages:[...currentReferences,nextReference]', backup)
-        self.assertIn('byLocalId.set(local.id,cloudRow)', backup)
+        self.assertIn("attachmentPlan.additions.length", backup)
+        self.assertIn("cloudMap=new Map([[local.id,cloudRow]])", backup)
+        self.assertIn("cloudRow=cloudMap.get(local.id)", backup)
+        self.assertIn("expectedSha256: digest", COORDINATOR)
+        self.assertIn("expectedSizeBytes: blob.size", COORDINATOR)
+        self.assertIn("expectedMimeType: blob.type", COORDINATOR)
+        self.assertIn("mediaTransfer.attachAsset", COORDINATOR)
+        self.assertIn("cloud.version = attached.characterVersion", COORDINATOR)
+        self.assertIn("byLocalId.set(local.id,cloudRow)", backup)
 
     def test_character_cloud_backup_restores_button_after_account_switch(self):
         start = APP.index("const backupCharacterLibrary = async () =>")
@@ -209,6 +216,23 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         backup = APP[start:end]
         self.assertIn("if(!stillOwner())return;", backup)
         self.assertIn('if(button){button.disabled=false;button.textContent="☁ Создать облачную копию";}', backup)
+
+    def test_character_cloud_backup_uses_shared_atomic_coordinator_loaded_before_app(self):
+        self.assertIn('src="./character-media-backup-coordinator.js?v=20261129-2" defer', INDEX)
+        self.assertLess(INDEX.index("character-media-backup-coordinator.js"), INDEX.index("./app.js"))
+        start = APP.index("const backupCharacterLibrary = async () =>")
+        end = APP.index('$("#backupCharacterLibrary")?.addEventListener', start)
+        backup = APP[start:end]
+        self.assertIn("window.PWACharacterMediaBackupCoordinator", backup)
+        self.assertIn("backupCharacterMedia({", backup)
+        self.assertNotIn("for(const addition of attachmentPlan.additions)", backup)
+
+    def test_backup_coordinator_checks_existing_manifest_before_upload_and_attaches_after_verification(self):
+        self.assertLess(COORDINATOR.index("if (attachedBySlot.has(slotId))"), COORDINATOR.index("mediaTransfer.uploadAsset"))
+        self.assertLess(COORDINATOR.index("mediaTransfer.uploadAsset"), COORDINATOR.index("mediaTransfer.waitForReady"))
+        self.assertLess(COORDINATOR.index("mediaTransfer.waitForReady"), COORDINATOR.index("mediaTransfer.attachAsset"))
+        self.assertIn("skippedAlreadyAttached", COORDINATOR)
+        self.assertIn("cloud.version = attached.characterVersion", COORDINATOR)
 
     def test_character_backup_journal_uses_bounded_owner_index_pages(self):
         self.assertIn("const DB_VERSION = 2;", JOURNAL)
