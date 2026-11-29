@@ -1,5 +1,6 @@
 import base64
 import unittest
+from unittest.mock import patch
 
 from app.core.config import Settings
 from app.services.music_provider import MusicProviderError, _extract_music, generate_lyria_music
