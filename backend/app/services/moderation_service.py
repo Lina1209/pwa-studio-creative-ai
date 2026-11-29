@@ -25,7 +25,26 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
         response.raise_for_status()
         return response.json() if response.content else []
     except httpx.HTTPStatusError as exc:
-        # Do not return upstream details or credentials to the client.
+        raise HTTPException(status_code=502, detail="Moderation storage rejected the request.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Moderation storage is temporarily unavailable.") from exc
+
+
+def _rpc(settings: Settings, function_name: str, payload: dict):
+    """Execute a mutation and its immutable audit insert in one database transaction."""
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Moderation storage is not configured.")
+    url = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/{function_name}"
+    try:
+        response = httpx.post(
+            url,
+            headers=service_role_headers(settings.supabase_service_role_key, prefer=None),
+            json=payload,
+            timeout=10.0,
+        )
+        response.raise_for_status()
+        return response.json() if response.content else None
+    except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail="Moderation storage rejected the request.") from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Moderation storage is temporarily unavailable.") from exc
@@ -64,29 +83,29 @@ def list_user_reports(settings: Settings):
         },
     )
 
+
 def review_user_report(settings: Settings, report_id: str, moderator_id: str, payload):
-    rows = _request(settings, "PATCH", "user_reports",
-        params={"id": f"eq.{report_id}", "select": "id,status,created_at,reporter_user_id"},
-        payload={"status": payload.status, "moderator_note": payload.moderator_note,
-                 "reviewed_by": moderator_id, "reviewed_at": datetime.now(timezone.utc).isoformat()})
-    if not rows:
+    row = _rpc(settings, "moderation_review_report", {
+        "p_report_id": report_id,
+        "p_moderator_id": moderator_id,
+        "p_status": payload.status,
+        "p_moderator_note": payload.moderator_note,
+    })
+    if not row:
         raise HTTPException(status_code=404, detail="Report not found.")
-    _write_audit(settings, moderator_id, "report.reviewed", "report", report_id,
-                 {"status": payload.status})
-    return rows[0]
+    return row
 
 
 def create_suspension(settings: Settings, moderator_id: str, payload):
-    rows = _request(settings, "POST", "user_suspensions",
-        params={"select": "id,user_id,reason,scope,expires_at,created_at"},
-        payload={"user_id": payload.user_id, "reason": payload.reason,
-                 "scope": payload.scope, "created_by": moderator_id,
-                 "expires_at": payload.expires_at})
-    if not rows:
+    row = _rpc(settings, "moderation_create_suspension", {
+        "p_user_id": payload.user_id,
+        "p_moderator_id": moderator_id,
+        "p_reason": payload.reason,
+        "p_scope": payload.scope,
+        "p_expires_at": payload.expires_at,
+    })
+    if not row:
         raise HTTPException(status_code=502, detail="The restriction could not be created.")
-    row = rows[0]
-    _write_audit(settings, moderator_id, "user.suspended", "suspension", row["id"],
-                 {"user_id": payload.user_id, "scope": payload.scope})
     return row
 
 
@@ -97,23 +116,13 @@ def list_suspensions(settings: Settings):
 
 
 def revoke_suspension(settings: Settings, moderator_id: str, suspension_id: str):
-    rows = _request(settings, "PATCH", "user_suspensions",
-        params={"id": f"eq.{suspension_id}", "revoked_at": "is.null",
-                "select": "id,user_id,scope"},
-        payload={"revoked_at": datetime.now(timezone.utc).isoformat(), "revoked_by": moderator_id})
-    if not rows:
+    row = _rpc(settings, "moderation_revoke_suspension", {
+        "p_suspension_id": suspension_id,
+        "p_moderator_id": moderator_id,
+    })
+    if not row:
         raise HTTPException(status_code=404, detail="Active restriction not found.")
-    _write_audit(settings, moderator_id, "user.suspension_revoked", "suspension", suspension_id,
-                 {"user_id": rows[0]["user_id"], "scope": rows[0]["scope"]})
     return {"success": True, "id": suspension_id}
-
-
-def _write_audit(settings: Settings, actor_id: str, action: str, entity_type: str,
-                 entity_id: str, metadata: dict):
-    _request(settings, "POST", "admin_audit_log",
-        payload={"actor_user_id": actor_id, "action": action,
-                 "entity_type": entity_type, "entity_id": entity_id,
-                 "metadata": metadata})
 
 
 def ensure_user_not_suspended(settings: Settings, user_id: str, scope: str):
