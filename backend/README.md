@@ -9,7 +9,7 @@ FastAPI backend for PWA Studio — Creative AI.
 - `GET /api/auth/me` — validates a Supabase access token and returns the server-assigned role
 - `GET /api/admin/me` — owner-only authorization check
 - `POST /api/chat` — authenticated Studio AI Companion; text safety checks run before provider calls
-- `POST /api/prompts` — authenticated prompt generation; text safety checks run before provider calls
+- `POST /api/prompts` — authenticated prompt generation; text safety checks run before provider calls\n- `GET /api/voice/capabilities` — reports only configured voice capabilities\n- `POST /api/voice/realtime-session` — authenticated, quota-gated Realtime WebRTC session setup; disabled by default
 
 ## Accounts and roles
 
@@ -58,3 +58,15 @@ Before enabling this in production:
 4. Make one authenticated chat or prompt request, then inspect the new row in Supabase Table Editor. Verify user, endpoint, model, token counts and cost fields.
 
 This phase only measures usage. It does not create wallets, deduct credits, charge users, or change plans. Rows are accessible only to the server-side service role because RLS is enabled and no client policies are granted.
+
+
+## Kati live voice
+
+The Realtime voice path is opt-in and requires:
+1. Apply `supabase/migrations/0014_kati_realtime_voice_quotas.sql` to the intended Supabase project.
+2. Configure `OPENAI_API_KEY` as a backend-only secret with Realtime API access and billing.
+3. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the atomic quota RPC.
+4. Review provider privacy/retention controls and configure an organization/project spend cap and alerts.
+5. Set `OPENAI_REALTIME_ENABLED=true` only after the previous steps are verified.
+
+Default session-start limits are 3 per user per UTC hour and 10 per UTC day. The browser also stops each voice session after 10 minutes. The server creates the WebRTC call itself; no provider API key or ephemeral secret is sent to the browser. The live voice conversation is separate from saved text chat history. The flag remains false by default.
