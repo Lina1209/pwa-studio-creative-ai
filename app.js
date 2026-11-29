@@ -2598,7 +2598,65 @@ const movieHistoryStyle = document.createElement("style");
     });
 
     const savedImagesGrid = $("#savedImagesGrid");
+    const savedImagesFilter = $("#savedImagesFilter");
     const savedImagesStatus = $("#savedImagesStatus");
+    let savedImagesCache = [];
+    let savedImagesMode = "all";
+    const renderSavedImages = () => {
+      if (!savedImagesGrid) return;
+      const visible = savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache;
+      savedImagesGrid.replaceChildren();
+      if (!visible.length) {
+        savedImagesGrid.textContent = savedImagesMode === "favorites"
+          ? "В избранном пока пусто. Нажмите ☆ на понравившемся изображении."
+          : "Пока здесь пусто. Создайте первое изображение — оно появится в этой галерее.";
+        return;
+      }
+      visible.forEach(asset => {
+        const card = document.createElement("article");
+        card.className = "saved-image-card";
+        const img = document.createElement("img");
+        img.src = asset.image_url;
+        img.alt = (asset.prompt || "Изображение из личной медиатеки").slice(0, 180);
+        img.loading = "lazy";
+        img.decoding = "async";
+        const details = document.createElement("div");
+        details.className = "saved-image-details";
+        const title = document.createElement("p");
+        title.textContent = (asset.prompt || "Созданное изображение").slice(0, 120);
+        const meta = document.createElement("small");
+        meta.textContent = [asset.image_size, asset.aspect_ratio, asset.created_at ? new Date(asset.created_at).toLocaleDateString("ru-RU") : ""].filter(Boolean).join(" · ");
+        const favorite = document.createElement("button");
+        favorite.type = "button";
+        favorite.className = "secondary-button favorite-image-button";
+        favorite.textContent = asset.is_favorite ? "★ В избранном" : "☆ В избранное";
+        favorite.setAttribute("aria-pressed", String(Boolean(asset.is_favorite)));
+        favorite.addEventListener("click", async () => {
+          favorite.disabled = true;
+          try {
+            const next = !asset.is_favorite;
+            await apiRequest("/api/media/images/" + encodeURIComponent(asset.id) + "/favorite", {
+              method: "POST", body: JSON.stringify({is_favorite: next})
+            });
+            asset.is_favorite = next;
+            renderSavedImages();
+            if (savedImagesStatus) savedImagesStatus.textContent = next ? "Добавлено в избранное." : "Убрано из избранного. Само изображение сохранено.";
+          } catch (error) {
+            favorite.disabled = false;
+            if (savedImagesStatus) savedImagesStatus.textContent = error.message || "Не удалось обновить избранное.";
+          }
+        });
+        const link = document.createElement("a");
+        link.className = "secondary-button";
+        link.href = asset.image_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Открыть / скачать";
+        card.append(img, details);
+        details.append(title, meta, favorite, link);
+        savedImagesGrid.append(card);
+      });
+    };
     const loadSavedImages = async () => {
       if (!savedImagesGrid) return;
       if (!authSession?.access_token) {
@@ -2609,43 +2667,18 @@ const movieHistoryStyle = document.createElement("style");
       savedImagesGrid.textContent = "Загружаем ваши изображения…";
       if (savedImagesStatus) savedImagesStatus.textContent = "Обновляем защищённые ссылки.";
       try {
-        const assets = await apiRequest("/api/media/images");
-        savedImagesGrid.replaceChildren();
-        if (!assets.length) {
-          savedImagesGrid.textContent = "Пока здесь пусто. Создайте первое изображение — оно появится в этой галерее.";
-          if (savedImagesStatus) savedImagesStatus.textContent = "Личная галерея готова.";
-          return;
-        }
-        assets.forEach(asset => {
-          const card = document.createElement("article");
-          card.className = "saved-image-card";
-          const img = document.createElement("img");
-          img.src = asset.image_url;
-          img.alt = (asset.prompt || "Изображение из личной медиатеки").slice(0, 180);
-          img.loading = "lazy";
-          img.decoding = "async";
-          const details = document.createElement("div");
-          details.className = "saved-image-details";
-          const title = document.createElement("p");
-          title.textContent = (asset.prompt || "Созданное изображение").slice(0, 120);
-          const meta = document.createElement("small");
-          meta.textContent = [asset.image_size, asset.aspect_ratio, asset.created_at ? new Date(asset.created_at).toLocaleDateString("ru-RU") : ""].filter(Boolean).join(" · ");
-          const link = document.createElement("a");
-          link.className = "secondary-button";
-          link.href = asset.image_url;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.textContent = "Открыть / скачать";
-          card.append(img, details);
-          details.append(title, meta, link);
-          savedImagesGrid.append(card);
-        });
-        if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + assets.length + ". Защищённые ссылки действуют 30 минут.";
+        savedImagesCache = await apiRequest("/api/media/images");
+        renderSavedImages();
+        if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + savedImagesCache.length + ". Защищённые ссылки действуют 30 минут.";
       } catch (error) {
         savedImagesGrid.textContent = error.message || "Не удалось загрузить галерею.";
         if (savedImagesStatus) savedImagesStatus.textContent = "Попробуйте обновить галерею.";
       }
     };
+    savedImagesFilter?.addEventListener("change", () => {
+      savedImagesMode = savedImagesFilter.value === "favorites" ? "favorites" : "all";
+      renderSavedImages();
+    });
     $("#refreshSavedImages")?.addEventListener("click", loadSavedImages);
     loadSavedImages();
 
