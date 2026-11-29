@@ -641,3 +641,19 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
   .kati-avatar-large{width:245px;height:245px}
   .companion-card{align-items:flex-start;flex-wrap:wrap}
 }
+
+/* Speech-boundary pulse: follows browser word events without claiming lip-sync */
+.kati-stage[data-kati-state="speaking"][data-kati-speech-beat="on"]::after{
+  transform:scale(1.22);
+  opacity:.95;
+  box-shadow:0 0 34px #f4a4d155;
+}
+.kati-stage[data-kati-state="speaking"] .kati-avatar{
+  will-change:transform;
+}
+.kati-stage[data-kati-state="speaking"][data-kati-speech-beat="on"] .kati-avatar{
+  filter:drop-shadow(0 8px 24px #f4a4d144);
+}
+@media(prefers-reduced-motion:reduce){
+  .kati-stage[data-kati-state="speaking"] .kati-avatar{will-change:auto}
+}
