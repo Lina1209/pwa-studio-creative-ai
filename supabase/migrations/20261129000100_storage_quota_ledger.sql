@@ -38,9 +38,9 @@ declare
     v_id uuid;
 begin
     if p_user_id is null
-       or p_bucket_id not in ('studio-media', 'studio-exports')
+       or p_bucket_id is null\n       or p_bucket_id not in ('studio-media', 'studio-exports')
        or p_object_path is null
-       or split_part(p_object_path, '/', 1) <> p_user_id::text
+       or position('/' in p_object_path) < 2\n       or split_part(p_object_path, '/', 1) <> p_user_id::text
        or p_reserved_bytes is null or p_reserved_bytes < 1
        or p_user_quota_bytes is null or p_user_quota_bytes < 1 then
         raise exception 'invalid storage reservation';
