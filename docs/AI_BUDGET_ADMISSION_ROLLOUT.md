@@ -16,9 +16,9 @@ Initial configurable defaults are $0.05 reserved per request, $0.50 per user/day
 
 ## Required rollout order
 
-1. Review supabase/migrations/0006_atomic_ai_budget.sql against the live Supabase project and its migration ledger. Do not assume the repository migration history matches production.
+1. Review supabase/migrations/20261129000300_ai_budget_admission.sql against the live Supabase project and its migration ledger. Do not assume the repository migration history matches production.
 2. Confirm the configured server-side Supabase key type. The shared header helper supports legacy JWT service_role and opaque sb_secret_* keys.
-3. Apply migration 0006 in a controlled maintenance window only after reviewing its SQL and confirming the functions, table, indexes, RLS, grants, and service-role RPC access.
+3. Apply the timestamped AI budget migration in a controlled maintenance window only after reviewing its SQL and confirming the functions, table, indexes, RLS, grants, and service-role RPC access.
 4. Verify with a non-production account that reserve, reject, settle, and release work; run simultaneous reservation tests for one user and across multiple users.
 5. Deploy backend code only after the RPC migration is verified. The backend defaults to fail-closed budget enforcement; if the migration is absent or unavailable, AI requests return 503 rather than bypassing the budget gate.
 6. Verify /api/health, a successful AI request, a provider failure/release, a denied daily budget, and the reservation ledger. Confirm no key or prompt is logged.
