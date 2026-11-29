@@ -170,3 +170,14 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 - Pricing is an estimate, not a hard cap. Current table must be refreshed after 2026-12-31. Google says free-tier data may be used to improve products; paid-tier data is not used for that purpose.
 - Supabase migrations `0005` and `0013` must already be applied. No production environment secrets were set by this code change.
 - Backend tests mock provider calls and are wired to GitHub Actions; no paid provider request has been sent during development.
+
+
+### Google Lyria music generation (2026-11-29)
+
+- Added `lyria-3.5` full-length music and `lyria-3-clip-preview` 30-second clip provider adapter using the documented Gemini Interactions REST API (`/v1beta/interactions`, Api-Revision `2026-05-20`).
+- Added quote-first estimate and confirmed-generation endpoints, registered-account gate, moderation check, per-account limit of three music requests per rolling 24 hours, and quote integrity check.
+- On success, MP3 is uploaded to the existing private `studio-media` bucket, indexed in `media_assets`, a one-hour signed URL is returned, and the fixed successful request cost is recorded in `generation_jobs.actual_cost_usd`.
+- Added Audio Lab music controls, model choice, price display, explicit consent, player, MP3 download and generated lyric/structure panel.
+- Pricing last checked 2026-11-29: Lyria 3.5 $0.08 per full song; Lyria 3 Clip $0.04 per 30-second clip. Confirm live pricing and model availability before activation.
+- This first implementation is synchronous inside the API request; it is not yet a durable background worker. Do not scale public access until the provider call is moved to a durable queue/worker with retry/idempotency and operational timeouts.
+- No provider request or production billing was initiated during implementation. Server secrets and the paid-tier verification flag must be configured separately.
