@@ -145,7 +145,7 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
 def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> dict:
     rows = _rest(settings, "GET", "generation_jobs", params={
         "id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}",
-        "select": "id,status,settings,provider_job_id,estimated_cost_usd,actual_cost_usd,error_message",
+        "select": "id,status,prompt,settings,provider_job_id,estimated_cost_usd,actual_cost_usd,error_message",
         "limit": "1",
     }) or []
     if not rows:
@@ -166,20 +166,33 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         raise HTTPException(status_code=409, detail="Провайдер ещё не вернул идентификатор видеозадания.")
     try:
         operation = get_gemini_video_operation(settings, interaction_id)
-        status = operation.get("status")
-        if status in {"in_progress", "queued", "running"}:
-            return {"job_id": str(job_id), "status": "processing", "poll_after_seconds": 10,
-                    "message": "Видео ещё создаётся. Проверим снова через несколько секунд."}
-        if status != "completed":
-            failed = datetime.now(timezone.utc).isoformat()
-            _rest(settings, "PATCH", "generation_jobs",
-                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"status": "failed", "error_code": "video_provider_failed",
-                             "error_message": "Провайдер не смог создать видео.", "completed_at": failed, "updated_at": failed})
-            return {"job_id": str(job_id), "status": "failed", "message": "Провайдер не смог создать видео. Неуспешный запрос не должен тарифицироваться."}
+    except VideoProviderError as exc:
+        raise HTTPException(status_code=503, detail="Не удалось проверить состояние генерации. Попробуйте обновить статус позже.") from exc
+    status = operation.get("status")
+    if status in {"in_progress", "queued", "running"}:
+        return {"job_id": str(job_id), "status": "processing", "poll_after_seconds": 10,
+                "message": "Видео ещё создаётся. Проверим снова через несколько секунд."}
+    if status != "completed":
+        failed = datetime.now(timezone.utc).isoformat()
+        _rest(settings, "PATCH", "generation_jobs",
+              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+              json_body={"status": "failed", "error_code": "video_provider_failed",
+                         "error_message": "Провайдер не смог создать видео.", "completed_at": failed, "updated_at": failed})
+        return {"job_id": str(job_id), "status": "failed", "message": "Провайдер не смог создать видео. Неуспешный запрос не должен тарифицироваться."}
+    object_path = None
+    asset_id = None
+    uploaded = False
+    metadata_inserted = False
+    actual_cost = None
+    try:
         video = extract_gemini_video(operation)
         if video.mime_type != "video/mp4" or not video.content or len(video.content) > MAX_VIDEO_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое видео.")
+        actual_cost = float(job.get("estimated_cost_usd") or 0)
+        billed_at = datetime.now(timezone.utc).isoformat()
+        _rest(settings, "PATCH", "generation_jobs",
+              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+              json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
         object_path = f"{owner_id}/videos/{uuid4()}.mp4"
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "video/mp4")
@@ -187,6 +200,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         with httpx.Client(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
             response = client.post(upload_url, content=video.content, headers=headers)
             response.raise_for_status()
+        uploaded = True
         asset_id = str(uuid4())
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": str(job_id),
@@ -195,12 +209,12 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             "duration_seconds": settings_data.get("duration_seconds"),
             "metadata": {"source": "gemini_omni", "model": settings_data.get("model"),
                          "prompt": job.get("prompt"), "aspect_ratio": settings_data.get("aspect_ratio"),
-                         "resolution": "720p", "estimated_cost_usd": job.get("estimated_cost_usd")},
+                         "resolution": "720p", "estimated_cost_usd": actual_cost},
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать видео в медиатеке.")
+        metadata_inserted = True
         completed = datetime.now(timezone.utc).isoformat()
-        actual_cost = float(job.get("estimated_cost_usd") or 0)
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
               json_body={"status": "succeeded", "actual_cost_usd": actual_cost,
@@ -209,7 +223,29 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         return {"job_id": str(job_id), "status": "succeeded", "video_url": _signed_video_url(settings, object_path),
                 "estimated_cost_usd": actual_cost, "file_size_bytes": len(video.content),
                 "message": "Видео готово и сохранено в личной медиатеке. Ссылка действует один час."}
-    except HTTPException:
-        raise
     except Exception as exc:
+        if metadata_inserted:
+            try:
+                _rest(settings, "DELETE", "media_assets", params={"generation_job_id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"})
+            except Exception:
+                pass
+        if uploaded and object_path:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    client.delete(f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}", headers=_headers(settings))
+            except Exception:
+                pass
+        try:
+            failed = datetime.now(timezone.utc).isoformat()
+            update = {"status": "failed", "error_code": "video_storage_failed",
+                      "error_message": "Не удалось сохранить готовое видео в личной медиатеке.",
+                      "completed_at": failed, "updated_at": failed}
+            if actual_cost is not None:
+                update["actual_cost_usd"] = actual_cost
+            _rest(settings, "PATCH", "generation_jobs",
+                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"}, json_body=update)
+        except Exception:
+            pass
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(status_code=502, detail="Не удалось получить или сохранить готовое видео.") from exc
