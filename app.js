@@ -2223,6 +2223,95 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
   $("#refreshGenerationCapabilities")?.addEventListener("click", loadGenerationCapabilities);
+
+  // Quote-first Gemini TTS: no provider call occurs until the user explicitly confirms.
+  const speechTextInput = $("#audioSpeechText");
+  const speechCount = $("#audioSpeechCount");
+  const speechQuoteBox = $("#speechQuote");
+  const speechEstimateButton = $("#estimateSpeechCost");
+  const speechConsent = $("#confirmSpeechCharge");
+  const speechGenerateButton = $("#generateSpeechNow");
+  let activeSpeechQuote = null;
+  const speechRequestPayload = () => ({
+    text: speechTextInput?.value.trim() || "",
+    voice: $("#audioSpeechVoice")?.value || "Kore",
+    language_code: $("#audioSpeechLanguage")?.value || "ru-RU",
+    style: $("#audioSpeechStyle")?.value || "friendly, warm, clear Russian female narration"
+  });
+  const resetSpeechQuote = () => {
+    activeSpeechQuote = null;
+    if (speechConsent) speechConsent.checked = false;
+    if (speechGenerateButton) speechGenerateButton.disabled = true;
+    if (speechQuoteBox) speechQuoteBox.textContent = "Параметры изменены. Рассчитайте новую оценку перед запуском.";
+  };
+  const updateSpeechCount = () => {
+    if (speechCount && speechTextInput) speechCount.textContent = speechTextInput.value.length + " / 5000";
+  };
+  speechTextInput?.addEventListener("input", () => { updateSpeechCount(); resetSpeechQuote(); });
+  ["audioSpeechVoice", "audioSpeechLanguage", "audioSpeechStyle"].forEach(id => {
+    $("#" + id)?.addEventListener("change", resetSpeechQuote);
+  });
+  speechConsent?.addEventListener("change", () => {
+    if (speechGenerateButton) speechGenerateButton.disabled = !activeSpeechQuote || !speechConsent.checked;
+  });
+  speechEstimateButton?.addEventListener("click", async () => {
+    const payload = speechRequestPayload();
+    if (!payload.text) { if (speechQuoteBox) speechQuoteBox.textContent = "Введите текст для озвучивания."; return; }
+    speechEstimateButton.disabled = true;
+    if (speechQuoteBox) speechQuoteBox.textContent = "Рассчитываем ориентировочную стоимость…";
+    try {
+      const quote = await apiRequest("/api/generation/speech/estimate", {
+        method: "POST", body: JSON.stringify(payload)
+      });
+      activeSpeechQuote = { quote_id: quote.quote_id, payload };
+      if (speechConsent) speechConsent.checked = false;
+      if (speechGenerateButton) speechGenerateButton.disabled = true;
+      if (speechQuoteBox) speechQuoteBox.textContent =
+        "Оценка Gemini Standard: $" + Number(quote.estimated_cost_min_usd).toFixed(6) +
+        "–$" + Number(quote.estimated_cost_max_usd).toFixed(6) +
+        " · примерно " + quote.estimated_duration_min_seconds + "–" +
+        quote.estimated_duration_max_seconds + " сек. Модель: " + quote.model +
+        ". Тариф действителен до " + quote.pricing_valid_until + ". " + quote.notice;
+    } catch (error) {
+      activeSpeechQuote = null;
+      if (speechQuoteBox) speechQuoteBox.textContent = error.message;
+    } finally { speechEstimateButton.disabled = false; }
+  });
+  speechGenerateButton?.addEventListener("click", async () => {
+    if (!activeSpeechQuote || !speechConsent?.checked) return;
+    speechGenerateButton.disabled = true;
+    const status = $("#speechGenerationStatus");
+    if (status) status.textContent = "Создаём речь и сохраняем WAV в вашу личную медиатеку…";
+    try {
+      const result = await apiRequest("/api/generation/speech", {
+        method: "POST",
+        body: JSON.stringify({
+          ...activeSpeechQuote.payload,
+          quote_id: activeSpeechQuote.quote_id,
+          confirm_provider_charge: true
+        })
+      });
+      const player = $("#speechResultPlayer");
+      const card = $("#speechResultCard");
+      const download = $("#speechDownloadLink");
+      if (player) { player.src = result.audio_url; player.load(); }
+      if (download) download.href = result.audio_url;
+      if (card) card.hidden = false;
+      const meta = $("#speechResultMeta");
+      if (meta) meta.textContent = result.model + " · WAV · " + Math.round(result.file_size_bytes / 1024) + " КБ · ссылка на 1 час";
+      if (status) status.textContent = result.message + " Оценка: $" +
+        Number(result.estimated_cost_min_usd).toFixed(6) + "–$" +
+        Number(result.estimated_cost_max_usd).toFixed(6) + ".";
+      activeSpeechQuote = null;
+      if (speechConsent) speechConsent.checked = false;
+      if (speechQuoteBox) speechQuoteBox.textContent = "Озвучка готова. Чтобы создать следующую, рассчитайте новую оценку.";
+      await loadGenerationJobs();
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      speechGenerateButton.disabled = false;
+    }
+  });
+  updateSpeechCount();
   const loadGenerationJobs = async () => {
     loadGenerationCapabilities();
     if (!generationJobsList) return;
