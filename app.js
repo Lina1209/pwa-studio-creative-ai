@@ -832,7 +832,7 @@ const movieHistoryStyle = document.createElement("style");
     suspensions.forEach(item=>{
       const card=adminNode("article","admin-item");
       const head=adminNode("div","admin-item-head");
-      const scopeLabel={platform:"Вся платформа",assistant:"AI Companion",community:"Сообщество"}[item.scope]||item.scope;
+      const scopeLabel={platform:"Вся платформа",assistant:"Кати",community:"Сообщество"}[item.scope]||item.scope;
       head.append(adminNode("b","",scopeLabel),adminNode("span","admin-status",item.revoked_at?"Отменено":item.expires_at && new Date(item.expires_at)<=new Date()?"Истекло":"Активно"));
       card.append(head,adminNode("p","admin-item-meta","Пользователь: "+item.user_id),adminNode("p","admin-item-text",item.reason||"Причина не указана"),adminNode("p","admin-item-meta","Создано: "+formatAdminDate(item.created_at)+" · До: "+formatAdminDate(item.expires_at)));
       if(!item.revoked_at && (!item.expires_at || new Date(item.expires_at)>new Date())){
@@ -1089,7 +1089,7 @@ const movieHistoryStyle = document.createElement("style");
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
-    if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы общаться с AI Companion."); return; }
+    if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы продолжить общение с Кати."); return; }
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
