@@ -1081,10 +1081,12 @@ const movieHistoryStyle = document.createElement("style");
   let katiRealtimeChannel = null;
   let katiRealtimeBusy = false;
   let katiRealtimeActive = false;
+  let katiRealtimeRunId = 0;
   const setKatiRealtimeStatus = message => {
     if (katiRealtimeNote) katiRealtimeNote.textContent = message;
   };
   const stopKatiRealtime = (message = "Голосовой разговор завершён. Микрофон выключен.") => {
+    katiRealtimeRunId += 1;
     katiRealtimeActive = false;
     if (katiRealtimeChannel) {
       try { katiRealtimeChannel.close(); } catch {}
@@ -1132,6 +1134,7 @@ const movieHistoryStyle = document.createElement("style");
       setKatiRealtimeStatus("Этот браузер не поддерживает голосовой WebRTC. Можно пользоваться текстом и обычным озвучиванием.");
       return;
     }
+    const runId = ++katiRealtimeRunId;
     katiRealtimeBusy = true;
     if (katiRealtimeButton) { katiRealtimeButton.disabled = true; katiRealtimeButton.textContent = "Подключаем…"; }
     setKatiRealtimeStatus("Сейчас будет запрошен доступ к микрофону. Разговор начнётся только после вашего разрешения.");
@@ -1146,8 +1149,13 @@ const movieHistoryStyle = document.createElement("style");
         throw new Error(error?.detail?.message || "Сервер пока не разрешил голосовой разговор.");
       }
       const tokenData = await tokenResponse.json();
+      if (runId !== katiRealtimeRunId) return;
       if (!tokenData.client_secret || !tokenData.model) throw new Error("Сервер вернул неполные данные голосовой сессии.");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      if (runId !== katiRealtimeRunId) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       katiRealtimeStream = stream;
       const peer = new RTCPeerConnection();
       katiRealtimePeer = peer;
@@ -1189,9 +1197,12 @@ const movieHistoryStyle = document.createElement("style");
         headers: { Authorization: "Bearer " + tokenData.client_secret, "Content-Type": "application/sdp" },
         body: offer.sdp
       });
+      if (runId !== katiRealtimeRunId) return;
       if (!answerResponse.ok) throw new Error("Не удалось установить защищённое голосовое соединение.");
       const answerSdp = await answerResponse.text();
+      if (runId !== katiRealtimeRunId) return;
       await peer.setRemoteDescription({ type: "answer", sdp: answerSdp });
+      if (runId !== katiRealtimeRunId) return;
       katiRealtimeActive = true;
       if (katiRealtimeButton) {
         katiRealtimeButton.disabled = false;
@@ -1201,10 +1212,12 @@ const movieHistoryStyle = document.createElement("style");
       setKatiPresence("listening", "Кати слушает · голосовой разговор");
       setKatiRealtimeStatus("Вы разговариваете с Кати. Нажмите «Завершить разговор», когда закончите.");
     } catch (error) {
-      stopKatiRealtime(error instanceof Error ? error.message : "Не удалось запустить голосовой разговор.");
+      if (runId === katiRealtimeRunId) stopKatiRealtime(error instanceof Error ? error.message : "Не удалось запустить голосовой разговор.");
     } finally {
-      katiRealtimeBusy = false;
-      if (katiRealtimeButton && !katiRealtimeActive) katiRealtimeButton.disabled = false;
+      if (runId === katiRealtimeRunId) {
+        katiRealtimeBusy = false;
+        if (katiRealtimeButton && !katiRealtimeActive) katiRealtimeButton.disabled = false;
+      }
     }
   };
   if (katiRealtimeButton) {
