@@ -38,6 +38,6 @@ Full voiceover: https://www.aidocmaker.com/g0/audio?name=b85319b6c6ff42c8ba171c1
 - Browser speech recognition: opt-in; recognized text is inserted into the input and is not sent automatically. Recognition stops when the page is hidden.
 - Avatar artwork: the shared SVG asset includes a gentle eyelid blink. The blink is hidden when `prefers-reduced-motion: reduce` is active. Browser rendering has not yet been verified across target devices.
 - Mouth overlay: retained as a static placeholder for future viseme work; it does not animate with speech and must not be described as lip-sync.
-- Avatar expressions: the current image remains a single friendly expression; emotion-specific facial states and a controllable 2D/2.5D rig are still planned.
+- Avatar expressions: the current image remains a single friendly expression. Because the SVG is loaded through an `<img>` element, page CSS cannot reach its internal eyes or mouth; facial selectors in the stylesheet do not create true eye or mouth animation. Only the outer portrait/container motion and glow are available today. Emotion-specific facial assets or an inline, uniquely-scoped SVG rig are still needed for real expression control.
 - A custom consistent Kati voice provider, high-quality server-side dynamic speech generation, true audio-driven lip-sync, animated 2D/2.5D avatar rig and 3D model: planned, not yet implemented.
 - Production deployment: do not publish from this feature branch without the owner's explicit approval.
