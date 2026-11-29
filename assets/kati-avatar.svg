@@ -31,12 +31,12 @@
 <!-- eyebrows -->
 <path d="M181 231q29-19 55 0M278 231q29-19 55 0" fill="none" stroke="#85452f" stroke-width="7" stroke-linecap="round"/>
 <!-- eyes -->
-<ellipse cx="210" cy="260" rx="19" ry="23" fill="#fff"/><ellipse cx="302" cy="260" rx="19" ry="23" fill="#fff"/>
+<g id="kati-left-eye"><ellipse cx="210" cy="260" rx="19" ry="23" fill="#fff"/></g><g id="kati-right-eye"><ellipse cx="302" cy="260" rx="19" ry="23" fill="#fff"/></g>
 <ellipse cx="212" cy="262" rx="11" ry="16" fill="#5c927b"/><ellipse cx="300" cy="262" rx="11" ry="16" fill="#5c927b"/>
 <circle cx="214" cy="263" r="6" fill="#273c3a"/><circle cx="302" cy="263" r="6" fill="#273c3a"/>
 <circle cx="218" cy="255" r="5" fill="#fff"/><circle cx="306" cy="255" r="5" fill="#fff"/>
 <!-- Soft eyelids: a natural blink, independent of the surrounding page CSS -->
-<g id="kati-blink-lids" opacity="0">
+<g id="kati-blink-lids" data-face-layer="eyelids" opacity="0">
  <path d="M188 259q22-22 44 0q-22 20-44 0z" fill="#e9b99d"/>
  <path d="M280 259q22-22 44 0q-22 20-44 0z" fill="#e9b99d"/>
  <path d="M188 259q22-22 44 0M280 259q22-22 44 0" fill="none" stroke="#85452f" stroke-width="5" stroke-linecap="round"/>
@@ -48,9 +48,9 @@
 <!-- freckles -->
 <g fill="#ad654b" opacity=".85"><circle cx="177" cy="286" r="3"/><circle cx="190" cy="279" r="2.5"/><circle cx="202" cy="291" r="2.6"/><circle cx="215" cy="284" r="2"/><circle cx="297" cy="284" r="2"/><circle cx="310" cy="291" r="2.7"/><circle cx="324" cy="279" r="2.5"/><circle cx="337" cy="287" r="3"/><circle cx="240" cy="308" r="2"/><circle cx="271" cy="310" r="2"/></g>
 <!-- smile -->
-<path d="M224 329q32 31 64 0" fill="#a84f4b" stroke="#9c4a42" stroke-width="4" stroke-linecap="round"/><path d="M235 330q21 13 42 0" fill="none" stroke="#fff2e6" stroke-width="5" stroke-linecap="round"/>
+<g id="kati-smile" data-face-layer="smile"><path d="M224 329q32 31 64 0" fill="#a84f4b" stroke="#9c4a42" stroke-width="4" stroke-linecap="round"/><path d="M235 330q21 13 42 0" fill="none" stroke="#fff2e6" stroke-width="5" stroke-linecap="round"/></g>
 <!-- Speech mouth overlay reserved for future audio-driven viseme control -->
-<path id="kati-speaking-mouth" d="M235 330q21 19 42 0q-2 19-21 19q-19 0-21-19z" fill="#8f3941" opacity="0">
+<path id="kati-speaking-mouth" data-face-layer="mouth" d="M235 330q21 19 42 0q-2 19-21 19q-19 0-21-19z" fill="#8f3941" opacity="0">
 
 </path>
 <!-- hair side locks -->
