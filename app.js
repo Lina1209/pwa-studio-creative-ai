@@ -2012,4 +2012,117 @@ const movieHistoryStyle = document.createElement("style");
       navigator.serviceWorker.register("./sw.js").catch(error => console.warn("PWA service worker:", error));
     });
   }
+
+  // Image generation request UI. Provider execution remains deliberately disabled
+  // until a provider adapter, cost quote, and private storage upload are configured.
+  const imageGenerationForm = $("#imageGenerationForm");
+  const generationFeedback = $("#imageGenerationFeedback");
+  const generationJobsList = $("#generationJobsList");
+  const generationResult = $("#imageGenerationResult");
+  const generationStatusLabel = status => ({
+    awaiting_confirmation: "Ожидает подтверждения",
+    queued: "В очереди · провайдер не подключён",
+    processing: "Обрабатывается",
+    succeeded: "Готово",
+    failed: "Ошибка",
+    cancelled: "Отменено"
+  }[status] || status);
+  const renderGenerationJobs = jobs => {
+    if (!generationJobsList) return;
+    if (!jobs.length) {
+      generationJobsList.innerHTML = '<p class="helper-text">Пока заданий нет. Создайте первый запрос слева.</p>';
+      return;
+    }
+    generationJobsList.replaceChildren();
+    jobs.forEach(job => {
+      const row = document.createElement("article");
+      row.className = "generation-job-row";
+      const top = document.createElement("div");
+      top.className = "generation-job-top";
+      const kind = document.createElement("b");
+      kind.textContent = job.kind === "image" ? "✧ Изображение" : String(job.kind || "Задание");
+      const status = document.createElement("span");
+      status.className = "generation-job-status";
+      status.textContent = generationStatusLabel(job.status);
+      top.append(kind, status);
+      const prompt = document.createElement("p");
+      prompt.className = "generation-job-prompt";
+      prompt.textContent = job.prompt || "";
+      row.append(top, prompt);
+      if (job.status === "awaiting_confirmation") {
+        const actions = document.createElement("div");
+        actions.className = "generation-job-actions";
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.className = "primary-button";
+        confirm.textContent = "Подтвердить постановку в очередь";
+        confirm.addEventListener("click", async () => {
+          confirm.disabled = true;
+          try {
+            const result = await apiRequest("/api/generation/jobs/" + encodeURIComponent(job.id) + "/confirm", { method: "POST" });
+            if (generationFeedback) generationFeedback.textContent = result.message || "Подтверждение сохранено. Генератор пока не подключён.";
+            await loadGenerationJobs();
+          } catch (error) {
+            if (generationFeedback) generationFeedback.textContent = error.message;
+            confirm.disabled = false;
+          }
+        });
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "secondary-button";
+        cancel.textContent = "Отменить";
+        cancel.addEventListener("click", async () => {
+          cancel.disabled = true;
+          try { await apiRequest("/api/generation/jobs/" + encodeURIComponent(job.id) + "/cancel", { method: "POST" }); await loadGenerationJobs(); }
+          catch (error) { if (generationFeedback) generationFeedback.textContent = error.message; cancel.disabled = false; }
+        });
+        actions.append(confirm, cancel);
+        row.append(actions);
+      }
+      generationJobsList.append(row);
+    });
+  };
+  const loadGenerationJobs = async () => {
+    if (!generationJobsList) return;
+    if (!authSession?.access_token) {
+      generationJobsList.textContent = "Войдите в аккаунт, чтобы увидеть личные задания.";
+      return;
+    }
+    generationJobsList.textContent = "Загружаем задания…";
+    try { renderGenerationJobs(await apiRequest("/api/generation/jobs")); }
+    catch (error) { generationJobsList.textContent = error.message; }
+  };
+  if (imageGenerationForm) {
+    imageGenerationForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!authSession?.access_token) {
+        if (generationFeedback) generationFeedback.textContent = "Сначала войдите в аккаунт PWA Studio.";
+        return;
+      }
+      const prompt = $("#imagePrompt").value.trim();
+      if (!prompt) return;
+      const projectRaw = $("#imageProjectId").value.trim();
+      if (projectRaw && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectRaw)) {
+        if (generationFeedback) generationFeedback.textContent = "ID проекта должен быть корректным UUID.";
+        return;
+      }
+      const button = $("#prepareImageJob");
+      button.disabled = true;
+      if (generationFeedback) generationFeedback.textContent = "Сохраняем задание в вашем аккаунте…";
+      try {
+        const job = await apiRequest("/api/generation/jobs", { method: "POST", body: JSON.stringify({
+          kind: "image", prompt, project_id: projectRaw || null,
+          settings: { style: $("#imageStyle").value, aspect_ratio: $("#imageAspect").value }
+        }) });
+        if (generationResult) generationResult.textContent = "Запрос сохранён. До подтверждения платная генерация не запускается. Провайдер пока не подключён.";
+        if (generationFeedback) generationFeedback.textContent = "Задание сохранено. Ни один внешний генератор не вызывался и списания не было.";
+        await loadGenerationJobs();
+      } catch (error) {
+        if (generationFeedback) generationFeedback.textContent = error.message;
+      } finally { button.disabled = false; }
+    });
+    $("#refreshGenerationJobs")?.addEventListener("click", loadGenerationJobs);
+    loadGenerationJobs();
+  }
+
 })();
