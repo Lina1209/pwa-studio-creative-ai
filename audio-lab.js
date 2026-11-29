@@ -54,6 +54,14 @@
   let mediaStream = null;
   let chunks = [];
   let previewUrl = null;
+  let recordingLimitTimer = null;
+  const MAX_RECORDING_MS = 2 * 60 * 1000;
+  const stopMicrophoneTracks = () => {
+    if (recordingLimitTimer) clearTimeout(recordingLimitTimer);
+    recordingLimitTimer = null;
+    mediaStream?.getTracks().forEach((track) => track.stop());
+    mediaStream = null;
+  };
 
   const showPreview = (blob, name) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -103,15 +111,20 @@
         const blob = new Blob(chunks, {type:mediaRecorder.mimeType || "audio/webm"});
         if (blob.size) showPreview(blob, "Запись с микрофона · локальный образец");
         recordStatus.textContent = blob.size ? "Запись готова для локального прослушивания. Она не отправлена на сервер." : "Не удалось получить аудиоданные. Попробуйте ещё раз.";
-        mediaStream?.getTracks().forEach((track) => track.stop());
-        mediaStream = null;
+        stopMicrophoneTracks();
         recordStart.disabled = false;
         recordStop.disabled = true;
       });
       mediaRecorder.start();
       recordStart.disabled = true;
       recordStop.disabled = false;
-      recordStatus.textContent = "Идёт запись. Нажмите «Остановить», когда закончите.";
+      recordStatus.textContent = "Идёт запись. Нажмите «Остановить», когда закончите. Максимальная длительность — 2 минуты.";
+      recordingLimitTimer = setTimeout(() => {
+        if (mediaRecorder?.state === "recording") {
+          recordStatus.textContent = "Достигнут двухминутный лимит. Запись автоматически остановлена.";
+          mediaRecorder.stop();
+        }
+      }, MAX_RECORDING_MS);
     } catch (error) {
       recordStatus.textContent = error?.name === "NotAllowedError"
         ? "Доступ к микрофону не разрешён. Проверьте разрешения браузера."
@@ -259,8 +272,19 @@
     });
   }
 
-  window.addEventListener("beforeunload", () => {
-    mediaStream?.getTracks().forEach((track) => track.stop());
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  });
+  const releaseAudioResources = () => {
+    if (mediaRecorder?.state === "recording") {
+      try { mediaRecorder.stop(); } catch (_) {}
+    }
+    stopMicrophoneTracks();
+    if (typeof recognition !== "undefined" && recognition) {
+      try { recognition.stop(); } catch (_) {}
+    }
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
+  };
+  window.addEventListener("pagehide", releaseAudioResources);
+  window.addEventListener("beforeunload", releaseAudioResources);
 })();
