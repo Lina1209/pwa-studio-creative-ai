@@ -29,15 +29,32 @@ class GeneratedVideo:
     mime_type: str
 
 
-def start_gemini_video(settings: Settings, prompt: str, *, aspect_ratio: str, duration_seconds: int) -> VideoOperation:
+def start_gemini_video(settings: Settings, prompt: str, *, aspect_ratio: str, duration_seconds: int,
+                      reference_image: bytes | None = None, reference_image_mime: str | None = None) -> VideoOperation:
     text = prompt.strip() if isinstance(prompt, str) else ""
     if not 10 <= len(text) <= 3000:
         raise ValueError("Video prompt must contain 10–3000 characters.")
     if aspect_ratio not in {"16:9", "9:16"} or duration_seconds not in {5, 8, 10}:
         raise ValueError("Unsupported video configuration.")
+    if reference_image is not None:
+        if not reference_image or len(reference_image) > 5 * 1024 * 1024:
+            raise ValueError("Reference image must be between 1 byte and 5 MiB.")
+        if reference_image_mime not in {"image/png", "image/jpeg", "image/webp"}:
+            raise ValueError("Unsupported reference image MIME type.")
+    elif reference_image_mime is not None:
+        raise ValueError("Reference image MIME type requires image data.")
     if not settings.gemini_api_key:
         raise VideoProviderError("Gemini API is not configured on the server.")
     url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    input_blocks = [{"type": "text", "text": text}]
+    task = "text_to_video"
+    if reference_image is not None:
+        input_blocks.append({
+            "type": "image",
+            "mime_type": reference_image_mime,
+            "data": base64.b64encode(reference_image).decode("ascii"),
+        })
+        task = "image_to_video"
     try:
         with httpx.Client(timeout=httpx.Timeout(60.0, connect=15.0)) as client:
             response = client.post(
@@ -52,13 +69,13 @@ def start_gemini_video(settings: Settings, prompt: str, *, aspect_ratio: str, du
                     "model": settings.gemini_video_model.strip(),
                     "background": True,
                     "store": True,
-                    "input": [{"type": "text", "text": text}],
+                    "input": input_blocks,
                     "response_format": {
                         "type": "video", "delivery": "inline",
                         "aspect_ratio": aspect_ratio, "resolution": "720p",
                         "duration": f"{duration_seconds}s",
                     },
-                    "generation_config": {"video_config": {"task": "text_to_video"}},
+                    "generation_config": {"video_config": {"task": task}},
                 },
             )
             response.raise_for_status()
