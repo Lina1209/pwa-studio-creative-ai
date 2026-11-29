@@ -2143,11 +2143,15 @@ const movieHistoryStyle = document.createElement("style");
       const generationKindSelect = $("#generationKind");
       const generationPromptLabel = $("#generationPromptLabel");
       const generationPromptPlaceholders = {image:"Опишите изображение",video:"Опишите видео и движение в кадре",speech:"Вставьте текст для озвучки или опишите голос",music:"Опишите музыку, жанр и настроение",sound_effect:"Опишите нужный звуковой эффект"};
-      generationKindSelect?.addEventListener("change", () => {
-        const selected = generationKindSelect.value;
+      const generationImageOptions = $("#generationImageOptions");
+      const updateGenerationKindUI = () => {
+        const selected = generationKindSelect?.value || "image";
         if (generationPromptLabel) generationPromptLabel.textContent = generationPromptPlaceholders[selected] || "Опишите результат";
+        if (generationImageOptions) generationImageOptions.hidden = selected !== "image";
         $("#imagePrompt").placeholder = selected==="speech" ? "Текст для озвучки, например: Добро пожаловать в нашу творческую студию…" : selected==="music" ? "Например: мягкая кинематографичная тема, фортепиано и струнные, спокойное вдохновляющее настроение…" : selected==="sound_effect" ? "Например: далёкий раскат грома, ветер в соснах и тихий дождь…" : selected==="video" ? "Например: камера медленно приближается к старому маяку на рассвете, туман движется над морем…" : "Например: кинематографичный кадр старого маяка на скалистом берегу…";
-      });
+      };
+      generationKindSelect?.addEventListener("change", updateGenerationKindUI);
+      updateGenerationKindUI();
   if (imageGenerationForm) {
     imageGenerationForm.addEventListener("submit", async event => {
 
@@ -2170,7 +2174,7 @@ const movieHistoryStyle = document.createElement("style");
         const selectedKind = $("#generationKind")?.value || "image";
         const job = await apiRequest("/api/generation/jobs", { method: "POST", body: JSON.stringify({
           kind: selectedKind, prompt, project_id: projectRaw || null,
-          settings: { style: $("#imageStyle").value, aspect_ratio: $("#imageAspect").value }
+          settings: selectedKind === "image" ? { style: $("#imageStyle").value, aspect_ratio: $("#imageAspect").value } : {}
         }) });
         if (generationResult) generationResult.textContent = "Запрос сохранён. До подтверждения платная генерация не запускается. Провайдер для выбранного типа пока не подключён.";
         if (generationFeedback) generationFeedback.textContent = "Задание сохранено. Внешний генератор не вызывался и списания не было.";
