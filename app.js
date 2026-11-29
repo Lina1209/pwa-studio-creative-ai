@@ -2554,6 +2554,12 @@ const movieHistoryStyle = document.createElement("style");
     };
     videoGenerationForm.addEventListener("submit", event => event.preventDefault());
     videoPromptInput?.addEventListener("input", resetVideoQuote);
+    $("#useKatiVideoPrompt")?.addEventListener("click", () => {
+      if (videoPromptInput) {
+        videoPromptInput.value = "Короткая кинематографичная заставка творческой AI-студии Mirror Studio. Фирменный вымышленный персонаж Кати: молодая взрослая девушка с длинными медно-рыжими волосами, лёгкими веснушками, серо-зелёными глазами и тёплой открытой улыбкой. Она смотрит прямо в камеру, мягко приветствует зрителя и делает небольшой дружелюбный жест рукой. Элегантный современный образ в сливовых, лавандовых и бирюзовых оттенках. На фоне — мягкие световые частицы и абстрактные творческие формы, без читаемого текста и логотипов. Плавное движение камеры, выразительная мимика, естественные движения, премиальная стилизованная 3D-анимация, мягкий кинематографичный свет.";
+        videoPromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
     ["videoAspect", "videoDuration"].forEach(id => $("#" + id)?.addEventListener("change", resetVideoQuote));
     videoConsent?.addEventListener("change", () => {
       if (videoGenerateButton) videoGenerateButton.disabled = !activeVideoQuote || !videoConsent.checked;
