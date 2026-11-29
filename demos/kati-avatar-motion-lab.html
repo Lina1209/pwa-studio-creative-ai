@@ -30,9 +30,19 @@ small{display:block;color:#b9accd;margin-top:14px}
  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
 </defs>
 <style>@media (prefers-reduced-motion: reduce){#kati-blink-lids{display:none}}@keyframes kati-mouth-talk{0%,100%{transform:scaleY(.72)}50%{transform:scaleY(1.12)}}
-#kati-speaking-mouth{transform-box:fill-box;transform-origin:center;}
-.is-speaking #kati-speaking-mouth{opacity:1!important;animation:kati-mouth-talk .18s ease-in-out infinite alternate;}
+#kati-speaking-mouth{transform-box:fill-box;transform-origin:center;}#kati-brows{transform-box:fill-box;transform-origin:center;transition:transform .22s ease;}
+#kati-left-brow,#kati-right-brow{transition:transform .22s ease;}
+#kati-avatar-expression{transform-box:view-box;transform-origin:256px 270px;animation:kati-head-sway 8s ease-in-out infinite;}
+@keyframes kati-head-sway{0%,100%{transform:rotate(0deg)}35%{transform:rotate(-.65deg)}70%{transform:rotate(.45deg)}}
+.kati-curious #kati-left-brow{transform:translateY(-5px) rotate(-3deg)}
+.kati-curious #kati-right-brow{transform:translateY(-5px) rotate(3deg)}
+.kati-happy #kati-brows{transform:translateY(-2px) scaleY(.94)}
+.kati-supportive #kati-brows{transform:translateY(2px) scaleY(1.04)}
+@media(prefers-reduced-motion:reduce){#kati-avatar-expression{animation:none!important}#kati-brows,#kati-left-brow,#kati-right-brow{transition:none!important}}
+.is-speaking #kati-speaking-mouth{opacity:1!important;transform:scaleY(.78);}
 .is-speaking #kati-smile{opacity:.22;}
+.speech-beat #kati-speaking-mouth{animation:kati-mouth-talk .16s ease-out 1;}
+@media(prefers-reduced-motion:reduce){.speech-beat #kati-speaking-mouth{animation:none!important}}
 </style>
 <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
@@ -53,8 +63,8 @@ small{display:block;color:#b9accd;margin-top:14px}
 <!-- hair cap and fringe -->
 <path d="M145 231c-15-91 22-171 109-177 92-7 143 62 121 174-16-16-28-38-31-65-30 30-82 39-135 24-12 23-34 39-64 44z" fill="url(#hair)"/>
 <path d="M150 204c-25-54-3-126 44-154-18 44-9 82 16 107-2-46 21-81 49-103-9 46 8 76 43 94-1-39 18-65 39-80 39 42 44 93 25 141-22-31-27-57-25-79-37 37-89 53-151 38-12 17-26 29-40 36z" fill="url(#hair)"/>
-<!-- eyebrows -->
-<path d="M181 231q29-19 55 0M278 231q29-19 55 0" fill="none" stroke="#85452f" stroke-width="7" stroke-linecap="round"/>
+<g id="kati-avatar-expression"><!-- eyebrows -->
+<g id="kati-brows" data-face-layer="eyebrows"><path id="kati-left-brow" d="M181 231q29-19 55 0" fill="none" stroke="#85452f" stroke-width="7" stroke-linecap="round"/><path id="kati-right-brow" d="M278 231q29-19 55 0" fill="none" stroke="#85452f" stroke-width="7" stroke-linecap="round"/></g>
 <!-- eyes -->
 <g id="kati-left-eye"><ellipse cx="210" cy="260" rx="19" ry="23" fill="#fff"/></g><g id="kati-right-eye"><ellipse cx="302" cy="260" rx="19" ry="23" fill="#fff"/></g>
 <ellipse cx="212" cy="262" rx="11" ry="16" fill="#5c927b"/><ellipse cx="300" cy="262" rx="11" ry="16" fill="#5c927b"/>
@@ -78,6 +88,7 @@ small{display:block;color:#b9accd;margin-top:14px}
 <path id="kati-speaking-mouth" data-face-layer="mouth" d="M235 330q21 19 42 0q-2 19-21 19q-19 0-21-19z" fill="#8f3941" opacity="0">
 
 </path>
+</g>
 <!-- hair side locks -->
 <path d="M151 211c-25 54-17 129 2 177 20 41 43 52 58 42-29-40-37-90-33-145zM357 205c25 59 16 137-6 181-18 36-40 49-55 41 30-40 39-91 34-145z" fill="url(#hair)"/>
 <!-- Kati's signature cozy studio mug -->
@@ -90,7 +101,7 @@ small{display:block;color:#b9accd;margin-top:14px}
 </g>
 <!-- signature star pin -->
 <path d="M340 160l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#f3c779" stroke="#fff0c8" stroke-width="2"/>
-</svg></div>
+</svg>
 <div class="voice-tools"><label for="voiceSelect">Голос Кати</label><select id="voiceSelect" aria-label="Выбрать голос для Кати"><option value="">Автоматический русский голос</option></select></div>
 <div class="controls"><button class="primary" id="speak">▶ Произнести приветствие</button><button id="pause" disabled>Ⅱ Пауза</button><button id="stop" disabled>■ Остановить</button></div>
 <div class="controls"><button data-emotion="neutral">Спокойная</button><button data-emotion="happy">Радостная</button><button data-emotion="supportive">Поддерживает</button><button data-emotion="curious">Любопытная</button></div>
@@ -125,7 +136,7 @@ document.getElementById('stop').addEventListener('click',stop);
 pause.addEventListener('click',()=>{if(!active||!('speechSynthesis'in window))return;if(window.speechSynthesis.paused){window.speechSynthesis.resume();pause.textContent='Ⅱ Пауза';svgEl.classList.add('is-speaking');status.textContent='Кати продолжает говорить'}else{window.speechSynthesis.pause();pause.textContent='▶ Продолжить';svgEl.classList.remove('is-speaking','speech-beat');status.textContent='Кати на паузе'}});
 
 document.querySelectorAll('[data-emotion]').forEach(btn=>btn.addEventListener('click',()=>{
- avatar.classList.remove('happy','supportive','curious');const mood=btn.dataset.emotion;if(mood!=='neutral')avatar.classList.add(mood);
+ avatar.classList.remove('happy','supportive','curious');svgEl.classList.remove('kati-happy','kati-supportive','kati-curious');const mood=btn.dataset.emotion;if(mood!=='neutral'){avatar.classList.add(mood);svgEl.classList.add('kati-'+mood);}
  status.textContent=({neutral:'Кати спокойна и готова общаться',happy:'Кати радуется вместе с вами',supportive:'Кати внимательно поддерживает',curious:'Кати заинтересовалась'})[mood]
 }));
 window.addEventListener('pagehide',stop);
