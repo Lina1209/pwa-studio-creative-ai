@@ -148,3 +148,14 @@ class MusicEstimateRequest(BaseModel):
 class MusicGenerateRequest(MusicEstimateRequest):
     quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
     confirm_provider_charge: bool = False
+
+
+class ImageEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    aspect_ratio: Literal["1:1", "3:4", "4:3", "9:16", "16:9"] = "1:1"
+    image_size: Literal["1K", "2K"] = "1K"
+
+
+class ImageGenerateRequest(ImageEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False
