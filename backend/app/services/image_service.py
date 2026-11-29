@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+import base64
+import binascii
 import json
 from uuid import uuid4
 
@@ -16,18 +18,38 @@ from app.services.image_provider import generate_gemini_image
 
 
 IMAGE_PRICES_USD = {"1K": 0.067, "2K": 0.101}
+REFERENCE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_BYTES = 18 * 1024 * 1024
+REFERENCE_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 
-def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_size: str) -> dict:
+def _decode_reference_image(image_base64: str | None, mime_type: str | None) -> tuple[bytes | None, str | None, str | None]:
+    if image_base64 is None and mime_type is None:
+        return None, None, None
+    if not image_base64 or mime_type not in REFERENCE_IMAGE_MIME_TYPES:
+        raise HTTPException(status_code=422, detail="Эталонное изображение должно быть PNG, JPEG или WebP.")
+    try:
+        data = base64.b64decode(image_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Не удалось прочитать эталонное изображение.") from exc
+    if not data or len(data) > REFERENCE_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Размер эталонного изображения не должен превышать 5 МБ.")
+    digest = sha256(data).hexdigest()
+    return data, mime_type, digest
+
+
+def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_size: str,
+                   reference_image_base64: str | None = None, reference_image_mime: str | None = None) -> dict:
     text = prompt.strip() if isinstance(prompt, str) else ""
     if not 10 <= len(text) <= 3000:
         raise HTTPException(status_code=422, detail="Описание изображения должно содержать от 10 до 3000 символов.")
     if aspect_ratio not in {"1:1", "3:4", "4:3", "9:16", "16:9"} or image_size not in IMAGE_PRICES_USD:
         raise HTTPException(status_code=422, detail="Неподдерживаемый формат или размер изображения.")
-    cost = IMAGE_PRICES_USD[image_size]
+    reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
+    cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if reference_bytes else 0), 5)
     quote_basis = {"prompt": text, "aspect_ratio": aspect_ratio, "image_size": image_size,
-                   "model": settings.gemini_image_model, "price_usd": cost, "price_reviewed": "2026-11-29"}
+                   "model": settings.gemini_image_model, "price_usd": cost, "reference_sha256": reference_digest,
+                   "price_reviewed": "2026-11-29"}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     ready = bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
                  and settings.gemini_api_tier.strip().lower() == "paid")
@@ -39,7 +61,8 @@ def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_siz
         "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
         "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
         "can_generate": ready,
-        "notice": "Ориентировочная цена одной картинки по платному тарифу Gemini API на 29.11.2026. Фактический счёт выставляет Google; бесплатный тариф не используется.",
+        "reference_image_attached": bool(reference_bytes),
+        "notice": "Ориентировочная цена по платному тарифу Gemini API на 29.11.2026. При эталонном изображении добавлена оценка входных image-токенов. Фактический счёт выставляет Google.",
     }
 
 
@@ -69,8 +92,11 @@ def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=
 
 
 def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
-                             aspect_ratio: str, image_size: str, quote_id: str) -> dict:
-    quote = estimate_image(settings, prompt, aspect_ratio, image_size)
+                             aspect_ratio: str, image_size: str, quote_id: str,
+                             reference_image_base64: str | None = None,
+                             reference_image_mime: str | None = None) -> dict:
+    reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
+    quote = estimate_image(settings, prompt, aspect_ratio, image_size, reference_image_base64, reference_image_mime)
     if quote_id != quote["quote_id"]:
         raise HTTPException(status_code=409, detail="Оценка изменилась. Рассчитайте стоимость заново.")
     if not quote["can_generate"]:
@@ -91,7 +117,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
     job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
         kind="image", prompt=prompt.strip(),
         settings={"provider": "gemini_image", "model": quote["model"], "quote_id": quote_id,
-                  "aspect_ratio": aspect_ratio, "image_size": image_size},
+                  "aspect_ratio": aspect_ratio, "image_size": image_size,
+                  "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
     ))
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
@@ -104,7 +131,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
     uploaded = False
     metadata_inserted = False
     try:
-        image = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size)
+        image = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
+                                      reference_image=reference_bytes, reference_image_mime=reference_mime)
         if image.mime_type not in {"image/png", "image/jpeg", "image/webp"} or not image.content or len(image.content) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое изображение.")
         extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[image.mime_type]
@@ -136,7 +164,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             "mime_type": image.mime_type, "file_size_bytes": len(image.content),
             "metadata": {"source": "gemini_nano_banana", "model": image.model, "prompt": prompt.strip(),
                          "aspect_ratio": aspect_ratio, "image_size": image_size,
-                         "estimated_cost_usd": quote["estimated_cost_usd"]},
+                         "estimated_cost_usd": quote["estimated_cost_usd"],
+                         "reference_image_sha256": reference_digest},
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось добавить изображение в медиатеку.")
@@ -150,6 +179,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
                 "mime_type": image.mime_type, "file_size_bytes": len(image.content),
                 "provider": "Google Gemini Nano Banana 2", "model": image.model,
                 "estimated_cost_usd": quote["estimated_cost_usd"],
+                "reference_image_used": bool(reference_bytes),
                 "message": "Изображение создано и сохранено в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
         if metadata_inserted:
