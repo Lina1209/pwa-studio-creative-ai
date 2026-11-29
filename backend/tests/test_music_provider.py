@@ -32,6 +32,22 @@ class MusicProviderTests(unittest.TestCase):
         with self.assertRaises(MusicProviderError):
             generate_lyria_music(Settings(), "A gentle piano melody.", "lyria-3.5")
 
+    @patch("app.services.music_provider.httpx.Client")
+    def test_posts_to_documented_interactions_endpoint(self, client_class):
+        response = client_class.return_value.__enter__.return_value.post.return_value
+        response.json.return_value = {
+            "output_audio": {"data": base64.b64encode(b"ID3music").decode("ascii")},
+            "output_text": "Generated lyrics",
+        }
+        settings = Settings(gemini_api_key="test-only")
+        result = generate_lyria_music(settings, "A warm cinematic piano theme for a hopeful ending.", "lyria-3.5")
+        args, kwargs = client_class.return_value.__enter__.return_value.post.call_args
+        self.assertEqual(args[0], "https://generativelanguage.googleapis.com/v1beta/interactions")
+        self.assertEqual(kwargs["headers"]["Api-Revision"], "2026-05-20")
+        self.assertEqual(kwargs["json"]["model"], "lyria-3.5")
+        self.assertEqual(result.content, b"ID3music")
+        self.assertEqual(result.lyrics, "Generated lyrics")
+
     def test_rejects_unknown_model(self):
         with self.assertRaises(ValueError):
             generate_lyria_music(Settings(gemini_api_key="test"), "A gentle piano melody.", "unknown")
