@@ -137,7 +137,7 @@ def generate_gemini_speech(
                 }],
             }],
         }],
-        "response_format": {"type": "audio"},
+        "response_format": {"type": "audio", "mime_type": "audio/wav", "sample_rate": 24000},
         "generation_config": {
             "speech_config": [{"voice": voice}],
         },
