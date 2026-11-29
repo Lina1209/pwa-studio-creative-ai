@@ -82,6 +82,17 @@ class CharacterReferenceAttachRepositoryTests(unittest.TestCase):
         self.assertNotIn("private SQL detail", caught.exception.detail)
 
     @patch("app.services.media_upload_repository.httpx.post")
+    def test_duplicate_physical_object_key_maps_to_409(self, post):
+        response = httpx.Response(
+            400, json={"code": "23505"},
+            request=httpx.Request("POST", "https://example.supabase.co/rest/v1/rpc/pwa_attach_character_reference_v1"),
+        )
+        post.side_effect = httpx.HTTPStatusError("duplicate object", request=response.request, response=response)
+        with self.assertRaises(HTTPException) as caught:
+            attach_character_reference(self.settings, OWNER, CHARACTER, self.request)
+        self.assertEqual(caught.exception.status_code, 409)
+
+    @patch("app.services.media_upload_repository.httpx.post")
     def test_invalid_rpc_input_maps_to_422(self, post):
         response = httpx.Response(
             400, json={"code": "22023"},
