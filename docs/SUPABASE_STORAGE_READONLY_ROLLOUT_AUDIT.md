@@ -99,3 +99,34 @@ Do not apply any migration or enable uploads until all are true:
 This audit does not change data, buckets, policies, migrations, or production
 configuration. If any query is unavailable or ambiguous, stop and escalate
 rather than guessing.
+
+## 7. Existing repository diagnostics and documentation drift
+
+The repository already contains `supabase/diagnostics/inspect_cloud_storage.sql`.
+It is read-only and checks expected public tables, selected columns, bucket
+privacy/limits, and the presence of `public.is_admin()`. Run and preserve its
+output as part of this audit; it complements, but does not replace, the
+migration-ledger and full-policy queries above.
+
+The repository's status documents are inconsistent and have different review
+dates:
+
+- `docs/IMPLEMENTATION_ROADMAP.md` (last reviewed 2026-11-21) says
+  `0005_cloud_projects_and_storage.sql` was applied and that the private
+  `studio-media` bucket was verified.
+- `docs/SUPABASE_CLOUD_STORAGE_SETUP.md` describes cloud project sync and
+  private media storage as not yet connected and suggests running the older
+  `0002_storage_and_moderation.sql` setup migration.
+
+Do not resolve this conflict by running either migration. The roadmap's
+historical verification is useful evidence, but not a substitute for a fresh
+read-only check of the current project, migration ledger, bucket metadata,
+and effective policies. The setup guide should be treated as potentially stale
+until reconciled with live state.
+
+A repository-wide code search of the default branch found no matches for
+common browser upload APIs such as `createSignedUploadUrl`,
+`uploadToSignedUrl`, `supabaseClient.storage`, or `.storage.upload`.
+This is only a search-index result, not proof that no upload path exists:
+review all frontend source, dynamic imports, generated bundles, and backend
+routes on the exact release commit before removing any policy.
