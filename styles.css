@@ -372,3 +372,19 @@ body.light .local-player-options select{background:#fff;color:#28223c}
 #musicLyricsDetails{flex-basis:100%;padding:10px 0;border-top:1px solid var(--line)}
 #musicLyricsDetails pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font:inherit;font-size:12px;line-height:1.6}
 #audio-panel-music .audio-form-card>.primary-button:disabled{opacity:.48;cursor:not-allowed}
+
+
+/* Local multitrack audio mixer */
+.audio-mixer-track{display:grid;grid-template-columns:minmax(130px,1fr) minmax(150px,1.4fr);gap:10px 16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.audio-mixer-track>div{display:flex;flex-direction:column;gap:4px}
+.audio-mixer-track small{color:var(--muted);font-size:11px}
+.audio-mixer-track>input[type=file]{max-width:100%;font-size:11px;color:var(--muted)}
+.audio-mixer-track label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.audio-mixer-track label input[type=range]{flex:1;min-width:70px;accent-color:#a58af5}
+.audio-mixer-track label input[type=checkbox]{accent-color:#a58af5}
+.audio-mixer-track output{min-width:34px;text-align:right;color:var(--text)}
+#mixResultCard{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+#mixResultCard>div{display:flex;flex-direction:column;gap:4px}
+#mixResultPlayer{flex:1 1 220px;min-width:0;max-width:100%}
+#mixDownloadLink{white-space:nowrap;text-decoration:none}
+@media(max-width:600px){.audio-mixer-track{grid-template-columns:1fr}.audio-mixer-track label{max-width:100%}}
