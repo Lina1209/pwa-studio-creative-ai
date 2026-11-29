@@ -69,6 +69,6 @@ begin
 end;
 $$;
 
-revoke all on table public.kati_realtime_voice_usage from anon, authenticated;
+revoke all on table public.kati_realtime_voice_usage from public, anon, authenticated;
 revoke all on function public.consume_kati_realtime_session(uuid, integer, integer) from public, anon, authenticated;
 grant execute on function public.consume_kati_realtime_session(uuid, integer, integer) to service_role;
