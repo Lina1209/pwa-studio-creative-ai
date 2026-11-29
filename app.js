@@ -1172,7 +1172,7 @@ const movieHistoryStyle = document.createElement("style");
       });
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
-      const answerResponse = await fetch("https://api.openai.com/v1/realtime/calls?model=" + encodeURIComponent(tokenData.model), {
+      const answerResponse = await fetch("https://api.openai.com/v1/realtime/calls, {
         method: "POST",
         headers: { Authorization: "Bearer " + tokenData.client_secret, "Content-Type": "application/sdp" },
         body: offer.sdp
