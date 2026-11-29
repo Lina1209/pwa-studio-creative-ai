@@ -48,16 +48,16 @@ def list_owned_character_media_assets_for_characters(
     if len(set(normalized)) != len(normalized):
         raise HTTPException(status_code=422, detail="Character IDs must be unique.")
     rows = _rest_get(settings, "media_assets", {
-        "select": "id,owner_id,character_id,local_reference_id,file_name,file_type,status,size_bytes,content_sha256,width,height,created_at",
+        "select": "id,owner_id,character_id,local_reference_id,file_name,file_type,status,attachment_status,attached_at,size_bytes,content_sha256,width,height,created_at",
         "owner_id": f"eq.{owner}",
         "character_id": "in.(" + ",".join(normalized) + ")",
         "bucket": "eq.studio-media",
+        "attachment_status": "eq.attached",
         "order": "character_id.asc,created_at.asc,id.asc",
         "limit": "601",
     })
     if len(rows) > 600:
         raise HTTPException(status_code=502, detail="Character media catalog exceeds the safe limit.")
-    allowed_statuses = {"pending_upload", "object_uploaded", "ready", "upload_failed", "cleanup_pending", "deleted"}
     seen_assets = set()
     seen_references = set()
     result = []
@@ -69,7 +69,11 @@ def list_owned_character_media_assets_for_characters(
         if asset_id in seen_assets:
             raise HTTPException(status_code=502, detail="Media catalog contains duplicate asset IDs.")
         seen_assets.add(asset_id)
+        if row.get("attachment_status") != "attached" or row.get("status") != "ready" or not row.get("attached_at"):
+            raise HTTPException(status_code=502, detail="Attached media catalog contains an invalid lifecycle state.")
         local_reference_id = row.get("local_reference_id")
+        if local_reference_id is None:
+            raise HTTPException(status_code=502, detail="Attached media catalog contains an unmapped asset.")
         if local_reference_id is not None:
             local_reference_id = canonical_local_reference_id(local_reference_id)
             mapping_key = (row["character_id"], local_reference_id)
@@ -87,11 +91,9 @@ def list_owned_character_media_assets_for_characters(
                     or isinstance(row.get("height"), bool) or not isinstance(row.get("height"), int)
                     or not 1 <= row["width"] <= 8192 or not 1 <= row["height"] <= 8192):
                 raise HTTPException(status_code=502, detail="Media identity mapping returned invalid integrity metadata.")
-        if row.get("status") not in allowed_statuses:
-            raise HTTPException(status_code=502, detail="Media metadata returned an invalid status.")
         result.append({key: row.get(key) for key in (
             "id", "character_id", "local_reference_id", "file_name", "file_type",
-            "status", "size_bytes", "content_sha256", "width", "height", "created_at"
+            "status", "attachment_status", "size_bytes", "content_sha256", "width", "height", "created_at"
         )})
     return result
 
@@ -138,7 +140,7 @@ def list_owned_character_media_assets(settings: Settings, character_id: str, aut
     character = canonical_uuid(character_id, "character")
     owner = canonical_uuid(authenticated_owner_id, "owner")
     rows = _rest_get(settings, "media_assets", {
-        "select": "id,owner_id,character_id,local_reference_id,file_name,file_type,status,size_bytes,content_sha256,width,height,created_at",
+        "select": "id,owner_id,character_id,local_reference_id,file_name,file_type,status,attachment_status,attached_at,size_bytes,content_sha256,width,height,created_at",
         "owner_id": f"eq.{owner}", "character_id": f"eq.{character}",
         "bucket": "eq.studio-media", "order": "created_at.asc,id.asc", "limit": "101",
     })
@@ -147,6 +149,7 @@ def list_owned_character_media_assets(settings: Settings, character_id: str, aut
     if len(rows) > 100:
         raise HTTPException(status_code=502, detail="Character media catalog exceeds the safe limit.")
     allowed_statuses = {"pending_upload", "object_uploaded", "ready", "upload_failed", "cleanup_pending", "deleted"}
+    allowed_attachment_statuses = {"staged", "attached", "reconciliation_required"}
     result = []
     seen_assets = set()
     seen_references = set()
@@ -175,5 +178,12 @@ def list_owned_character_media_assets(settings: Settings, character_id: str, aut
                 raise HTTPException(status_code=502, detail="Media identity mapping returned invalid integrity metadata.")
         if row.get("status") not in allowed_statuses:
             raise HTTPException(status_code=502, detail="Media metadata returned an invalid status.")
-        result.append({key: row.get(key) for key in ("id", "character_id", "local_reference_id", "file_name", "file_type", "status", "size_bytes", "content_sha256", "width", "height", "created_at")})
+        if row.get("attachment_status") not in allowed_attachment_statuses:
+            raise HTTPException(status_code=502, detail="Media metadata returned an invalid attachment state.")
+        if row.get("attachment_status") == "attached":
+            if row.get("status") != "ready" or not row.get("attached_at"):
+                raise HTTPException(status_code=502, detail="Attached media metadata is inconsistent.")
+        elif row.get("attached_at") is not None:
+            raise HTTPException(status_code=502, detail="Unattached media contains attached metadata.")
+        result.append({key: row.get(key) for key in ("id", "character_id", "local_reference_id", "file_name", "file_type", "status", "attachment_status", "size_bytes", "content_sha256", "width", "height", "created_at")})
     return result
