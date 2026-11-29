@@ -254,6 +254,8 @@ jobs:
           node --check profile-avatar-catalog.js
           node --check app.js
           node --check character-media-transfer.js
+          node --check character-media-backup-coordinator.js
+          node tests/test_character_media_backup_coordinator.js
           node --check character-cloud-restore.js
           node --check movie-storage-guard.js
           node tests/test_movie_storage_guard.js
