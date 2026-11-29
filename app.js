@@ -984,14 +984,23 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Не удалось скопировать автоматически. Выделите текст ответа и скопируйте вручную.");
     }
   };
+  let katiPresenceResetTimer = null;
   const setKatiPresence = (state, message) => {
     const stage = document.querySelector(".kati-stage");
     const label = $("#katiStateLabel");
+    if (katiPresenceResetTimer) clearTimeout(katiPresenceResetTimer);
+    katiPresenceResetTimer = null;
     if (stage) stage.dataset.katiState = state;
     if (label) {
       label.classList.toggle("is-busy", state === "thinking");
       const text = label.querySelector("span:last-child");
       if (text) text.textContent = message;
+    }
+    // Speaking is a visual reaction to a completed text reply, not audio playback.
+    if (state === "answering") {
+      katiPresenceResetTimer = setTimeout(() => {
+        setKatiPresence("idle", "Кати рядом · готова продолжать");
+      }, 2400);
     }
   };
   const renderAssistantMessage = (role, content) => {
