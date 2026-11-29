@@ -24,6 +24,17 @@ class VideoServiceTests(unittest.TestCase):
         quote = estimate_video(settings, "A cinematic sunrise over a quiet sea.", "16:9", 5)
         self.assertFalse(quote["can_generate"])
 
+    def test_reference_image_changes_video_quote(self):
+        import base64
+        settings = Settings()
+        prompt = "A cinematic sunrise over a quiet sea."
+        a = estimate_video(settings, prompt, "16:9", 5)
+        b = estimate_video(settings, prompt, "16:9", 5, base64.b64encode(b"frame-a").decode(), "image/png")
+        c = estimate_video(settings, prompt, "16:9", 5, base64.b64encode(b"frame-b").decode(), "image/png")
+        self.assertNotEqual(a["quote_id"], b["quote_id"])
+        self.assertNotEqual(b["quote_id"], c["quote_id"])
+        self.assertTrue(b["reference_image_attached"])
+
     def test_quote_changes_with_duration(self):
         settings = Settings()
         prompt = "A cinematic sunrise over a quiet sea."
