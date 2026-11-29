@@ -22,7 +22,6 @@
 .is-speaking #kati-smile{opacity:.22;}
 .speech-beat #kati-speaking-mouth{animation:kati-mouth-talk .16s ease-out 1;}
 @media(prefers-reduced-motion:reduce){.speech-beat #kati-speaking-mouth{animation:none!important}}
-<style>
 #kati-eye-gaze{transition:transform .28s ease;transform-box:view-box;transform-origin:256px 262px}
 .kati-curious #kati-eye-gaze{transform:translateY(-2px) scale(1.015)}
 .kati-supportive #kati-eye-gaze{transform:translateY(2px)}
