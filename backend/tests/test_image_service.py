@@ -170,7 +170,7 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(rest.call_args_list[2].kwargs["json_body"]["asset_id"], "asset-1")
 
     @patch("app.services.image_service._rest", side_effect=[
-        [{"id": "group-1"}], [{"id": "asset-2"}], [{"version_number": 2}], None
+        [{"id": "group-1"}], [{"id": "asset-2"}], [], [{"version_number": 2}], None
     ])
     def test_add_image_version_increments_version_number_for_owned_assets(self, rest):
         from app.services.image_service import add_image_version
@@ -179,7 +179,7 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(result["version_number"], 3)
         self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["owner_id"], "eq.owner-1")
-        self.assertEqual(rest.call_args_list[3].kwargs["json_body"]["label"], "Новый образ")
+        self.assertEqual(rest.call_args_list[4].kwargs["json_body"]["label"], "Новый образ")
 
     @patch("app.services.image_service._rest", return_value=[])
     def test_cannot_add_image_to_another_users_version_history(self, rest):
