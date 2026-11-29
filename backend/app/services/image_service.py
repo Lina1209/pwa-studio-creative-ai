@@ -218,6 +218,10 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
         "select": "id,generation_job_id,object_path,mime_type,file_size_bytes,metadata,created_at",
         "order": "created_at.desc", "limit": str(max(1, min(limit, 60))),
     }) or []
+    favorite_rows = _rest(settings, "GET", "media_asset_favorites", params={
+        "owner_id": f"eq.{owner_id}", "select": "asset_id",
+    }) or []
+    favorite_ids = {str(item.get("asset_id")) for item in favorite_rows}
     results = []
     for row in rows:
         path = row.get("object_path")
@@ -243,6 +247,25 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
             "prompt": metadata.get("prompt", ""),
             "aspect_ratio": metadata.get("aspect_ratio"),
             "image_size": metadata.get("image_size"),
-            "created_at": row.get("created_at"),
+            "created_at": row.get("created_at"),\n            "is_favorite": str(row.get("id")) in favorite_ids,
         })
     return results
+
+
+def set_image_favorite(settings: Settings, owner_id: str, asset_id: str, is_favorite: bool) -> dict:
+    """Change only the caller's favorite relation; never modify or delete the media asset."""
+    owned = _rest(settings, "GET", "media_assets", params={
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}",
+        "kind": "eq.image", "select": "id", "limit": "1",
+    }) or []
+    if not owned:
+        raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
+    relation = {"owner_id": owner_id, "asset_id": asset_id}
+    if is_favorite:
+        _rest(settings, "POST", "media_asset_favorites", json_body=relation,
+              headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    else:
+        _rest(settings, "DELETE", "media_asset_favorites", params={
+            "owner_id": f"eq.{owner_id}", "asset_id": f"eq.{asset_id}",
+        })
+    return {"asset_id": asset_id, "is_favorite": is_favorite}
