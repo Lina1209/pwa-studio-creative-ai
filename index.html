@@ -143,7 +143,32 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       </section>
 
       <section class="view" id="view-editor"><div class="page-heading"><div class="eyebrow">EDITING ROOM</div><h1>Видеоредактор</h1><p>Рабочее пространство для монтажа, таймлайна и предпросмотра.</p></div><div class="empty-workspace panel"><div class="empty-icon">▤</div><h2>Монтажная скоро откроется</h2><p>Здесь появятся предпросмотр, дорожки видео и аудио, сцены, переходы и субтитры.</p><label class="movie-title-toggle" for="editorShowVideoTitles"><input type="checkbox" id="editorShowVideoTitles" checked> Показывать титры и надписи при экспорте</label><p class="helper-text">Та же настройка, что и в разделе «Создать видео». Реальный монтаж и экспорт пока не подключены.</p><button class="secondary-button" data-go="create">Подготовить новый проект →</button></div></section>
-      <section class="view" id="view-library"><div class="page-heading"><div class="eyebrow">YOUR ASSETS</div><h1>Медиатека</h1><p>Единое пространство для изображений, видео, аудио и готовых проектов.</p></div><div class="empty-workspace panel"><div class="empty-icon">▧</div><h2>Ваша медиатека</h2><p>Загрузка файлов и управление материалами будут подключены вместе с системой хранения.</p></div></section>
+      <section class="view generation-view" id="view-library">
+  <div class="page-heading"><div class="eyebrow">YOUR ASSETS · AI IMAGE LAB</div><h1>Медиатека и <span class="gradient-text">генерация</span></h1><p>Подготовьте изображение для фильма, персонажа или отдельной сцены. Все запросы сохраняются в вашем аккаунте.</p></div>
+  <div class="generation-layout">
+    <form class="panel generation-form" id="imageGenerationForm">
+      <div class="generation-kicker">✦ IMAGE GENERATOR · ПЕРВЫЙ ЭТАП</div>
+      <h2>Создать изображение</h2>
+      <label for="imagePrompt">Что должно быть на изображении?</label>
+      <textarea id="imagePrompt" rows="5" maxlength="12000" required placeholder="Например: кинематографичный кадр старого маяка на скалистом берегу, ранний туман, мягкий золотой рассвет, реалистичная живопись..."></textarea>
+      <div class="generation-fields">
+        <div><label for="imageStyle">Стиль</label><select id="imageStyle"><option value="cinematic">Кинематографичный</option><option value="photorealistic">Фотореализм</option><option value="illustration">Иллюстрация</option><option value="concept-art">Концепт-арт</option><option value="watercolor">Акварель</option><option value="anime">Аниме</option></select></div>
+        <div><label for="imageAspect">Формат кадра</label><select id="imageAspect"><option value="16:9">16:9 — фильм</option><option value="1:1">1:1 — квадрат</option><option value="9:16">9:16 — вертикальный</option><option value="4:3">4:3 — классический</option></select></div>
+      </div>
+      <label for="imageProjectId">ID проекта (необязательно)</label>
+      <input id="imageProjectId" type="text" maxlength="36" placeholder="UUID проекта из облачного хранилища">
+      <button class="primary-button" id="prepareImageJob" type="submit">Подготовить запрос <span>→</span></button>
+      <p class="helper-text" id="imageGenerationFeedback" role="status">Сейчас доступно сохранение и подтверждение задания. Сервис генерации и расчёт стоимости ещё не подключены; платный запрос не отправляется.</p>
+    </form>
+    <div class="panel generation-preview">
+      <div class="result-head"><b>Ваше изображение</b><span class="draft-badge">ОЖИДАЕТ ПРОВАЙДЕРА</span></div>
+      <div class="generation-preview-art" aria-hidden="true"><span>✧</span><small>YOUR IDEA<br>WILL BECOME AN IMAGE</small></div>
+      <div id="imageGenerationResult" class="generation-result" aria-live="polite">После подключения провайдера здесь появится результат генерации. Пока здесь отображаются ваши задания.</div>
+      <button class="secondary-button full-button" id="refreshGenerationJobs" type="button">Обновить мои задания</button>
+    </div>
+  </div>
+  <div class="panel generation-jobs-panel"><div class="result-head"><b>Мои задания генерации</b><span class="draft-badge">ЛИЧНОЕ</span></div><div id="generationJobsList" class="generation-jobs-list"><p class="helper-text">Войдите в аккаунт, чтобы загрузить список заданий.</p></div></div>
+</section>
       <section class="view audio-lab-view" id="view-voice">
   <div class="audio-lab-heading">
     <div class="page-heading"><div class="eyebrow">AUDIO LAB · SOUND WORKSPACE</div><h1>Голос и <span class="gradient-text">музыка</span></h1><p>Создавайте озвучку, работайте с собственным голосом и собирайте звуковую атмосферу фильма.</p></div>
