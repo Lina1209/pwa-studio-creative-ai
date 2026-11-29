@@ -402,6 +402,13 @@ def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
+    existing = _rest(settings, "GET", "media_asset_versions", params={
+        "owner_id": f"eq.{owner_id}", "version_group_id": f"eq.{group_id}",
+        "asset_id": f"eq.{asset_id}", "select": "version_number,label", "limit": "1",
+    }) or []
+    if existing:
+        return {"version_group_id": group_id, "asset_id": asset_id,
+                "version_number": existing[0]["version_number"], "already_added": True}
     current = _rest(settings, "GET", "media_asset_versions", params={
         "owner_id": f"eq.{owner_id}", "version_group_id": f"eq.{group_id}",
         "select": "version_number", "order": "version_number.desc", "limit": "1",
