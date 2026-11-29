@@ -267,3 +267,25 @@ body.light .message-new-form input,body.light .direct-message-form input{backgro
 #movieWorkflowPanel[data-active-stage="edit"] .movie-stage-ai-tools > button {
   display: inline-flex !important;
 }
+
+
+/* Unified generation foundation — image request UI */
+.generation-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:18px;align-items:stretch}
+.generation-form,.generation-preview,.generation-jobs-panel{padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.generation-kicker{font-size:10px;letter-spacing:1.5px;color:var(--purple);font-weight:800;margin-bottom:10px}
+.generation-form h2{font:700 22px Manrope,sans-serif;margin:0 0 18px}
+.generation-form label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin:13px 0 7px}
+.generation-form textarea,.generation-form input,.generation-form select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--panel2);color:var(--text);outline:none}
+.generation-form textarea:focus,.generation-form input:focus,.generation-form select:focus{border-color:var(--purple)}
+.generation-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.generation-form .primary-button{margin-top:17px;width:100%}
+.generation-preview{display:flex;flex-direction:column;min-height:390px}
+.generation-preview-art{flex:1;min-height:220px;margin:16px 0;border-radius:14px;background:radial-gradient(circle at 70% 20%,#6b4bb0 0,transparent 38%),linear-gradient(145deg,#17142b,#252044 55%,#101b2b);display:grid;place-content:center;text-align:center;color:#d8c8ff}
+.generation-preview-art span{font-size:58px;line-height:1.1}.generation-preview-art small{font-size:10px;letter-spacing:3px;line-height:1.8}
+.generation-result{font-size:12px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+.generation-jobs-panel{margin-top:18px}.generation-jobs-list{display:grid;gap:10px;margin-top:12px}
+.generation-job-row{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.generation-job-top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.generation-job-status{font-size:10px;color:var(--purple);font-weight:800;text-transform:uppercase}
+.generation-job-prompt{font-size:12px;color:var(--muted);overflow-wrap:anywhere;white-space:pre-wrap}
+.generation-job-actions{display:flex;gap:8px;flex-wrap:wrap}.generation-job-actions button{font-size:11px;padding:7px 10px}
+@media(max-width:760px){.generation-layout{grid-template-columns:1fr}.generation-form,.generation-preview,.generation-jobs-panel{padding:16px}.generation-fields{grid-template-columns:1fr 1fr}}
