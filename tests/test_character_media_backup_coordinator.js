@@ -146,6 +146,30 @@ function transfer(overrides = {}) {
   assert.equal(retryTransfer.calls.length, 0);
   console.log("PASS retry skips an image already attached in the refreshed cloud manifest");
 
+  const fullManifest = [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2",
+    "cccccccc-cccc-4ccc-8ccc-ccccccccccc3",
+    "dddddddd-dddd-4ddd-8ddd-ddddddddddd4",
+    "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee5"
+  ].map(id => ({id,name:"existing.png",type:"image/png"}));
+  let limitBlobReads = 0;
+  const limitTransfer = transfer();
+  await assert.rejects(() => coordinator.backupCharacterMedia({
+    ownerId: owner,
+    localItems: [{id:localCharacter,referenceImages:[
+      {id:"11111111-1111-4111-8111-111111111111",name:"new-one.png"},
+      {id:"22222222-2222-4222-8222-222222222222",name:"new-two.png"}
+    ]}],
+    cloudByLocalId: new Map([[localCharacter,{id:cloudCharacter,source_local_id:localCharacter,version:6,reference_data:{referenceImages:fullManifest}}]]),
+    getLocalBlob: async () => { limitBlobReads++; return blob; },
+    mediaTransfer: limitTransfer,
+    isCurrent: () => true
+  }), /limit is six images/);
+  assert.equal(limitBlobReads,0);
+  assert.equal(limitTransfer.calls.length,0);
+  console.log("PASS six-image manifest limit is checked before any Blob read or cloud upload");
+
   const noRefs = await coordinator.backupCharacterMedia({
     ownerId: owner, localItems: [{ id: localCharacter, referenceImages: [] }],
     cloudByLocalId, getLocalBlob: async () => null, mediaTransfer: transfer(), isCurrent: () => true
