@@ -238,8 +238,8 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
 
     def test_backup_coordinator_checks_existing_manifest_before_upload_and_attaches_after_verification(self):
         self.assertLess(COORDINATOR.index("if (attachedBySlot.has(slotId))"), COORDINATOR.index("const uploaded = await mediaTransfer.uploadAsset"))
-        self.assertLess(COORDINATOR.index("mediaTransfer.uploadAsset"), COORDINATOR.index("mediaTransfer.waitForReady"))
-        self.assertLess(COORDINATOR.index("mediaTransfer.waitForReady"), COORDINATOR.index("mediaTransfer.attachAsset"))
+        self.assertLess(COORDINATOR.index("mediaTransfer.uploadAsset"), COORDINATOR.index("const ready = await mediaTransfer.waitForReady"))
+        self.assertLess(COORDINATOR.index("mediaTransfer.waitForReady"), COORDINATOR.index("const attached = await mediaTransfer.attachAsset"))
         self.assertIn("skippedAlreadyAttached", COORDINATOR)
         self.assertIn("cloud.version = attached.characterVersion", COORDINATOR)
 
