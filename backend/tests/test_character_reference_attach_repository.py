@@ -107,7 +107,7 @@ class CharacterReferenceAttachRepositoryTests(unittest.TestCase):
     def test_response_identity_mismatch_fails_closed(self, post):
         response = Mock()
         response.raise_for_status.return_value = None
-        response.json.return_value = {**self.response_body, "asset_id": OWNER}
+        response.json.return_value = {**self.response_body, "slot_id": OWNER}
         post.return_value = response
         with self.assertRaises(HTTPException) as caught:
             attach_character_reference(self.settings, OWNER, CHARACTER, self.request)
