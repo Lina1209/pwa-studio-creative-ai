@@ -15,9 +15,13 @@ begin
   end if;
   return new;
 end;
-$$;
+$;
 
-do $$
+create trigger pwa_test_fail_reference_attach_0028
+before update of attachment_status on public.media_assets
+for each row execute function public.pwa_test_fail_reference_attach_0028();
+
+do $
 declare
   v_owner uuid := current_setting('pwa.test.owner_id')::uuid;
   v_source_local_id uuid := gen_random_uuid();
@@ -98,10 +102,6 @@ begin
   end if;
 
   -- Inject failure after passport mutation: the complete RPC statement must roll back.
-  create trigger pwa_test_fail_reference_attach_0028
-  before update of attachment_status on public.media_assets
-  for each row execute function public.pwa_test_fail_reference_attach_0028();
-
   begin
     perform public.pwa_attach_character_reference_v1(
       v_owner,v_character_id,1,v_slot_id,v_local_reference_id,
