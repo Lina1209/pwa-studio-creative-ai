@@ -2429,33 +2429,97 @@ const movieHistoryStyle = document.createElement("style");
     catch (error) { generationJobsList.textContent = error.message; }
   };
   if (imageGenerationForm) {
-    imageGenerationForm.addEventListener("submit", async event => {
-      event.preventDefault();
+    const imagePromptInput = $("#imagePrompt");
+    const imageQuoteBox = $("#imageQuote");
+    const imageEstimateButton = $("#estimateImageCost");
+    const imageConsent = $("#confirmImageCharge");
+    const imageGenerateButton = $("#generateImageNow");
+    let activeImageQuote = null;
+    const imageStyleLabels = {
+      "cinematic portrait": "кинематографичный портрет",
+      photorealistic: "фотореализм",
+      "stylized 3D animation": "стилизованная объёмная 3D-анимация",
+      "editorial illustration": "авторская иллюстрация",
+      "concept art": "концепт-арт",
+      "watercolor painting": "акварельная живопись",
+      "anime illustration": "аниме-иллюстрация"
+    };
+    const imageRequestPayload = () => ({
+      prompt: [imagePromptInput?.value.trim() || "", "Визуальный стиль: " + (imageStyleLabels[$("#imageStyle")?.value] || "кинематографичный портрет") + ". Высокое качество, выразительная композиция, чистая детализация."].join("\n\n"),
+      aspect_ratio: $("#imageAspect")?.value || "1:1",
+      image_size: $("#imageSize")?.value || "1K"
+    });
+    const resetImageQuote = (message = "Параметры изменены. Рассчитайте стоимость заново.") => {
+      activeImageQuote = null;
+      if (imageConsent) imageConsent.checked = false;
+      if (imageGenerateButton) imageGenerateButton.disabled = true;
+      if (imageQuoteBox) imageQuoteBox.textContent = message;
+    };
+    imageGenerationForm.addEventListener("submit", event => event.preventDefault());
+    imagePromptInput?.addEventListener("input", () => resetImageQuote());
+    ["imageStyle", "imageAspect", "imageSize"].forEach(id => $("#" + id)?.addEventListener("change", () => resetImageQuote()));
+    imageConsent?.addEventListener("change", () => {
+      if (imageGenerateButton) imageGenerateButton.disabled = !activeImageQuote || !imageConsent.checked;
+    });
+    imageEstimateButton?.addEventListener("click", async () => {
       if (!authSession?.access_token) {
-        if (generationFeedback) generationFeedback.textContent = "Сначала войдите в аккаунт PWA Studio.";
+        if (generationFeedback) generationFeedback.textContent = "Войдите в аккаунт, чтобы получить защищённую оценку.";
         return;
       }
-      const prompt = $("#imagePrompt").value.trim();
-      if (!prompt) return;
-      const projectRaw = $("#imageProjectId").value.trim();
-      if (projectRaw && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectRaw)) {
-        if (generationFeedback) generationFeedback.textContent = "ID проекта должен быть корректным UUID.";
+      const payload = imageRequestPayload();
+      if (payload.prompt.length < 10) {
+        if (imageQuoteBox) imageQuoteBox.textContent = "Добавьте описание изображения — минимум 10 символов.";
         return;
       }
-      const button = $("#prepareImageJob");
-      button.disabled = true;
-      if (generationFeedback) generationFeedback.textContent = "Сохраняем задание в вашем аккаунте…";
+      imageEstimateButton.disabled = true;
+      if (imageQuoteBox) imageQuoteBox.textContent = "Проверяем модель и рассчитываем стоимость…";
       try {
-        const job = await apiRequest("/api/generation/jobs", { method: "POST", body: JSON.stringify({
-          kind: "image", prompt, project_id: projectRaw || null,
-          settings: { style: $("#imageStyle").value, aspect_ratio: $("#imageAspect").value }
-        }) });
-        if (generationResult) generationResult.textContent = "Запрос сохранён. До подтверждения платная генерация не запускается. Провайдер пока не подключён.";
-        if (generationFeedback) generationFeedback.textContent = "Задание сохранено. Ни один внешний генератор не вызывался и списания не было.";
+        const quote = await apiRequest("/api/generation/image/estimate", {
+          method: "POST", body: JSON.stringify(payload)
+        });
+        activeImageQuote = quote.can_generate ? {quote_id: quote.quote_id, payload} : null;
+        if (imageConsent) imageConsent.checked = false;
+        if (imageGenerateButton) imageGenerateButton.disabled = true;
+        if (imageQuoteBox) imageQuoteBox.textContent =
+          "Ориентировочная цена: $" + Number(quote.estimated_cost_usd).toFixed(3) +
+          " · " + quote.image_size + " · " + quote.model + ". " + quote.notice +
+          (quote.can_generate ? " Серверная конфигурация готова." : " Нужны Gemini API, подтверждённый платный уровень и Supabase Storage.");
+        if (generationFeedback) generationFeedback.textContent = quote.can_generate
+          ? "Провайдер и хранилище настроены. Реальная генерация ещё не проверялась."
+          : "Пока можно посмотреть расчёт; генерация выключена до настройки сервера.";
+      } catch (error) {
+        activeImageQuote = null;
+        if (imageQuoteBox) imageQuoteBox.textContent = error.message;
+      } finally { imageEstimateButton.disabled = false; }
+    });
+    imageGenerateButton?.addEventListener("click", async () => {
+      if (!activeImageQuote || !imageConsent?.checked) return;
+      imageGenerateButton.disabled = true;
+      if (generationFeedback) generationFeedback.textContent = "Создаём изображение. Это может занять до нескольких минут…";
+      try {
+        const result = await apiRequest("/api/generation/image", {
+          method: "POST",
+          body: JSON.stringify({...activeImageQuote.payload, quote_id: activeImageQuote.quote_id, confirm_provider_charge: true})
+        });
+        const preview = $("#imageGeneratedPreview");
+        const placeholder = $("#imagePlaceholder");
+        const download = $("#imageDownloadLink");
+        const badge = $("#imageResultBadge");
+        if (preview) { preview.src = result.image_url; preview.hidden = false; }
+        if (placeholder) placeholder.hidden = true;
+        if (download) { download.href = result.image_url; download.hidden = false; download.download = "mirror-studio-avatar." + (result.mime_type === "image/jpeg" ? "jpg" : result.mime_type === "image/webp" ? "webp" : "png"); }
+        if (badge) badge.textContent = "ГОТОВО";
+        if (generationResult) generationResult.textContent =
+          result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
+        if (generationFeedback) generationFeedback.textContent = "Готово! Изображение сохранено в личной медиатеке.";
+        activeImageQuote = null;
+        if (imageConsent) imageConsent.checked = false;
+        if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
         await loadGenerationJobs();
       } catch (error) {
         if (generationFeedback) generationFeedback.textContent = error.message;
-      } finally { button.disabled = false; }
+        imageGenerateButton.disabled = false;
+      }
     });
     $("#refreshGenerationJobs")?.addEventListener("click", loadGenerationJobs);
     loadGenerationJobs();
