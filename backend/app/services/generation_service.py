@@ -31,9 +31,9 @@ def generation_capabilities(settings: Settings) -> dict:
         "provider_adapters_configured": speech_configured,
         "music_provider": "Google Lyria" if music_configured else None,
         "message": (
-            "Синтез речи Gemini настроен по переменным сервера; реальный доступ проверяется только при запросе."
+            "Провайдеры Google Speech и Lyria настроены по переменным сервера; реальный доступ проверяется только при запросе."
             if speech_configured else
-            "Синтез речи ждёт серверный ключ Gemini и подключённое личное хранилище Supabase."
+            "Генераторы речи и музыки ждут серверный ключ Gemini, подтверждённый платный API-уровень и личное хранилище Supabase."
         ),
         "studios": studios,
     }
