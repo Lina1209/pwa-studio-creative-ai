@@ -419,3 +419,11 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 .kati-stage[data-kati-emotion="surprised"] .kati-eyes{transform:scale(1.08)}
 @keyframes kati-comfort{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
 @media(prefers-reduced-motion:reduce){.kati-stage[data-kati-emotion="supportive"] .kati-avatar{animation:none!important}}
+
+.kati-voice-settings{width:100%;margin:10px 0;padding:9px 11px;border:1px solid var(--border-color,#ded7ec);border-radius:12px;background:rgba(145,119,190,.06);font-size:.92rem}
+.kati-voice-settings summary{cursor:pointer;font-weight:600}
+.kati-voice-controls{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding-top:12px}
+.kati-voice-controls select{grid-column:1/-1;width:100%;min-width:0;padding:9px;border-radius:8px;border:1px solid var(--border-color,#ded7ec);background:var(--panel-bg,#fff);color:inherit}
+.kati-voice-controls input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent,#9274c5)}
+.kati-voice-controls output{font-variant-numeric:tabular-nums;text-align:right}
+.kati-voice-controls .kati-mode-note{grid-column:1/-1;margin:0}
