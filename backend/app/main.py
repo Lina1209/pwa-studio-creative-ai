@@ -5,9 +5,10 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job, generation_capabilities)
+from app.services.speech_service import estimate_speech, generate_and_store_speech
 from uuid import UUID
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -63,7 +64,24 @@ def health():
 
 @app.get(f"{settings.api_prefix}/generation/capabilities")
 def generation_provider_capabilities(user: StudioUser = Depends(get_current_user)):
-    return generation_capabilities()
+    return generation_capabilities(settings)
+
+
+@app.post(f"{settings.api_prefix}/generation/speech/estimate")
+def estimate_speech_request(payload: SpeechEstimateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return estimate_speech(settings, payload.text, payload.voice, payload.style, payload.language_code)
+
+
+@app.post(f"{settings.api_prefix}/generation/speech", status_code=201)
+def create_speech_request(payload: SpeechGenerateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if not payload.confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    return generate_and_store_speech(
+        settings, user.user_id, text=payload.text, voice=payload.voice,
+        style=payload.style, language_code=payload.language_code, quote_id=payload.quote_id,
+    )
 
 
 @app.post(f"{settings.api_prefix}/generation/jobs", status_code=201)
