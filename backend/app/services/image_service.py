@@ -270,3 +270,60 @@ def set_image_favorite(settings: Settings, owner_id: str, asset_id: str, is_favo
             "owner_id": f"eq.{owner_id}", "asset_id": f"eq.{asset_id}",
         })
     return {"asset_id": asset_id, "is_favorite": is_favorite}
+
+
+def list_image_collections(settings: Settings, owner_id: str) -> list[dict]:
+    collections = _rest(settings, "GET", "media_asset_collections", params={
+        "owner_id": f"eq.{owner_id}", "select": "id,name,created_at",
+        "order": "created_at.desc", "limit": "100",
+    }) or []
+    items = _rest(settings, "GET", "media_asset_collection_items", params={
+        "owner_id": f"eq.{owner_id}", "select": "collection_id,asset_id",
+    }) or []
+    counts: dict[str, int] = {}
+    for item in items:
+        key = str(item.get("collection_id"))
+        counts[key] = counts.get(key, 0) + 1
+    return [{**row, "image_count": counts.get(str(row.get("id")), 0)} for row in collections]
+
+
+def create_image_collection(settings: Settings, owner_id: str, name: str) -> dict:
+    clean_name = " ".join(name.split()).strip()
+    if not clean_name or len(clean_name) > 60:
+        raise HTTPException(status_code=422, detail="Название коллекции должно содержать от 1 до 60 символов.")
+    created = _rest(settings, "POST", "media_asset_collections",
+                    json_body={"owner_id": owner_id, "name": clean_name},
+                    headers={"Prefer": "return=representation"})
+    if not created:
+        raise HTTPException(status_code=409, detail="Не удалось создать коллекцию. Возможно, такое название уже существует.")
+    return {**created[0], "image_count": 0}
+
+
+def add_image_to_collection(settings: Settings, owner_id: str, collection_id: str, asset_id: str) -> dict:
+    collection = _rest(settings, "GET", "media_asset_collections", params={
+        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+    }) or []
+    if not collection:
+        raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
+    asset = _rest(settings, "GET", "media_assets", params={
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "select": "id", "limit": "1",
+    }) or []
+    if not asset:
+        raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
+    _rest(settings, "POST", "media_asset_collection_items",
+          json_body={"owner_id": owner_id, "collection_id": collection_id, "asset_id": asset_id},
+          headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    return {"collection_id": collection_id, "asset_id": asset_id, "added": True}
+
+
+def remove_image_from_collection(settings: Settings, owner_id: str, collection_id: str, asset_id: str) -> dict:
+    collection = _rest(settings, "GET", "media_asset_collections", params={
+        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+    }) or []
+    if not collection:
+        raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
+    _rest(settings, "DELETE", "media_asset_collection_items", params={
+        "owner_id": f"eq.{owner_id}", "collection_id": f"eq.{collection_id}", "asset_id": f"eq.{asset_id}",
+    })
+    return {"collection_id": collection_id, "asset_id": asset_id, "added": False}
