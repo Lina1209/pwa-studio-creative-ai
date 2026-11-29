@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
-from app.services.ai_service import ask_ai
+from app.services.ai_service import AIConfigurationError, ask_ai
 
 logger = logging.getLogger(__name__)
 
@@ -95,11 +95,24 @@ def execute_ai_with_budget(settings: Settings, *, request_id: UUID, user_id: str
     )
     try:
         result = ask_ai(settings, messages)
-    except Exception:
+    except AIConfigurationError:
+        # Credential/provider configuration is validated before the network call,
+        # so this failure is known not to have reached the billable provider.
         try:
             release_ai_budget(settings, request_id=request_id)
         except Exception:
-            logger.exception("Could not release failed AI request reservation: request_id=%s", request_id)
+            logger.exception("Could not release preflight-failed AI reservation: request_id=%s", request_id)
+        raise
+    except Exception:
+        # Once the provider call may have started, an exception does not prove
+        # that the provider did not complete or bill the request. Keep the
+        # reservation active for operator reconciliation instead of risking
+        # an unaccounted charge. This intentionally favors spend safety over
+        # automatically freeing capacity after an ambiguous outcome.
+        logger.exception(
+            "AI provider outcome is uncertain; reservation retained for reconciliation: request_id=%s",
+            request_id,
+        )
         raise
 
     # If settlement fails, leave the reservation active. It continues consuming
