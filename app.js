@@ -2263,7 +2263,7 @@ const movieHistoryStyle = document.createElement("style");
       const quote = await apiRequest("/api/generation/speech/estimate", {
         method: "POST", body: JSON.stringify(payload)
       });
-      activeSpeechQuote = { quote_id: quote.quote_id, payload };
+      activeSpeechQuote = quote.can_generate ? { quote_id: quote.quote_id, payload } : null;
       if (speechConsent) speechConsent.checked = false;
       if (speechGenerateButton) speechGenerateButton.disabled = true;
       if (speechQuoteBox) speechQuoteBox.textContent =
@@ -2271,7 +2271,8 @@ const movieHistoryStyle = document.createElement("style");
         "–$" + Number(quote.estimated_cost_max_usd).toFixed(6) +
         " · примерно " + quote.estimated_duration_min_seconds + "–" +
         quote.estimated_duration_max_seconds + " сек. Модель: " + quote.model +
-        ". Тариф действителен до " + quote.pricing_valid_until + ". " + quote.notice;
+        ". Тариф действителен до " + quote.pricing_valid_until + ". " + quote.notice +
+        (quote.can_generate ? " Серверная конфигурация готова." : " Для запуска администратору ещё нужно настроить Gemini API и Supabase Storage на сервере.");
     } catch (error) {
       activeSpeechQuote = null;
       if (speechQuoteBox) speechQuoteBox.textContent = error.message;
