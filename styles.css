@@ -385,3 +385,17 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 @keyframes kati-think{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(2deg)}}
 @keyframes kati-answer{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.015)}}
 @media(prefers-reduced-motion:reduce){.kati-stage::before,.kati-stage::after,.kati-avatar,.kati-eyes,.kati-spark{animation:none!important;transition:none!important}}
+
+/* Kati facial expressiveness: idle blinking, warm smile and state-driven brows */
+.kati-eyes{transform-box:fill-box;transform-origin:center;animation:kati-blink 5.2s ease-in-out infinite}
+.kati-avatar svg{overflow:visible}
+.kati-stage[data-kati-state="listening"] .kati-eyes{animation:kati-attentive 1.6s ease-in-out infinite}
+.kati-stage[data-kati-state="thinking"] .kati-eyes{animation:kati-think-eyes 1.2s ease-in-out infinite}
+.kati-stage[data-kati-state="answering"] .kati-eyes,.kati-stage[data-kati-state="speaking"] .kati-eyes{animation:kati-speaking-eyes 1.4s ease-in-out infinite}
+.kati-stage[data-kati-state="idle"] .kati-avatar{animation:kati-idle-breathe 4.2s ease-in-out infinite}
+@keyframes kati-blink{0%,4%,48%,52%,100%{transform:scaleY(1)}5%,6%{transform:scaleY(.12)}50%{transform:scaleY(.12)}}
+@keyframes kati-attentive{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.92)}}
+@keyframes kati-think-eyes{0%,100%{transform:translateY(0) scaleY(1)}50%{transform:translateY(-2px) scaleY(.94)}}
+@keyframes kati-speaking-eyes{0%,100%{transform:scaleY(1)}35%{transform:scaleY(.96)}}
+@keyframes kati-idle-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.kati-eyes,.kati-stage[data-kati-state="idle"] .kati-avatar{animation:none!important}}
