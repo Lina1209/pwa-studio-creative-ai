@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "\${DISPOSABLE_DATABASE_URL:?DISPOSABLE_DATABASE_URL is required}"
-: "\${PWA_TEST_OWNER_ID:?PWA_TEST_OWNER_ID is required}"
+: "${DISPOSABLE_DATABASE_URL:?DISPOSABLE_DATABASE_URL is required}"
+: "${PWA_TEST_OWNER_ID:?PWA_TEST_OWNER_ID is required}"
 
 tmp="$(mktemp -d)"
 cleanup() {
@@ -112,9 +112,9 @@ SQL
 
 # Scenario 1: concurrent exact retries share one receipt and one version bump.
 mapfile -t same_fixture < <(create_fixture)
-same_character="\${same_fixture[0]}"
-same_local="\${same_fixture[1]}"
-same_asset="\${same_fixture[2]}"
+same_character="${same_fixture[0]}"
+same_local="${same_fixture[1]}"
+same_asset="${same_fixture[2]}"
 same_operation="$(new_uuid)"
 attach_call "$same_character" "$same_local" "$same_operation" >"$tmp/same-a.json" &
 pid_a=$!
@@ -129,9 +129,9 @@ assert_state "$same_character" "$same_asset" "1"
 # Scenario 2: two distinct operations from the same expected version yield
 # exactly one attachment and one optimistic-version conflict.
 mapfile -t different_fixture < <(create_fixture)
-different_character="\${different_fixture[0]}"
-different_local="\${different_fixture[1]}"
-different_asset="\${different_fixture[2]}"
+different_character="${different_fixture[0]}"
+different_local="${different_fixture[1]}"
+different_asset="${different_fixture[2]}"
 operation_a="$(new_uuid)"
 operation_b="$(new_uuid)"
 attach_call "$different_character" "$different_local" "$operation_a" >"$tmp/different-a.json" &
