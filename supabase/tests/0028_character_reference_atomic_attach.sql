@@ -52,7 +52,7 @@ begin
 
   v_character := public.pwa_create_character_idempotent(
     v_owner,v_source_local_id,'Atomic attach fixture',null,
-    jsonb_build_object('kind','character','representation','2d','referenceImages',[])
+    jsonb_build_object('kind','character','representation','2d','referenceImages','[]'::jsonb)
   );
   v_character_id := (v_character->>'id')::uuid;
   v_path := v_owner::text || '/characters/' || v_character_id::text || '/' || v_object_id::text || '.png';
