@@ -49,7 +49,7 @@ def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_siz
     cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if reference_bytes else 0), 5)
     quote_basis = {"prompt": text, "aspect_ratio": aspect_ratio, "image_size": image_size,
                    "model": settings.gemini_image_model, "price_usd": cost, "reference_sha256": reference_digest,
-                   "price_reviewed": "2026-11-29"}
+                   "price_reviewed": "2026-11-29", "quote_nonce": str(uuid4())}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     ready = bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
                  and settings.gemini_api_tier.strip().lower() == "paid")
@@ -107,13 +107,12 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
                 "select": "id", "limit": "1"}) or []
     if used_quote:
         raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед генерацией.")
-    since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
-    recent = _rest(settings, "GET", "generation_jobs", params={
-        "owner_id": f"eq.{owner_id}", "kind": "eq.image",
-        "created_at": f"gte.{since}", "select": "id", "limit": "5",
-    }) or []
-    if len(recent) >= 5:
-        raise HTTPException(status_code=429, detail="Лимит изображений: не более пяти генераций за 24 часа.")
+    # Reserve a quota slot atomically in Postgres before any paid provider call.
+    # The database function serializes concurrent requests for this owner.
+    reserved = _rest(settings, "POST", "rpc/reserve_image_generation_slot",
+                     json_body={"p_owner_id": owner_id})
+    if reserved is not True:
+        raise HTTPException(status_code=429, detail="Лимит изображений: не более пяти попыток генерации за 24 часа.")
     job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
         kind="image", prompt=prompt.strip(),
         settings={"provider": "gemini_image", "model": quote["model"], "quote_id": quote_id,
