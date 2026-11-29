@@ -208,6 +208,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <label for="videoPrompt">Опишите сцену и движение камеры</label>
       <textarea id="videoPrompt" rows="6" maxlength="3000" required placeholder="Например: камера плавно приближается к старому маяку на рассвете, ветер колышет траву, море мерцает в золотом свете..."></textarea>
       <button class="secondary-button" id="useKatiVideoPrompt" type="button">✦ Сценка: Кати приветствует студию</button>
+      <label for="videoReferenceFile">Эталонный кадр Кати (необязательно)</label>
+      <input id="videoReferenceFile" type="file" accept="image/png,image/jpeg,image/webp">
+      <p class="helper-text" id="videoReferenceStatus">Прикрепите созданный портрет Кати, чтобы использовать его как первый кадр ролика. PNG/JPEG/WebP до 5 МБ; нужны права или разрешение на изображение.</p>
       <div class="generation-fields">
         <div><label for="videoAspect">Формат</label><select id="videoAspect"><option value="16:9">16:9 — горизонтальный</option><option value="9:16">9:16 — вертикальный</option></select></div>
         <div><label for="videoDuration">Длительность</label><select id="videoDuration"><option value="5">5 секунд</option><option value="8">8 секунд</option><option value="10">10 секунд</option></select></div>
