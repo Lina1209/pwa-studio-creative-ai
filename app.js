@@ -117,9 +117,9 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0);
+      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadGenerationJobs === "function") loadGenerationJobs(); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadGenerationJobs === "function") loadGenerationJobs(); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -2111,15 +2111,14 @@ const movieHistoryStyle = document.createElement("style");
     });
   }
 
-  // Image generation request UI. Provider execution remains deliberately disabled
-  // until a provider adapter, cost quote, and private storage upload are configured.
+  // Quote-first Nano Banana image and avatar generation. The browser never receives the Gemini API key.
   const imageGenerationForm = $("#imageGenerationForm");
   const generationFeedback = $("#imageGenerationFeedback");
   const generationJobsList = $("#generationJobsList");
   const generationResult = $("#imageGenerationResult");
   const generationStatusLabel = status => ({
     awaiting_confirmation: "Ожидает подтверждения",
-    queued: "В очереди · провайдер не подключён",
+    queued: "В очереди",
     processing: "Обрабатывается",
     succeeded: "Готово",
     failed: "Ошибка",
@@ -2138,7 +2137,7 @@ const movieHistoryStyle = document.createElement("style");
       const top = document.createElement("div");
       top.className = "generation-job-top";
       const kind = document.createElement("b");
-      kind.textContent = job.kind === "image" ? "✧ Изображение" : String(job.kind || "Задание");
+      kind.textContent = job.kind === "image" ? "✧ Изображение" : job.kind === "video" ? "▶ Видео" : job.kind === "speech" ? "🗣 Озвучка" : job.kind === "music" ? "♫ Музыка" : String(job.kind || "Задание");
       const status = document.createElement("span");
       status.className = "generation-job-status";
       status.textContent = generationStatusLabel(job.status);
@@ -2176,11 +2175,281 @@ const movieHistoryStyle = document.createElement("style");
         });
         actions.append(confirm, cancel);
         row.append(actions);
+      } else if (job.kind === "video" && ["processing", "succeeded"].includes(job.status)) {
+        const actions = document.createElement("div");
+        actions.className = "generation-job-actions";
+        const check = document.createElement("button");
+        check.type = "button";
+        check.className = "secondary-button";
+        check.textContent = job.status === "succeeded" ? "Открыть готовое видео" : "Проверить видео";
+        check.addEventListener("click", async () => {
+          check.disabled = true;
+          try {
+            const result = await apiRequest("/api/generation/video/" + encodeURIComponent(job.id));
+            if (result.status === "succeeded" && result.video_url) {
+              const player = $("#generatedVideoPreview");
+              const placeholder = $("#videoPlaceholder");
+              const download = $("#videoDownloadLink");
+              if (player) { player.src = result.video_url; player.hidden = false; player.load(); }
+              if (placeholder) placeholder.hidden = true;
+              if (download) { download.href = result.video_url; download.hidden = false; }
+              if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "ГОТОВО";
+              if ($("#videoGenerationResult")) $("#videoGenerationResult").textContent = result.message || "Видео готово.";
+              if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Готовое видео открыто из вашей медиатеки.";
+            } else if (generationFeedback) {
+              generationFeedback.textContent = result.message || "Видео ещё обрабатывается.";
+            }
+            await loadGenerationJobs();
+          } catch (error) {
+            if (generationFeedback) generationFeedback.textContent = error.message;
+            check.disabled = false;
+          }
+        });
+        actions.append(check);
+        row.append(actions);
       }
       generationJobsList.append(row);
     });
   };
+  const capabilityNames = {
+    speech: "Генератор голоса",
+    music: "Генератор музыки",
+    sound_effect: "Звуковые эффекты",
+    image: "Изображения и аватары",
+    video: "Видеогенератор",
+    render: "Сборка и рендер"
+  };
+  const loadGenerationCapabilities = async () => {
+    const message = $("#generationCapabilitiesMessage");
+    const list = $("#generationCapabilitiesList");
+    if (!message || !list) return;
+    if (!authSession?.access_token) {
+      message.textContent = "Войдите в аккаунт, чтобы получить защищённый статус генераторов.";
+      list.replaceChildren();
+      return;
+    }
+    message.textContent = "Проверяем готовность генераторов…";
+    list.replaceChildren();
+    try {
+      const data = await apiRequest("/api/generation/capabilities");
+      const studios = Array.isArray(data.studios) ? data.studios : [];
+      studios.forEach(studio => {
+        const item = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = capabilityNames[studio.id] || studio.label || studio.id || "Генератор";
+        const state = document.createElement("span");
+        state.className = "capability-state";
+        state.textContent = studio.status === "ready" ? "Настроен · проверка при запросе" :
+          studio.status === "provider_not_configured" ? "Ожидает подключения" :
+          studio.status === "coming_soon" ? "В планах" : "Статус уточняется";
+        item.append(name, state);
+        list.append(item);
+      });
+      message.textContent = data.message || (data.execution_enabled
+        ? "Сервер сообщает о доступных возможностях. Перед запуском всё равно проверьте расчёт стоимости."
+        : "Генерация пока не выполняется: внешние провайдеры не подключены.");
+      if (!studios.length) message.textContent = "Сервер пока не сообщил список возможностей.";
+    } catch (error) {
+      message.textContent = "Не удалось получить статусы: " + error.message;
+    }
+  };
+  $("#refreshGenerationCapabilities")?.addEventListener("click", loadGenerationCapabilities);
+
+  // Quote-first Gemini TTS: no provider call occurs until the user explicitly confirms.
+  const speechTextInput = $("#audioSpeechText");
+  const speechCount = $("#audioSpeechCount");
+  const speechQuoteBox = $("#speechQuote");
+  const speechEstimateButton = $("#estimateSpeechCost");
+  const speechConsent = $("#confirmSpeechCharge");
+  const speechGenerateButton = $("#generateSpeechNow");
+  let activeSpeechQuote = null;
+  const speechRequestPayload = () => ({
+    text: speechTextInput?.value.trim() || "",
+    voice: $("#audioSpeechVoice")?.value || "Kore",
+    language_code: $("#audioSpeechLanguage")?.value || "ru-RU",
+    style: $("#audioSpeechStyle")?.value || "friendly, warm, clear Russian female narration"
+  });
+  const resetSpeechQuote = () => {
+    activeSpeechQuote = null;
+    if (speechConsent) speechConsent.checked = false;
+    if (speechGenerateButton) speechGenerateButton.disabled = true;
+    if (speechQuoteBox) speechQuoteBox.textContent = "Параметры изменены. Рассчитайте новую оценку перед запуском.";
+  };
+  const updateSpeechCount = () => {
+    if (speechCount && speechTextInput) speechCount.textContent = speechTextInput.value.length + " / 5000";
+  };
+  speechTextInput?.addEventListener("input", () => { updateSpeechCount(); resetSpeechQuote(); });
+  ["audioSpeechVoice", "audioSpeechLanguage", "audioSpeechStyle"].forEach(id => {
+    $("#" + id)?.addEventListener("change", resetSpeechQuote);
+  });
+  speechConsent?.addEventListener("change", () => {
+    if (speechGenerateButton) speechGenerateButton.disabled = !activeSpeechQuote || !speechConsent.checked;
+  });
+  speechEstimateButton?.addEventListener("click", async () => {
+    const payload = speechRequestPayload();
+    if (!payload.text) { if (speechQuoteBox) speechQuoteBox.textContent = "Введите текст для озвучивания."; return; }
+    speechEstimateButton.disabled = true;
+    if (speechQuoteBox) speechQuoteBox.textContent = "Рассчитываем ориентировочную стоимость…";
+    try {
+      const quote = await apiRequest("/api/generation/speech/estimate", {
+        method: "POST", body: JSON.stringify(payload)
+      });
+      activeSpeechQuote = quote.can_generate ? { quote_id: quote.quote_id, payload } : null;
+      if (speechConsent) speechConsent.checked = false;
+      if (speechGenerateButton) speechGenerateButton.disabled = true;
+      if (speechQuoteBox) speechQuoteBox.textContent =
+        "Оценка Gemini Standard: $" + Number(quote.estimated_cost_min_usd).toFixed(6) +
+        "–$" + Number(quote.estimated_cost_max_usd).toFixed(6) +
+        " · примерно " + quote.estimated_duration_min_seconds + "–" +
+        quote.estimated_duration_max_seconds + " сек. Модель: " + quote.model +
+        ". Тариф действителен до " + quote.pricing_valid_until + ". " + quote.notice +
+        (quote.can_generate ? " Серверная конфигурация готова." : " Для запуска администратору ещё нужно настроить Gemini API и Supabase Storage на сервере.");
+    } catch (error) {
+      activeSpeechQuote = null;
+      if (speechQuoteBox) speechQuoteBox.textContent = error.message;
+    } finally { speechEstimateButton.disabled = false; }
+  });
+  speechGenerateButton?.addEventListener("click", async () => {
+    if (!activeSpeechQuote || !speechConsent?.checked) return;
+    speechGenerateButton.disabled = true;
+    const status = $("#speechGenerationStatus");
+    if (status) status.textContent = "Создаём речь и сохраняем WAV в вашу личную медиатеку…";
+    try {
+      const result = await apiRequest("/api/generation/speech", {
+        method: "POST",
+        body: JSON.stringify({
+          ...activeSpeechQuote.payload,
+          quote_id: activeSpeechQuote.quote_id,
+          confirm_provider_charge: true
+        })
+      });
+      const player = $("#speechResultPlayer");
+      const card = $("#speechResultCard");
+      const download = $("#speechDownloadLink");
+      if (player) { player.src = result.audio_url; player.load(); }
+      if (download) download.href = result.audio_url;
+      if (card) card.hidden = false;
+      const meta = $("#speechResultMeta");
+      if (meta) meta.textContent = result.model + " · WAV · " + Math.round(result.file_size_bytes / 1024) + " КБ · ссылка на 1 час";
+      if (status) status.textContent = result.message + " Оценка: $" +
+        Number(result.estimated_cost_min_usd).toFixed(6) + "–$" +
+        Number(result.estimated_cost_max_usd).toFixed(6) + ".";
+      activeSpeechQuote = null;
+      if (speechConsent) speechConsent.checked = false;
+      if (speechQuoteBox) speechQuoteBox.textContent = "Озвучка готова. Чтобы создать следующую, рассчитайте новую оценку.";
+      await loadGenerationJobs();
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      speechGenerateButton.disabled = false;
+    }
+  });
+  updateSpeechCount();
+
+  // Quote-first Lyria music generator. No provider call before explicit confirmation.
+  const musicPromptInput = $("#audioMusicPrompt");
+  const musicCount = $("#audioMusicCount");
+  const musicQuoteBox = $("#musicQuote");
+  const musicEstimateButton = $("#estimateMusicCost");
+  const musicConsent = $("#confirmMusicCharge");
+  const musicGenerateButton = $("#generateMusicNow");
+  let activeMusicQuote = null;
+  const musicStyleLabels = {
+    cinematic: "Кинематографичное звучание",
+    orchestral: "Оркестровое звучание",
+    electronic: "Электронное звучание",
+    acoustic: "Акустическое звучание",
+    ambient: "Атмосферный эмбиент",
+    pop: "Поп-музыка, песенная структура"
+  };
+  const musicRequestPayload = () => ({
+    prompt: [musicPromptInput?.value.trim() || "", musicStyleLabels[$("#audioMusicStyle")?.value] || ""].filter(Boolean).join(". "),
+    model: $("#audioMusicModel")?.value || "lyria-3.5"
+  });
+  const resetMusicQuote = (message = "Параметры изменены. Рассчитайте новую стоимость перед запуском.") => {
+    activeMusicQuote = null;
+    if (musicConsent) musicConsent.checked = false;
+    if (musicGenerateButton) musicGenerateButton.disabled = true;
+    if (musicQuoteBox) musicQuoteBox.textContent = message;
+  };
+  const updateMusicCount = () => {
+    if (musicCount && musicPromptInput) musicCount.textContent = musicPromptInput.value.length + " / 3000";
+  };
+  musicPromptInput?.addEventListener("input", () => { updateMusicCount(); resetMusicQuote(); });
+  ["audioMusicModel", "audioMusicStyle"].forEach(id => {
+    $("#" + id)?.addEventListener("change", () => resetMusicQuote());
+  });
+  document.querySelectorAll("[data-music-mood]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      const mood = chip.dataset.musicMood || "";
+      if (musicPromptInput) {
+        const current = musicPromptInput.value.trim();
+        musicPromptInput.value = current ? current + ". " + mood : mood;
+        musicPromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
+  });
+  musicConsent?.addEventListener("change", () => {
+    if (musicGenerateButton) musicGenerateButton.disabled = !activeMusicQuote || !musicConsent.checked;
+  });
+  musicEstimateButton?.addEventListener("click", async () => {
+    const payload = musicRequestPayload();
+    if (payload.prompt.length < 10) {
+      if (musicQuoteBox) musicQuoteBox.textContent = "Опишите музыку подробнее — минимум 10 символов.";
+      return;
+    }
+    musicEstimateButton.disabled = true;
+    if (musicQuoteBox) musicQuoteBox.textContent = "Проверяем тариф и готовим оценку…";
+    try {
+      const quote = await apiRequest("/api/generation/music/estimate", {
+        method: "POST", body: JSON.stringify(payload)
+      });
+      activeMusicQuote = quote.can_generate ? {quote_id: quote.quote_id, payload} : null;
+      if (musicConsent) musicConsent.checked = false;
+      if (musicGenerateButton) musicGenerateButton.disabled = true;
+      if (musicQuoteBox) musicQuoteBox.textContent =
+        "Стоимость одного запроса: $" + Number(quote.estimated_cost_usd).toFixed(2) +
+        " · " + quote.duration_label + " · " + quote.model + ". " + quote.notice +
+        (quote.can_generate ? " Серверная конфигурация готова." : " Администратору нужно настроить Gemini API, платный уровень и Supabase Storage.");
+    } catch (error) {
+      activeMusicQuote = null;
+      if (musicQuoteBox) musicQuoteBox.textContent = error.message;
+    } finally { musicEstimateButton.disabled = false; }
+  });
+  musicGenerateButton?.addEventListener("click", async () => {
+    if (!activeMusicQuote || !musicConsent?.checked) return;
+    musicGenerateButton.disabled = true;
+    const status = $("#musicGenerationStatus");
+    if (status) status.textContent = "Создаём композицию. Полная песня может обрабатываться несколько минут…";
+    try {
+      const result = await apiRequest("/api/generation/music", {
+        method: "POST",
+        body: JSON.stringify({...activeMusicQuote.payload, quote_id: activeMusicQuote.quote_id, confirm_provider_charge: true})
+      });
+      const player = $("#musicResultPlayer");
+      const card = $("#musicResultCard");
+      const download = $("#musicDownloadLink");
+      if (player) { player.src = result.audio_url; player.load(); }
+      if (download) download.href = result.audio_url;
+      if (card) card.hidden = false;
+      const meta = $("#musicResultMeta");
+      if (meta) meta.textContent = result.model + " · MP3 · " + Math.round(result.file_size_bytes / 1024) + " КБ · ссылка на 1 час · $" + Number(result.estimated_cost_usd).toFixed(2);
+      const lyricsDetails = $("#musicLyricsDetails");
+      const lyricsText = $("#musicLyricsText");
+      if (lyricsText) lyricsText.textContent = result.lyrics || "Для этой композиции текст песни не предоставлен.";
+      if (lyricsDetails) lyricsDetails.hidden = !result.lyrics;
+      if (status) status.textContent = result.message;
+      activeMusicQuote = null;
+      if (musicConsent) musicConsent.checked = false;
+      if (musicQuoteBox) musicQuoteBox.textContent = "Композиция готова. Для следующей генерации получите новую оценку.";
+      await loadGenerationJobs();
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      musicGenerateButton.disabled = false;
+    }
+  });
+  updateMusicCount();
   const loadGenerationJobs = async () => {
+    loadGenerationCapabilities();
     if (!generationJobsList) return;
     if (!authSession?.access_token) {
       generationJobsList.textContent = "Войдите в аккаунт, чтобы увидеть личные задания.";
@@ -2191,36 +2460,315 @@ const movieHistoryStyle = document.createElement("style");
     catch (error) { generationJobsList.textContent = error.message; }
   };
   if (imageGenerationForm) {
-    imageGenerationForm.addEventListener("submit", async event => {
-      event.preventDefault();
-      if (!authSession?.access_token) {
-        if (generationFeedback) generationFeedback.textContent = "Сначала войдите в аккаунт PWA Studio.";
+    const imagePromptInput = $("#imagePrompt");
+    const imageQuoteBox = $("#imageQuote");
+    const imageEstimateButton = $("#estimateImageCost");
+    const imageConsent = $("#confirmImageCharge");
+    const imageGenerateButton = $("#generateImageNow");
+    let activeImageQuote = null;
+    let referenceImageBase64 = null;
+    let referenceImageMime = null;
+    const referenceFileInput = $("#imageReferenceFile");
+    const referenceStatus = $("#imageReferenceStatus");
+    const imageStyleLabels = {
+      "cinematic portrait": "кинематографичный портрет",
+      photorealistic: "фотореализм",
+      "stylized 3D animation": "стилизованная объёмная 3D-анимация",
+      "editorial illustration": "авторская иллюстрация",
+      "concept art": "концепт-арт",
+      "watercolor painting": "акварельная живопись",
+      "anime illustration": "аниме-иллюстрация"
+    };
+    const imageRequestPayload = () => ({
+      prompt: [imagePromptInput?.value.trim() || "", "Визуальный стиль: " + (imageStyleLabels[$("#imageStyle")?.value] || "кинематографичный портрет") + ". Высокое качество, выразительная композиция, чистая детализация."].join("\n\n"),
+      aspect_ratio: $("#imageAspect")?.value || "1:1",
+      image_size: $("#imageSize")?.value || "1K",
+      ...(referenceImageBase64 ? {reference_image_base64: referenceImageBase64, reference_image_mime: referenceImageMime} : {})
+    });
+    const resetImageQuote = (message = "Параметры изменены. Рассчитайте стоимость заново.") => {
+      activeImageQuote = null;
+      if (imageConsent) imageConsent.checked = false;
+      if (imageGenerateButton) imageGenerateButton.disabled = true;
+      if (imageQuoteBox) imageQuoteBox.textContent = message;
+    };
+    imageGenerationForm.addEventListener("submit", event => event.preventDefault());
+    $("#useKatiAvatarPrompt")?.addEventListener("click", () => {
+      if (imagePromptInput) {
+        imagePromptInput.value = "Создай фирменный портрет вымышленного персонажа Кати — узнаваемой доброжелательной помощницы нашей творческой AI-студии. Молодая взрослая девушка с длинными медно-рыжими волосами, лёгкими естественными веснушками, выразительными серо-зелёными глазами и тёплой открытой улыбкой. Современный творческий образ: элегантная одежда в глубоких сливовых, лавандовых и мягких бирюзовых оттенках, небольшая звёздная деталь как знак студии. Кадр по плечи, взгляд в камеру, мягкий кинематографичный свет, чистый стильный фон с деликатными световыми частицами, премиальная стилизованная 3D-анимация, выразительное лицо, естественные пропорции, высокая детализация. Персонаж оригинальный, не копировать известных людей или существующих героев. Без текста, логотипов и водяных знаков.";
+        imagePromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
+    referenceFileInput?.addEventListener("change", async () => {
+      resetImageQuote();
+      referenceImageBase64 = null;
+      referenceImageMime = null;
+      const file = referenceFileInput.files?.[0];
+      if (!file) {
+        if (referenceStatus) referenceStatus.textContent = "Эталонное изображение не выбрано.";
         return;
       }
-      const prompt = $("#imagePrompt").value.trim();
-      if (!prompt) return;
-      const projectRaw = $("#imageProjectId").value.trim();
-      if (projectRaw && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectRaw)) {
-        if (generationFeedback) generationFeedback.textContent = "ID проекта должен быть корректным UUID.";
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+        referenceFileInput.value = "";
+        if (referenceStatus) referenceStatus.textContent = "Выберите PNG, JPEG или WebP размером не более 5 МБ.";
         return;
       }
-      const button = $("#prepareImageJob");
-      button.disabled = true;
-      if (generationFeedback) generationFeedback.textContent = "Сохраняем задание в вашем аккаунте…";
       try {
-        const job = await apiRequest("/api/generation/jobs", { method: "POST", body: JSON.stringify({
-          kind: "image", prompt, project_id: projectRaw || null,
-          settings: { style: $("#imageStyle").value, aspect_ratio: $("#imageAspect").value }
-        }) });
-        if (generationResult) generationResult.textContent = "Запрос сохранён. До подтверждения платная генерация не запускается. Провайдер пока не подключён.";
-        if (generationFeedback) generationFeedback.textContent = "Задание сохранено. Ни один внешний генератор не вызывался и списания не было.";
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать файл."));
+          reader.readAsDataURL(file);
+        });
+        referenceImageBase64 = String(dataUrl).split(",")[1] || null;
+        referenceImageMime = file.type;
+        if (!referenceImageBase64) throw new Error("Файл не удалось подготовить.");
+        if (referenceStatus) referenceStatus.textContent = "Эталон прикреплён: " + file.name + ". Оцените стоимость заново.";
+      } catch (error) {
+        referenceFileInput.value = "";
+        referenceImageBase64 = null;
+        referenceImageMime = null;
+        if (referenceStatus) referenceStatus.textContent = error.message;
+      }
+    });
+    imagePromptInput?.addEventListener("input", () => resetImageQuote());
+    ["imageStyle", "imageAspect", "imageSize"].forEach(id => $("#" + id)?.addEventListener("change", () => resetImageQuote()));
+    imageConsent?.addEventListener("change", () => {
+      if (imageGenerateButton) imageGenerateButton.disabled = !activeImageQuote || !imageConsent.checked;
+    });
+    imageEstimateButton?.addEventListener("click", async () => {
+      if (!authSession?.access_token) {
+        if (generationFeedback) generationFeedback.textContent = "Войдите в аккаунт, чтобы получить защищённую оценку.";
+        return;
+      }
+      const payload = imageRequestPayload();
+      if (payload.prompt.length < 10) {
+        if (imageQuoteBox) imageQuoteBox.textContent = "Добавьте описание изображения — минимум 10 символов.";
+        return;
+      }
+      imageEstimateButton.disabled = true;
+      if (imageQuoteBox) imageQuoteBox.textContent = "Проверяем модель и рассчитываем стоимость…";
+      try {
+        const quote = await apiRequest("/api/generation/image/estimate", {
+          method: "POST", body: JSON.stringify(payload)
+        });
+        activeImageQuote = quote.can_generate ? {quote_id: quote.quote_id, payload} : null;
+        if (imageConsent) imageConsent.checked = false;
+        if (imageGenerateButton) imageGenerateButton.disabled = true;
+        if (imageQuoteBox) imageQuoteBox.textContent =
+          "Ориентировочная цена: $" + Number(quote.estimated_cost_usd).toFixed(3) +
+          " · " + quote.image_size + " · " + quote.model + ". " + quote.notice +
+          (quote.can_generate ? " Серверная конфигурация готова." : " Нужны Gemini API, подтверждённый платный уровень и Supabase Storage.");
+        if (generationFeedback) generationFeedback.textContent = quote.can_generate
+          ? "Провайдер и хранилище настроены. Реальная генерация ещё не проверялась."
+          : "Пока можно посмотреть расчёт; генерация выключена до настройки сервера.";
+      } catch (error) {
+        activeImageQuote = null;
+        if (imageQuoteBox) imageQuoteBox.textContent = error.message;
+      } finally { imageEstimateButton.disabled = false; }
+    });
+    imageGenerateButton?.addEventListener("click", async () => {
+      if (!activeImageQuote || !imageConsent?.checked) return;
+      imageGenerateButton.disabled = true;
+      if (generationFeedback) generationFeedback.textContent = "Создаём изображение. Это может занять до нескольких минут…";
+      try {
+        const result = await apiRequest("/api/generation/image", {
+          method: "POST",
+          body: JSON.stringify({...activeImageQuote.payload, quote_id: activeImageQuote.quote_id, confirm_provider_charge: true})
+        });
+        const preview = $("#imageGeneratedPreview");
+        const placeholder = $("#imagePlaceholder");
+        const download = $("#imageDownloadLink");
+        const badge = $("#imageResultBadge");
+        if (preview) { preview.src = result.image_url; preview.hidden = false; }
+        if (placeholder) placeholder.hidden = true;
+        if (download) { download.href = result.image_url; download.hidden = false; download.download = "mirror-studio-avatar." + (result.mime_type === "image/jpeg" ? "jpg" : result.mime_type === "image/webp" ? "webp" : "png"); }
+        if (badge) badge.textContent = "ГОТОВО";
+        if (generationResult) generationResult.textContent =
+          result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
+        if (generationFeedback) generationFeedback.textContent = "Готово! Изображение сохранено в личной медиатеке.";
+        activeImageQuote = null;
+        if (imageConsent) imageConsent.checked = false;
+        if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
         await loadGenerationJobs();
       } catch (error) {
         if (generationFeedback) generationFeedback.textContent = error.message;
-      } finally { button.disabled = false; }
+        imageGenerateButton.disabled = false;
+      }
     });
     $("#refreshGenerationJobs")?.addEventListener("click", loadGenerationJobs);
     loadGenerationJobs();
   }
+
+  // Quote-first asynchronous Gemini Omni video generation.
+  const videoGenerationForm = $("#videoGenerationForm");
+  if (videoGenerationForm) {
+    const videoPromptInput = $("#videoPrompt");
+    const videoQuoteBox = $("#videoQuote");
+    const videoEstimateButton = $("#estimateVideoCost");
+    const videoConsent = $("#confirmVideoCharge");
+    const videoGenerateButton = $("#generateVideoNow");
+    let activeVideoQuote = null;
+    let videoReferenceImageBase64 = null;
+    let videoReferenceImageMime = null;
+    const videoReferenceFileInput = $("#videoReferenceFile");
+    const videoReferenceStatus = $("#videoReferenceStatus");
+    let videoPollTimer = null;
+    let activeVideoJobId = null;
+    const videoRequestPayload = () => ({
+      prompt: videoPromptInput?.value.trim() || "",
+      aspect_ratio: $("#videoAspect")?.value || "16:9",
+      duration_seconds: Number($("#videoDuration")?.value || 5),
+      ...(videoReferenceImageBase64 ? {reference_image_base64: videoReferenceImageBase64, reference_image_mime: videoReferenceImageMime} : {})
+    });
+    const resetVideoQuote = () => {
+      activeVideoQuote = null;
+      if (videoConsent) videoConsent.checked = false;
+      if (videoGenerateButton) videoGenerateButton.disabled = true;
+      if (videoQuoteBox) videoQuoteBox.textContent = "Параметры изменены. Рассчитайте стоимость заново.";
+    };
+    videoGenerationForm.addEventListener("submit", event => event.preventDefault());
+    videoReferenceFileInput?.addEventListener("change", async () => {
+      resetVideoQuote();
+      videoReferenceImageBase64 = null;
+      videoReferenceImageMime = null;
+      const file = videoReferenceFileInput.files?.[0];
+      if (!file) {
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталонный кадр не выбран.";
+        return;
+      }
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+        videoReferenceFileInput.value = "";
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Выберите PNG, JPEG или WebP размером не более 5 МБ.";
+        return;
+      }
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать файл."));
+          reader.readAsDataURL(file);
+        });
+        videoReferenceImageBase64 = String(dataUrl).split(",")[1] || null;
+        videoReferenceImageMime = file.type;
+        if (!videoReferenceImageBase64) throw new Error("Файл не удалось подготовить.");
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталонный кадр прикреплён: " + file.name + ". Рассчитайте стоимость заново.";
+      } catch (error) {
+        videoReferenceFileInput.value = "";
+        videoReferenceImageBase64 = null;
+        videoReferenceImageMime = null;
+        if (videoReferenceStatus) videoReferenceStatus.textContent = error.message;
+      }
+    });
+    videoPromptInput?.addEventListener("input", resetVideoQuote);
+    $("#useKatiVideoPrompt")?.addEventListener("click", () => {
+      if (videoPromptInput) {
+        videoPromptInput.value = "Короткая кинематографичная заставка творческой AI-студии Mirror Studio. Фирменный вымышленный персонаж Кати: молодая взрослая девушка с длинными медно-рыжими волосами, лёгкими веснушками, серо-зелёными глазами и тёплой открытой улыбкой. Она смотрит прямо в камеру, мягко приветствует зрителя и делает небольшой дружелюбный жест рукой. Элегантный современный образ в сливовых, лавандовых и бирюзовых оттенках. На фоне — мягкие световые частицы и абстрактные творческие формы, без читаемого текста и логотипов. Плавное движение камеры, выразительная мимика, естественные движения, премиальная стилизованная 3D-анимация, мягкий кинематографичный свет.";
+        videoPromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
+    ["videoAspect", "videoDuration"].forEach(id => $("#" + id)?.addEventListener("change", resetVideoQuote));
+    videoConsent?.addEventListener("change", () => {
+      if (videoGenerateButton) videoGenerateButton.disabled = !activeVideoQuote || !videoConsent.checked;
+    });
+    videoEstimateButton?.addEventListener("click", async () => {
+      if (!authSession?.access_token) {
+        if (videoQuoteBox) videoQuoteBox.textContent = "Войдите в аккаунт, чтобы получить защищённую оценку.";
+        return;
+      }
+      const payload = videoRequestPayload();
+      if (payload.prompt.length < 10) {
+        if (videoQuoteBox) videoQuoteBox.textContent = "Опишите сцену подробнее — минимум 10 символов.";
+        return;
+      }
+      videoEstimateButton.disabled = true;
+      if (videoQuoteBox) videoQuoteBox.textContent = "Рассчитываем цену ролика…";
+      try {
+        const quote = await apiRequest("/api/generation/video/estimate", {
+          method: "POST", body: JSON.stringify(payload)
+        });
+        activeVideoQuote = quote.can_generate ? {quote_id: quote.quote_id, payload} : null;
+        if (videoConsent) videoConsent.checked = false;
+        if (videoGenerateButton) videoGenerateButton.disabled = true;
+        if (videoQuoteBox) videoQuoteBox.textContent =
+          "Ориентировочная цена: $" + Number(quote.estimated_cost_usd).toFixed(3) +
+          " · " + quote.duration_seconds + " сек. · " + quote.resolution + " · " + quote.model + ". " + quote.notice +
+          (quote.can_generate ? " Серверная конфигурация готова." : " Нужны Gemini API, платный уровень и Supabase Storage.");
+      } catch (error) {
+        activeVideoQuote = null;
+        if (videoQuoteBox) videoQuoteBox.textContent = error.message;
+      } finally { videoEstimateButton.disabled = false; }
+    });
+    const pollVideoJob = async jobId => {
+      let attempts = 0;
+      const poll = async () => {
+        attempts += 1;
+        try {
+          const result = await apiRequest("/api/generation/video/" + encodeURIComponent(jobId));
+          if (result.status === "processing") {
+            if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = result.message || "Видео создаётся…";
+            if (attempts < 36) videoPollTimer = setTimeout(poll, Math.max(8, Number(result.poll_after_seconds) || 10) * 1000);
+            else if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Генерация ещё выполняется. Нажмите «Обновить мои задания» позже, чтобы проверить результат.";
+            return;
+          }
+          if (result.status === "succeeded" && result.video_url) {
+            const player = $("#generatedVideoPreview");
+            const placeholder = $("#videoPlaceholder");
+            const download = $("#videoDownloadLink");
+            if (player) { player.src = result.video_url; player.hidden = false; player.load(); }
+            if (placeholder) placeholder.hidden = true;
+            if (download) { download.href = result.video_url; download.hidden = false; }
+            if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "ГОТОВО";
+            if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = true;
+            if ($("#videoGenerationResult")) $("#videoGenerationResult").textContent = result.message + " · MP4 · $" + Number(result.estimated_cost_usd).toFixed(3);
+            if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Ролик создан и сохранён в вашей медиатеке.";
+            if (videoQuoteBox) videoQuoteBox.textContent = "Генерация завершена. Для нового ролика рассчитайте новую стоимость.";
+            await loadGenerationJobs();
+            return;
+          }
+          if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = result.message || "Генерация завершилась с ошибкой.";
+          if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = true;
+          if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "НЕ ЗАВЕРШЕНО";
+          if (videoGenerateButton) videoGenerateButton.disabled = false;
+        } catch (error) {
+          if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Не удалось обновить статус: " + error.message + ". Попробуйте позже.";
+          if (attempts < 36) videoPollTimer = setTimeout(poll, 15000);
+          else if (videoGenerateButton) videoGenerateButton.disabled = false;
+        }
+      };
+      if (videoPollTimer) clearTimeout(videoPollTimer);
+      await poll();
+    };
+    $("#checkVideoStatus")?.addEventListener("click", async () => {
+      if (!activeVideoJobId) return;
+      $("#checkVideoStatus").disabled = true;
+      await pollVideoJob(activeVideoJobId);
+      $("#checkVideoStatus").disabled = false;
+    });
+    videoGenerateButton?.addEventListener("click", async () => {
+      if (!activeVideoQuote || !videoConsent?.checked) return;
+      videoGenerateButton.disabled = true;
+      if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Отправляем задание. После запуска ролик будет создаваться в фоне…";
+      if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "В РАБОТЕ";
+      try {
+        const result = await apiRequest("/api/generation/video", {
+          method: "POST",
+          body: JSON.stringify({...activeVideoQuote.payload, quote_id: activeVideoQuote.quote_id, confirm_provider_charge: true})
+        });
+        activeVideoJobId = result.job_id;
+        if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = false;
+        activeVideoQuote = null;
+        if (videoConsent) videoConsent.checked = false;
+        if (videoQuoteBox) videoQuoteBox.textContent = "Задание отправлено. Следующий запуск потребует новой оценки.";
+        if ($("#videoGenerationResult")) $("#videoGenerationResult").textContent = result.message || "Задание принято.";
+        await loadGenerationJobs();
+        await pollVideoJob(result.job_id);
+      } catch (error) {
+        if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = error.message;
+        if (videoGenerateButton) videoGenerateButton.disabled = false;
+        if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "ОШИБКА";
+      }
+    });
+  }
+
 
 })();

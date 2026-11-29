@@ -169,24 +169,67 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <div class="page-heading"><div class="eyebrow">YOUR ASSETS · AI IMAGE LAB</div><h1>Медиатека и <span class="gradient-text">генерация</span></h1><p>Подготовьте изображение для фильма, персонажа или отдельной сцены. Все запросы сохраняются в вашем аккаунте.</p></div>
   <div class="generation-layout">
     <form class="panel generation-form" id="imageGenerationForm">
-      <div class="generation-kicker">✦ IMAGE GENERATOR · ПЕРВЫЙ ЭТАП</div>
-      <h2>Создать изображение</h2>
-      <label for="imagePrompt">Что должно быть на изображении?</label>
-      <textarea id="imagePrompt" rows="5" maxlength="12000" required placeholder="Например: кинематографичный кадр старого маяка на скалистом берегу, ранний туман, мягкий золотой рассвет, реалистичная живопись..."></textarea>
+      <div class="generation-kicker">✦ GEMINI 3.1 FLASH IMAGE · NANO BANANA 2</div>
+      <h2>Генератор изображений и аватаров</h2>
+      <p class="helper-text">Создавайте персонажей, портреты, обложки и кадры для фильмов. Ключ Gemini хранится только на сервере. Для постоянного совпадения внешности персонажа понадобится следующий этап — загрузка и закрепление эталонного изображения.</p>
+      <label for="imagePrompt">Опишите изображение или персонажа</label>
+      <textarea id="imagePrompt" rows="7" maxlength="3000" required placeholder="Опишите внешность, одежду, позу, настроение, фон и художественный стиль."></textarea>
+      <button class="secondary-button" id="useKatiAvatarPrompt" type="button">✦ Вставить фирменное описание Кати</button>
+      <label for="imageReferenceFile">Эталонное фото или рисунок персонажа (необязательно)</label>
+      <input id="imageReferenceFile" type="file" accept="image/png,image/jpeg,image/webp">
+      <p class="helper-text" id="imageReferenceStatus">Можно прикрепить PNG, JPEG или WebP до 5 МБ. Используйте только изображения, на которые у вас есть права или разрешение. Файл передаётся провайдеру для этой генерации и не сохраняется в истории задания.</p>
       <div class="generation-fields">
-        <div><label for="imageStyle">Стиль</label><select id="imageStyle"><option value="cinematic">Кинематографичный</option><option value="photorealistic">Фотореализм</option><option value="illustration">Иллюстрация</option><option value="concept-art">Концепт-арт</option><option value="watercolor">Акварель</option><option value="anime">Аниме</option></select></div>
-        <div><label for="imageAspect">Формат кадра</label><select id="imageAspect"><option value="16:9">16:9 — фильм</option><option value="1:1">1:1 — квадрат</option><option value="9:16">9:16 — вертикальный</option><option value="4:3">4:3 — классический</option></select></div>
+        <div><label for="imageStyle">Визуальный стиль</label><select id="imageStyle"><option value="cinematic portrait">Кинематографичный портрет</option><option value="photorealistic">Фотореализм</option><option value="stylized 3D animation">Объёмная 3D-анимация</option><option value="editorial illustration">Авторская иллюстрация</option><option value="concept art">Концепт-арт</option><option value="watercolor painting">Акварель</option><option value="anime illustration">Аниме</option></select></div>
+        <div><label for="imageAspect">Формат</label><select id="imageAspect"><option value="1:1">1:1 — аватар</option><option value="3:4">3:4 — портрет</option><option value="9:16">9:16 — вертикальный</option><option value="16:9">16:9 — обложка</option><option value="4:3">4:3 — классический</option></select></div>
+        <div><label for="imageSize">Разрешение</label><select id="imageSize"><option value="1K">1K — стандартное</option><option value="2K">2K — высокое</option></select></div>
       </div>
-      <label for="imageProjectId">ID проекта (необязательно)</label>
-      <input id="imageProjectId" type="text" maxlength="36" placeholder="UUID проекта из облачного хранилища">
-      <button class="primary-button" id="prepareImageJob" type="submit">Подготовить запрос <span>→</span></button>
-      <p class="helper-text" id="imageGenerationFeedback" role="status">Сейчас доступно сохранение и подтверждение задания. Сервис генерации и расчёт стоимости ещё не подключены; платный запрос не отправляется.</p>
+      <div class="generation-actions">
+        <button class="secondary-button" id="estimateImageCost" type="button">Рассчитать стоимость</button>
+        <button class="primary-button" id="generateImageNow" type="button" disabled>Создать изображение <span>✦</span></button>
+      </div>
+      <label class="generation-consent"><input id="confirmImageCharge" type="checkbox"> Я подтверждаю возможную оплату Google Gemini за одну генерацию.</label>
+      <p class="helper-text" id="imageQuote" role="status">Сначала получите оценку. Внешний запрос и списание не выполняются до отдельного подтверждения.</p>
+      <p class="helper-text" id="imageGenerationFeedback" role="status">Генерация доступна только после настройки серверного Gemini API, платного уровня и личного хранилища.</p>
     </form>
     <div class="panel generation-preview">
-      <div class="result-head"><b>Ваше изображение</b><span class="draft-badge">ОЖИДАЕТ ПРОВАЙДЕРА</span></div>
-      <div class="generation-preview-art" aria-hidden="true"><span>✧</span><small>YOUR IDEA<br>WILL BECOME AN IMAGE</small></div>
-      <div id="imageGenerationResult" class="generation-result" aria-live="polite">После подключения провайдера здесь появится результат генерации. Пока здесь отображаются ваши задания.</div>
+      <div class="result-head"><b>Ваше изображение</b><span class="draft-badge" id="imageResultBadge">ОЖИДАЕТ ЗАПРОСА</span></div>
+      <div class="generation-preview-art" id="imagePlaceholder" aria-hidden="true"><span>✧</span><small>YOUR CHARACTER<br>YOUR VISUAL STORY</small></div>
+      <img id="imageGeneratedPreview" class="generated-image-preview" alt="Созданное изображение" hidden>
+      <a id="imageDownloadLink" class="secondary-button full-button" download="mirror-studio-avatar.png" hidden>Скачать изображение</a>
+      <div id="imageGenerationResult" class="generation-result" aria-live="polite">Здесь появится созданный портрет, персонаж или кадр.</div>
       <button class="secondary-button full-button" id="refreshGenerationJobs" type="button">Обновить мои задания</button>
+    </div>
+  </div>
+  <div class="generation-layout video-generation-layout">
+    <form class="panel generation-form" id="videoGenerationForm">
+      <div class="generation-kicker">✦ GEMINI OMNI FLASH · VIDEO LAB</div>
+      <h2>Видеогенератор</h2>
+      <p class="helper-text">Создавайте короткие кинематографичные ролики из текстового описания. Генерация выполняется в фоне, статус обновляется автоматически. Для точного повторения внешности Кати позже подключим эталонный портрет как референс.</p>
+      <label for="videoPrompt">Опишите сцену и движение камеры</label>
+      <textarea id="videoPrompt" rows="6" maxlength="3000" required placeholder="Например: камера плавно приближается к старому маяку на рассвете, ветер колышет траву, море мерцает в золотом свете..."></textarea>
+      <button class="secondary-button" id="useKatiVideoPrompt" type="button">✦ Сценка: Кати приветствует студию</button>
+      <label for="videoReferenceFile">Эталонный кадр Кати (необязательно)</label>
+      <input id="videoReferenceFile" type="file" accept="image/png,image/jpeg,image/webp">
+      <p class="helper-text" id="videoReferenceStatus">Прикрепите созданный портрет Кати, чтобы использовать его как первый кадр ролика. PNG/JPEG/WebP до 5 МБ; нужны права или разрешение на изображение.</p>
+      <div class="generation-fields">
+        <div><label for="videoAspect">Формат</label><select id="videoAspect"><option value="16:9">16:9 — горизонтальный</option><option value="9:16">9:16 — вертикальный</option></select></div>
+        <div><label for="videoDuration">Длительность</label><select id="videoDuration"><option value="5">5 секунд</option><option value="8">8 секунд</option><option value="10">10 секунд</option></select></div>
+      </div>
+      <div class="generation-actions">
+        <button class="secondary-button" id="estimateVideoCost" type="button">Рассчитать стоимость</button>
+        <button class="primary-button" id="generateVideoNow" type="button" disabled>Создать видео <span>✦</span></button>
+      </div>
+      <label class="generation-consent"><input id="confirmVideoCharge" type="checkbox"> Я подтверждаю возможную оплату Google Gemini за один ролик.</label>
+      <p class="helper-text" id="videoQuote" role="status">Сначала получите оценку. Запрос к видеомодели не отправляется до подтверждения.</p>
+      <p class="helper-text" id="videoGenerationStatus" role="status">Генерация видео пока ожидает настройки сервера и платного API-уровня.</p>
+    </form>
+    <div class="panel generation-preview">
+      <div class="result-head"><b>Готовое видео</b><span class="draft-badge" id="videoResultBadge">ОЖИДАЕТ ЗАПРОСА</span></div>
+      <div class="generation-preview-art" id="videoPlaceholder" aria-hidden="true"><span>▶</span><small>YOUR STORY<br>IN MOTION</small></div>
+      <video id="generatedVideoPreview" class="generated-image-preview" controls playsinline preload="metadata" hidden></video>
+      <a id="videoDownloadLink" class="secondary-button full-button" download="mirror-studio-video.mp4" hidden>Скачать MP4</a>
+      <button id="checkVideoStatus" class="secondary-button full-button" type="button" hidden>Проверить статус видео</button>
+      <div id="videoGenerationResult" class="generation-result" aria-live="polite">Здесь появится готовый MP4-файл.</div>
     </div>
   </div>
   <div class="panel generation-jobs-panel"><div class="result-head"><b>Мои задания генерации</b><span class="draft-badge">ЛИЧНОЕ</span></div><div id="generationJobsList" class="generation-jobs-list"><p class="helper-text">Войдите в аккаунт, чтобы загрузить список заданий.</p></div></div>
@@ -194,7 +237,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <section class="view audio-lab-view" id="view-voice">
   <div class="audio-lab-heading">
     <div class="page-heading"><div class="eyebrow">AUDIO LAB · SOUND WORKSPACE</div><h1>Голос и <span class="gradient-text">музыка</span></h1><p>Создавайте озвучку, работайте с собственным голосом и собирайте звуковую атмосферу фильма.</p></div>
-    <div class="audio-lab-status"><span class="audio-status-dot"></span><span>Интерфейс мастерской готов</span><small>Генерация аудио подключается отдельно</small></div>
+    <div class="audio-lab-status"><span class="audio-status-dot"></span><span>Аудиомастерская готова</span><small>Синтез речи Gemini · требуется настройка сервера</small></div>
   </div>
   <div class="audio-lab-hero panel">
     <div class="audio-lab-hero-copy"><div class="audio-lab-kicker">YOUR SOUND · YOUR STORY</div><h2>Пусть у вашей истории<br><span class="gradient-text">появится собственный голос.</span></h2><p>Выберите голос персонажа, запишите свой или подготовьте музыку и звуковые эффекты для каждой сцены.</p><button class="audio-lab-hero-button" type="button" data-audio-tab-go="my-voice">🎙 Создать мой голос <span>→</span></button></div>
@@ -231,12 +274,54 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <div class="audio-privacy-note"><span>🔒</span><p><b>Ваша запись остаётся на этом устройстве.</b> Сейчас доступно только локальное прослушивание. Загрузка на сервер, создание голосовой модели и генерация речи ещё не подключены. Перед созданием модели потребуется отдельное подтверждение прав на использование голоса.</p></div>
     </div>
     <div class="audio-panel" id="audio-panel-speech" role="tabpanel" aria-labelledby="audio-tab-speech" data-audio-panel="speech" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплику и параметры будущей озвучки.</p></div><span class="audio-coming">Скоро</span></div>
-      <div class="audio-form-card"><label for="audioSpeechText">Текст для озвучивания</label><textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Введите реплику персонажа или текст рассказчика..."></textarea><div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>Текст пока не отправляется на сервер</span></div><div class="audio-form-row"><label>Голос<select disabled><option>Сначала выберите голос</option></select></label><label>Язык<select><option>Русский</option><option>English</option><option>Другой</option></select></label><label>Подача<select><option>Естественная</option><option>Спокойная</option><option>Эмоциональная</option><option>Драматичная</option></select></label></div><button class="audio-disabled-action" type="button" disabled>✦ Создать озвучку · скоро</button><p class="audio-live-status">Для генерации потребуется подключить модель синтеза речи (TTS).</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">GEMINI TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплику, получите предварительную оценку и подтвердите запуск.</p></div><span class="audio-coming">Провайдер: Gemini</span></div>
+      <div class="audio-form-card">
+        <label for="audioSpeechText">Текст для озвучивания</label>
+        <textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Привет! Я Кати. Добро пожаловать в нашу творческую вселенную…"></textarea>
+        <div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>До подтверждения текст не отправляется в Gemini</span></div>
+        <div class="audio-form-row">
+          <label for="audioSpeechVoice">Голос<select id="audioSpeechVoice"><option value="Kore">Kore · мягкий, выразительный</option><option value="Aoede">Aoede · лёгкий, мелодичный</option><option value="Leda">Leda · спокойный</option><option value="Zephyr">Zephyr · энергичный</option><option value="Puck">Puck · живой</option><option value="Charon">Charon · низкий</option></select></label>
+          <label for="audioSpeechLanguage">Язык<select id="audioSpeechLanguage"><option value="ru-RU">Русский</option><option value="en-US">English</option></select></label>
+          <label for="audioSpeechStyle">Подача<select id="audioSpeechStyle"><option value="friendly, warm, clear Russian female narration">Дружелюбная</option><option value="calm, gentle, reassuring narration">Спокойная</option><option value="expressive, lively, bright narration">Эмоциональная</option><option value="dramatic, cinematic narration with deliberate pauses">Драматичная</option></select></label>
+        </div>
+        <button class="secondary-button" id="estimateSpeechCost" type="button">Рассчитать примерную стоимость</button>
+        <div id="speechQuote" class="audio-live-status" role="status" aria-live="polite">Сначала получите оценку. Она рассчитывается по текущему тарифу Gemini Standard и может отличаться от фактического счёта.</div>
+        <label class="audio-consent-row"><input type="checkbox" id="confirmSpeechCharge"><span>Я ознакомилась с оценкой и подтверждаю отправку текста в Gemini. Возможна оплата по тарифам моего API-аккаунта Google.</span></label>
+        <button class="primary-button" id="generateSpeechNow" type="button" disabled>✦ Создать озвучку</button>
+        <p class="audio-live-status" id="speechGenerationStatus" role="status" aria-live="polite">Генерация включится после настройки серверного ключа и приватного хранилища.</p>
+      </div>
+      <div class="audio-preview-card" id="speechResultCard" hidden><div><b>Готовая озвучка</b><small id="speechResultMeta">Личная медиатека</small></div><audio id="speechResultPlayer" controls preload="none"></audio><a id="speechDownloadLink" class="secondary-button" download="kati-voice.wav">Скачать WAV</a></div>
     </div>
     <div class="audio-panel" id="audio-panel-music" role="tabpanel" aria-labelledby="audio-tab-music" data-audio-panel="music" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">AI MUSIC STUDIO</div><h3>Создание музыки</h3><p>Опишите музыкальное настроение сцены или всего фильма.</p></div><span class="audio-coming">Скоро</span></div>
-      <div class="audio-form-card"><label for="audioMusicPrompt">Как должна звучать ваша музыка?</label><textarea id="audioMusicPrompt" rows="4" placeholder="Например: загадочная кинематографичная тема, мягкое фортепиано, тёплые струнные, ощущение надежды и тайны..."></textarea><div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div><div class="audio-form-row"><label>Длительность<select><option>30 секунд</option><option>1 минута</option><option>2 минуты</option><option>По длительности сцены</option></select></label><label>Звучание<select><option>Кинематографичное</option><option>Оркестровое</option><option>Электронное</option><option>Акустическое</option></select></label></div><button class="audio-disabled-action" type="button" disabled>♫ Создать музыку · скоро</button><p class="audio-live-status">Создание аудио станет доступно после подключения музыкальной модели.</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">GOOGLE LYRIA 3.5</div><h3>Создание музыки</h3><p>Создавайте авторские песни, инструментальные темы и саундтреки для ваших историй.</p></div><span class="audio-coming">Платная модель</span></div>
+      <div class="audio-form-card">
+        <label for="audioMusicPrompt">Как должна звучать ваша музыка?</label>
+        <textarea id="audioMusicPrompt" rows="5" maxlength="3000" placeholder="Например: оригинальная кинематографичная тема, мягкое фортепиано, тёплые струнные, постепенное нарастание и светлая надежда в финале. Без цитирования существующих песен."></textarea>
+        <div class="audio-form-meta"><span id="audioMusicCount">0 / 3000</span><span>Опишите стиль, инструменты, темп, настроение и вокал или инструментальное звучание.</span></div>
+        <div class="audio-chip-group" aria-label="Быстрые настроения">
+          <button type="button" class="audio-chip" data-music-mood="Загадочная, атмосферная, с мягким напряжением">Загадочная</button>
+          <button type="button" class="audio-chip" data-music-mood="Романтичная, нежная, с фортепиано и струнными">Романтичная</button>
+          <button type="button" class="audio-chip" data-music-mood="Приключенческая, масштабная, оркестровая">Приключенческая</button>
+          <button type="button" class="audio-chip" data-music-mood="Тревожная, кинематографичная, с глубокими басами">Тревожная</button>
+          <button type="button" class="audio-chip" data-music-mood="Спокойная, медитативная, воздушная">Спокойная</button>
+          <button type="button" class="audio-chip" data-music-mood="Вдохновляющая, светлая, торжественная">Вдохновляющая</button>
+        </div>
+        <div class="audio-form-row">
+          <label for="audioMusicModel">Формат<select id="audioMusicModel"><option value="lyria-3.5">Полная композиция · около 2 минут</option><option value="lyria-3-clip-preview">Короткий фрагмент · 30 секунд</option></select></label>
+          <label for="audioMusicStyle">Звучание<select id="audioMusicStyle"><option value="cinematic">Кинематографичное</option><option value="orchestral">Оркестровое</option><option value="electronic">Электронное</option><option value="acoustic">Акустическое</option><option value="ambient">Эмбиент</option><option value="pop">Поп / песня</option></select></label>
+        </div>
+        <button class="secondary-button" id="estimateMusicCost" type="button">Рассчитать стоимость</button>
+        <div id="musicQuote" class="audio-live-status" role="status" aria-live="polite">Оценка: $0,08 за полную композицию или $0,04 за 30-секундный фрагмент. Перед генерацией потребуется подтверждение.</div>
+        <label class="audio-consent-row"><input type="checkbox" id="confirmMusicCharge"><span>Я ознакомилась со стоимостью и подтверждаю отправку описания в Google Lyria. Возможна оплата по тарифам моего API-аккаунта.</span></label>
+        <button class="primary-button" id="generateMusicNow" type="button" disabled>♫ Создать музыку</button>
+        <p class="audio-live-status" id="musicGenerationStatus" role="status" aria-live="polite">Запуск доступен после настройки серверного Gemini API, платного API-уровня и Supabase Storage.</p>
+      </div>
+      <div class="audio-preview-card" id="musicResultCard" hidden>
+        <div><b>Ваша композиция</b><small id="musicResultMeta">Личная медиатека</small></div>
+        <audio id="musicResultPlayer" controls preload="none"></audio>
+        <a id="musicDownloadLink" class="secondary-button" download="studio-music.mp3">Скачать MP3</a>
+        <details id="musicLyricsDetails" hidden><summary>Текст песни / структура</summary><pre id="musicLyricsText"></pre></details>
+      </div>
     </div>
     <div class="audio-panel" id="audio-panel-effects" role="tabpanel" aria-labelledby="audio-tab-effects" data-audio-panel="effects" hidden>
       <div class="audio-panel-intro"><div><div class="eyebrow">SOUND EFFECTS</div><h3>Звуковые эффекты</h3><p>Добавьте детали, которые делают сцену живой и убедительной.</p></div><span class="audio-coming">Библиотека готовится</span></div>
@@ -244,11 +329,36 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <p class="audio-live-status">Категории подготовлены. Прослушивание и добавление файлов будут доступны после подключения библиотеки эффектов.</p>
     </div>
     <div class="audio-panel" id="audio-panel-mixer" role="tabpanel" aria-labelledby="audio-tab-mixer" data-audio-panel="mixer" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">AUDIO MIXER</div><h3>Аудиомонтаж</h3><p>Соберите речь, музыку и эффекты в единую звуковую картину.</p></div><span class="audio-coming">Макет микшера</span></div>
-      <div class="audio-mixer-card"><div class="audio-mixer-head"><b>Дорожки проекта</b><small>Сначала выберите фильм в Миникиностудии</small></div><div class="audio-track"><span>🗣</span><div><b>Диалоги и озвучка</b><small>Реплики персонажей</small></div><em>Пока пусто</em></div><div class="audio-track"><span>♫</span><div><b>Музыка</b><small>Фоновая тема и музыкальные акценты</small></div><em>Пока пусто</em></div><div class="audio-track"><span>🔊</span><div><b>Звуковые эффекты</b><small>Атмосфера и действия</small></div><em>Пока пусто</em></div><div class="audio-timeline"><span>00:00</span><i></i><i></i><i></i><i></i><i></i><span>00:30</span></div><p class="audio-live-status">Это макет будущего микшера. Реальные дорожки, синхронизация и экспорт появятся после подключения аудиодвижка.</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">LOCAL AUDIO MIXER</div><h3>Аудиомонтаж</h3><p>Сведите голос, музыку и эффекты прямо в браузере. Файлы остаются на вашем устройстве.</p></div><span class="audio-coming">Локальная обработка</span></div>
+      <div class="audio-form-card">
+        <div class="audio-mixer-track">
+          <div><b>🗣 Голос и диалоги</b><small>WAV, MP3, M4A, OGG, WebM</small></div>
+          <input id="mixVoiceFile" type="file" accept="audio/*">
+          <label>Громкость <input id="mixVoiceVolume" type="range" min="0" max="150" value="100"><output id="mixVoiceVolumeValue">100%</output></label>
+          <label><input id="mixVoiceMute" type="checkbox"> Выключить дорожку</label>
+        </div>
+        <div class="audio-mixer-track">
+          <div><b>♫ Музыка</b><small>Фоновая тема и саундтрек</small></div>
+          <input id="mixMusicFile" type="file" accept="audio/*">
+          <label>Громкость <input id="mixMusicVolume" type="range" min="0" max="150" value="35"><output id="mixMusicVolumeValue">35%</output></label>
+          <label><input id="mixMusicMute" type="checkbox"> Выключить дорожку</label>
+        </div>
+        <div class="audio-mixer-track">
+          <div><b>🔊 Звуковые эффекты</b><small>Атмосфера, шаги, окружение</small></div>
+          <input id="mixEffectsFile" type="file" accept="audio/*">
+          <label>Громкость <input id="mixEffectsVolume" type="range" min="0" max="150" value="70"><output id="mixEffectsVolumeValue">70%</output></label>
+          <label><input id="mixEffectsMute" type="checkbox"> Выключить дорожку</label>
+        </div>
+        <div class="audio-form-row">
+          <label for="mixSampleRate">Качество экспорта<select id="mixSampleRate"><option value="44100">44,1 кГц · стандартное</option><option value="48000">48 кГц · высокое</option></select></label>
+        </div>
+        <div class="audio-record-controls"><button class="audio-record-button" id="mixRenderButton" type="button">✦ Собрать микс WAV</button><button class="audio-clear-button" id="mixClearButton" type="button">Очистить дорожки</button></div>
+        <p class="audio-live-status" id="mixStatus" role="status" aria-live="polite">Добавьте хотя бы одну аудиодорожку. Микширование выполняется локально и не отправляет записи на сервер.</p>
+      </div>
+      <div class="audio-preview-card" id="mixResultCard" hidden><div><b>Готовый микс</b><small id="mixResultMeta">WAV · 16-bit PCM</small></div><audio id="mixResultPlayer" controls preload="none"></audio><a id="mixDownloadLink" class="secondary-button" download="mirror-studio-mix.wav">Скачать WAV</a></div>
     </div>
   </div>
-  <div class="audio-lab-footer-note"><span>✦</span><p><b>Звуковая мастерская развивается постепенно.</b> Сейчас можно изучить структуру и локально прослушать собственную запись. Генерация голосов, музыки, эффектов и сведение будут включаться по мере подключения проверенных сервисов.</p></div>
+  <div class="audio-lab-footer-note"><span>✦</span><p><b>Звуковая мастерская развивается постепенно.</b> Генераторы речи и музыки подготовлены и ждут настройки серверных ключей. Локальный микшер уже собирает голос, музыку и эффекты в WAV; библиотека эффектов и автоматическая расшифровка — следующие этапы.</p></div>
 </section>
       <section class="view" id="view-scenes"><div class="page-heading"><div class="eyebrow">STORYBOARD</div><h1>Сценарий и сцены</h1><p>Собирайте историю по кадрам и управляйте визуальным повествованием.</p></div><div class="empty-workspace panel"><div class="empty-icon">▦</div><h2>Ваша раскадровка</h2><p>Редактор сцен, визуальные подсказки и управление последовательностью появятся здесь.</p></div></section>
 
@@ -431,6 +541,12 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <div class="backend-actions"><button class="secondary-button" id="saveBackend" type="button">Сохранить адрес</button><button class="primary-button" id="testBackend" type="button">Проверить соединение</button></div>
             <p class="helper-text" id="backendStatus" aria-live="polite">Backend пока не подключён. Укажите HTTPS-адрес развёрнутого API.</p>
           </div>
+          <div class="backend-setup generation-readiness">
+            <div><b>Готовность генераторов</b><span>Статусы загружаются с Backend API. «Не подключён» означает, что запрос не будет запускать платную генерацию.</span></div>
+            <button class="secondary-button" id="refreshGenerationCapabilities" type="button">Обновить статусы</button>
+            <p class="helper-text" id="generationCapabilitiesMessage" aria-live="polite">Войдите в аккаунт и проверьте соединение с Backend API.</p>
+            <ul id="generationCapabilitiesList" class="generation-capabilities-list"></ul>
+          </div>
           <div><b>Хранение проектов</b><span>Фильмы авторизованных пользователей синхронизируются с Supabase; гостевые черновики сохраняются локально в браузере.</span></div>
         </div>
       </section>
@@ -483,6 +599,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     </div>
   </div>
   <style>
+    .generation-capabilities-list{display:grid;gap:8px;padding:0;margin:10px 0 0;list-style:none}.generation-capabilities-list li{display:flex;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid rgba(170,140,255,.18);border-radius:10px;background:rgba(120,90,170,.08);font-size:13px}.generation-capabilities-list .capability-state{color:#e5c98d;text-align:right}.generation-readiness{display:grid;gap:10px}
     .auth-gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:rgba(8,7,18,.78);backdrop-filter:blur(12px);overflow:auto}.auth-close{float:right;font-size:28px;line-height:1;color:#cfc5e8;padding:0 4px}.auth-top-button{padding:8px 12px;border:1px solid rgba(180,155,230,.35);border-radius:10px;color:var(--text);font-size:12px;font-weight:700;white-space:nowrap}.auth-top-primary{background:#7652c8;color:white;border-color:#7652c8}.auth-top-button[hidden]{display:none}
     .auth-gate[hidden]{display:none}.auth-card{width:min(100%,440px);padding:30px;border:1px solid rgba(170,140,255,.25);border-radius:24px;background:#171426;color:#f7f4ff;box-shadow:0 24px 90px #0008}
     .auth-brand{font-weight:800;letter-spacing:2px;color:#c5a7ff}.auth-brand small{display:block;font-size:10px;letter-spacing:4px;margin:4px 0 24px}

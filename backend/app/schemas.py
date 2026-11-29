@@ -126,3 +126,51 @@ class GenerationJobResponse(BaseModel):
     prompt: str
     settings: dict = Field(default_factory=dict)
     created_at: str
+
+
+class SpeechEstimateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    voice: str = Field(default="Kore", min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    style: str = Field(default="friendly, warm, clear Russian female narration", max_length=300)
+    language_code: str = Field(default="ru-RU", pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
+
+
+class SpeechGenerateRequest(SpeechEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False
+
+
+class MusicEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    model: Literal["lyria-3.5", "lyria-3-clip-preview"] = "lyria-3.5"
+
+
+class MusicGenerateRequest(MusicEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False
+
+
+class ImageEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    aspect_ratio: Literal["1:1", "3:4", "4:3", "9:16", "16:9"] = "1:1"
+    image_size: Literal["1K", "2K"] = "1K"
+    reference_image_base64: str | None = Field(default=None, max_length=7_000_000)
+    reference_image_mime: Literal["image/png", "image/jpeg", "image/webp"] | None = None
+
+
+class ImageGenerateRequest(ImageEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False
+
+
+class VideoEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    aspect_ratio: Literal["16:9", "9:16"] = "16:9"
+    duration_seconds: Literal[5, 8, 10] = 5
+    reference_image_base64: str | None = Field(default=None, max_length=7_000_000)
+    reference_image_mime: Literal["image/png", "image/jpeg", "image/webp"] | None = None
+
+
+class VideoGenerateRequest(VideoEstimateRequest):
+    quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    confirm_provider_charge: bool = False

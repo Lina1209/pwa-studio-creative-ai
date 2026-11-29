@@ -1,0 +1,37 @@
+name: Frontend syntax check # Reference-image workflow validation
+
+on:
+  pull_request:
+    paths:
+      - "app.js"
+      - "audio-lab.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/frontend-syntax.yml"
+  push:
+    branches:
+      - main
+      - "feature/**"
+    paths:
+      - "app.js"
+      - "audio-lab.js"
+      - "audio-lab.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/frontend-syntax.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: node --check app.js && node --check audio-lab.js
