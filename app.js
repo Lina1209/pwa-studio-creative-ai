@@ -1125,6 +1125,8 @@ const movieHistoryStyle = document.createElement("style");
       setKatiRealtimeStatus("Для голосового разговора сначала войдите в аккаунт.");
       return;
     }
+    const consent = window.confirm("Во время разговора звук с микрофона будет передаваться выбранному AI-провайдеру для обработки. В этой студии запись не сохраняется. Микрофон включится только на время разговора. Продолжить?");
+    if (!consent) return;
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
       setKatiRealtimeStatus("Этот браузер не поддерживает голосовой WebRTC. Можно пользоваться текстом и обычным озвучиванием.");
       return;
