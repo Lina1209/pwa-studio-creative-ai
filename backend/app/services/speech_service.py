@@ -1,7 +1,7 @@
 """Authenticated, quote-first Gemini TTS generation and private media storage."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 import json
 from uuid import uuid4
@@ -29,6 +29,8 @@ def _quote(settings: Settings, text: str, voice: str, style: str, language_code:
     transcript = text.strip() if isinstance(text, str) else ""
     if not transcript or len(transcript) > 5000:
         raise HTTPException(status_code=422, detail="Текст должен содержать от 1 до 5000 символов.")
+    if date.today().isoformat() > PRICING_VALID_UNTIL:
+        raise HTTPException(status_code=503, detail="Тариф Gemini устарел. Обновите цены в серверной конфигурации перед расчётом.")
     model = settings.gemini_tts_model.strip()
     rates = MODEL_RATES.get(model)
     if not rates:
@@ -57,6 +59,9 @@ def _quote(settings: Settings, text: str, voice: str, style: str, language_code:
         "estimated_duration_max_seconds": seconds_max,
         "pricing_valid_until": PRICING_VALID_UNTIL,
         "pricing_tier": "Standard paid tier",
+        "provider_configured": bool(settings.gemini_api_key),
+        "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
+        "can_generate": bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key),
         "notice": "Оценка приблизительная: длительность зависит от речи, а фактический счёт выставляет Google. Возможная бесплатная квота аккаунта здесь не учитывается.",
     }
 
@@ -98,32 +103,25 @@ def generate_and_store_speech(
     current_quote = _quote(settings, text, voice, style, language_code)
     if quote_id != current_quote["quote_id"]:
         raise HTTPException(status_code=409, detail="Расчёт изменился. Получите новую оценку перед подтверждением.")
-    if not settings.gemini_api_key:
-        raise HTTPException(status_code=503, detail="На сервере ещё не настроен ключ Gemini Developer API.")
+    if not current_quote["can_generate"]:
+        raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API и личное хранилище Supabase.")
     _supabase_headers(settings)
-
-    job_payload = GenerationJobCreateRequest(
+    job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
         kind="speech", prompt=text.strip(),
         settings={"voice": voice, "style": style, "language_code": language_code, "quote_id": quote_id},
-    )
-    job = create_generation_job(settings, owner_id, job_payload)
+    ))
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
     _rest(settings, "PATCH", "generation_jobs",
           params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-          json_body={
-              "status": "processing", "provider": "gemini",
-              "model": current_quote["model"], "confirmed_at": now,
-              "estimated_cost_usd": current_quote["estimated_cost_max_usd"],
-              "updated_at": now,
-          })
-
+          json_body={"status": "processing", "provider": "gemini", "model": current_quote["model"],
+                     "confirmed_at": now, "estimated_cost_usd": current_quote["estimated_cost_max_usd"],
+                     "updated_at": now})
     object_path = f"{owner_id}/speech/{uuid4()}.wav"
     uploaded = False
+    metadata_inserted = False
     try:
-        audio = generate_gemini_speech(
-            settings, text, voice=voice, style=style, language_code=language_code,
-        )
+        audio = generate_gemini_speech(settings, text, voice=voice, style=style, language_code=language_code)
         if audio.mime_type != "audio/wav":
             raise HTTPException(status_code=502, detail="Провайдер вернул неподдерживаемый формат аудио.")
         if len(audio.content) > MAX_AUDIO_BYTES:
@@ -135,29 +133,6 @@ def generate_and_store_speech(
             response = client.post(storage_url, content=audio.content, headers=headers)
             response.raise_for_status()
         uploaded = True
-        asset_id = str(uuid4())
-        created = _rest(
-            settings, "POST", "media_assets",
-            json_body={
-                "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
-                "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
-                "mime_type": audio.mime_type, "file_size_bytes": len(audio.content),
-                "metadata": {
-                    "source": "gemini_tts", "model": audio.model, "voice": voice,
-                    "language_code": language_code, "transcript": text.strip(),
-                    "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
-                    "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"],
-                },
-            },
-            headers={"Prefer": "return=representation"},
-        )
-        if not created:
-            raise HTTPException(status_code=502, detail="Не удалось зарегистрировать аудио в медиатеке.")
-        completed = datetime.now(timezone.utc).isoformat()
-        _rest(settings, "PATCH", "generation_jobs",
-              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"status": "succeeded", "completed_at": completed, "updated_at": completed})
-        # A short-lived signed URL is returned only to the authenticated owner who created this asset.
         sign_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/studio-media/{object_path}"
         with httpx.Client(timeout=20.0) as client:
             signed = client.post(sign_url, json={"expiresIn": 3600}, headers=_supabase_headers(settings))
@@ -165,17 +140,37 @@ def generate_and_store_speech(
             signed_payload = signed.json()
         signed_path = signed_payload.get("signedURL") or signed_payload.get("signedUrl")
         if not isinstance(signed_path, str) or not signed_path:
-            raise HTTPException(status_code=502, detail="Аудио сохранено, но ссылку для прослушивания получить не удалось.")
+            raise HTTPException(status_code=502, detail="Не удалось получить ссылку для прослушивания аудио.")
         audio_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
-        return {
-            "asset_id": asset_id, "job_id": job_id, "audio_url": audio_url,
+        asset_id = str(uuid4())
+        created = _rest(settings, "POST", "media_assets", json_body={
+            "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
+            "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
             "mime_type": audio.mime_type, "file_size_bytes": len(audio.content),
-            "provider": "gemini", "model": audio.model,
-            "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
-            "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"],
-            "message": "Озвучка создана и сохранена в личной медиатеке. Ссылка действует один час.",
-        }
-    except HTTPException:
+            "metadata": {"source": "gemini_tts", "model": audio.model, "voice": voice,
+                         "language_code": language_code, "transcript": text.strip(),
+                         "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
+                         "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"]},
+        }, headers={"Prefer": "return=representation"})
+        if not created:
+            raise HTTPException(status_code=502, detail="Не удалось зарегистрировать аудио в медиатеке.")
+        metadata_inserted = True
+        completed = datetime.now(timezone.utc).isoformat()
+        _rest(settings, "PATCH", "generation_jobs",
+              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+              json_body={"status": "succeeded", "completed_at": completed, "updated_at": completed})
+        return {"asset_id": asset_id, "job_id": job_id, "audio_url": audio_url,
+                "mime_type": audio.mime_type, "file_size_bytes": len(audio.content),
+                "provider": "gemini", "model": audio.model,
+                "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
+                "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"],
+                "message": "Озвучка создана и сохранена в личной медиатеке. Ссылка действует один час."}
+    except Exception as exc:
+        if metadata_inserted:
+            try:
+                _rest(settings, "DELETE", "media_assets", params={"generation_job_id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"})
+            except Exception:
+                pass
         if uploaded:
             try:
                 delete_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
@@ -183,8 +178,19 @@ def generate_and_store_speech(
                     client.delete(delete_url, headers=_supabase_headers(settings))
             except Exception:
                 pass
-        raise
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail="Не удалось сохранить или получить аудио из облачного хранилища.") from exc
-    except Exception as exc:
+        try:
+            completed = datetime.now(timezone.utc).isoformat()
+            _rest(settings, "PATCH", "generation_jobs",
+                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                  json_body={"status": "failed", "error_code": "speech_generation_failed",
+                             "error_message": "Не удалось создать или сохранить аудиофайл.",
+                             "completed_at": completed, "updated_at": completed})
+        except Exception:
+            pass
+        if isinstance(exc, HTTPException):
+            raise
+        if isinstance(exc, httpx.HTTPStatusError):
+            raise HTTPException(status_code=502, detail="Не удалось получить или сохранить аудио.") from exc
+        if isinstance(exc, httpx.HTTPError):
+            raise HTTPException(status_code=503, detail="Сервис аудио временно недоступен.") from exc
         raise HTTPException(status_code=502, detail="Не удалось завершить создание озвучки.") from exc
