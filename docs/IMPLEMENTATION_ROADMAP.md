@@ -195,12 +195,12 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 
 ### Gemini Nano Banana image and avatar generation (2026-11-29)
 
-- Added server-side Gemini Interactions API adapter for `gemini-3.1-flash-image`, using the image-only response format.
+- Corrected the image adapter to the supported Gemini `generateContent` endpoint (the 3.1 Flash Image model does not support Interactions API). Added optional inline reference image input for PNG/JPEG/WebP up to 5 MiB.
 - Added quote-first 1K/2K pricing, paid-tier and private-storage readiness checks, registered-account gate, content moderation, five-per-day quota, single-use quote protection, private storage and signed preview/download URLs.
-- Added an image lab UI that supports portrait/avatar prompts, visual style, aspect ratio, resolution, cost estimate and explicit billing consent.
+- Added an image lab UI that supports portrait/avatar prompts, optional reference image, visual style, aspect ratio, resolution, cost estimate and explicit billing consent. Quote IDs include the reference image SHA-256 digest; raw reference bytes are not persisted.
 - Price checked 2026-11-29: $0.067 per 1K image and $0.101 per 2K image. This is an estimate based on the published paid-tier image-token price.
 - Added migration `0016_image_quote_idempotency.sql`; apply it after migration 0015 before enabling paid generation.
-- No real Gemini image request was sent. API credentials and paid tier remain server-side setup tasks. Character reference upload and persistent character consistency are still future work.
+- No real Gemini image request was sent. API credentials and paid tier remain server-side setup tasks. The reference image guides one generation only; persistent character profiles and guaranteed cross-scene identity remain future work.
 
 
 ### Gemini Omni video generation (2026-11-29)
