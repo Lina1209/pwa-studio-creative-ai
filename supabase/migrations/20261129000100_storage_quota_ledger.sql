@@ -42,6 +42,10 @@ begin
        or p_bucket_id not in ('studio-media', 'studio-exports')
        or p_object_path is null
        or position('/' in p_object_path) < 2
+       or right(p_object_path, 1) = '/'
+       or position('//' in p_object_path) > 0
+       or position('..' in p_object_path) > 0
+       or position(chr(92) in p_object_path) > 0
        or split_part(p_object_path, '/', 1) <> p_user_id::text
        or p_reserved_bytes is null or p_reserved_bytes < 1
        or p_user_quota_bytes is null or p_user_quota_bytes < 1 then
@@ -53,6 +57,7 @@ begin
     select coalesce(sum(
       case when status = 'reserved' then reserved_bytes
            when status = 'complete' then actual_bytes
+           when status = 'rejected' then reserved_bytes
            else 0 end
     ), 0)::bigint
       into v_used
@@ -138,7 +143,7 @@ begin
     update public.storage_quota_entries
        set status = 'deleted', updated_at = now(), finalized_at = now()
      where bucket_id = p_bucket_id and object_path = p_object_path
-       and status = 'complete';
+       and status in ('complete', 'rejected');
     return found;
 end;
 $$;
