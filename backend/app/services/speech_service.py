@@ -107,6 +107,13 @@ def generate_and_store_speech(
     if not current_quote["can_generate"]:
         raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API и личное хранилище Supabase.")
     _supabase_headers(settings)
+    used_quote = _rest(
+        settings, "GET", "generation_jobs",
+        params={"owner_id": f"eq.{owner_id}", "settings->>quote_id": f"eq.{quote_id}",
+                "select": "id", "limit": "1"},
+    ) or []
+    if used_quote:
+        raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед повторной генерацией.")
     since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     recent_jobs = _rest(
         settings, "GET", "generation_jobs",
