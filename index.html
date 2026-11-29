@@ -231,8 +231,23 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <div class="audio-privacy-note"><span>🔒</span><p><b>Ваша запись остаётся на этом устройстве.</b> Сейчас доступно только локальное прослушивание. Загрузка на сервер, создание голосовой модели и генерация речи ещё не подключены. Перед созданием модели потребуется отдельное подтверждение прав на использование голоса.</p></div>
     </div>
     <div class="audio-panel" id="audio-panel-speech" role="tabpanel" aria-labelledby="audio-tab-speech" data-audio-panel="speech" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплику и параметры будущей озвучки.</p></div><span class="audio-coming">Скоро</span></div>
-      <div class="audio-form-card"><label for="audioSpeechText">Текст для озвучивания</label><textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Введите реплику персонажа или текст рассказчика..."></textarea><div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>Текст пока не отправляется на сервер</span></div><div class="audio-form-row"><label>Голос<select disabled><option>Сначала выберите голос</option></select></label><label>Язык<select><option>Русский</option><option>English</option><option>Другой</option></select></label><label>Подача<select><option>Естественная</option><option>Спокойная</option><option>Эмоциональная</option><option>Драматичная</option></select></label></div><button class="audio-disabled-action" type="button" disabled>✦ Создать озвучку · скоро</button><p class="audio-live-status">Для генерации потребуется подключить модель синтеза речи (TTS).</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">GEMINI TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплику, получите предварительную оценку и подтвердите запуск.</p></div><span class="audio-coming">Провайдер: Gemini</span></div>
+      <div class="audio-form-card">
+        <label for="audioSpeechText">Текст для озвучивания</label>
+        <textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Привет! Я Кати. Добро пожаловать в нашу творческую вселенную…"></textarea>
+        <div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>До подтверждения текст не отправляется в Gemini</span></div>
+        <div class="audio-form-row">
+          <label for="audioSpeechVoice">Голос<select id="audioSpeechVoice"><option value="Kore">Kore · мягкий, выразительный</option><option value="Aoede">Aoede · лёгкий, мелодичный</option><option value="Leda">Leda · спокойный</option><option value="Zephyr">Zephyr · энергичный</option><option value="Puck">Puck · живой</option><option value="Charon">Charon · низкий</option></select></label>
+          <label for="audioSpeechLanguage">Язык<select id="audioSpeechLanguage"><option value="ru-RU">Русский</option><option value="en-US">English</option></select></label>
+          <label for="audioSpeechStyle">Подача<select id="audioSpeechStyle"><option value="friendly, warm, clear Russian female narration">Дружелюбная</option><option value="calm, gentle, reassuring narration">Спокойная</option><option value="expressive, lively, bright narration">Эмоциональная</option><option value="dramatic, cinematic narration with deliberate pauses">Драматичная</option></select></label>
+        </div>
+        <button class="secondary-button" id="estimateSpeechCost" type="button">Рассчитать примерную стоимость</button>
+        <div id="speechQuote" class="audio-live-status" role="status" aria-live="polite">Сначала получите оценку. Она рассчитывается по текущему тарифу Gemini Standard и может отличаться от фактического счёта.</div>
+        <label class="audio-consent-row"><input type="checkbox" id="confirmSpeechCharge"><span>Я ознакомилась с оценкой и подтверждаю отправку текста в Gemini. Возможна оплата по тарифам моего API-аккаунта Google.</span></label>
+        <button class="primary-button" id="generateSpeechNow" type="button" disabled>✦ Создать озвучку</button>
+        <p class="audio-live-status" id="speechGenerationStatus" role="status" aria-live="polite">Генерация включится после настройки серверного ключа и приватного хранилища.</p>
+      </div>
+      <div class="audio-preview-card" id="speechResultCard" hidden><div><b>Готовая озвучка</b><small id="speechResultMeta">Личная медиатека</small></div><audio id="speechResultPlayer" controls preload="none"></audio><a id="speechDownloadLink" class="secondary-button" download="kati-voice.wav">Скачать WAV</a></div>
     </div>
     <div class="audio-panel" id="audio-panel-music" role="tabpanel" aria-labelledby="audio-tab-music" data-audio-panel="music" hidden>
       <div class="audio-panel-intro"><div><div class="eyebrow">AI MUSIC STUDIO</div><h3>Создание музыки</h3><p>Опишите музыкальное настроение сцены или всего фильма.</p></div><span class="audio-coming">Скоро</span></div>
