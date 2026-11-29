@@ -65,10 +65,53 @@ function harness(fetchImpl,isCurrent=()=>true){
  const badDigest=harness(async()=>new Response(blob,{status:200,headers:{"Content-Type":"image/png","X-Content-SHA256":"0".repeat(64)}}));
  const expectedDigest=await digest(blob);
  await assert.rejects(()=>badDigest.adapter.downloadAsset({cloudAssetId:asset,expectedSha256:expectedDigest,expectedSizeBytes:blob.size,expectedMimeType:"image/png"}),/headers/);
+ const operationId="88888888-8888-4888-8888-888888888888";
+ const attachCalls=[];
+ const attachHarness=harness(async(url,init)=>{
+  attachCalls.push({url,init});
+  return new Response(JSON.stringify({
+   character_id:character,character_version:2,slot_id:reference,
+   asset_local_reference_id:reference,asset_id:asset,attachment_status:"attached",
+   operation_id:operationId,receipt_id:"99999999-9999-4999-8999-999999999999"
+  }),{status:200,headers:{"Content-Type":"application/json"}});
+ });
+ const attached=await attachHarness.adapter.attachAsset({
+  characterId:character,expectedCharacterVersion:1,slotId:reference,
+  assetLocalReferenceId:reference,operationId,expectedSha256:readyDigest,
+  expectedSizeBytes:blob.size,expectedMimeType:"image/png",displayName:"Portrait"
+ });
+ assert.equal(attached.attachmentStatus,"attached");
+ assert.equal(attached.characterVersion,2);
+ assert.equal(attached.assetId,asset);
+ assert.equal(attachCalls[0].url,"https://api.example.test/api/characters/"+character+"/references/attach");
+ assert.equal(attachCalls[0].init.headers.Authorization,"Bearer private-test-token");
+ assert.equal(attachCalls[0].init.headers["Content-Type"],"application/json");
+ const attachBody=JSON.parse(attachCalls[0].init.body);
+ assert.equal(attachBody.expected_character_version,1);
+ assert.equal(attachBody.slot_id,reference);
+ assert.equal(attachBody.asset_local_reference_id,reference);
+ assert.equal(attachBody.operation_id,operationId);
+ assert.equal(attachBody.expected_sha256,readyDigest);
+ const attachConflict=harness(async()=>new Response("{}",{status:409}));
+ await assert.rejects(()=>attachConflict.adapter.attachAsset({
+  characterId:character,expectedCharacterVersion:1,slotId:reference,
+  assetLocalReferenceId:reference,operationId,expectedSha256:readyDigest,
+  expectedSizeBytes:blob.size,expectedMimeType:"image/png",displayName:"Portrait"
+ }),/изменился на другом устройстве/);
+ const badAttachResponse=harness(async()=>new Response(JSON.stringify({
+  character_id:character,character_version:3,slot_id:reference,
+  asset_local_reference_id:reference,asset_id:asset,attachment_status:"attached",
+  operation_id:operationId,receipt_id:"99999999-9999-4999-8999-999999999999"
+ }),{status:200}));
+ await assert.rejects(()=>badAttachResponse.adapter.attachAsset({
+  characterId:character,expectedCharacterVersion:1,slotId:reference,
+  assetLocalReferenceId:reference,operationId,expectedSha256:readyDigest,
+  expectedSizeBytes:blob.size,expectedMimeType:"image/png",displayName:"Portrait"
+ }),/несогласованное подтверждение/);
  let current=true;
  const fenced=harness(async(url,init)=>{current=false;return uploadResponse(init.body.get("local_reference_id"));},()=>current);
  await assert.rejects(()=>fenced.adapter.uploadAsset({characterId:character,localReferenceId:reference,fileName:"reference.png",blob}),/Account changed/);
  const invalid=harness(async(url,init)=>uploadResponse(init.body.get("local_reference_id")));
  await assert.rejects(()=>invalid.adapter.downloadAsset({cloudAssetId:"not-uuid",expectedSha256:"a".repeat(64),expectedSizeBytes:blob.size,expectedMimeType:"image/png"}),/descriptor/);
- console.log("PASS owner-fenced character media transfer: stable retry key, changed-content key separation, multipart upload, binary digest verification, invalid descriptor and account-switch fencing");
+ console.log("PASS owner-fenced character media transfer: upload, readiness, atomic attach receipt, idempotent request identity, binary digest verification and account-switch fencing");
 })().catch(error=>{console.error(error);process.exitCode=1;});
