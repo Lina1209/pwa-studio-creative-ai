@@ -16,6 +16,7 @@ class StudioUser:
     user_id: str
     email: str | None
     role: str
+    is_anonymous: bool = False
 
 
 @lru_cache
@@ -64,7 +65,7 @@ def get_current_user(
         # relying on an email claim for administrator identity.
         owner_email = (settings.owner_email or "").strip().lower()
         role = "admin" if email and owner_email and email == owner_email else "creator"
-    return StudioUser(user_id=user_id, email=email, role=role)
+    return StudioUser(user_id=user_id, email=email, role=role, is_anonymous=claims.get("is_anonymous") is True)
 
 
 def require_admin(user: StudioUser = Depends(get_current_user)) -> StudioUser:
