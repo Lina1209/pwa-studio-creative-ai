@@ -98,22 +98,34 @@
           fail(label + " contains an invalid reference identity.");
         if (bySlot.has(slotId) || assets.has(assetId))
           fail(label + " contains duplicate reference identities.");
-        bySlot.set(slotId, assetId);
+        bySlot.set(slotId, Object.freeze({
+          slotId,
+          assetLocalReferenceId: assetId,
+          name: optionalText(ref.name, 120, label + " reference name"),
+          type: optionalText(ref.type, 80, label + " reference type")
+        }));
         assets.add(assetId);
       }
       return bySlot;
     };
     const existing = identityMap(existingReferences, "Existing cloud manifest");
     const proposed = identityMap(nextReferences, "Proposed cloud manifest");
-    for (const [slotId, assetId] of existing) {
+    for (const [slotId, reference] of existing) {
       if (!proposed.has(slotId))
         fail("Cloud reference removal is blocked until safe media cleanup is available.");
-      if (proposed.get(slotId) !== assetId)
+      if (proposed.get(slotId).assetLocalReferenceId !== reference.assetLocalReferenceId)
         fail("Cloud reference replacement is blocked until the atomic replacement transaction is available.");
     }
-    if (proposed.size !== existing.size)
-      fail("Cloud reference additions are blocked until verified assets can be attached atomically.");
-    return Object.freeze({ safe: true, existingCount: existing.size, proposedCount: proposed.size, addedCount: 0 });
+    const additions = [...proposed.entries()]
+      .filter(([slotId]) => !existing.has(slotId))
+      .map(([, reference]) => reference);
+    return Object.freeze({
+      safe: true,
+      existingCount: existing.size,
+      proposedCount: proposed.size,
+      addedCount: additions.length,
+      additions: Object.freeze(additions)
+    });
   };
 
   const serializeReferenceManifest = (localReferences = [], cloudBackupReferences = []) => {
