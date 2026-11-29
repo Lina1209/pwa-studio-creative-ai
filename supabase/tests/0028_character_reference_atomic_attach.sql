@@ -8,20 +8,20 @@ select set_config('pwa.test.owner_id','11111111-1111-4111-8111-111111111111',tru
 create or replace function public.pwa_test_fail_reference_attach_0028()
 returns trigger
 language plpgsql
-as $$
+as $attach_fn$
 begin
   if new.attachment_status='attached' then
     raise exception 'Injected attachment metadata failure' using errcode='PZ028';
   end if;
   return new;
 end;
-$;
+$attach_fn$;
 
 create trigger pwa_test_fail_reference_attach_0028
 before update of attachment_status on public.media_assets
 for each row execute function public.pwa_test_fail_reference_attach_0028();
 
-do $
+do $attach_test$
 declare
   v_owner uuid := current_setting('pwa.test.owner_id')::uuid;
   v_source_local_id uuid := gen_random_uuid();
@@ -205,6 +205,6 @@ begin
     raise exception 'attachment receipt privileges are not append-only/server-only';
   end if;
 end;
-$$;
+$attach_test$;
 
 rollback;
