@@ -286,8 +286,33 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <p class="audio-live-status">Категории подготовлены. Прослушивание и добавление файлов будут доступны после подключения библиотеки эффектов.</p>
     </div>
     <div class="audio-panel" id="audio-panel-mixer" role="tabpanel" aria-labelledby="audio-tab-mixer" data-audio-panel="mixer" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">AUDIO MIXER</div><h3>Аудиомонтаж</h3><p>Соберите речь, музыку и эффекты в единую звуковую картину.</p></div><span class="audio-coming">Макет микшера</span></div>
-      <div class="audio-mixer-card"><div class="audio-mixer-head"><b>Дорожки проекта</b><small>Сначала выберите фильм в Миникиностудии</small></div><div class="audio-track"><span>🗣</span><div><b>Диалоги и озвучка</b><small>Реплики персонажей</small></div><em>Пока пусто</em></div><div class="audio-track"><span>♫</span><div><b>Музыка</b><small>Фоновая тема и музыкальные акценты</small></div><em>Пока пусто</em></div><div class="audio-track"><span>🔊</span><div><b>Звуковые эффекты</b><small>Атмосфера и действия</small></div><em>Пока пусто</em></div><div class="audio-timeline"><span>00:00</span><i></i><i></i><i></i><i></i><i></i><span>00:30</span></div><p class="audio-live-status">Это макет будущего микшера. Реальные дорожки, синхронизация и экспорт появятся после подключения аудиодвижка.</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">LOCAL AUDIO MIXER</div><h3>Аудиомонтаж</h3><p>Сведите голос, музыку и эффекты прямо в браузере. Файлы остаются на вашем устройстве.</p></div><span class="audio-coming">Локальная обработка</span></div>
+      <div class="audio-form-card">
+        <div class="audio-mixer-track">
+          <div><b>🗣 Голос и диалоги</b><small>WAV, MP3, M4A, OGG, WebM</small></div>
+          <input id="mixVoiceFile" type="file" accept="audio/*">
+          <label>Громкость <input id="mixVoiceVolume" type="range" min="0" max="150" value="100"><output id="mixVoiceVolumeValue">100%</output></label>
+          <label><input id="mixVoiceMute" type="checkbox"> Выключить дорожку</label>
+        </div>
+        <div class="audio-mixer-track">
+          <div><b>♫ Музыка</b><small>Фоновая тема и саундтрек</small></div>
+          <input id="mixMusicFile" type="file" accept="audio/*">
+          <label>Громкость <input id="mixMusicVolume" type="range" min="0" max="150" value="35"><output id="mixMusicVolumeValue">35%</output></label>
+          <label><input id="mixMusicMute" type="checkbox"> Выключить дорожку</label>
+        </div>
+        <div class="audio-mixer-track">
+          <div><b>🔊 Звуковые эффекты</b><small>Атмосфера, шаги, окружение</small></div>
+          <input id="mixEffectsFile" type="file" accept="audio/*">
+          <label>Громкость <input id="mixEffectsVolume" type="range" min="0" max="150" value="70"><output id="mixEffectsVolumeValue">70%</output></label>
+          <label><input id="mixEffectsMute" type="checkbox"> Выключить дорожку</label>
+        </div>
+        <div class="audio-form-row">
+          <label for="mixSampleRate">Качество экспорта<select id="mixSampleRate"><option value="44100">44,1 кГц · стандартное</option><option value="48000">48 кГц · высокое</option></select></label>
+        </div>
+        <div class="audio-record-controls"><button class="audio-record-button" id="mixRenderButton" type="button">✦ Собрать микс WAV</button><button class="audio-clear-button" id="mixClearButton" type="button">Очистить дорожки</button></div>
+        <p class="audio-live-status" id="mixStatus" role="status" aria-live="polite">Добавьте хотя бы одну аудиодорожку. Микширование выполняется локально и не отправляет записи на сервер.</p>
+      </div>
+      <div class="audio-preview-card" id="mixResultCard" hidden><div><b>Готовый микс</b><small id="mixResultMeta">WAV · 16-bit PCM</small></div><audio id="mixResultPlayer" controls preload="none"></audio><a id="mixDownloadLink" class="secondary-button" download="mirror-studio-mix.wav">Скачать WAV</a></div>
     </div>
   </div>
   <div class="audio-lab-footer-note"><span>✦</span><p><b>Звуковая мастерская развивается постепенно.</b> Сейчас готовятся генераторы голоса и музыки. Библиотека звуковых эффектов, автоматическая расшифровка и многодорожечное сведение остаются следующими этапами.</p></div>
