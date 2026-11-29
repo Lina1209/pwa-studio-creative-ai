@@ -201,3 +201,13 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 - Price checked 2026-11-29: $0.067 per 1K image and $0.101 per 2K image. This is an estimate based on the published paid-tier image-token price.
 - Added migration `0016_image_quote_idempotency.sql`; apply it after migration 0015 before enabling paid generation.
 - No real Gemini image request was sent. API credentials and paid tier remain server-side setup tasks. Character reference upload and persistent character consistency are still future work.
+
+
+### Gemini Omni video generation (2026-11-29)
+
+- Added asynchronous `gemini-omni-1.1-flash` Interactions API adapter. It starts a background video interaction and supports status polling.
+- Added quote-first pricing for 5/8/10-second 720p clips, explicit billing consent, registered-account gate, moderation, two-per-day account quota, single-use quote protection, private MP4 storage and signed playback/download URL.
+- UI supports text-to-video, horizontal/vertical aspect ratio, 5/8/10 seconds, cost estimate and automatic status polling.
+- Pricing checked 2026-11-29: approximately $0.10136 per second at 720p; final cost uses the provider's video output token usage when returned.
+- Added migration `0017_video_quote_idempotency.sql`; apply it after 0015 and 0016 before enabling paid video generation.
+- No real provider request was sent. API credentials, paid tier and Supabase storage must be configured. Durable worker, image-to-video and editing are not yet implemented.
