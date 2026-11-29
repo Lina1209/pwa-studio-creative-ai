@@ -1069,6 +1069,29 @@ const movieHistoryStyle = document.createElement("style");
       if (text) text.textContent = message;
     }
   };
+  // Keep the voice label honest by checking the backend's public capability contract.
+  // This does not start audio, request microphone access, or send conversation text.
+  const katiVoiceNote = $("#katiVoiceNote");
+  const refreshKatiVoiceCapabilities = async () => {
+    if (!katiVoiceNote) return;
+    try {
+      const response = await fetch(getApiBase() + "/api/voice/capabilities", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!response.ok) throw new Error("voice capability check failed");
+      const capabilities = await response.json();
+      if (capabilities?.enabled === true) {
+        katiVoiceNote.textContent = "Сервер сообщает о доступности голосового сервиса, но чат пока озвучивает ответы через голос браузера до отдельного подключения и проверки воспроизведения.";
+      } else {
+        katiVoiceNote.textContent = "Сейчас Кати озвучивает ответы голосом браузера на этом устройстве. Нейросетевой голос на сервере пока не подключён. Пробное приветствие можно прослушать ниже.";
+      }
+    } catch {
+      katiVoiceNote.textContent = "Сейчас доступно браузерное озвучивание ответов. Статус серверного голосового сервиса проверить не удалось.";
+    }
+  };
+  refreshKatiVoiceCapabilities();
   // Explicit one-turn voice send option. Microphone is still started only by a button click.
   const katiVoiceAutoSend = $("#katiVoiceAutoSend");
   const KATI_VOICE_AUTO_SEND_KEY = "pwa-studio-kati-voice-auto-send";
