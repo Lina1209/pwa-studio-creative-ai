@@ -133,5 +133,29 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 404)
 
 
+    @patch("app.services.image_service.list_saved_images", return_value=[
+        {"id": "asset-1"}, {"id": "asset-2"}, {"id": "asset-3"}
+    ])
+    @patch("app.services.image_service._rest", side_effect=[
+        [{"id": "collection-1"}], [{"asset_id": "asset-2"}, {"asset_id": "asset-3"}]
+    ])
+    def test_collection_images_returns_only_collection_members(self, rest, list_images):
+        from app.services.image_service import list_image_collection_assets
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = list_image_collection_assets(settings, "owner-1", "collection-1")
+        self.assertEqual([item["id"] for item in result], ["asset-2", "asset-3"])
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["collection_id"], "eq.collection-1")
+        list_images.assert_called_once_with(settings, "owner-1", limit=60)
+
+    @patch("app.services.image_service._rest", return_value=[])
+    def test_cannot_open_another_users_collection(self, rest):
+        from app.services.image_service import list_image_collection_assets
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            list_image_collection_assets(settings, "owner-1", "collection-owned-by-other")
+        self.assertEqual(raised.exception.status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
