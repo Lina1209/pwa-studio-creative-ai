@@ -13,7 +13,7 @@ ALLOWED_STATUSES = {"awaiting_confirmation", "queued", "processing", "succeeded"
 def generation_capabilities(settings: Settings) -> dict:
     """Report configured providers without claiming credentials have been live-tested."""
     speech_configured = bool(
-        settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
+        settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key and settings.gemini_api_tier.strip().lower() == "paid"
     )
     studios = [
         {"id": "speech", "label": "Генератор голоса", "job_kind": "speech",
