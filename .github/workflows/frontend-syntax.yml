@@ -1,4 +1,4 @@
-name: Frontend syntax check
+name: Frontend syntax check # Reference-image workflow validation
 
 on:
   pull_request:
