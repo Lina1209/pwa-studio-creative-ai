@@ -100,7 +100,7 @@ class SpeechProviderTests(unittest.TestCase):
         self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/interactions")
         self.assertEqual(headers["x-goog-api-key"], "test-only")
         self.assertEqual(body["model"], "gemini-3.8-flash-tts")
-        self.assertEqual(body["response_format"], {"type": "audio"})
+        self.assertEqual(body["response_format"], {"type": "audio", "mime_type": "audio/wav", "sample_rate": 24000})
         self.assertEqual(body["generation_config"]["speech_config"], [{"voice": "Kore"}])
         text_part = body["input"][0]["content"][0]
         self.assertEqual(text_part["text"], "Привет, я Кати!")
