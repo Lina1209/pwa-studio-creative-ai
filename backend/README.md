@@ -65,3 +65,34 @@ This phase only measures usage. It does not create wallets, deduct credits, char
 The backend has server-only settings for `GEMINI_API_KEY` and `GEMINI_TTS_MODEL` (default `gemini-3.8-flash-tts`). The adapter is not yet exposed as a public endpoint and cannot be triggered by the browser. Do not put a real key in this repository, `.env.example`, frontend code, or chat. Configure the key only in the backend host's secret environment after confirming Gemini Developer API access and billing/quota for the selected project. A paid consumer subscription alone does not guarantee API access.
 
 The next release gate is an authenticated estimate-and-confirm flow, per-user quotas, private audio storage, usage metering and worker execution. The TTS model and pricing must be checked against Google's current [speech generation guide](https://ai.google.dev/gemini-api/docs/speech-generation) and [pricing page](https://ai.google.dev/gemini-api/docs/pricing) before activation.
+
+
+## Working speech generation (Gemini TTS)
+
+The authenticated speech workspace now has a quote-first path:
+
+1. `POST /api/generation/speech/estimate` calculates a low/high Standard paid-tier estimate without calling Gemini.
+2. The user reviews the estimate and explicitly confirms the provider charge in the UI.
+3. `POST /api/generation/speech` verifies the quote again, creates an owner-scoped generation job, calls Gemini TTS, uploads WAV to the existing private `studio-media` bucket, registers the file in `media_assets`, and returns a one-hour signed URL.
+4. The job is marked succeeded or failed. Provider credentials and service-role credentials never reach the browser.
+
+### Server configuration required
+
+Set these in the Render service's Environment (not in GitHub and not in frontend files):
+
+- `GEMINI_API_KEY`: Gemini Developer API key for the project.
+- `GEMINI_TTS_MODEL`: `gemini-3.8-flash-tts` by default; `gemini-3.8-flash-lite-tts` is also supported by the current estimate table.
+- `GEMINI_API_TIER`: leave as `unverified` until the Google AI Studio project is confirmed to use the paid Developer API tier; set to `paid` only after verifying billing is active.
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: existing server-only Supabase configuration.
+
+The UI intentionally refuses to execute a paid request while the API tier is unverified. A consumer Gemini subscription does not automatically enable or pay for Gemini Developer API usage. The current estimate is approximate, assumes Standard paid-tier rates, and is valid through 2026-12-31 only. It is not a hard spending cap. Check Google's live [pricing page](https://ai.google.dev/gemini-api/docs/pricing) before changing the price table.
+
+**Privacy:** Google's pricing documentation says data from the free tier may be used to improve Google products, while paid-tier data is not used for that purpose. Do not set `GEMINI_API_TIER=paid` unless the actual API project billing tier has been verified. See the [official TTS guide](https://ai.google.dev/gemini-api/docs/speech-generation).
+
+### Supabase prerequisite
+
+Apply the existing migrations in order, especially `0005_cloud_projects_and_storage.sql` (private `studio-media` bucket and owner-scoped storage policies) and `0013_generation_jobs_and_assets.sql` (`generation_jobs` and `media_assets`). Do not rerun migrations blindly on production. The API uses the existing private bucket and the `media_assets` metadata table; it does not make audio public.
+
+### Validation
+
+Backend tests run through `.github/workflows/backend-tests.yml` using `python -m unittest discover -s tests -v` from the `backend` directory. Tests mock provider responses; they do not make paid Gemini calls.
