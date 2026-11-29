@@ -1094,6 +1094,10 @@ const movieHistoryStyle = document.createElement("style");
           try { katiRecognition.stop(); } catch {}
           return;
         }
+        // A voice send may submit only a fresh, successfully recognized utterance.
+        // Existing typed drafts are never auto-submitted by a microphone session.
+        const hadDraftBeforeRecording = Boolean($("#assistantInput")?.value.trim());
+        let katiRecognizedThisSession = false;
         // Avoid overlapping microphone capture and spoken playback.
         if (katiSpeechUtterance) stopKatiSpeech();
         try {
@@ -1118,6 +1122,7 @@ const movieHistoryStyle = document.createElement("style");
               if (event.results[n].isFinal) finalText += chunk; else interimText += chunk;
             }
             if (finalText) {
+              katiRecognizedThisSession = true;
               input.value = (input.value ? input.value.trim()+" " : "")+finalText.trim();
               input.dispatchEvent(new Event("input", { bubbles: true }));
               setAssistantStatus(katiVoiceAutoSend?.checked ? "Речь распознана. Отправлю сообщение после завершения записи." : "Текст распознан и добавлен в поле сообщения. Проверьте его и отправьте вручную.");
@@ -1139,9 +1144,15 @@ const movieHistoryStyle = document.createElement("style");
             if (katiRecognition !== recognition) return;
             katiRecognition = null;
             katiMicButton.textContent = "🎙️ Говорить";
-            if (katiVoiceAutoSend?.checked && $("#assistantInput")?.value.trim()) {
-              const sendForm = $("#assistantForm");
-              if (sendForm && !sendForm.querySelector("button").disabled) sendForm.requestSubmit();
+            if (katiVoiceAutoSend?.checked) {
+              if (katiRecognizedThisSession && !hadDraftBeforeRecording && $("#assistantInput")?.value.trim()) {
+                const sendForm = $("#assistantForm");
+                if (sendForm && !sendForm.querySelector("button").disabled) sendForm.requestSubmit();
+              } else if (hadDraftBeforeRecording) {
+                setAssistantStatus("Ваш прежний текст оставлен на месте и не отправлен. Очистите поле, если хотите использовать голосовую отправку.");
+              } else if (!katiRecognizedThisSession) {
+                setAssistantStatus("Речь не распознана — ничего не отправлено. Попробуйте ещё раз или напишите сообщение.");
+              }
             }
             katiMicButton.setAttribute("aria-pressed", "false");
             setKatiPresence("idle", "Кати рядом · готова общаться");
