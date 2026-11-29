@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     ai_provider: str = "deepseek"
     ai_model: str = "deepseek-flash"
     openai_api_key: str | None = None
+    # Realtime voice is opt-in because each live session can incur API usage.
+    openai_realtime_enabled: bool = False
+    openai_realtime_model: str = "gpt-realtime-2.1-mini"
+    openai_realtime_voice: Literal["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"] = "marin"
     deepseek_api_key: str | None = None
     anthropic_api_key: str | None = None
     ollama_api_base: str = "http://localhost:11434"
