@@ -1022,7 +1022,7 @@ const movieHistoryStyle = document.createElement("style");
     const mounts = [...document.querySelectorAll("[data-kati-avatar-mount]")];
     if (!mounts.length) return;
     try {
-      const response = await fetch("./assets/kati-avatar.svg", { credentials: "same-origin" });
+      const response = await fetch("./assets/kati-avatar.svg?v=20261129-4", { credentials: "same-origin", cache: "no-store" });
       if (!response.ok) throw new Error("portrait asset unavailable");
       const source = await response.text();
       const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
