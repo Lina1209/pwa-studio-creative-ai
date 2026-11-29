@@ -186,11 +186,10 @@ A separate explicit approval is required before any production migration, deploy
 
 ## 10. Remaining implementation order
 
-1. Review whether an overlapping object-key race is reachable under canonical owner/character-prefixed paths; add a targeted test or document the invariant that makes the overlap impossible.
-2. Complete a real-browser backup test for partial attach, account switching, and safe retry after a lost response.
-3. Review staged-asset expiry and legacy reconciliation as separate workflows; never guess old passport-to-asset mappings.
-4. Design replacement/removal as a separate atomic transaction with cleanup receipts. Do not reuse the whole-character cleanup worker.
-5. Only after all release gates and separate approval may production migration/deployment be considered.
+1. Complete a real-browser backup test for partial attach, account switching, and safe retry after a lost response.
+2. Review staged-asset expiry and legacy reconciliation as separate workflows; never guess old passport-to-asset mappings.
+3. Design replacement/removal as a separate atomic transaction with cleanup receipts. Do not reuse the whole-character cleanup worker.
+4. Only after all release gates and separate approval may production migration/deployment be considered.
 
 ## 11. Feature-branch implementation snapshot
 
@@ -201,6 +200,6 @@ The following is implemented on `feature/character-library-foundation` only:
 - The authenticated route is `POST /api/characters/{character_id}/references/attach`. The browser never receives the service-role key or storage object path.
 - The status endpoint reports attachment lifecycle state; the canonical restore catalog returns only ready, attached assets with a stable local-reference mapping.
 - The feature-branch backup flow creates an empty cloud manifest, then uploads, waits for server verification, and attaches each new image sequentially. Local IndexedDB blobs are not deleted or rewritten. Partial cloud progress is retryable.
-- Disposable CI coverage includes foundation constraints, transaction rollback, fingerprint rejection, idempotent replay, changed-input conflict, stale-version conflict, media/character version increments, service-role grants, and two-session races for identical retries, competing attaches, attach-vs-cleanup in both lock orders, attach-vs-versioned-edit in both lock orders, and attach-vs-upload-verification in both lock orders. The verification race also proves a premature attach aborts without mutation and succeeds on retry after verification completes.
-- Code-bearing commit `071c99b` completed all three CI jobs successfully: backend unit tests, real-browser tests, and disposable PostgreSQL integration. This included migrations 0027/0028, atomic rollback/idempotency checks, all four attach concurrency harnesses, and the existing cleanup/version race suites. No live services were used.
+- Disposable CI coverage includes foundation constraints, transaction rollback, fingerprint rejection, idempotent replay, changed-input conflict, stale-version conflict, media/character version increments, service-role grants, and two-session races for identical retries, competing attaches, attach-vs-cleanup in both lock orders, attach-vs-versioned-edit in both lock orders, and attach-vs-upload-verification in both lock orders. A separate collision case also proves that two different local references cannot alias the same physical Storage object; SQLSTATE 23505 is mapped to an API 409 conflict. The verification race also proves a premature attach aborts without mutation and succeeds on retry after verification completes.
+- Code-bearing commit `c88105a` completed all three CI jobs successfully: backend unit tests, real-browser tests, and disposable PostgreSQL integration. This included migrations 0027/0028, atomic rollback/idempotency checks, all four attach concurrency harnesses, and the existing cleanup/version race suites. No live services were used.
 - No live Supabase migration, Render change, production secret change, deployment, or PR merge was performed.
