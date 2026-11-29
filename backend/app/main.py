@@ -5,10 +5,11 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest, MusicEstimateRequest, MusicGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job, generation_capabilities)
 from app.services.speech_service import estimate_speech, generate_and_store_speech
+from app.services.music_service import estimate_music, generate_and_store_music
 from uuid import UUID
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -85,6 +86,26 @@ def create_speech_request(payload: SpeechGenerateRequest, user: StudioUser = Dep
     return generate_and_store_speech(
         settings, user.user_id, text=payload.text, voice=payload.voice,
         style=payload.style, language_code=payload.language_code, quote_id=payload.quote_id,
+    )
+
+
+@app.post(f"{settings.api_prefix}/generation/music/estimate")
+def estimate_music_request(payload: MusicEstimateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.prompt)
+    return estimate_music(settings, payload.prompt, payload.model)
+
+
+@app.post(f"{settings.api_prefix}/generation/music", status_code=201)
+def create_music_request(payload: MusicGenerateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if user.is_anonymous:
+        raise HTTPException(status_code=403, detail="Для платной генерации музыки войдите в зарегистрированный аккаунт.")
+    check_content(payload.prompt)
+    if not payload.confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Lyria перед запуском.")
+    return generate_and_store_music(
+        settings, user.user_id, prompt=payload.prompt, model=payload.model, quote_id=payload.quote_id,
     )
 
 
