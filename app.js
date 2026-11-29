@@ -2175,6 +2175,38 @@ const movieHistoryStyle = document.createElement("style");
         });
         actions.append(confirm, cancel);
         row.append(actions);
+      } else if (job.kind === "video" && ["processing", "succeeded"].includes(job.status)) {
+        const actions = document.createElement("div");
+        actions.className = "generation-job-actions";
+        const check = document.createElement("button");
+        check.type = "button";
+        check.className = "secondary-button";
+        check.textContent = job.status === "succeeded" ? "Открыть готовое видео" : "Проверить видео";
+        check.addEventListener("click", async () => {
+          check.disabled = true;
+          try {
+            const result = await apiRequest("/api/generation/video/" + encodeURIComponent(job.id));
+            if (result.status === "succeeded" && result.video_url) {
+              const player = $("#generatedVideoPreview");
+              const placeholder = $("#videoPlaceholder");
+              const download = $("#videoDownloadLink");
+              if (player) { player.src = result.video_url; player.hidden = false; player.load(); }
+              if (placeholder) placeholder.hidden = true;
+              if (download) { download.href = result.video_url; download.hidden = false; }
+              if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "ГОТОВО";
+              if ($("#videoGenerationResult")) $("#videoGenerationResult").textContent = result.message || "Видео готово.";
+              if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Готовое видео открыто из вашей медиатеки.";
+            } else if (generationFeedback) {
+              generationFeedback.textContent = result.message || "Видео ещё обрабатывается.";
+            }
+            await loadGenerationJobs();
+          } catch (error) {
+            if (generationFeedback) generationFeedback.textContent = error.message;
+            check.disabled = false;
+          }
+        });
+        actions.append(check);
+        row.append(actions);
       }
       generationJobsList.append(row);
     });
