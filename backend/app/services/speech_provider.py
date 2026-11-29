@@ -33,32 +33,67 @@ class SpeechAudio:
     model: str
 
 
+def _decode_audio(encoded: object, mime_type: object = "audio/wav") -> tuple[bytes, str]:
+    if not isinstance(encoded, str) or not encoded:
+        raise SpeechProviderError("Speech provider response did not contain audio data.")
+    try:
+        audio = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise SpeechProviderError("Speech provider returned invalid audio data.") from exc
+    if not audio:
+        raise SpeechProviderError("Speech provider returned an empty audio file.")
+    normalized_mime = str(mime_type or "audio/wav").lower()
+    if not normalized_mime.startswith("audio/"):
+        raise SpeechProviderError("Speech provider returned an unsupported media type.")
+    return audio, normalized_mime
+
+
 def _audio_part(payload: dict) -> tuple[bytes, str]:
-    """Extract the first inline audio candidate without trusting arbitrary URLs."""
+    """Extract audio from the Gemini Interactions REST response.
+
+    The REST API's documented single-response field is output_audio.data.
+    Some streamed/step-shaped responses expose the same payload under steps.
+    """
+    direct_audio = payload.get("output_audio")
+    if isinstance(direct_audio, dict):
+        return _decode_audio(
+            direct_audio.get("data"),
+            direct_audio.get("mime_type") or direct_audio.get("mimeType") or "audio/wav",
+        )
+
+    steps = payload.get("steps")
+    if isinstance(steps, list):
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            content = step.get("content")
+            if not isinstance(content, list):
+                continue
+            for item in content:
+                if not isinstance(item, dict) or item.get("type") != "audio":
+                    continue
+                return _decode_audio(
+                    item.get("data"),
+                    item.get("mime_type") or item.get("mimeType") or "audio/wav",
+                )
+
     try:
         candidates = payload["candidates"]
         parts = candidates[0]["content"]["parts"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise SpeechProviderError("Speech provider returned no audio candidate.") from exc
+    except (KeyError, IndexError, TypeError):
+        raise SpeechProviderError("Speech provider returned no audio output.")
 
     for part in parts:
+        if not isinstance(part, dict):
+            continue
         inline = part.get("inlineData") or part.get("inline_data")
         if not isinstance(inline, dict):
             continue
         encoded = inline.get("data")
         mime_type = inline.get("mimeType") or inline.get("mime_type") or "audio/wav"
-        if not isinstance(encoded, str) or not encoded:
-            continue
-        try:
-            audio = base64.b64decode(encoded, validate=True)
-        except (binascii.Error, ValueError) as exc:
-            raise SpeechProviderError("Speech provider returned invalid audio data.") from exc
-        if not audio:
-            raise SpeechProviderError("Speech provider returned an empty audio file.")
-        if not str(mime_type).lower().startswith("audio/"):
-            raise SpeechProviderError("Speech provider returned an unsupported media type.")
-        return audio, str(mime_type)
-    raise SpeechProviderError("Speech provider response did not contain inline audio.")
+        return _decode_audio(encoded, mime_type)
+
+    raise SpeechProviderError("Speech provider response did not contain audio output.")
 
 
 def generate_gemini_speech(
@@ -83,25 +118,28 @@ def generate_gemini_speech(
         raise SpeechProviderNotConfigured("Gemini speech provider is not configured on the server.")
 
     model = settings.gemini_tts_model.strip()
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", model):
-        raise SpeechProviderError("Configured speech model identifier is invalid.")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    if model not in {"gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"}:
+        raise SpeechProviderError("Configured speech model is not a supported Gemini TTS model.")
+
+    # Gemini 3.8 TTS uses the Interactions API, not models:generateContent.
+    # The model detects the spoken language from the transcript automatically.
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
     body = {
-        "contents": [{
-            "role": "user",
-            "parts": [{
+        "model": model,
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
                 "text": transcript,
-                "speechMetadata": {"style": style},
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": style,
+                }],
             }],
         }],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "languageCode": language_code,
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": voice}
-                },
-            },
+        "response_format": {"type": "audio", "mime_type": "audio/wav", "sample_rate": 24000},
+        "generation_config": {
+            "speech_config": [{"voice": voice}],
         },
     }
     try:

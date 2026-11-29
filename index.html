@@ -277,7 +277,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <div class="audio-panel-intro"><div><div class="eyebrow">GEMINI TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплику, получите предварительную оценку и подтвердите запуск.</p></div><span class="audio-coming">Провайдер: Gemini</span></div>
       <div class="audio-form-card">
         <label for="audioSpeechText">Текст для озвучивания</label>
-        <textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Привет! Я Кати. Добро пожаловать в нашу творческую вселенную…"></textarea>
+        <textarea id="audioSpeechText" rows="5" maxlength="5000">Привет! Я Кати. Рада видеть тебя в нашей творческой студии. Давай вместе воплотим твои идеи в жизнь!</textarea>
         <div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>До подтверждения текст не отправляется в Gemini</span></div>
         <div class="audio-form-row">
           <label for="audioSpeechVoice">Голос<select id="audioSpeechVoice"><option value="Kore">Kore · мягкий, выразительный</option><option value="Aoede">Aoede · лёгкий, мелодичный</option><option value="Leda">Leda · спокойный</option><option value="Zephyr">Zephyr · энергичный</option><option value="Puck">Puck · живой</option><option value="Charon">Charon · низкий</option></select></label>
@@ -285,8 +285,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <label for="audioSpeechStyle">Подача<select id="audioSpeechStyle"><option value="friendly, warm, clear Russian female narration">Дружелюбная</option><option value="calm, gentle, reassuring narration">Спокойная</option><option value="expressive, lively, bright narration">Эмоциональная</option><option value="dramatic, cinematic narration with deliberate pauses">Драматичная</option></select></label>
         </div>
         <button class="secondary-button" id="estimateSpeechCost" type="button">Рассчитать примерную стоимость</button>
-        <div id="speechQuote" class="audio-live-status" role="status" aria-live="polite">Сначала получите оценку. Она рассчитывается по текущему тарифу Gemini Standard и может отличаться от фактического счёта.</div>
-        <label class="audio-consent-row"><input type="checkbox" id="confirmSpeechCharge"><span>Я ознакомилась с оценкой и подтверждаю отправку текста в Gemini. Возможна оплата по тарифам моего API-аккаунта Google.</span></label>
+        <div id="speechQuote" class="audio-live-status" role="status" aria-live="polite">Сначала получите оценку. Она покажет бесплатный уровень или примерную стоимость платного режима.</div>
+        <p class="audio-live-status">Для честного сравнения оставьте этот текст без изменений: сначала выберите Kore, затем отдельно Leda. Для каждого варианта получите отдельную оценку и подтвердите отправку текста.</p>
+        <label class="audio-consent-row"><input type="checkbox" id="confirmSpeechCharge"><span>После оценки здесь появится отдельное подтверждение отправки текста. В бесплатном режиме действует квота Google; в платном возможна оплата.</span></label>
         <button class="primary-button" id="generateSpeechNow" type="button" disabled>✦ Создать озвучку</button>
         <p class="audio-live-status" id="speechGenerationStatus" role="status" aria-live="polite">Генерация включится после настройки серверного ключа и приватного хранилища.</p>
       </div>
@@ -615,7 +616,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <button class="kati-float" type="button" data-go="assistant" aria-label="Позвать Кати"><span>✦</span><b>Кати</b></button>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./supabase-config.js"></script>
-  <script src="./app.js?v=20261129-1" defer></script>
-  <script src="./audio-lab.js?v=20261126-4" defer></script>
+  <script src="./app.js?v=20261130-1" defer></script>
+  <script src="./audio-lab.js?v=20261130-1" defer></script>
 </body>
 </html>

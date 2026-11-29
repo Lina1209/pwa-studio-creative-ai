@@ -29,43 +29,57 @@ def _quote(settings: Settings, text: str, voice: str, style: str, language_code:
     transcript = text.strip() if isinstance(text, str) else ""
     if not transcript or len(transcript) > 5000:
         raise HTTPException(status_code=422, detail="Текст должен содержать от 1 до 5000 символов.")
-    if date.today().isoformat() > PRICING_VALID_UNTIL:
-        raise HTTPException(status_code=503, detail="Тариф Gemini устарел. Обновите цены в серверной конфигурации перед расчётом.")
     model = settings.gemini_tts_model.strip()
     rates = MODEL_RATES.get(model)
     if not rates:
         raise HTTPException(status_code=503, detail="Для выбранной модели пока нет проверенного тарифа.")
+    # This setting describes the tier selected in AI Studio; it does not change Google billing.
+    tier = settings.gemini_api_tier.strip().lower()
+    if tier not in {"free", "paid"}:
+        tier = "unverified"
     words = max(1, len(transcript.split()))
-    # Natural narration range: 2–3 words/sec. Text token count is approximate.
     seconds_min = max(1, round(words / 3))
     seconds_max = max(seconds_min, round(words / 2))
-    input_tokens = max(1, round(len(transcript) / 4))
-    output_min = seconds_min * 25
-    output_max = seconds_max * 25
-    usd_min = input_tokens * rates["input_per_million"] / 1_000_000 + output_min * rates["audio_per_million"] / 1_000_000
-    usd_max = input_tokens * rates["input_per_million"] / 1_000_000 + output_max * rates["audio_per_million"] / 1_000_000
-    quote_basis = {
-        "model": model, "text": transcript, "voice": voice,
-        "style": style, "language_code": language_code,
-        "valid_until": PRICING_VALID_UNTIL,
-        "usd_min": round(usd_min, 8), "usd_max": round(usd_max, 8),
-    }
+    if tier == "free":
+        usd_min = usd_max = 0.0
+        pricing_tier = "Standard free tier"
+        pricing_valid_until = None
+        notice = ("Google lists this model as free on the Gemini API Standard Free Tier, subject to project rate limits. "
+                  "Google may use Free Tier submitted data to improve its products. This app setting does not verify or "
+                  "change the Google project billing tier; confirm the API key belongs to a Free Tier project.")
+    elif tier == "paid":
+        if date.today().isoformat() > PRICING_VALID_UNTIL:
+            raise HTTPException(status_code=503, detail="Тариф Gemini устарел. Обновите цены в серверной конфигурации перед расчётом.")
+        input_tokens = max(1, round(len(transcript) / 4))
+        output_min, output_max = seconds_min * 25, seconds_max * 25
+        usd_min = input_tokens * rates["input_per_million"] / 1_000_000 + output_min * rates["audio_per_million"] / 1_000_000
+        usd_max = input_tokens * rates["input_per_million"] / 1_000_000 + output_max * rates["audio_per_million"] / 1_000_000
+        pricing_tier = "Standard paid tier"
+        pricing_valid_until = PRICING_VALID_UNTIL
+        notice = "Approximate Gemini Developer API Standard Paid Tier estimate. Google determines the actual charge."
+    else:
+        usd_min = usd_max = None
+        pricing_tier = "API tier not configured"
+        pricing_valid_until = None
+        notice = "Generation is disabled until the Google AI Studio project tier is checked and GEMINI_API_TIER is set to free or paid. This setting does not change Google billing."
+    quote_basis = {"model": model, "text": transcript, "voice": voice, "style": style,
+                   "language_code": language_code, "tier": tier, "valid_until": pricing_valid_until,
+                   "usd_min": usd_min, "usd_max": usd_max}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    tier_configured = tier in {"free", "paid"}
     return {
         "quote_id": quote_id, "provider": "Gemini Developer API", "model": model,
-        "currency": "USD", "estimated_cost_min_usd": round(usd_min, 6),
-        "estimated_cost_max_usd": round(usd_max, 6),
-        "estimated_duration_min_seconds": seconds_min,
-        "estimated_duration_max_seconds": seconds_max,
-        "pricing_valid_until": PRICING_VALID_UNTIL,
-        "pricing_tier": "Standard paid tier",
+        "currency": "USD",
+        "estimated_cost_min_usd": round(usd_min, 6) if usd_min is not None else None,
+        "estimated_cost_max_usd": round(usd_max, 6) if usd_max is not None else None,
+        "estimated_duration_min_seconds": seconds_min, "estimated_duration_max_seconds": seconds_max,
+        "pricing_valid_until": pricing_valid_until, "pricing_tier": pricing_tier,
         "provider_configured": bool(settings.gemini_api_key),
         "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
-        "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
-        "can_generate": bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key and settings.gemini_api_tier.strip().lower() == "paid"),
-        "notice": "Оценка приблизительная и рассчитана для платного Standard API. Фактический счёт выставляет Google. Бесплатный уровень не учитывается; Google указывает, что данные бесплатного уровня могут использоваться для улучшения продуктов, а данные платного уровня — нет. Убедитесь, что проект действительно переведён на платный API-уровень.",
+        "provider_tier_configured": tier_configured,
+        "can_generate": bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key and tier_configured),
+        "notice": notice,
     }
-
 
 def estimate_speech(settings: Settings, text: str, voice: str, style: str, language_code: str) -> dict:
     return _quote(settings, text, voice, style, language_code)

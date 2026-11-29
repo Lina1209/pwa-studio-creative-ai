@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # Server-only Gemini Developer API credentials for speech synthesis.
     gemini_api_key: str | None = None
     gemini_tts_model: str = "gemini-3.8-flash-tts"
-    # Must be explicitly set to 'paid' after verifying Gemini Developer API billing tier.
+    # Set to 'free' or 'paid' only after checking the Google AI Studio project tier. This does not change Google billing.
     gemini_api_tier: str = "unverified"
     gemini_music_model: str = "lyria-3.5"
     gemini_image_model: str = "gemini-3.1-flash-image"
