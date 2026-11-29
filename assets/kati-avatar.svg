@@ -8,7 +8,7 @@
  <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#65c9b5"/><stop offset="1" stop-color="#176b70"/></linearGradient>
  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
 </defs>
-<style>@media (prefers-reduced-motion: reduce){#kati-blink-lids animate,#kati-speaking-mouth animate{display:none}}</style>
+<style>@media (prefers-reduced-motion: reduce){#kati-blink-lids{display:none}}</style>
 <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
 <path d="M100 512c12-91 68-144 156-144s144 53 156 144" fill="#132f45" opacity=".35" filter="url(#shadow)"/>
@@ -51,7 +51,7 @@
 <path d="M224 329q32 31 64 0" fill="#a84f4b" stroke="#9c4a42" stroke-width="4" stroke-linecap="round"/><path d="M235 330q21 13 42 0" fill="none" stroke="#fff2e6" stroke-width="5" stroke-linecap="round"/>
 <!-- Speech mouth overlay reserved for future audio-driven viseme control -->
 <path id="kati-speaking-mouth" d="M235 330q21 19 42 0q-2 19-21 19q-19 0-21-19z" fill="#8f3941" opacity="0">
- <animate attributeName="opacity" values="0;.65;0" dur=".32s" repeatCount="indefinite"/>
+
 </path>
 <!-- hair side locks -->
 <path d="M151 211c-25 54-17 129 2 177 20 41 43 52 58 42-29-40-37-90-33-145zM357 205c25 59 16 137-6 181-18 36-40 49-55 41 30-40 39-91 34-145z" fill="url(#hair)"/>
