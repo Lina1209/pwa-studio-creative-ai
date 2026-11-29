@@ -197,6 +197,33 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <button class="secondary-button full-button" id="refreshGenerationJobs" type="button">Обновить мои задания</button>
     </div>
   </div>
+  <div class="generation-layout video-generation-layout">
+    <form class="panel generation-form" id="videoGenerationForm">
+      <div class="generation-kicker">✦ GEMINI OMNI FLASH · VIDEO LAB</div>
+      <h2>Видеогенератор</h2>
+      <p class="helper-text">Создавайте короткие кинематографичные ролики из текстового описания. Генерация выполняется в фоне, статус обновляется автоматически.</p>
+      <label for="videoPrompt">Опишите сцену и движение камеры</label>
+      <textarea id="videoPrompt" rows="6" maxlength="3000" required placeholder="Например: камера плавно приближается к старому маяку на рассвете, ветер колышет траву, море мерцает в золотом свете..."></textarea>
+      <div class="generation-fields">
+        <div><label for="videoAspect">Формат</label><select id="videoAspect"><option value="16:9">16:9 — горизонтальный</option><option value="9:16">9:16 — вертикальный</option></select></div>
+        <div><label for="videoDuration">Длительность</label><select id="videoDuration"><option value="5">5 секунд</option><option value="8">8 секунд</option><option value="10">10 секунд</option></select></div>
+      </div>
+      <div class="generation-actions">
+        <button class="secondary-button" id="estimateVideoCost" type="button">Рассчитать стоимость</button>
+        <button class="primary-button" id="generateVideoNow" type="button" disabled>Создать видео <span>✦</span></button>
+      </div>
+      <label class="generation-consent"><input id="confirmVideoCharge" type="checkbox"> Я подтверждаю возможную оплату Google Gemini за один ролик.</label>
+      <p class="helper-text" id="videoQuote" role="status">Сначала получите оценку. Запрос к видеомодели не отправляется до подтверждения.</p>
+      <p class="helper-text" id="videoGenerationStatus" role="status">Генерация видео пока ожидает настройки сервера и платного API-уровня.</p>
+    </form>
+    <div class="panel generation-preview">
+      <div class="result-head"><b>Готовое видео</b><span class="draft-badge" id="videoResultBadge">ОЖИДАЕТ ЗАПРОСА</span></div>
+      <div class="generation-preview-art" id="videoPlaceholder" aria-hidden="true"><span>▶</span><small>YOUR STORY<br>IN MOTION</small></div>
+      <video id="generatedVideoPreview" class="generated-image-preview" controls playsinline preload="metadata" hidden></video>
+      <a id="videoDownloadLink" class="secondary-button full-button" download="mirror-studio-video.mp4" hidden>Скачать MP4</a>
+      <div id="videoGenerationResult" class="generation-result" aria-live="polite">Здесь появится готовый MP4-файл.</div>
+    </div>
+  </div>
   <div class="panel generation-jobs-panel"><div class="result-head"><b>Мои задания генерации</b><span class="draft-badge">ЛИЧНОЕ</span></div><div id="generationJobsList" class="generation-jobs-list"><p class="helper-text">Войдите в аккаунт, чтобы загрузить список заданий.</p></div></div>
 </section>
       <section class="view audio-lab-view" id="view-voice">
