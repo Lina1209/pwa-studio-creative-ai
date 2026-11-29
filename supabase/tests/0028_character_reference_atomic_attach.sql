@@ -174,11 +174,14 @@ begin
     raise exception 'idempotent replay did not return the original receipt';
   end if;
   select version into v_version from public.characters where id=v_character_id;
+  select version into v_asset_version_after
+  from public.media_assets where id=v_asset_id and owner_id=v_owner;
   select count(*) into v_receipt_count
   from public.character_reference_attach_receipts
   where owner_id=v_owner and operation_id=v_attach_operation_id;
-  if v_version <> 2 or v_receipt_count <> 1 then
-    raise exception 'idempotent replay incremented version or duplicated receipt';
+  if v_version <> 2 or v_asset_version_after <> v_asset_version_before + 1
+     or v_receipt_count <> 1 then
+    raise exception 'idempotent replay incremented character/media version or duplicated receipt';
   end if;
 
   -- Reusing the operation ID with changed input is a hard conflict.
