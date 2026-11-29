@@ -112,19 +112,38 @@
       const blockers = [];
       if (!quote.provider_configured) blockers.push("не задан серверный ключ Gemini");
       if (!quote.storage_configured) blockers.push("не настроено личное хранилище Supabase");
-      if (!quote.provider_tier_verified) blockers.push("платный уровень Gemini ещё не подтверждён");
+      if (!quote.provider_tier_configured) blockers.push("уровень проекта Google не выбран в настройках сервера");
       const readiness = quote.can_generate
         ? "Сервер готов. Для запуска отметьте согласие ниже."
         : "Пока нельзя запускать: " + blockers.join("; ") + ".";
+      const isFreeTier = quote.pricing_tier === "Standard free tier";
+      const isPaidTier = quote.pricing_tier === "Standard paid tier";
+      const consentText = speechConsent?.closest("label")?.querySelector("span");
+      if (consentText) {
+        consentText.textContent = isFreeTier
+          ? "Я подтверждаю отправку текста в Gemini. Бесплатный режим действует только в пределах квоты Free Tier; Google может использовать отправленные данные для улучшения продуктов."
+          : isPaidTier
+            ? "Я ознакомилась с оценкой и подтверждаю отправку текста в Gemini с возможной оплатой по тарифам моего API-проекта Google."
+            : "Сначала необходимо проверить тариф проекта Google. До этого отправка текста и генерация отключены.";
+      }
       if (speechQuoteBox) {
-        speechQuoteBox.textContent = "Оценка Gemini Standard: $" + minCost + "–$" + maxCost +
-          " · длительность примерно " + minSeconds + "–" + maxSeconds + " сек. · " +
-          quote.model + ". " + readiness +
-          " Фактическая сумма определяется Google и может отличаться.";
+        if (isFreeTier) {
+          speechQuoteBox.textContent = "Gemini Free Tier: $0.00 · бесплатная квота Google · длительность примерно " +
+            minSeconds + "–" + maxSeconds + " сек. · " + quote.model + ". " + readiness +
+            " Проверьте, что сам проект API в AI Studio действительно помечен Free Tier.";
+        } else if (isPaidTier) {
+          speechQuoteBox.textContent = "Оценка Gemini Standard Paid: $" + minCost + "–$" + maxCost +
+            " · длительность примерно " + minSeconds + "–" + maxSeconds + " сек. · " +
+            quote.model + ". " + readiness + " Фактическая сумма определяется Google и может отличаться.";
+        } else {
+          speechQuoteBox.textContent = quote.notice || ("Тариф Google не подтверждён. " + readiness);
+        }
       }
       if (speechStatus) speechStatus.textContent = quote.can_generate
-        ? "Оценка готова. Генерация начнётся только после вашего отдельного подтверждения."
-        : "Генерация пока выключена настройками сервера. Оценку можно посмотреть без платного запроса.";
+        ? (isFreeTier
+          ? "Бесплатная оценка готова. После вашего согласия текст будет отправлен в Gemini."
+          : "Оценка готова. Генерация начнётся только после вашего отдельного подтверждения.")
+        : "Генерация пока выключена настройками сервера.";
       updateSpeechGenerateState();
     } catch (error) {
       activeSpeechQuote = null;
