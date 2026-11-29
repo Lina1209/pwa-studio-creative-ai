@@ -60,11 +60,9 @@ Before enabling this in production:
 This phase only measures usage. It does not create wallets, deduct credits, charge users, or change plans. Rows are accessible only to the server-side service role because RLS is enabled and no client policies are granted.
 
 
-## Gemini speech adapter preparation
+## Google AI media providers
 
-The backend has server-only settings for `GEMINI_API_KEY` and `GEMINI_TTS_MODEL` (default `gemini-3.8-flash-tts`). The adapter is not yet exposed as a public endpoint and cannot be triggered by the browser. Do not put a real key in this repository, `.env.example`, frontend code, or chat. Configure the key only in the backend host's secret environment after confirming Gemini Developer API access and billing/quota for the selected project. A paid consumer subscription alone does not guarantee API access.
-
-The next release gate is an authenticated estimate-and-confirm flow, per-user quotas, private audio storage, usage metering and worker execution. The TTS model and pricing must be checked against Google's current [speech generation guide](https://ai.google.dev/gemini-api/docs/speech-generation) and [pricing page](https://ai.google.dev/gemini-api/docs/pricing) before activation.
+The server-only Gemini Developer API credential is used by the authenticated speech and music endpoints below. Never put a real key in this repository, `.env.example`, frontend code, or chat. A paid consumer Gemini subscription alone does not guarantee Developer API access or billing.
 
 
 ## Working speech generation (Gemini TTS)
@@ -96,3 +94,16 @@ Apply the existing migrations in order, especially `0005_cloud_projects_and_stor
 ### Validation
 
 Backend tests run through `.github/workflows/backend-tests.yml` using `python -m unittest discover -s tests -v` from the `backend` directory. Tests mock provider responses; they do not make paid Gemini calls.
+
+
+## Lyria music generation
+
+- `POST /api/generation/music/estimate` returns the currently published per-request price without calling Google.
+- `POST /api/generation/music` requires a registered account, moderation check, exact quote ID and explicit charge confirmation. It creates a generation job, calls the Gemini Interactions API with Lyria, stores MP3 privately in `studio-media`, registers `media_assets`, and returns a one-hour signed playback/download URL.
+- Models: `lyria-3.5` (full-length composition, approximately a couple of minutes, $0.08/request) and `lyria-3-clip-preview` (30-second clip, $0.04/request), based on Google's published pricing checked 2026-11-29.
+- Each account is limited to three music generations per rolling 24 hours. The successful request's fixed model price is written to `actual_cost_usd`.
+- Generated lyrics/structure are retained in media metadata and returned to the player when present.
+- This is currently a synchronous API request, not a separate background worker. Long generation can take several minutes; production should move provider execution to a durable worker before higher traffic.
+
+See Google's [Lyria 3.5 music generation guide](https://ai.google.dev/gemini-api/docs/music-generation) and [current pricing](https://ai.google.dev/gemini-api/docs/pricing). Pricing may change; recheck before activating or changing the model.
+
