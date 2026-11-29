@@ -388,3 +388,14 @@ body.light .local-player-options select{background:#fff;color:#28223c}
 #mixResultPlayer{flex:1 1 220px;min-width:0;max-width:100%}
 #mixDownloadLink{white-space:nowrap;text-decoration:none}
 @media(max-width:600px){.audio-mixer-track{grid-template-columns:1fr}.audio-mixer-track label{max-width:100%}}
+
+
+/* Gemini Nano Banana image and avatar generator */
+.generation-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.generation-actions button{flex:1 1 180px}
+.generation-consent{display:flex;align-items:flex-start;gap:9px;margin:12px 0;color:var(--muted);font-size:12px;line-height:1.5}
+.generation-consent input{margin-top:3px;accent-color:#a58af5}
+.generated-image-preview{display:block;width:100%;max-height:620px;object-fit:contain;background:rgba(8,7,18,.45);border:1px solid var(--line);border-radius:14px;margin:12px 0}
+#imageDownloadLink{display:block;text-align:center;text-decoration:none;margin:10px 0}
+#imageGeneratedPreview[hidden],#imageDownloadLink[hidden]{display:none}
+@media(max-width:600px){.generation-actions{flex-direction:column}.generation-actions button{width:100%}}
