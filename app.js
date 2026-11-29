@@ -1229,6 +1229,9 @@ const movieHistoryStyle = document.createElement("style");
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && (katiRealtimeActive || katiRealtimeBusy)) stopKatiRealtime("Вкладка скрыта — голосовой разговор остановлен, микрофон выключен.");
   });
+  window.addEventListener("pagehide", () => {
+    if (katiRealtimeActive || katiRealtimeBusy) stopKatiRealtime("Страница закрывается — микрофон выключен.");
+  });
   $(".nav-item").forEach(item => item.addEventListener("click", () => {
     if (katiRealtimeActive || katiRealtimeBusy) stopKatiRealtime("Вы перешли в другой раздел — голосовой разговор остановлен.");
   }));
