@@ -247,7 +247,8 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
             "prompt": metadata.get("prompt", ""),
             "aspect_ratio": metadata.get("aspect_ratio"),
             "image_size": metadata.get("image_size"),
-            "created_at": row.get("created_at"),\n            "is_favorite": str(row.get("id")) in favorite_ids,
+            "created_at": row.get("created_at"),
+            "is_favorite": str(row.get("id")) in favorite_ids,
         })
     return results
 
