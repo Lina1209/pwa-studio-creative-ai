@@ -1068,8 +1068,10 @@ const movieHistoryStyle = document.createElement("style");
             if (finalText) {
               input.value = (input.value ? input.value.trim()+" " : "")+finalText.trim();
               input.dispatchEvent(new Event("input", { bubbles: true }));
+              setAssistantStatus("Текст распознан и добавлен в поле сообщения. Проверьте его и отправьте вручную.");
             }
             if (interimText) setAssistantStatus("Распознаю: "+interimText);
+          recognition.onnomatch = () => setAssistantStatus("Не удалось разобрать слова. Попробуйте ещё раз или напишите текст.");
           };
           recognition.onerror = event => {
             const reason = event.error === "not-allowed" || event.error === "service-not-allowed"
