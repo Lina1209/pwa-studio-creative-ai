@@ -181,3 +181,5 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 - Pricing last checked 2026-11-29: Lyria 3.5 $0.08 per full song; Lyria 3 Clip $0.04 per 30-second clip. Confirm live pricing and model availability before activation.
 - This first implementation is synchronous inside the API request; it is not yet a durable background worker. Do not scale public access until the provider call is moved to a durable queue/worker with retry/idempotency and operational timeouts.
 - No provider request or production billing was initiated during implementation. Server secrets and the paid-tier verification flag must be configured separately.
+
+- Added single-use quote protection for paid speech/music. Migration `0015_generation_quote_idempotency.sql` adds a partial unique index on owner + quote ID; apply it before production activation.
