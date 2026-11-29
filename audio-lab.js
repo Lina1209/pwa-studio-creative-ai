@@ -306,9 +306,9 @@
   mixRenderButton?.addEventListener("click", async () => {
     const selected = mixTracks.map(track => ({...track, file:$(track.file)?.files?.[0]})).filter(track => track.file);
     if (!selected.length) { if (mixStatus) mixStatus.textContent = "Сначала добавьте хотя бы одну аудиодорожку."; return; }
-    if (selected.some(item => item.file.size > 50 * 1024 * 1024) ||
-        selected.reduce((sum, item) => sum + item.file.size, 0) > 75 * 1024 * 1024) {
-      if (mixStatus) mixStatus.textContent = "Для защиты памяти телефона выберите файлы до 50 МБ каждый и не более 75 МБ суммарно.";
+    if (selected.some(item => item.file.size > 30 * 1024 * 1024) ||
+        selected.reduce((sum, item) => sum + item.file.size, 0) > 50 * 1024 * 1024) {
+      if (mixStatus) mixStatus.textContent = "Для защиты памяти телефона выберите файлы до 30 МБ каждый и не более 50 МБ суммарно.";
       return;
     }
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -329,7 +329,7 @@
         decoded.push({track, audio});
       }
       const duration = Math.max(...decoded.map(item => item.audio.duration));
-      if (duration > 300) throw new Error("Audio mix duration exceeds five minutes.");
+      if (duration > 180) throw new Error("Audio mix duration exceeds three minutes.");
       const sampleRate = Number($("#mixSampleRate")?.value || 44100);
       const frameCount = Math.ceil(duration * sampleRate);
       const offline = new OfflineContextClass(2, frameCount, sampleRate);
