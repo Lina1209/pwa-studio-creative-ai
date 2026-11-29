@@ -1027,7 +1027,17 @@ const movieHistoryStyle = document.createElement("style");
       if (text) text.textContent = message;
     }
   };
-  // Kati speech input: browser recognition is opt-in, transcription is NOT auto-sent.
+  // Explicit one-turn voice send option. Microphone is still started only by a button click.
+  const katiVoiceAutoSend = $("#katiVoiceAutoSend");
+  const KATI_VOICE_AUTO_SEND_KEY = "pwa-studio-kati-voice-auto-send";
+  if (katiVoiceAutoSend) {
+    try { katiVoiceAutoSend.checked = localStorage.getItem(KATI_VOICE_AUTO_SEND_KEY) === "true"; } catch {}
+    katiVoiceAutoSend.addEventListener("change", () => {
+      try { localStorage.setItem(KATI_VOICE_AUTO_SEND_KEY, String(katiVoiceAutoSend.checked)); } catch {}
+      setAssistantStatus(katiVoiceAutoSend.checked ? "Включена отправка распознанной речи после одного нажатия микрофона. Автоматическое повторное прослушивание выключено." : "Голос распознаётся в текст; отправка вручную.");
+    });
+  }
+  // Kati speech input: microphone capture is opt-in and single-shot; no background listening.
   const katiMicButton = $("#katiMicButton");
   const KatiSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let katiRecognition = null;
@@ -1068,7 +1078,7 @@ const movieHistoryStyle = document.createElement("style");
             if (finalText) {
               input.value = (input.value ? input.value.trim()+" " : "")+finalText.trim();
               input.dispatchEvent(new Event("input", { bubbles: true }));
-              setAssistantStatus("Текст распознан и добавлен в поле сообщения. Проверьте его и отправьте вручную.");
+              setAssistantStatus(katiVoiceAutoSend?.checked ? "Речь распознана. Отправлю сообщение после завершения записи." : "Текст распознан и добавлен в поле сообщения. Проверьте его и отправьте вручную.");
             }
             if (interimText) setAssistantStatus("Распознаю: "+interimText);
           };
@@ -1087,6 +1097,10 @@ const movieHistoryStyle = document.createElement("style");
             if (katiRecognition !== recognition) return;
             katiRecognition = null;
             katiMicButton.textContent = "🎙️ Говорить";
+            if (katiVoiceAutoSend?.checked && $("#assistantInput")?.value.trim()) {
+              const sendForm = $("#assistantForm");
+              if (sendForm && !sendForm.querySelector("button").disabled) sendForm.requestSubmit();
+            }
             katiMicButton.setAttribute("aria-pressed", "false");
             setKatiPresence("idle", "Кати рядом · готова общаться");
             $("#assistantInput")?.focus();
