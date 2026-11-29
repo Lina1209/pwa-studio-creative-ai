@@ -99,14 +99,20 @@ small{display:block;color:#b9accd;margin-top:14px}
 <script>
 const avatar=document.getElementById('avatar'),svgEl=avatar.querySelector('svg'),status=document.getElementById('status'),speak=document.getElementById('speak');
 let active=null;
-function stop(){if('speechSynthesis'in window)window.speechSynthesis.cancel();svgEl.classList.remove('is-speaking');speak.textContent='▶ Произнести приветствие';active=null;status.textContent='Кати рядом · готова общаться'}
+function stop(){if('speechSynthesis'in window)window.speechSynthesis.cancel();svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';active=null;status.textContent='Кати рядом · готова общаться'}
 speak.addEventListener('click',()=>{
  if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){status.textContent='Озвучивание не поддерживается этим браузером.';return}
  stop();const u=new SpeechSynthesisUtterance('Привет! Я Кати. Добро пожаловать в нашу творческую студию. Давай создавать что-нибудь прекрасное вместе!');
  u.lang='ru-RU';u.pitch=1.08;u.rate=.94;active=u;
  u.onstart=()=>{svgEl.classList.add('is-speaking');speak.textContent='Говорю…';status.textContent='Кати говорит'};
- u.onend=()=>{if(active===u){svgEl.classList.remove('is-speaking');speak.textContent='▶ Произнести приветствие';status.textContent='Кати закончила говорить';active=null}};
- u.onerror=()=>{svgEl.classList.remove('is-speaking');status.textContent='Не удалось воспроизвести голос в этом браузере';active=null};
+ u.onboundary=event=>{
+  if(active!==u||event.name!=='word')return;
+  svgEl.classList.remove('speech-beat');
+  void svgEl.getBoundingClientRect();
+  svgEl.classList.add('speech-beat');
+ };
+ u.onend=()=>{if(active===u){svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';status.textContent='Кати закончила говорить';active=null}};
+ u.onerror=()=>{svgEl.classList.remove('is-speaking','speech-beat');status.textContent='Не удалось воспроизвести голос в этом браузере';active=null};
  window.speechSynthesis.speak(u)
 });
 document.getElementById('stop').addEventListener('click',stop);
