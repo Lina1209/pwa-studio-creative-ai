@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     gemini_api_tier: str = "unverified"
     gemini_music_model: str = "lyria-3.5"
     gemini_image_model: str = "gemini-3.1-flash-image"
+    gemini_video_model: str = "gemini-omni-1.1-flash"
     ollama_api_base: str = "http://localhost:11434"
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
