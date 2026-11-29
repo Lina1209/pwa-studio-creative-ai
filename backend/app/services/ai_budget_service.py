@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
+from app.services.ai_service import ask_ai
 
 logger = logging.getLogger(__name__)
 
@@ -82,3 +83,31 @@ def release_ai_budget(settings: Settings, *, request_id: UUID) -> None:
     result = _rpc(settings, "release_ai_budget", {"p_request_id": str(request_id)})
     if result is not True:
         logger.warning("AI budget reservation was not released: request_id=%s", request_id)
+
+
+
+def execute_ai_with_budget(settings: Settings, *, request_id: UUID, user_id: str,
+                           endpoint: str, messages: list[dict[str, str]]):
+    if not settings.ai_budget_enforcement_enabled:
+        raise HTTPException(status_code=503, detail="AI generation is disabled until budget protection is enabled.")
+    reserved = reserve_ai_budget(
+        settings, request_id=request_id, user_id=user_id, endpoint=endpoint
+    )
+    try:
+        result = ask_ai(settings, messages)
+    except Exception:
+        try:
+            release_ai_budget(settings, request_id=request_id)
+        except Exception:
+            logger.exception("Could not release failed AI request reservation: request_id=%s", request_id)
+        raise
+
+    # If settlement fails, leave the reservation active. It continues consuming
+    # budget until an operator reconciles it; never silently free an unpriced call.
+    settle_ai_budget(
+        settings,
+        request_id=request_id,
+        actual_cost_usd=result.cost_usd,
+        reserved_cost_usd=reserved,
+    )
+    return result
