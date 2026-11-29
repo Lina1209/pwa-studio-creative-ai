@@ -2865,6 +2865,13 @@ const movieHistoryStyle = document.createElement("style");
         }
 
         if(attachmentPlan.additions.length){
+          const localReferences=Array.isArray(local.referenceImages)?local.referenceImages:[];
+          for(const addition of attachmentPlan.additions){
+            const hasLocalBlob=localReferences.some(ref=>ref&&
+              (ref.slotId??ref.slot_id??ref.id)===addition.slotId&&
+              (ref.assetLocalReferenceId??ref.asset_local_reference_id??ref.id)===addition.assetLocalReferenceId);
+            if(!hasLocalBlob)throw new Error("Для нового облачного референса «"+(addition.name||addition.slotId)+"» не найден подтверждённый локальный файл. Локальная библиотека сохранена.");
+          }
           const coordinator=window.PWACharacterMediaBackupCoordinator;
           if(!coordinator?.backupCharacterMedia)throw new Error("Защищённый координатор прикрепления изображений не загружен. Обновите страницу.");
           const cloudMap=new Map([[local.id,cloudRow]]);
