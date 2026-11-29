@@ -2608,12 +2608,17 @@ const movieHistoryStyle = document.createElement("style");
     const videoConsent = $("#confirmVideoCharge");
     const videoGenerateButton = $("#generateVideoNow");
     let activeVideoQuote = null;
+    let videoReferenceImageBase64 = null;
+    let videoReferenceImageMime = null;
+    const videoReferenceFileInput = $("#videoReferenceFile");
+    const videoReferenceStatus = $("#videoReferenceStatus");
     let videoPollTimer = null;
     let activeVideoJobId = null;
     const videoRequestPayload = () => ({
       prompt: videoPromptInput?.value.trim() || "",
       aspect_ratio: $("#videoAspect")?.value || "16:9",
-      duration_seconds: Number($("#videoDuration")?.value || 5)
+      duration_seconds: Number($("#videoDuration")?.value || 5),
+      ...(videoReferenceImageBase64 ? {reference_image_base64: videoReferenceImageBase64, reference_image_mime: videoReferenceImageMime} : {})
     });
     const resetVideoQuote = () => {
       activeVideoQuote = null;
@@ -2622,6 +2627,38 @@ const movieHistoryStyle = document.createElement("style");
       if (videoQuoteBox) videoQuoteBox.textContent = "Параметры изменены. Рассчитайте стоимость заново.";
     };
     videoGenerationForm.addEventListener("submit", event => event.preventDefault());
+    videoReferenceFileInput?.addEventListener("change", async () => {
+      resetVideoQuote();
+      videoReferenceImageBase64 = null;
+      videoReferenceImageMime = null;
+      const file = videoReferenceFileInput.files?.[0];
+      if (!file) {
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталонный кадр не выбран.";
+        return;
+      }
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+        videoReferenceFileInput.value = "";
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Выберите PNG, JPEG или WebP размером не более 5 МБ.";
+        return;
+      }
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать файл."));
+          reader.readAsDataURL(file);
+        });
+        videoReferenceImageBase64 = String(dataUrl).split(",")[1] || null;
+        videoReferenceImageMime = file.type;
+        if (!videoReferenceImageBase64) throw new Error("Файл не удалось подготовить.");
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталонный кадр прикреплён: " + file.name + ". Рассчитайте стоимость заново.";
+      } catch (error) {
+        videoReferenceFileInput.value = "";
+        videoReferenceImageBase64 = null;
+        videoReferenceImageMime = null;
+        if (videoReferenceStatus) videoReferenceStatus.textContent = error.message;
+      }
+    });
     videoPromptInput?.addEventListener("input", resetVideoQuote);
     $("#useKatiVideoPrompt")?.addEventListener("click", () => {
       if (videoPromptInput) {
