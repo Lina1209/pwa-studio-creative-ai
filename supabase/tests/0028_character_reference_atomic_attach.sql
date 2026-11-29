@@ -240,7 +240,7 @@ begin
       v_collision_attach_operation_id,v_digest,128,'image/png','Aliased object'
     );
     raise exception 'two logical references sharing one object key unexpectedly attached';
-  exception when check_violation then
+  exception when unique_violation then
     null;
   end;
 
