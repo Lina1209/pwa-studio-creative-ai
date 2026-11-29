@@ -4,6 +4,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.community_rate_limit import consume_community_rate_limit
+from app.services.report_duplicate_guard import guard_duplicate_report
 from app.services.supabase_rest import service_role_headers
 
 
@@ -32,6 +33,7 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
 
 def create_user_report(settings: Settings, reporter_user_id: str, payload):
     consume_community_rate_limit(settings, reporter_user_id, "report_create")
+    guard_duplicate_report(settings, reporter_user_id, payload)
     rows = _request(
         settings,
         "POST",
