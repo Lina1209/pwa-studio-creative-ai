@@ -13,6 +13,7 @@
   let authContextVersion = 0;
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
+  let assistantRequestController = null;
   let assistantUserId = null;
   let activeMessageThreadId = null;
   let activeMessagePartnerId = null;
@@ -34,6 +35,9 @@
   const refreshAuthUI = session => {
     const nextUserId = session?.user?.id || null;
     if (nextUserId !== assistantUserId) {
+      // Stop an in-flight assistant request when the signed-in account changes.
+      assistantRequestController?.abort();
+      assistantRequestController = null;
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
@@ -1113,6 +1117,8 @@ const movieHistoryStyle = document.createElement("style");
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
+    const requestController = new AbortController();
+    assistantRequestController = requestController;
     const contextIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
     try {
       if (!activeAssistantConversationId) await startAssistantConversation();
@@ -1140,7 +1146,7 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory }) });
+      const result = await apiRequest("/api/chat", { method: "POST", signal: requestController.signal, body: JSON.stringify({ message: value, history: chatHistory }) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
@@ -1148,8 +1154,18 @@ const movieHistoryStyle = document.createElement("style");
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply);
       setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
-    finally { button.disabled = false; input.disabled = false; input.focus(); }
+    } catch (error) {
+      if (error?.name !== "AbortError" && contextIsCurrent()) {
+        if (!input.value.trim()) input.value = value;
+        setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message + " Текст сохранён в поле — можно попробовать ещё раз.");
+        setKatiPresence("idle", "Кати готова попробовать ещё раз");
+      }
+    }
+    finally {
+      if (assistantRequestController === requestController) assistantRequestController = null;
+      button.disabled = false; input.disabled = false;
+      if (contextIsCurrent()) input.focus();
+    }
   });
   setTimeout(() => renderAssistantHistory(), 0);
 
