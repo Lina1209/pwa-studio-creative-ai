@@ -2158,7 +2158,8 @@ const movieHistoryStyle = document.createElement("style");
           try {
             const result = await apiRequest("/api/generation/jobs/" + encodeURIComponent(job.id) + "/confirm", { method: "POST" });
             if (generationFeedback) generationFeedback.textContent = result.message || "Подтверждение сохранено. Генератор пока не подключён.";
-            await loadGenerationJobs();
+            await loadSavedImages();
+        await loadGenerationJobs();
           } catch (error) {
             if (generationFeedback) generationFeedback.textContent = error.message;
             confirm.disabled = false;
@@ -2595,6 +2596,59 @@ const movieHistoryStyle = document.createElement("style");
         imageGenerateButton.disabled = false;
       }
     });
+
+    const savedImagesGrid = $("#savedImagesGrid");
+    const savedImagesStatus = $("#savedImagesStatus");
+    const loadSavedImages = async () => {
+      if (!savedImagesGrid) return;
+      if (!authSession?.access_token) {
+        savedImagesGrid.textContent = "Войдите в аккаунт, чтобы открыть личные изображения.";
+        if (savedImagesStatus) savedImagesStatus.textContent = "Изображения доступны только владельцу аккаунта.";
+        return;
+      }
+      savedImagesGrid.textContent = "Загружаем ваши изображения…";
+      if (savedImagesStatus) savedImagesStatus.textContent = "Обновляем защищённые ссылки.";
+      try {
+        const assets = await apiRequest("/api/media/images");
+        savedImagesGrid.replaceChildren();
+        if (!assets.length) {
+          savedImagesGrid.textContent = "Пока здесь пусто. Создайте первое изображение — оно появится в этой галерее.";
+          if (savedImagesStatus) savedImagesStatus.textContent = "Личная галерея готова.";
+          return;
+        }
+        assets.forEach(asset => {
+          const card = document.createElement("article");
+          card.className = "saved-image-card";
+          const img = document.createElement("img");
+          img.src = asset.image_url;
+          img.alt = (asset.prompt || "Изображение из личной медиатеки").slice(0, 180);
+          img.loading = "lazy";
+          img.decoding = "async";
+          const details = document.createElement("div");
+          details.className = "saved-image-details";
+          const title = document.createElement("p");
+          title.textContent = (asset.prompt || "Созданное изображение").slice(0, 120);
+          const meta = document.createElement("small");
+          meta.textContent = [asset.image_size, asset.aspect_ratio, asset.created_at ? new Date(asset.created_at).toLocaleDateString("ru-RU") : ""].filter(Boolean).join(" · ");
+          const link = document.createElement("a");
+          link.className = "secondary-button";
+          link.href = asset.image_url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Открыть / скачать";
+          card.append(img, details);
+          details.append(title, meta, link);
+          savedImagesGrid.append(card);
+        });
+        if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + assets.length + ". Защищённые ссылки действуют 30 минут.";
+      } catch (error) {
+        savedImagesGrid.textContent = error.message || "Не удалось загрузить галерею.";
+        if (savedImagesStatus) savedImagesStatus.textContent = "Попробуйте обновить галерею.";
+      }
+    };
+    $("#refreshSavedImages")?.addEventListener("click", loadSavedImages);
+    loadSavedImages();
+
     $("#refreshGenerationJobs")?.addEventListener("click", loadGenerationJobs);
     loadGenerationJobs();
   }
