@@ -29,7 +29,7 @@
 .kati-happy #kati-eye-gaze{transform:translateY(-1px)}
 .kati-inline-portrait #kati-blink-lids animate{animation:none}
 @media(prefers-reduced-motion:reduce){#kati-eye-gaze{transition:none!important}}
-</style></style>
+</style>
 <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
 <path d="M100 512c12-91 68-144 156-144s144 53 156 144" fill="#132f45" opacity=".35" filter="url(#shadow)"/>
