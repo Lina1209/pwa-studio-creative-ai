@@ -30,6 +30,8 @@ services:
         value: lyria-3.5
       - key: GEMINI_IMAGE_MODEL
         value: gemini-3.1-flash-image
+      - key: GEMINI_VIDEO_MODEL
+        value: gemini-omni-1.1-flash
       - key: GEMINI_API_TIER
         sync: false
       - key: OLLAMA_API_BASE
