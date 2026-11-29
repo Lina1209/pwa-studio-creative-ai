@@ -1,0 +1,62 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+from app.core.config import Settings
+from app.services.video_service import estimate_video, create_video_generation
+
+
+class VideoServiceTests(unittest.TestCase):
+    def test_video_quotes_scale_by_duration(self):
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        prompt = "A cinematic sunrise over a quiet sea with gentle camera movement."
+        five = estimate_video(settings, prompt, "16:9", 5)
+        ten = estimate_video(settings, prompt, "16:9", 10)
+        self.assertEqual(five["estimated_cost_usd"], 0.5068)
+        self.assertEqual(ten["estimated_cost_usd"], 1.0136)
+        self.assertTrue(five["can_generate"])
+
+    def test_video_generation_requires_paid_tier(self):
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="unverified")
+        quote = estimate_video(settings, "A cinematic sunrise over a quiet sea.", "16:9", 5)
+        self.assertFalse(quote["can_generate"])
+
+    def test_quote_changes_with_duration(self):
+        settings = Settings()
+        prompt = "A cinematic sunrise over a quiet sea."
+        five = estimate_video(settings, prompt, "16:9", 5)
+        eight = estimate_video(settings, prompt, "16:9", 8)
+        self.assertNotEqual(five["quote_id"], eight["quote_id"])
+
+    @patch("app.services.video_service._rest", side_effect=[[], [{"id": "1"}, {"id": "2"}]])
+    @patch("app.services.video_service.create_generation_job")
+    def test_third_daily_video_is_blocked(self, create_job, rest):
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        quote = estimate_video(settings, "A cinematic sunrise over a quiet sea.", "16:9", 5)
+        with self.assertRaises(HTTPException) as raised:
+            create_video_generation(settings, "00000000-0000-0000-0000-000000000001",
+                                    prompt="A cinematic sunrise over a quiet sea.",
+                                    aspect_ratio="16:9", duration_seconds=5, quote_id=quote["quote_id"])
+        self.assertEqual(raised.exception.status_code, 429)
+        create_job.assert_not_called()
+
+    @patch("app.services.video_service._rest", return_value=[{"id": "used"}])
+    @patch("app.services.video_service.create_generation_job")
+    def test_quote_replay_is_rejected(self, create_job, rest):
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        quote = estimate_video(settings, "A cinematic sunrise over a quiet sea.", "16:9", 5)
+        with self.assertRaises(HTTPException) as raised:
+            create_video_generation(settings, "00000000-0000-0000-0000-000000000001",
+                                    prompt="A cinematic sunrise over a quiet sea.",
+                                    aspect_ratio="16:9", duration_seconds=5, quote_id=quote["quote_id"])
+        self.assertEqual(raised.exception.status_code, 409)
+        create_job.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
