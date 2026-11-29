@@ -431,6 +431,12 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <div class="backend-actions"><button class="secondary-button" id="saveBackend" type="button">Сохранить адрес</button><button class="primary-button" id="testBackend" type="button">Проверить соединение</button></div>
             <p class="helper-text" id="backendStatus" aria-live="polite">Backend пока не подключён. Укажите HTTPS-адрес развёрнутого API.</p>
           </div>
+          <div class="backend-setup generation-readiness">
+            <div><b>Готовность генераторов</b><span>Статусы загружаются с Backend API. «Не подключён» означает, что запрос не будет запускать платную генерацию.</span></div>
+            <button class="secondary-button" id="refreshGenerationCapabilities" type="button">Обновить статусы</button>
+            <p class="helper-text" id="generationCapabilitiesMessage" aria-live="polite">Войдите в аккаунт и проверьте соединение с Backend API.</p>
+            <ul id="generationCapabilitiesList" class="generation-capabilities-list"></ul>
+          </div>
           <div><b>Хранение проектов</b><span>Фильмы авторизованных пользователей синхронизируются с Supabase; гостевые черновики сохраняются локально в браузере.</span></div>
         </div>
       </section>
@@ -483,6 +489,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     </div>
   </div>
   <style>
+    .generation-capabilities-list{display:grid;gap:8px;padding:0;margin:10px 0 0;list-style:none}.generation-capabilities-list li{display:flex;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid rgba(170,140,255,.18);border-radius:10px;background:rgba(120,90,170,.08);font-size:13px}.generation-capabilities-list .capability-state{color:#e5c98d;text-align:right}.generation-readiness{display:grid;gap:10px}
     .auth-gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:rgba(8,7,18,.78);backdrop-filter:blur(12px);overflow:auto}.auth-close{float:right;font-size:28px;line-height:1;color:#cfc5e8;padding:0 4px}.auth-top-button{padding:8px 12px;border:1px solid rgba(180,155,230,.35);border-radius:10px;color:var(--text);font-size:12px;font-weight:700;white-space:nowrap}.auth-top-primary{background:#7652c8;color:white;border-color:#7652c8}.auth-top-button[hidden]{display:none}
     .auth-gate[hidden]{display:none}.auth-card{width:min(100%,440px);padding:30px;border:1px solid rgba(170,140,255,.25);border-radius:24px;background:#171426;color:#f7f4ff;box-shadow:0 24px 90px #0008}
     .auth-brand{font-weight:800;letter-spacing:2px;color:#c5a7ff}.auth-brand small{display:block;font-size:10px;letter-spacing:4px;margin:4px 0 24px}
