@@ -2180,6 +2180,49 @@ const movieHistoryStyle = document.createElement("style");
       generationJobsList.append(row);
     });
   };
+  const capabilityNames = {
+    speech: "Генератор голоса",
+    music: "Генератор музыки",
+    sound_effect: "Звуковые эффекты",
+    image: "Изображения и аватары",
+    video: "Видеогенератор",
+    render: "Сборка и рендер"
+  };
+  const loadGenerationCapabilities = async () => {
+    const message = $("#generationCapabilitiesMessage");
+    const list = $("#generationCapabilitiesList");
+    if (!message || !list) return;
+    if (!authSession?.access_token) {
+      message.textContent = "Войдите в аккаунт, чтобы получить защищённый статус генераторов.";
+      list.replaceChildren();
+      return;
+    }
+    message.textContent = "Проверяем готовность генераторов…";
+    list.replaceChildren();
+    try {
+      const data = await apiRequest("/api/generation/capabilities");
+      const studios = Array.isArray(data.studios) ? data.studios : [];
+      studios.forEach(studio => {
+        const item = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = capabilityNames[studio.id] || studio.label || studio.id || "Генератор";
+        const state = document.createElement("span");
+        state.className = "capability-state";
+        state.textContent = studio.status === "ready" ? "Доступен" :
+          studio.status === "provider_not_configured" ? "Ожидает подключения" :
+          studio.status === "coming_soon" ? "В планах" : "Статус уточняется";
+        item.append(name, state);
+        list.append(item);
+      });
+      message.textContent = data.message || (data.execution_enabled
+        ? "Сервер сообщает о доступных возможностях. Перед запуском всё равно проверьте расчёт стоимости."
+        : "Генерация пока не выполняется: внешние провайдеры не подключены.");
+      if (!studios.length) message.textContent = "Сервер пока не сообщил список возможностей.";
+    } catch (error) {
+      message.textContent = "Не удалось получить статусы: " + error.message;
+    }
+  };
+  $("#refreshGenerationCapabilities")?.addEventListener("click", loadGenerationCapabilities);
   const loadGenerationJobs = async () => {
     if (!generationJobsList) return;
     if (!authSession?.access_token) {
