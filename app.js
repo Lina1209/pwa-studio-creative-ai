@@ -275,6 +275,18 @@ const movieHistoryStyle = document.createElement("style");
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
+    estimateSpeech(payload) {
+      return apiRequest("/api/generation/speech/estimate", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+    },
+    generateSpeech(payload) {
+      return apiRequest("/api/generation/speech", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+    },
     async generate({ transcript, outputType, language, sourceKind, fileName }) {
       const clean = String(transcript || "").trim();
       if (!clean) throw new Error("Добавьте распознанный текст или описание аудио.");
