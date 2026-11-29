@@ -657,3 +657,31 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 @media(prefers-reduced-motion:reduce){
   .kati-stage[data-kati-state="speaking"] .kati-avatar{will-change:auto}
 }
+
+/* Kati 2.5D stage foundation: depth layers around the approved portrait */
+.kati-depth-wrap{
+ position:relative;isolation:isolate;width:270px;height:270px;
+ display:grid;place-items:center;perspective:900px;
+ transform:rotateX(var(--kati-tilt-x,0deg)) rotateY(var(--kati-tilt-y,0deg));
+ transition:transform .28s ease-out;will-change:transform;
+}
+.kati-depth-halo{
+ position:absolute;inset:12%;z-index:-2;border-radius:50%;
+ background:radial-gradient(circle,#c6a7ff55 0%,#7c62b833 42%,transparent 72%);
+ filter:blur(12px);animation:kati-depth-breathe 5.5s ease-in-out infinite;
+}
+.kati-depth-orbit{
+ position:absolute;inset:5%;border:1px solid #d8c5ff30;border-radius:46% 54% 52% 48%;
+ pointer-events:none;
+}
+.kati-depth-orbit-back{z-index:-1;transform:rotate(-18deg) scale(.96);animation:kati-orbit-drift 13s linear infinite}
+.kati-depth-orbit-front{inset:10% 2%;border-color:#f2c8df35;transform:rotate(24deg) scale(1.04);animation:kati-orbit-drift 17s linear infinite reverse}
+.kati-avatar-large{position:relative;z-index:1;transform:translateZ(22px);background:linear-gradient(145deg,#2c2445aa,#17152a55);box-shadow:0 18px 36px #08061155,0 0 0 1px #d8c5ff20}
+.kati-avatar-large img{transform:translateZ(18px);backface-visibility:hidden}
+.kati-stage .kati-spark{z-index:3;filter:drop-shadow(0 0 8px #e8c9ff88)}
+@keyframes kati-depth-breathe{0%,100%{transform:scale(.94);opacity:.65}50%{transform:scale(1.08);opacity:1}}
+@keyframes kati-orbit-drift{from{rotate:0deg}to{rotate:360deg}}
+@media(max-width:600px){.kati-depth-wrap{width:245px;height:245px}}
+@media(prefers-reduced-motion:reduce){
+ .kati-depth-wrap,.kati-depth-halo,.kati-depth-orbit{animation:none!important;transition:none!important}
+}
