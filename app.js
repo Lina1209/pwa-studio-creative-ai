@@ -2118,7 +2118,7 @@ const movieHistoryStyle = document.createElement("style");
   const generationResult = $("#imageGenerationResult");
   const generationStatusLabel = status => ({
     awaiting_confirmation: "Ожидает подтверждения",
-    queued: "В очереди · провайдер не подключён",
+    queued: "В очереди",
     processing: "Обрабатывается",
     succeeded: "Готово",
     failed: "Ошибка",
