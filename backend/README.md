@@ -109,3 +109,8 @@ See Google's [Lyria 3.5 music generation guide](https://ai.google.dev/gemini-api
 
 
 The quote ID is single-use: requests are rejected if that owner already has a job using the same quote. Apply `supabase/migrations/0015_generation_quote_idempotency.sql` before enabling paid speech/music generation; it adds a partial unique index to protect against concurrent replay attempts.
+
+
+## Audio Lab browser mixer
+
+The Audio Lab mixer works locally in the browser: it accepts separate voice, music and effects files, applies per-track gain/mute, renders a combined 16-bit PCM WAV at 44.1 or 48 kHz, and provides playback/download. Source files are not uploaded. To protect phones, each file is limited to 30 MB, total inputs to 50 MB, and rendered duration to three minutes. This is a simple start-at-zero mix; timeline editing, fades and per-clip positioning are not implemented yet.
