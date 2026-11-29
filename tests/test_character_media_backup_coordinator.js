@@ -16,7 +16,8 @@ const reference = "44444444-4444-4444-8444-444444444444";
 const asset = "55555555-5555-4555-8555-555555555555";
 const blob = new Blob(["image-bytes"], { type: "image/png" });
 const localItems = [{ id: localCharacter, referenceImages: [{ id: reference, name: "face.png" }] }];
-const freshCloudMap = () => new Map([[localCharacter, { id: cloudCharacter, source_local_id: localCharacter, version: 1, reference_data: { referenceImages: [] } }]]);\nconst cloudByLocalId = freshCloudMap();
+const freshCloudMap = () => new Map([[localCharacter, { id: cloudCharacter, source_local_id: localCharacter, version: 1, reference_data: { referenceImages: [] } }]]);
+const cloudByLocalId = freshCloudMap();
 const digest = async value => Buffer.from(await webcrypto.subtle.digest("SHA-256", await value.arrayBuffer())).toString("hex");
 
 function transfer(overrides = {}) {
@@ -61,8 +62,11 @@ function transfer(overrides = {}) {
   });
   assert.equal(result.uploadedAndVerified, 1);
   assert.equal(result.results[0].cloudAssetId, asset);
-  assert.deepEqual(good.calls.map(x => x[0]), ["upload", "ready"]);
-  console.log("PASS uploads local Blob and waits for exact cloud ready verification");
+  assert.equal(result.attached, 1);
+  assert.equal(result.results[0].status, "attached");
+  assert.equal(cloudByLocalId.get(localCharacter).version, 2);
+  assert.deepEqual(good.calls.map(x => x[0]), ["upload", "ready", "attach"]);
+  console.log("PASS uploads, verifies, and atomically attaches local Blob with version increment");
 
   const stagedBlobId = "66666666-6666-4666-8666-666666666666";
   const stableSlotId = "77777777-7777-4777-8777-777777777777";
@@ -72,7 +76,7 @@ function transfer(overrides = {}) {
     localItems: [{ id: localCharacter, referenceImages: [{
       id: stagedBlobId, slotId: stableSlotId, assetLocalReferenceId: reference, name: "restored.png"
     }]}],
-    cloudByLocalId,
+    cloudByLocalId: freshCloudMap(),
     getLocalBlob: async (id, ownerId) => {
       assert.equal(id, stagedBlobId, "restored Blob must be read by its staged IndexedDB key");
       assert.equal(ownerId, owner);
@@ -90,7 +94,7 @@ function transfer(overrides = {}) {
 
   let uploadCalls = 0, current = true;
   await assert.rejects(() => coordinator.backupCharacterMedia({
-    ownerId: owner, localItems, cloudByLocalId,
+    ownerId: owner, localItems, cloudByLocalId: freshCloudMap(),
     getLocalBlob: async () => { current = false; return blob; },
     mediaTransfer: { async uploadAsset() { uploadCalls++; }, async waitForReady() {}, async attachAsset() {} },
     isCurrent: () => current
@@ -100,8 +104,8 @@ function transfer(overrides = {}) {
 
   let missingUploadCalls = 0;
   await assert.rejects(() => coordinator.backupCharacterMedia({
-    ownerId: owner, localItems, cloudByLocalId, getLocalBlob: async () => null,
-    mediaTransfer: { async uploadAsset() { missingUploadCalls++; }, async waitForReady() {} },
+    ownerId: owner, localItems, cloudByLocalId: freshCloudMap(), getLocalBlob: async () => null,
+    mediaTransfer: { async uploadAsset() { missingUploadCalls++; }, async waitForReady() {}, async attachAsset() {} },
     isCurrent: () => true
   }), /Blob is missing/);
   assert.equal(missingUploadCalls, 0);
@@ -109,7 +113,7 @@ function transfer(overrides = {}) {
 
   const wrongAck = transfer({ upload: { sha256: "0".repeat(64) } });
   await assert.rejects(() => coordinator.backupCharacterMedia({
-    ownerId: owner, localItems, cloudByLocalId, getLocalBlob: async () => blob,
+    ownerId: owner, localItems, cloudByLocalId: freshCloudMap(), getLocalBlob: async () => blob,
     mediaTransfer: wrongAck, isCurrent: () => true
   }), /acknowledgement does not match/);
   assert.equal(wrongAck.calls.length, 1);
@@ -117,7 +121,7 @@ function transfer(overrides = {}) {
 
   const notReady = transfer({ ready: { status: "object_uploaded" } });
   await assert.rejects(() => coordinator.backupCharacterMedia({
-    ownerId: owner, localItems, cloudByLocalId, getLocalBlob: async () => blob,
+    ownerId: owner, localItems, cloudByLocalId: freshCloudMap(), getLocalBlob: async () => blob,
     mediaTransfer: notReady, isCurrent: () => true
   }), /did not reach the exact verified ready state/);
   console.log("PASS non-ready cloud asset is never reported as backed up");
