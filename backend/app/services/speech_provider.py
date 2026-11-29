@@ -1,8 +1,7 @@
 """Gemini Developer API speech synthesis adapter.
 
-This module deliberately has no public route or background worker yet. Callers
-must add an explicit estimate/confirmation and private-asset workflow before
-invoking this provider.
+This provider is invoked only by the authenticated, quote-first speech service.
+It never exposes credentials or provider response bodies to browser clients.
 """
 import base64
 import binascii
