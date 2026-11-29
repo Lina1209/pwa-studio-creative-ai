@@ -167,6 +167,8 @@ class VideoEstimateRequest(BaseModel):
     prompt: str = Field(min_length=10, max_length=3000)
     aspect_ratio: Literal["16:9", "9:16"] = "16:9"
     duration_seconds: Literal[5, 8, 10] = 5
+    reference_image_base64: str | None = Field(default=None, max_length=7_000_000)
+    reference_image_mime: Literal["image/png", "image/jpeg", "image/webp"] | None = None
 
 
 class VideoGenerateRequest(VideoEstimateRequest):
