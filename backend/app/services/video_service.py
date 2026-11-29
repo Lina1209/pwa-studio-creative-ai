@@ -194,11 +194,12 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             if isinstance(modality, dict) and modality.get("modality") == "video":
                 video_tokens = int(modality.get("tokens") or 0)
                 break
-        actual_cost = round(video_tokens * 17.50 / 1_000_000, 6) if video_tokens else float(job.get("estimated_cost_usd") or 0)
+        actual_cost = round(video_tokens * 17.50 / 1_000_000, 6) if video_tokens else None
         billed_at = datetime.now(timezone.utc).isoformat()
-        _rest(settings, "PATCH", "generation_jobs",
-              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+        if actual_cost is not None:
+            _rest(settings, "PATCH", "generation_jobs",
+                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
         object_path = f"{owner_id}/videos/{uuid4()}.mp4"
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "video/mp4")
@@ -215,7 +216,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             "duration_seconds": settings_data.get("duration_seconds"),
             "metadata": {"source": "gemini_omni", "model": settings_data.get("model"),
                          "prompt": job.get("prompt"), "aspect_ratio": settings_data.get("aspect_ratio"),
-                         "resolution": "720p", "estimated_cost_usd": actual_cost},
+                         "resolution": "720p", "estimated_cost_usd": actual_cost or job.get("estimated_cost_usd")},
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать видео в медиатеке.")
@@ -227,7 +228,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
                          "settings": {**settings_data, "object_path": object_path, "asset_id": asset_id},
                          "completed_at": completed, "updated_at": completed})
         return {"job_id": str(job_id), "status": "succeeded", "video_url": _signed_video_url(settings, object_path),
-                "estimated_cost_usd": actual_cost, "file_size_bytes": len(video.content),
+                "estimated_cost_usd": actual_cost if actual_cost is not None else job.get("estimated_cost_usd"), "actual_cost_usd": actual_cost, "file_size_bytes": len(video.content),
                 "message": "Видео готово и сохранено в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
         if metadata_inserted:
