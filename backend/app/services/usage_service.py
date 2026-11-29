@@ -57,3 +57,37 @@ def record_ai_usage(
             type(exc).__name__,
             status_code,
         )
+
+
+class GuestQuotaUnavailable(RuntimeError):
+    """Raised when the persistent guest quota cannot be checked safely."""
+
+
+def reserve_guest_chat_request(settings: Settings, *, user_id: str) -> bool:
+    """Atomically reserve one guest chat request in Supabase before calling the AI provider."""
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise GuestQuotaUnavailable("Guest chat quota protection is not configured.")
+    url = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/reserve_guest_chat_request"
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Content-Type": "application/json",
+    }
+    if settings.supabase_service_role_key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            response = client.post(
+                url,
+                json={"p_user_id": user_id, "p_max_requests": 10, "p_window_seconds": 3600},
+                headers=headers,
+            )
+            response.raise_for_status()
+            result = response.json()
+            if not isinstance(result, bool):
+                raise GuestQuotaUnavailable("Guest quota RPC returned an unexpected response.")
+            return result
+    except GuestQuotaUnavailable:
+        raise
+    except Exception as exc:
+        logger.warning("Guest quota reservation failed: error_type=%s", type(exc).__name__)
+        raise GuestQuotaUnavailable("Guest chat quota protection is temporarily unavailable.") from exc
