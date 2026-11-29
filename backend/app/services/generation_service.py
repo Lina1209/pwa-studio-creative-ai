@@ -15,10 +15,11 @@ def generation_capabilities(settings: Settings) -> dict:
     speech_configured = bool(
         settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key and settings.gemini_api_tier.strip().lower() == "paid"
     )
+    music_configured = speech_configured
     studios = [
         {"id": "speech", "label": "Генератор голоса", "job_kind": "speech",
          "status": "ready" if speech_configured else "provider_not_configured"},
-        {"id": "music", "label": "Генератор музыки", "job_kind": "music", "status": "provider_not_configured"},
+        {"id": "music", "label": "Генератор музыки", "job_kind": "music", "status": "ready" if music_configured else "provider_not_configured"},
         {"id": "sound_effect", "label": "Звуковые эффекты", "job_kind": "sound_effect", "status": "provider_not_configured"},
         {"id": "image", "label": "Генератор изображений и аватаров", "job_kind": "image", "status": "provider_not_configured"},
         {"id": "video", "label": "Видеогенератор", "job_kind": "video", "status": "provider_not_configured"},
@@ -26,7 +27,9 @@ def generation_capabilities(settings: Settings) -> dict:
     ]
     return {
         "execution_enabled": speech_configured,
+        "music_execution_enabled": music_configured,
         "provider_adapters_configured": speech_configured,
+        "music_provider": "Google Lyria" if music_configured else None,
         "message": (
             "Синтез речи Gemini настроен по переменным сервера; реальный доступ проверяется только при запросе."
             if speech_configured else
