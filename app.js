@@ -984,12 +984,22 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Не удалось скопировать автоматически. Выделите текст ответа и скопируйте вручную.");
     }
   };
+  const setKatiPresence = (state, message) => {
+    const stage = document.querySelector(".kati-stage");
+    const label = $("#katiStateLabel");
+    if (stage) stage.dataset.katiState = state;
+    if (label) {
+      label.classList.toggle("is-busy", state === "thinking");
+      const text = label.querySelector("span:last-child");
+      if (text) text.textContent = message;
+    }
+  };
   const renderAssistantMessage = (role, content) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
     text.className = "assistant-message-content";
-    text.textContent = (role === "user" ? "Вы: " : "Studio AI: ") + content;
+    text.textContent = (role === "user" ? "Вы: " : "Кати: ") + content;
     bubble.appendChild(text);
     if (role !== "user") {
       const copy = document.createElement("button");
@@ -1008,6 +1018,7 @@ const movieHistoryStyle = document.createElement("style");
     if (assistantMessages) assistantMessages.replaceChildren();
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = false;
+    setKatiPresence("idle", "Кати рядом · готова общаться");
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
     if (suggestions) suggestions.hidden = false;
   };
@@ -1111,6 +1122,7 @@ const movieHistoryStyle = document.createElement("style");
       if (userSaveError) throw userSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("user", value);
+      setKatiPresence("thinking", "Кати обдумывает ответ…");
       const { data: titleRow } = await supabaseClient.from("assistant_conversations")
         .select("title").eq("id", conversationId).eq("user_id", requestUserId).single();
       if (!contextIsCurrent()) return;
@@ -1125,8 +1137,9 @@ const movieHistoryStyle = document.createElement("style");
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
-      renderAssistantMessage("assistant", result.reply); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); }
+      renderAssistantMessage("assistant", result.reply);
+      setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
+    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   setTimeout(() => renderAssistantHistory(), 0);
