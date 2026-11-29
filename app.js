@@ -2313,6 +2313,110 @@ const movieHistoryStyle = document.createElement("style");
     }
   });
   updateSpeechCount();
+
+  // Quote-first Lyria music generator. No provider call before explicit confirmation.
+  const musicPromptInput = $("#audioMusicPrompt");
+  const musicCount = $("#audioMusicCount");
+  const musicQuoteBox = $("#musicQuote");
+  const musicEstimateButton = $("#estimateMusicCost");
+  const musicConsent = $("#confirmMusicCharge");
+  const musicGenerateButton = $("#generateMusicNow");
+  let activeMusicQuote = null;
+  const musicStyleLabels = {
+    cinematic: "Кинематографичное звучание",
+    orchestral: "Оркестровое звучание",
+    electronic: "Электронное звучание",
+    acoustic: "Акустическое звучание",
+    ambient: "Атмосферный эмбиент",
+    pop: "Поп-музыка, песенная структура"
+  };
+  const musicRequestPayload = () => ({
+    prompt: [musicPromptInput?.value.trim() || "", musicStyleLabels[$("#audioMusicStyle")?.value] || ""].filter(Boolean).join(". "),
+    model: $("#audioMusicModel")?.value || "lyria-3.5"
+  });
+  const resetMusicQuote = (message = "Параметры изменены. Рассчитайте новую стоимость перед запуском.") => {
+    activeMusicQuote = null;
+    if (musicConsent) musicConsent.checked = false;
+    if (musicGenerateButton) musicGenerateButton.disabled = true;
+    if (musicQuoteBox) musicQuoteBox.textContent = message;
+  };
+  const updateMusicCount = () => {
+    if (musicCount && musicPromptInput) musicCount.textContent = musicPromptInput.value.length + " / 3000";
+  };
+  musicPromptInput?.addEventListener("input", () => { updateMusicCount(); resetMusicQuote(); });
+  ["audioMusicModel", "audioMusicStyle"].forEach(id => {
+    $("#" + id)?.addEventListener("change", () => resetMusicQuote());
+  });
+  document.querySelectorAll("[data-music-mood]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      const mood = chip.dataset.musicMood || "";
+      if (musicPromptInput) {
+        const current = musicPromptInput.value.trim();
+        musicPromptInput.value = current ? current + ". " + mood : mood;
+        musicPromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
+  });
+  musicConsent?.addEventListener("change", () => {
+    if (musicGenerateButton) musicGenerateButton.disabled = !activeMusicQuote || !musicConsent.checked;
+  });
+  musicEstimateButton?.addEventListener("click", async () => {
+    const payload = musicRequestPayload();
+    if (payload.prompt.length < 10) {
+      if (musicQuoteBox) musicQuoteBox.textContent = "Опишите музыку подробнее — минимум 10 символов.";
+      return;
+    }
+    musicEstimateButton.disabled = true;
+    if (musicQuoteBox) musicQuoteBox.textContent = "Проверяем тариф и готовим оценку…";
+    try {
+      const quote = await apiRequest("/api/generation/music/estimate", {
+        method: "POST", body: JSON.stringify(payload)
+      });
+      activeMusicQuote = quote.can_generate ? {quote_id: quote.quote_id, payload} : null;
+      if (musicConsent) musicConsent.checked = false;
+      if (musicGenerateButton) musicGenerateButton.disabled = true;
+      if (musicQuoteBox) musicQuoteBox.textContent =
+        "Стоимость одного запроса: $" + Number(quote.estimated_cost_usd).toFixed(2) +
+        " · " + quote.duration_label + " · " + quote.model + ". " + quote.notice +
+        (quote.can_generate ? " Серверная конфигурация готова." : " Администратору нужно настроить Gemini API, платный уровень и Supabase Storage.");
+    } catch (error) {
+      activeMusicQuote = null;
+      if (musicQuoteBox) musicQuoteBox.textContent = error.message;
+    } finally { musicEstimateButton.disabled = false; }
+  });
+  musicGenerateButton?.addEventListener("click", async () => {
+    if (!activeMusicQuote || !musicConsent?.checked) return;
+    musicGenerateButton.disabled = true;
+    const status = $("#musicGenerationStatus");
+    if (status) status.textContent = "Создаём композицию. Полная песня может обрабатываться несколько минут…";
+    try {
+      const result = await apiRequest("/api/generation/music", {
+        method: "POST",
+        body: JSON.stringify({...activeMusicQuote.payload, quote_id: activeMusicQuote.quote_id, confirm_provider_charge: true})
+      });
+      const player = $("#musicResultPlayer");
+      const card = $("#musicResultCard");
+      const download = $("#musicDownloadLink");
+      if (player) { player.src = result.audio_url; player.load(); }
+      if (download) download.href = result.audio_url;
+      if (card) card.hidden = false;
+      const meta = $("#musicResultMeta");
+      if (meta) meta.textContent = result.model + " · MP3 · " + Math.round(result.file_size_bytes / 1024) + " КБ · ссылка на 1 час · $" + Number(result.estimated_cost_usd).toFixed(2);
+      const lyricsDetails = $("#musicLyricsDetails");
+      const lyricsText = $("#musicLyricsText");
+      if (lyricsText) lyricsText.textContent = result.lyrics || "Для этой композиции текст песни не предоставлен.";
+      if (lyricsDetails) lyricsDetails.hidden = !result.lyrics;
+      if (status) status.textContent = result.message;
+      activeMusicQuote = null;
+      if (musicConsent) musicConsent.checked = false;
+      if (musicQuoteBox) musicQuoteBox.textContent = "Композиция готова. Для следующей генерации получите новую оценку.";
+      await loadGenerationJobs();
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      musicGenerateButton.disabled = false;
+    }
+  });
+  updateMusicCount();
   const loadGenerationJobs = async () => {
     loadGenerationCapabilities();
     if (!generationJobsList) return;
