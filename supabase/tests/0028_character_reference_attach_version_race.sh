@@ -2,15 +2,15 @@
 set -euo pipefail
 shopt -s inherit_errexit
 
-: "\${DISPOSABLE_DATABASE_URL:?DISPOSABLE_DATABASE_URL is required}"
-: "\${PWA_TEST_OWNER_ID:?PWA_TEST_OWNER_ID is required}"
+: "${DISPOSABLE_DATABASE_URL:?DISPOSABLE_DATABASE_URL is required}"
+: "${PWA_TEST_OWNER_ID:?PWA_TEST_OWNER_ID is required}"
 
 tmp="$(mktemp -d)"
 created_characters=()
 cleanup() {
   psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
     -c "drop trigger if exists pwa_test_pause_character_write_0028 on public.characters; drop function if exists public.pwa_test_pause_character_write_0028();" >/dev/null 2>&1 || true
-  for character_id in "\${created_characters[@]}"; do
+  for character_id in "${created_characters[@]}"; do
     psql "$DISPOSABLE_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 \
       -v owner_id="$PWA_TEST_OWNER_ID" -v character_id="$character_id" <<'SQL' >/dev/null 2>&1 || true
 delete from public.media_asset_outbox
@@ -156,9 +156,9 @@ SQL
 # Attach wins: the metadata edit waits and then returns a stale-version conflict.
 attach_first_output="$(create_fixture)"
 mapfile -t attach_first <<< "$attach_first_output"
-attach_first_character="\${attach_first[0]}"
-attach_first_local="\${attach_first[1]}"
-attach_first_asset="\${attach_first[2]}"
+attach_first_character="${attach_first[0]}"
+attach_first_local="${attach_first[1]}"
+attach_first_asset="${attach_first[2]}"
 created_characters+=("$attach_first_character")
 attach_operation="$(new_uuid)"
 attach_call "$attach_first_character" "$attach_first_local" "$attach_operation" >"$tmp/attach-wins.json" &
@@ -181,9 +181,9 @@ assert_attach_wins "$attach_first_character" "$attach_first_asset"
 # verified asset untouched rather than overwriting the metadata edit.
 metadata_first_output="$(create_fixture)"
 mapfile -t metadata_first <<< "$metadata_first_output"
-metadata_first_character="\${metadata_first[0]}"
-metadata_first_local="\${metadata_first[1]}"
-metadata_first_asset="\${metadata_first[2]}"
+metadata_first_character="${metadata_first[0]}"
+metadata_first_local="${metadata_first[1]}"
+metadata_first_asset="${metadata_first[2]}"
 created_characters+=("$metadata_first_character")
 attach_after_metadata_operation="$(new_uuid)"
 metadata_update_call "$metadata_first_character" >"$tmp/metadata-wins.json" &
