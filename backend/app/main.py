@@ -5,8 +5,10 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
+from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job)
+from uuid import UUID
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
@@ -57,6 +59,33 @@ def health():
         "authentication_configured": bool(settings.supabase_url),
         "usage_telemetry_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
     }
+
+
+@app.post(f"{settings.api_prefix}/generation/jobs", status_code=201)
+def create_generation_request(payload: GenerationJobCreateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return create_generation_job(settings, user.user_id, payload)
+
+
+@app.get(f"{settings.api_prefix}/generation/jobs")
+def generation_requests(user: StudioUser = Depends(get_current_user)):
+    return list_generation_jobs(settings, user.user_id)
+
+
+@app.get(f"{settings.api_prefix}/generation/jobs/{job_id}")
+def generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
+    return get_generation_job(settings, user.user_id, job_id)
+
+
+@app.post(f"{settings.api_prefix}/generation/jobs/{job_id}/confirm")
+def confirm_generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return confirm_generation_job(settings, user.user_id, job_id)
+
+
+@app.post(f"{settings.api_prefix}/generation/jobs/{job_id}/cancel")
+def cancel_generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
+    return cancel_generation_job(settings, user.user_id, job_id)
 
 
 @app.get(f"{settings.api_prefix}/auth/me")
