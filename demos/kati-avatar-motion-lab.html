@@ -102,7 +102,7 @@ const avatar=document.getElementById('avatar'),svgEl=avatar.querySelector('svg')
 let active=null;
 const pause=document.getElementById('pause'),stopButton=document.getElementById('stop'),voiceSelect=document.getElementById('voiceSelect');
 let russianVoices=[];
-function refreshVoices(){if(!('speechSynthesis'in window))return;const selected=voiceSelect.value;russianVoices=window.speechSynthesis.getVoices().filter(v=>/^ru(-|_)/i.test(v.lang));voiceSelect.replaceChildren(new Option('Автоматический русский голос',''));russianVoices.forEach((v,i)=>voiceSelect.add(new Option(v.name+' ('+v.lang+')',String(i)));if(selected&&russianVoices[Number(selected)])voiceSelect.value=selected}
+function refreshVoices(){if(!('speechSynthesis'in window))return;const selected=voiceSelect.value;russianVoices=window.speechSynthesis.getVoices().filter(v=>/^ru(-|_)/i.test(v.lang));voiceSelect.replaceChildren(new Option('Автоматический русский голос',''));russianVoices.forEach((v,i)=>{voiceSelect.add(new Option(v.name+' ('+v.lang+')',String(i))) });if(selected&&russianVoices[Number(selected)])voiceSelect.value=selected}
 function setPlaybackControls(paused){pause.disabled=!active;stopButton.disabled=!active;pause.textContent=paused?'▶ Продолжить':'Ⅱ Пауза'}
 if('speechSynthesis'in window){refreshVoices();window.speechSynthesis.addEventListener?.('voiceschanged',refreshVoices)}
 function stop(){if('speechSynthesis'in window)window.speechSynthesis.cancel();svgEl.classList.remove('is-speaking','speech-beat');speak.textContent='▶ Произнести приветствие';active=null;setPlaybackControls(false);status.textContent='Кати рядом · готова общаться'}
