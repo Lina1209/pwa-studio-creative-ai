@@ -2864,64 +2864,24 @@ const movieHistoryStyle = document.createElement("style");
           }
         }
 
-        for(const addition of attachmentPlan.additions){
-          if(!stillOwner())return;
-          const localReferences=Array.isArray(local.referenceImages)?local.referenceImages:[];
-          const localReference=localReferences.find(ref=>ref&&(
-            ref.id===addition.assetLocalReferenceId||ref.id===addition.slotId
-          ));
-          const blobKey=localReference?.id||addition.assetLocalReferenceId;
-          const blob=await getCharacterImage(blobKey,ownerId);
-          if(!stillOwner())return;
-          if(!blob)throw new Error("Не найден локальный файл референса «"+(addition.name||addition.slotId)+"». Облачное прикрепление остановлено; локальные данные сохранены.");
-          const fileName=String(localReference?.name||addition.name||"reference.png").slice(0,255);
-          const displayName=String(addition.name||localReference?.name||"Референс").trim().slice(0,120)||"Референс";
-          const media=getTransfer();
-          say("Загружаю изображение «"+displayName+"»…");
-          const uploaded=await media.uploadAsset({
-            characterId:cloudRow.id,
-            localReferenceId:addition.assetLocalReferenceId,
-            fileName,
-            blob
+        if(attachmentPlan.additions.length){
+          const coordinator=window.PWACharacterMediaBackupCoordinator;
+          if(!coordinator?.backupCharacterMedia)throw new Error("Защищённый координатор прикрепления изображений не загружен. Обновите страницу.");
+          const cloudMap=new Map([[local.id,cloudRow]]);
+          say("Загружаю и безопасно прикрепляю изображения паспорта «"+payload.name+"»…");
+          const backup=await coordinator.backupCharacterMedia({
+            ownerId,
+            localItems:[local],
+            cloudByLocalId:cloudMap,
+            getLocalBlob:(blobId,requestedOwner)=>getCharacterImage(blobId,requestedOwner),
+            mediaTransfer:getTransfer(),
+            isCurrent:requestedOwner=>requestedOwner===ownerId&&stillOwner()
           });
           if(!stillOwner())return;
-          const verified=await media.waitForReady({
-            characterId:cloudRow.id,
-            assetId:uploaded.assetId,
-            localReferenceId:addition.assetLocalReferenceId,
-            expectedSha256:uploaded.sha256,
-            expectedSizeBytes:uploaded.sizeBytes,
-            expectedMimeType:uploaded.mimeType
-          });
-          if(!stillOwner())return;
-          const attached=await media.attachAsset({
-            characterId:cloudRow.id,
-            expectedCharacterVersion:cloudRow.version,
-            slotId:addition.slotId,
-            assetLocalReferenceId:addition.assetLocalReferenceId,
-            operationId:makeOperationId(),
-            expectedSha256:verified.sha256,
-            expectedSizeBytes:verified.sizeBytes,
-            expectedMimeType:verified.mimeType,
-            displayName
-          });
-          if(!stillOwner())return;
-          const currentReferences=Array.isArray(cloudRow.reference_data?.referenceImages)
-            ?cloudRow.reference_data.referenceImages:[];
-          const nextReference={
-            slot_id:addition.slotId,
-            asset_local_reference_id:addition.assetLocalReferenceId,
-            name:displayName,
-            type:verified.mimeType
-          };
-          cloudRow={
-            ...cloudRow,
-            version:attached.characterVersion,
-            reference_data:{...(cloudRow.reference_data||{}),referenceImages:[...currentReferences,nextReference]}
-          };
+          cloudRow=cloudMap.get(local.id);
           byLocalId.set(local.id,cloudRow);
-          attachedImages++;
-          changed=true;
+          attachedImages+=backup.attached;
+          changed=changed||backup.attached>0;
         }
         if(!isNew&&!changed)unchanged++;
         else if(!isNew&&changed)updated++;
