@@ -111,3 +111,11 @@ Audio playback and avatar animation must share one playback clock. On pause, sto
 ## Current implementation truth
 
 The existing browser voice controls use Web Speech APIs where available. The backend currently has a generic `speech` generation-job kind, but its confirmation step only records consent and returns `execution: "not_configured"`. No neural TTS provider, streaming voice endpoint, speech worker, or lip-sync timing service is enabled by this document.
+
+## Provider discovery note — 2026-11-29
+
+The connected Everygen integration exposes a voice picker and a text-to-voiceover action that returns an audio asset and timing metadata. This makes Everygen a practical candidate for **studio narration experiments** after the user chooses a voice and approves a generation. The connector's availability inside ChatGPT does not automatically give the deployed PWA backend permission or credentials to call Everygen. It is not evidence of a public backend API contract, realtime streaming support, or lip-sync viseme output. Therefore:
+- do not wire the ChatGPT connector directly into browser code;
+- do not claim that Kati's live conversational voice is powered by Everygen;
+- before a server adapter is built, verify Everygen's official developer API, authentication method, account/API entitlement, regional availability, retention terms, and pricing;
+- use the connector's voice picker for a user-led voice audition only when an actual voiceover is requested; do not select a character voice on the user's behalf.
