@@ -368,3 +368,20 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 .kati-mic-button{border:1px solid rgba(101,214,160,.35);border-radius:999px;padding:7px 12px;background:rgba(101,214,160,.09);color:var(--text);font-size:11px;font-weight:700}
 .kati-mic-button:hover:not(:disabled){background:rgba(101,214,160,.18)}
 .kati-mic-button:disabled{opacity:.55;cursor:not-allowed}
+
+
+/* Kati's reactive presence: gentle visual feedback for each interaction state */
+.kati-stage::before{content:"";position:absolute;inset:18px;border:1px solid #bba5ff20;border-radius:24px;pointer-events:none;transition:all .35s ease}
+.kati-stage::after{content:"";position:absolute;width:118px;height:118px;border-radius:50%;background:#a78aff18;filter:blur(3px);bottom:20px;transition:all .35s ease;pointer-events:none}
+.kati-stage[data-kati-state="listening"]::before{border-color:#72e3bd88;box-shadow:0 0 0 5px #72e3bd12,0 0 26px #72e3bd25}
+.kati-stage[data-kati-state="listening"]::after{background:#72e3bd25;animation:kati-listen-pulse 1.5s ease-in-out infinite}
+.kati-stage[data-kati-state="thinking"]::before{border-color:#bba5ff80;box-shadow:0 0 24px #bba5ff25}
+.kati-stage[data-kati-state="thinking"] .kati-avatar{animation:kati-think 1.1s ease-in-out infinite}
+.kati-stage[data-kati-state="answering"]::before,.kati-stage[data-kati-state="speaking"]::before{border-color:#f4a4d188;box-shadow:0 0 24px #f4a4d125}
+.kati-stage[data-kati-state="answering"] .kati-avatar,.kati-stage[data-kati-state="speaking"] .kati-avatar{animation:kati-answer 1.6s ease-in-out infinite}
+.kati-stage[data-kati-state="listening"] .kati-avatar{animation:kati-listen 1.8s ease-in-out infinite}
+@keyframes kati-listen-pulse{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.12);opacity:1}}
+@keyframes kati-listen{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-4px) rotate(1deg)}}
+@keyframes kati-think{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(2deg)}}
+@keyframes kati-answer{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.015)}}
+@media(prefers-reduced-motion:reduce){.kati-stage::before,.kati-stage::after,.kati-avatar,.kati-eyes,.kati-spark{animation:none!important;transition:none!important}}
