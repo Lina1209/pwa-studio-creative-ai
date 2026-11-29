@@ -61,8 +61,9 @@ def _quote(settings: Settings, text: str, voice: str, style: str, language_code:
         "pricing_tier": "Standard paid tier",
         "provider_configured": bool(settings.gemini_api_key),
         "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
-        "can_generate": bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key),
-        "notice": "Оценка приблизительная: длительность зависит от речи, а фактический счёт выставляет Google. Возможная бесплатная квота аккаунта здесь не учитывается.",
+        "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
+        "can_generate": bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key and settings.gemini_api_tier.strip().lower() == "paid"),
+        "notice": "Оценка приблизительная и рассчитана для платного Standard API. Фактический счёт выставляет Google. Бесплатный уровень не учитывается; Google указывает, что данные бесплатного уровня могут использоваться для улучшения продуктов, а данные платного уровня — нет. Убедитесь, что проект действительно переведён на платный API-уровень.",
     }
 
 
