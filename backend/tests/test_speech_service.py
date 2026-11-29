@@ -1,0 +1,35 @@
+import unittest
+
+from app.core.config import Settings
+from app.services.speech_service import estimate_speech
+
+
+class SpeechQuoteTests(unittest.TestCase):
+    def test_returns_low_high_estimate_and_expiry(self):
+        quote = estimate_speech(
+            Settings(gemini_tts_model="gemini-3.8-flash-tts"),
+            "Привет! Я Кати. Добро пожаловать в нашу студию.",
+            "Kore",
+            "friendly, warm, clear Russian female narration",
+            "ru-RU",
+        )
+        self.assertEqual(quote["model"], "gemini-3.8-flash-tts")
+        self.assertLessEqual(quote["estimated_cost_min_usd"], quote["estimated_cost_max_usd"])
+        self.assertEqual(quote["pricing_valid_until"], "2026-12-31")
+        self.assertFalse(quote["can_generate"])
+
+    def test_quote_changes_when_text_changes(self):
+        settings = Settings(gemini_tts_model="gemini-3.8-flash-tts")
+        one = estimate_speech(settings, "Привет, я Кати.", "Kore", "friendly", "ru-RU")
+        two = estimate_speech(settings, "Привет, я Кати! Добро пожаловать.", "Kore", "friendly", "ru-RU")
+        self.assertNotEqual(one["quote_id"], two["quote_id"])
+
+    def test_lite_model_has_lower_audio_estimate(self):
+        text = "Это короткая тестовая реплика для проверки цены."
+        standard = estimate_speech(Settings(gemini_tts_model="gemini-3.8-flash-tts"), text, "Kore", "friendly", "ru-RU")
+        lite = estimate_speech(Settings(gemini_tts_model="gemini-3.8-flash-lite-tts"), text, "Kore", "friendly", "ru-RU")
+        self.assertLessEqual(lite["estimated_cost_max_usd"], standard["estimated_cost_max_usd"])
+
+
+if __name__ == "__main__":
+    unittest.main()
