@@ -2540,6 +2540,7 @@ const movieHistoryStyle = document.createElement("style");
     const videoGenerateButton = $("#generateVideoNow");
     let activeVideoQuote = null;
     let videoPollTimer = null;
+    let activeVideoJobId = null;
     const videoRequestPayload = () => ({
       prompt: videoPromptInput?.value.trim() || "",
       aspect_ratio: $("#videoAspect")?.value || "16:9",
@@ -2605,6 +2606,7 @@ const movieHistoryStyle = document.createElement("style");
             if (placeholder) placeholder.hidden = true;
             if (download) { download.href = result.video_url; download.hidden = false; }
             if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "ГОТОВО";
+            if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = true;
             if ($("#videoGenerationResult")) $("#videoGenerationResult").textContent = result.message + " · MP4 · $" + Number(result.estimated_cost_usd).toFixed(3);
             if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = "Ролик создан и сохранён в вашей медиатеке.";
             if (videoQuoteBox) videoQuoteBox.textContent = "Генерация завершена. Для нового ролика рассчитайте новую стоимость.";
@@ -2612,6 +2614,7 @@ const movieHistoryStyle = document.createElement("style");
             return;
           }
           if ($("#videoGenerationStatus")) $("#videoGenerationStatus").textContent = result.message || "Генерация завершилась с ошибкой.";
+          if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = true;
           if ($("#videoResultBadge")) $("#videoResultBadge").textContent = "НЕ ЗАВЕРШЕНО";
           if (videoGenerateButton) videoGenerateButton.disabled = false;
         } catch (error) {
@@ -2623,6 +2626,12 @@ const movieHistoryStyle = document.createElement("style");
       if (videoPollTimer) clearTimeout(videoPollTimer);
       await poll();
     };
+    $("#checkVideoStatus")?.addEventListener("click", async () => {
+      if (!activeVideoJobId) return;
+      $("#checkVideoStatus").disabled = true;
+      await pollVideoJob(activeVideoJobId);
+      $("#checkVideoStatus").disabled = false;
+    });
     videoGenerateButton?.addEventListener("click", async () => {
       if (!activeVideoQuote || !videoConsent?.checked) return;
       videoGenerateButton.disabled = true;
@@ -2633,6 +2642,8 @@ const movieHistoryStyle = document.createElement("style");
           method: "POST",
           body: JSON.stringify({...activeVideoQuote.payload, quote_id: activeVideoQuote.quote_id, confirm_provider_charge: true})
         });
+        activeVideoJobId = result.job_id;
+        if ($("#checkVideoStatus")) $("#checkVideoStatus").hidden = false;
         activeVideoQuote = null;
         if (videoConsent) videoConsent.checked = false;
         if (videoQuoteBox) videoQuoteBox.textContent = "Задание отправлено. Следующий запуск потребует новой оценки.";
