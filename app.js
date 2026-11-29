@@ -1139,18 +1139,7 @@ const movieHistoryStyle = document.createElement("style");
     if (katiRealtimeButton) { katiRealtimeButton.disabled = true; katiRealtimeButton.textContent = "Подключаем…"; }
     setKatiRealtimeStatus("Сейчас будет запрошен доступ к микрофону. Разговор начнётся только после вашего разрешения.");
     try {
-      const tokenResponse = await fetch(getApiBase() + "/api/voice/realtime-token", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + authSession.access_token, Accept: "application/json" },
-        cache: "no-store"
-      });
-      if (!tokenResponse.ok) {
-        const error = await tokenResponse.json().catch(() => ({}));
-        throw new Error(error?.detail?.message || "Сервер пока не разрешил голосовой разговор.");
-      }
-      const tokenData = await tokenResponse.json();
       if (runId !== katiRealtimeRunId) return;
-      if (!tokenData.client_secret || !tokenData.model) throw new Error("Сервер вернул неполные данные голосовой сессии.");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       if (runId !== katiRealtimeRunId) {
         stream.getTracks().forEach(track => track.stop());
@@ -1192,10 +1181,11 @@ const movieHistoryStyle = document.createElement("style");
       });
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
-      const answerResponse = await fetch("https://api.openai.com/v1/realtime/calls, {
+      const answerResponse = await fetch(getApiBase() + "/api/voice/realtime-session", {
         method: "POST",
-        headers: { Authorization: "Bearer " + tokenData.client_secret, "Content-Type": "application/sdp" },
-        body: offer.sdp
+        headers: { Authorization: "Bearer " + authSession.access_token, "Content-Type": "application/sdp" },
+        body: offer.sdp,
+        cache: "no-store"
       });
       if (runId !== katiRealtimeRunId) return;
       if (!answerResponse.ok) throw new Error("Не удалось установить защищённое голосовое соединение.");
