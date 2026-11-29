@@ -120,6 +120,8 @@ jobs:
           SQL
           psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
             -f supabase/migrations/0027_character_reference_attachment_foundation.sql
+          psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/0028_character_reference_atomic_attach.sql
       - name: Verify private media upload reservation and verification transaction (disposable PostgreSQL only)
         run: |
           TEST_CHARACTER_ID="$(psql "$DISPOSABLE_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
@@ -161,6 +163,10 @@ jobs:
           psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
             -v PWA_TEST_OWNER_ID="$PWA_TEST_OWNER_ID" \
             -f supabase/tests/0027_character_reference_attachment_foundation.sql
+      - name: Verify atomic character reference attachment transaction (disposable PostgreSQL only)
+        run: |
+          psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -f supabase/tests/0028_character_reference_atomic_attach.sql
       - name: Verify cross-scope media cleanup uniqueness fence (disposable PostgreSQL only)
         run: |
           psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
