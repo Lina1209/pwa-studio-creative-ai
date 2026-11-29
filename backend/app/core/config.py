@@ -15,6 +15,14 @@ class Settings(BaseSettings):
 
     ai_provider: str = "deepseek"
     ai_model: str = "deepseek-flash"
+    # Fail closed: enable AI only after migration 0006 is applied and verified.
+    ai_budget_enforcement_enabled: bool = True
+    ai_budget_reserve_usd: float = 0.05
+    ai_budget_user_daily_usd: float = 0.50
+    ai_budget_global_daily_usd: float = 5.00
+    ai_budget_max_inflight_per_user: int = 2
+    ai_max_input_chars: int = 32000
+    ai_max_output_tokens: int = 2048
     openai_api_key: str | None = None
     deepseek_api_key: str | None = None
     anthropic_api_key: str | None = None
