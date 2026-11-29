@@ -1,58 +1,37 @@
-# Supabase function security source audit
+# Supabase function security source audit — superseded pending reconciliation
 
-Date: 2026-11-25  
-Scope: repository-only review of migrations 0011–0014. This is not a live database audit. No SQL was executed and no production object or privilege was inspected.
+**Status as of 2026-11-29: this document's earlier findings are not verified against the current main branch or live Supabase project. Do not use it as evidence that rate-limit RPCs, credit-wallet RPCs, or admin analytics RPCs are deployed or active.**
 
-## Findings
+The previous version of this document described migrations `0012`, `0013`, and `0014`, including:
+- `consume_message_rate_limit` and `consume_ai_rate_limit`;
+- credit-wallet reservation and settlement functions;
+- `admin_analytics_summary`.
 
-### 1. Rate-limit RPCs (migrations 0011 and 0012)
+In the current repository mainline review, those migration files were not found, and code search found the named functions only in the previous version of this documentation. The currently inspected migration sequence ends at `0011_allow_direct_message_notifications.sql`.
 
-The functions `public.consume_message_rate_limit` and `public.consume_ai_rate_limit` are declared `SECURITY DEFINER`. Their migrations revoke EXECUTE from `PUBLIC`, `anon`, and `authenticated`, then grant it to `service_role`. Their backing tables also revoke table privileges from `anon` and `authenticated` and grant service-role access.
+This mismatch may indicate stale documentation, a partial commit/cherry-pick, or live database changes that are not represented in the current repository. It must be reconciled before anyone relies on those controls or enables paid generation.
 
-Source-level hardening item:
-- Both functions set `search_path = public, pg_temp`, rather than an empty search path.
-- Their relation references are schema-qualified as `public.message_rate_limits` and `public.ai_rate_limits`, which reduces ambiguity, but Supabase's current security guidance recommends an empty search path for SECURITY DEFINER functions and fully qualified references.
-- Treat this as a hardening task to validate in a disposable environment, not as proof of an exploitable vulnerability. Confirm whether any untrusted role can create objects in schemas on the path and verify actual function owner/ACL in the live project.
+## Required reconciliation
 
-### 2. Unified credit wallet RPCs (migration 0013)
+1. Inspect the complete current Git tree and history for the missing migration files.
+2. Confirm the target Supabase project identity.
+3. Inspect the live migration ledger and determine whether migrations `0012`–`0014` were applied manually or through the CLI.
+4. Inspect actual function definitions, owners, SECURITY DEFINER settings, search paths, effective EXECUTE grants, table ACLs, RLS policies, and backing tables using the SELECT-only diagnostic at `supabase/diagnostics/inspect_full_security_reconciliation.sql`.
+5. Compare source and live state; mark each object as applied, absent, partially applied, or drifted.
+6. Test all future changes in a disposable Supabase project before preparing a forward-only production migration.
 
-The functions `grant_user_credits`, `reserve_user_credits`, `settle_user_credit_reservation`, `release_user_credit_reservation`, and `mark_credit_reservation_reconciliation_required` are SECURITY DEFINER. The migration revokes EXECUTE from `PUBLIC`, `anon`, and `authenticated`, then grants it to `service_role`. The three wallet tables revoke direct access from `anon`, `authenticated`, and `service_role`; service_role receives SELECT only, while mutations are intended to occur through the RPCs.
+## Additional migration-chain blocker
 
-Source-level hardening items:
-- These functions also set `search_path = public, pg_temp`; prefer `search_path = ''` with schema-qualified references after disposable-environment testing.
-- All wallet RPCs accept `p_user_id`. This is acceptable only behind the trusted backend boundary: every API call must derive the user UUID from the verified authenticated principal, never from a request body or query parameter. Keep these RPCs unavailable to browser roles.
-- `release_user_credit_reservation` accepts both `reserved` and `reconciliation_required` states. An ambiguous provider outcome must not be released merely because the client timed out. Before any billing launch, require an explicit reconciliation decision backed by provider outcome evidence; otherwise preserve the reservation.
-- The wallet migration is still source-only. Its presence in Git does not establish that any wallet objects exist in production.
+The current repository contains two files with the same migration version prefix `0005`:
+- `0005_cloud_projects_and_storage.sql`
+- `0005_moderation_admin.sql`
 
-### 3. Admin analytics RPC (migration 0014)
+Do not rename either migration until the live migration ledger and application history are reconciled. See `docs/SUPABASE_MIGRATION_RLS_REVIEW_2026-11-29.md`.
 
-The `public.admin_analytics_summary` function uses `SECURITY DEFINER` with an empty search path and schema-qualified table references. EXECUTE is revoked from `PUBLIC`, `anon`, and `authenticated`, and granted only to `service_role`. The backend route is separately guarded by `require_admin`.
+## Boundaries
 
-The database function itself does not independently identify an admin caller; its trust boundary is the backend service-role credential. That is acceptable only while the credential remains server-side and the route continues to enforce the verified admin identity. Do not expose this RPC to browser roles.
-
-## Required live checks before any change
-
-Use `supabase/diagnostics/inspect_full_security_reconciliation.sql` on the confirmed target project to inspect:
-- actual function owners, SECURITY DEFINER flags, settings/search_path, and effective EXECUTE grants;
-- actual table ACLs, RLS flags and policies;
-- default privileges and sequence ACLs;
-- trigger definitions and Storage policies;
-- migration-ledger locations/columns.
-
-Do not infer live state from migration source. Compare the live output with the source and record each object as applied, absent, partially applied, or drifted.
-
-## Safe next actions
-
-1. Confirm target project identity using non-secret metadata.
-2. Establish whether migrations were applied by Supabase CLI, SQL Editor, or both.
-3. Obtain the actual migration ledger before resolving the duplicate `0005` filenames.
-4. Run only SELECT-only diagnostics and retain outputs privately.
-5. Test function hardening, grants, and wallet lifecycle behavior in a disposable database.
-6. Create any future forward migration only after reconciliation and review. No production SQL should be applied as part of this audit.
-
-## Status
-
-- Repository source reviewed only.
-- No live Supabase connection or query.
-- No SQL migration created or applied.
-- No schema, grant, RLS policy, bucket, user, wallet, or project data changed.
+- Repository/source review only.
+- No live database query was performed by this document update.
+- No SQL was executed and no migration was applied.
+- No production schema, policy, grant, bucket, wallet, or account data was changed.
+- The presence of a documentation reference is not evidence that a SQL object exists.
