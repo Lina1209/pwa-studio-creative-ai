@@ -1363,8 +1363,17 @@ const movieHistoryStyle = document.createElement("style");
   const setKatiEmotion = (emotion = "neutral") => {
     const stage = document.querySelector(".kati-stage");
     if (!stage) return;
-    const allowed = ["neutral", "happy", "supportive", "curious", "surprised"];
-    stage.dataset.katiEmotion = allowed.includes(emotion) ? emotion : "neutral";
+    const labels = {
+      neutral: "спокойна и готова общаться",
+      happy: "радуется вместе с вами",
+      supportive: "внимательно и бережно поддерживает",
+      curious: "заинтересовалась и внимательно слушает",
+      surprised: "удивлена"
+    };
+    const allowed = Object.keys(labels);
+    const current = allowed.includes(emotion) ? emotion : "neutral";
+    stage.dataset.katiEmotion = current;
+    stage.setAttribute("aria-label", "Кати: " + labels[current]);
   };
   const inferKatiEmotion = text => {
     const t = String(text || "").toLocaleLowerCase("ru-RU");
