@@ -6,7 +6,7 @@ Kati (Кати, full name Катарина) is the single virtual creative compa
 
 ## First welcome voice sample
 
-A first standalone AI voiceover preview has been generated for design review. It is a sample asset only; it is not yet wired into the live chat or website.
+A first standalone AI voiceover preview has been generated and embedded in the Kati welcome panel as a manual-play sample. It is not used for dynamic chat replies.
 
 Voice direction: gentle, warm, clear, welcoming Russian delivery. The selected generator preset was `delicate`. This is a provisional voice direction, not a locked final voice identity.
 
@@ -23,7 +23,7 @@ Full voiceover: https://www.aidocmaker.com/g0/audio?name=b85319b6c6ff42c8ba171c1
 1. The website must use one Kati character profile and one conversation identity across all PWA Studio sections.
 2. Text chat remains the current working interaction. Voice input and spoken replies must be opt-in: microphone access is requested only after an explicit user action.
 3. Voice playback must have visible play, pause and mute controls. Never autoplay speech on page load.
-4. The generated welcome clip is a prototype. Dynamic assistant replies need a speech service/API integration; a static voiceover cannot speak arbitrary AI responses.
+4. The generated welcome clip is a prototype with a manual-play HTML audio control in the Kati panel. Dynamic replies currently use the browser SpeechSynthesis API where supported, with user-triggered per-message playback and local voice/rate/volume preferences. This browser voice is device-dependent and is not yet a consistent branded voice service.
 5. The same character state should drive the 2D/2.5D avatar and future 3D model: idle, greeting, listening, thinking, speaking, happy and concerned.
 6. Lip movement must be driven by actual audio timing/visemes where supported; do not claim lip-sync until implemented and tested.
 7. Guest and signed-in conversations must remain isolated server-side. Never expose provider keys in browser code.
@@ -33,6 +33,8 @@ Full voiceover: https://www.aidocmaker.com/g0/audio?name=b85319b6c6ff42c8ba171c1
 
 - Character specification: documented in `KATI_CHARACTER_AND_ASSISTANT_SPEC.md`.
 - Text chat: existing project feature; retain its current authentication and server-side AI flow.
-- Voiceover prototype: generated and linked above; not yet integrated into the application.
-- Browser microphone, dynamic text-to-speech, voice selection, lip-sync, animated 2D/2.5D avatar and 3D model: planned, not yet implemented.
+- Voiceover prototype: generated, embedded in the Kati panel with manual playback, and linked above.
+- Browser speech output: implemented for individual AI replies; the user must click the message playback control. Available Russian voices depend on the browser/device.
+- Browser speech recognition: opt-in; recognized text is inserted into the input and is not sent automatically. Recognition stops when the page is hidden.
+- A custom consistent Kati voice provider, high-quality server-side dynamic speech generation, true audio-driven lip-sync, animated 2D/2.5D avatar rig and 3D model: planned, not yet implemented.
 - Production deployment: do not publish from this feature branch without the owner's explicit approval.
