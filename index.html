@@ -285,9 +285,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <label for="audioSpeechStyle">Подача<select id="audioSpeechStyle"><option value="friendly, warm, clear Russian female narration">Дружелюбная</option><option value="calm, gentle, reassuring narration">Спокойная</option><option value="expressive, lively, bright narration">Эмоциональная</option><option value="dramatic, cinematic narration with deliberate pauses">Драматичная</option></select></label>
         </div>
         <button class="secondary-button" id="estimateSpeechCost" type="button">Рассчитать примерную стоимость</button>
-        <div id="speechQuote" class="audio-live-status" role="status" aria-live="polite">Сначала получите оценку. Она рассчитывается по текущему тарифу Gemini Standard и может отличаться от фактического счёта.</div>
-        <p class="audio-live-status">Для честного сравнения оставьте этот текст без изменений: сначала выберите Kore, затем отдельно Leda. Каждый вариант требует своей оценки и отдельного подтверждения оплаты.</p>
-        <label class="audio-consent-row"><input type="checkbox" id="confirmSpeechCharge"><span>Я ознакомилась с оценкой и подтверждаю отправку текста в Gemini. Возможна оплата по тарифам моего API-аккаунта Google.</span></label>
+        <div id="speechQuote" class="audio-live-status" role="status" aria-live="polite">Сначала получите оценку. Она покажет бесплатный уровень или примерную стоимость платного режима.</div>
+        <p class="audio-live-status">Для честного сравнения оставьте этот текст без изменений: сначала выберите Kore, затем отдельно Leda. Для каждого варианта получите отдельную оценку и подтвердите отправку текста.</p>
+        <label class="audio-consent-row"><input type="checkbox" id="confirmSpeechCharge"><span>После оценки здесь появится отдельное подтверждение отправки текста. В бесплатном режиме действует квота Google; в платном возможна оплата.</span></label>
         <button class="primary-button" id="generateSpeechNow" type="button" disabled>✦ Создать озвучку</button>
         <p class="audio-live-status" id="speechGenerationStatus" role="status" aria-live="polite">Генерация включится после настройки серверного ключа и приватного хранилища.</p>
       </div>
