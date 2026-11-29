@@ -2111,8 +2111,7 @@ const movieHistoryStyle = document.createElement("style");
     });
   }
 
-  // Image generation request UI. Provider execution remains deliberately disabled
-  // until a provider adapter, cost quote, and private storage upload are configured.
+  // Quote-first Nano Banana image and avatar generation. The browser never receives the Gemini API key.
   const imageGenerationForm = $("#imageGenerationForm");
   const generationFeedback = $("#imageGenerationFeedback");
   const generationJobsList = $("#generationJobsList");
