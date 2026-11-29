@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, VoiceSpeechRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job)
 from uuid import UUID
@@ -74,6 +74,20 @@ def voice_capabilities():
         "max_text_characters": 4000,
         "message": "Серверный голосовой провайдер пока не подключён. Доступны только функции браузера.",
     }
+
+
+@app.post(f"{settings.api_prefix}/voice/speech")
+def create_voice_speech(payload: VoiceSpeechRequest, user: StudioUser = Depends(get_current_user)):
+    """Stable authenticated speech endpoint; disabled until a verified server TTS adapter is configured."""
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.text)
+    raise HTTPException(
+        status_code=503,
+        detail={
+            "code": "voice_disabled",
+            "message": "Серверный голос Кати пока не подключён. Используйте браузерное озвучивание.",
+        },
+    )
 
 
 @app.post(f"{settings.api_prefix}/generation/jobs", status_code=201)
