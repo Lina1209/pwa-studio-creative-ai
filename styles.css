@@ -399,3 +399,14 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 @keyframes kati-speaking-eyes{0%,100%{transform:scaleY(1)}35%{transform:scaleY(.96)}}
 @keyframes kati-idle-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
 @media(prefers-reduced-motion:reduce){.kati-eyes,.kati-stage[data-kati-state="idle"] .kati-avatar{animation:none!important}}
+
+
+/* Kati expressive mouth: subtle idle smile, animated only while she speaks */
+.kati-mouth{transform-box:fill-box;transform-origin:center;transition:transform .18s ease}
+.kati-mouth-open{opacity:0;transform-box:fill-box;transform-origin:center;transform:scaleY(.15)}
+.kati-stage[data-kati-state="speaking"] .kati-smile{opacity:.25}
+.kati-stage[data-kati-state="speaking"] .kati-mouth-open{opacity:1;animation:kati-mouth-talk .22s ease-in-out infinite alternate}
+.kati-stage[data-kati-state="answering"] .kati-mouth{animation:kati-mouth-warm .55s ease-in-out 2}
+@keyframes kati-mouth-talk{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+@keyframes kati-mouth-warm{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.kati-mouth,.kati-mouth-open{animation:none!important;transition:none!important}.kati-stage[data-kati-state="speaking"] .kati-mouth-open{opacity:1}}
