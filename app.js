@@ -1081,10 +1081,13 @@ const movieHistoryStyle = document.createElement("style");
             setAssistantStatus("Голосовой ввод: " + reason + ". Можно написать сообщение текстом.");
           };
           recognition.onend = () => {
-            if (katiRecognition === recognition) katiRecognition = null;
+            // Ignore a late end event from an older session; it must not reset a newer one.
+            if (katiRecognition !== recognition) return;
+            katiRecognition = null;
             katiMicButton.textContent = "🎙️ Говорить";
             katiMicButton.setAttribute("aria-pressed", "false");
             setKatiPresence("idle", "Кати рядом · готова общаться");
+            $("#assistantInput")?.focus();
           };
           recognition.start();
         } catch(error) {
