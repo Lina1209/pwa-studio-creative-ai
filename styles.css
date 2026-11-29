@@ -399,3 +399,10 @@ body.light .local-player-options select{background:#fff;color:#28223c}
 #imageDownloadLink{display:block;text-align:center;text-decoration:none;margin:10px 0}
 #imageGeneratedPreview[hidden],#imageDownloadLink[hidden]{display:none}
 @media(max-width:600px){.generation-actions{flex-direction:column}.generation-actions button{width:100%}}
+
+
+/* Gemini Omni asynchronous video generator */
+.video-generation-layout{margin-top:18px}
+#generatedVideoPreview{max-height:520px;aspect-ratio:16/9;background:#080712}
+#generatedVideoPreview[hidden],#videoDownloadLink[hidden]{display:none}
+#videoDownloadLink{display:block;text-align:center;text-decoration:none;margin:10px 0}
