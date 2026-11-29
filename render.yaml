@@ -28,6 +28,8 @@ services:
         value: gemini-3.8-flash-tts
       - key: GEMINI_MUSIC_MODEL
         value: lyria-3.5
+      - key: GEMINI_IMAGE_MODEL
+        value: gemini-3.1-flash-image
       - key: GEMINI_API_TIER
         sync: false
       - key: OLLAMA_API_BASE
