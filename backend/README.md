@@ -126,3 +126,16 @@ The Audio Lab mixer works locally in the browser: it accepts separate voice, mus
 - Apply migration `0016_image_quote_idempotency.sql` after `0015_generation_quote_idempotency.sql` before production activation; it extends the unique owner + quote index to image generation.
 - The current UI supports text-only image generation and avatar prompts. Reference-image upload, persistent character identity/reference locking, image editing and multi-image consistency are not implemented yet.
 
+
+
+## Gemini Omni video generation
+
+- `POST /api/generation/video/estimate` calculates an approximate cost without calling Google.
+- `POST /api/generation/video` requires a registered account, content moderation, a single-use quote ID and explicit billing consent. It starts a background interaction and returns a generation job ID.
+- `GET /api/generation/video/{job_id}` checks the provider operation; when complete, it downloads the inline MP4, stores it privately in `studio-media`, registers `media_assets`, and returns a one-hour signed URL.
+- Model: `gemini-omni-1.1-flash`, GA Gemini Omni Flash, 720p, text-to-video, 5/8/10 seconds, 16:9 or 9:16.
+- Price checked 2026-11-29: Google lists $17.50 per 1M video output tokens and 5,792 tokens/second at 720p, approximately $0.10136/second. The quote is an estimate; successful output usage tokens are used for final cost metering when available.
+- Each account is limited to two video generations per rolling 24 hours. Provider interactions are polled by the signed-in client and retained by Google for a limited time; this is not yet a durable background worker.
+- Apply migration `0017_video_quote_idempotency.sql` after migrations 0015 and 0016 before enabling paid video generation.
+- Current flow is text-to-video only. Reference-image-to-video, video editing/extension, resumable queue workers and retry orchestration remain future work.
+
