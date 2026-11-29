@@ -39,7 +39,7 @@ class SpeechQuoteTests(unittest.TestCase):
         paid_quote = estimate_speech(paid_settings, "Привет, Кати!", "Kore", "friendly", "ru-RU")
         self.assertTrue(paid_quote["can_generate"])
 
-    @patch("app.services.speech_service._rest", return_value=[{"id": "1"}, {"id": "2"}, {"id": "3"}])
+    @patch("app.services.speech_service._rest", side_effect=[[], [{"id": "1"}, {"id": "2"}, {"id": "3"}]])
     @patch("app.services.speech_service.create_generation_job")
     def test_hourly_limit_blocks_fourth_paid_request(self, create_job, rest):
         settings = Settings(
