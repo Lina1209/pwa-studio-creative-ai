@@ -38,7 +38,7 @@ Next tasks:
 Done when: cloud projects survive across devices, owner isolation is verified with two accounts, and private media can be uploaded and retrieved only by its owner.
 
 ### Local audio and video playback (browser-only)
-**Current state:** a first local playback workspace is added to the Video Editor in the active feature branch. It supports selecting one audio file and one video file, native playback controls, playback-rate selection, clear/reset, and local object-URL cleanup. The files are not uploaded and no external provider is called. Browser/codec support varies by device.
+**Current state:** a first local playback workspace is added to the Video Editor in the active feature branch. It supports selecting one audio file and one video file, native playback controls, playback-rate selection, clear/reset, and local object-URL cleanup. The files are not uploaded and no external provider is called. Browser/codec support varies by device. The unified generation form now also prepares owner-scoped jobs for image, video, speech, music, and sound-effect requests; it still does not execute provider calls.
 
 Remaining work: test MP3/WAV and MP4/WebM on Android and desktop; add playlist/library integration only after private media upload and metadata are verified. This is playback, not a timeline editor or media conversion/export feature.
 
