@@ -94,11 +94,8 @@ begin
     return jsonb_build_object('not_found',true);
   end if;
 
-  if v_character.cleanup_operation_id is not null then
-    raise exception 'character cleanup is already in progress' using errcode='23514';
-  end if;
-
   -- Check receipt after the character lock so same-character retries serialize.
+  -- A committed retry remains replayable even if cleanup was requested later.
   select * into v_receipt
   from public.character_reference_attach_receipts
   where owner_id=p_owner_id and operation_id=p_operation_id
@@ -112,6 +109,10 @@ begin
     return v_receipt.response;
   end if;
 
+  if v_character.cleanup_operation_id is not null then
+    raise exception 'character cleanup is already in progress' using errcode='23514';
+  end if;
+
   if v_character.version <> p_expected_character_version then
     return jsonb_build_object('conflict',true,'version',v_character.version);
   end if;
@@ -121,9 +122,11 @@ begin
   end if;
 
   v_manifest := coalesce(v_character.reference_data->'referenceImages','[]'::jsonb);
-  if jsonb_typeof(v_manifest) is distinct from 'array'
-     or jsonb_array_length(v_manifest) > 5 then
-    raise exception 'character reference manifest is invalid or full' using errcode='23514';
+  if jsonb_typeof(v_manifest) is distinct from 'array' then
+    raise exception 'character reference manifest is invalid' using errcode='23514';
+  end if;
+  if jsonb_array_length(v_manifest) > 5 then
+    raise exception 'character reference manifest is full' using errcode='23514';
   end if;
 
   -- Preserve existing legacy and v2 entries exactly; only derive their stable
@@ -211,9 +214,10 @@ begin
     if v_asset.bucket <> 'studio-media'
        or v_asset.status <> 'ready'
        or v_asset.storage_path is null
-       or v_asset.storage_path !~ ('^' || p_owner_id::text || '/characters/' || p_character_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)$')
+       or v_asset.storage_path !~ ('^' || p_owner_id::text || '/characters/' || p_character_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$')
        or v_asset.content_sha256 is null or v_asset.content_sha256 !~ '^[0-9a-f]{64}$'
        or v_asset.size_bytes is null or v_asset.size_bytes not between 1 and 8388608
+       or v_asset.file_type is null
        or v_asset.file_type not in ('image/png','image/jpeg','image/webp') then
       raise exception 'referenced media asset is not a valid verified private image' using errcode='23514';
     end if;
