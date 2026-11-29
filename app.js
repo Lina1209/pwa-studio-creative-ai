@@ -1072,6 +1072,136 @@ const movieHistoryStyle = document.createElement("style");
   // Keep the voice label honest by checking the backend's public capability contract.
   // This does not start audio, request microphone access, or send conversation text.
   const katiVoiceNote = $("#katiVoiceNote");
+  const katiRealtimeButton = $("#katiRealtimeButton");
+  const katiRealtimeNote = $("#katiRealtimeNote");
+  const katiRealtimeTranscript = $("#katiRealtimeTranscript");
+  const katiRealtimeAudio = $("#katiRealtimeAudio");
+  let katiRealtimePeer = null;
+  let katiRealtimeStream = null;
+  let katiRealtimeChannel = null;
+  let katiRealtimeBusy = false;
+  let katiRealtimeActive = false;
+  const setKatiRealtimeStatus = message => {
+    if (katiRealtimeNote) katiRealtimeNote.textContent = message;
+  };
+  const stopKatiRealtime = (message = "Голосовой разговор завершён. Микрофон выключен.") => {
+    katiRealtimeActive = false;
+    if (katiRealtimeChannel) {
+      try { katiRealtimeChannel.close(); } catch {}
+      katiRealtimeChannel = null;
+    }
+    if (katiRealtimePeer) {
+      try { katiRealtimePeer.close(); } catch {}
+      katiRealtimePeer = null;
+    }
+    if (katiRealtimeStream) {
+      katiRealtimeStream.getTracks().forEach(track => track.stop());
+      katiRealtimeStream = null;
+    }
+    if (katiRealtimeAudio) {
+      katiRealtimeAudio.pause();
+      katiRealtimeAudio.srcObject = null;
+    }
+    if (katiRealtimeButton) {
+      katiRealtimeButton.textContent = "☎️ Голосовой разговор";
+      katiRealtimeButton.setAttribute("aria-pressed", "false");
+      katiRealtimeButton.disabled = false;
+    }
+    setKatiPresence("idle", "Кати рядом · готова общаться");
+    setKatiRealtimeStatus(message);
+  };
+  const appendKatiRealtimeTranscript = (speaker, value) => {
+    const transcript = String(value || "").trim();
+    if (!transcript || !katiRealtimeTranscript) return;
+    katiRealtimeTranscript.hidden = false;
+    const line = document.createElement("div");
+    line.textContent = speaker + ": " + transcript;
+    katiRealtimeTranscript.appendChild(line);
+    while (katiRealtimeTranscript.children.length > 12) katiRealtimeTranscript.firstElementChild.remove();
+  };
+  const startKatiRealtime = async () => {
+    if (katiRealtimeBusy || katiRealtimeActive) return;
+    if (!authSession?.access_token) {
+      setKatiRealtimeStatus("Для голосового разговора сначала войдите в аккаунт.");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      setKatiRealtimeStatus("Этот браузер не поддерживает голосовой WebRTC. Можно пользоваться текстом и обычным озвучиванием.");
+      return;
+    }
+    katiRealtimeBusy = true;
+    if (katiRealtimeButton) { katiRealtimeButton.disabled = true; katiRealtimeButton.textContent = "Подключаем…"; }
+    setKatiRealtimeStatus("Сейчас будет запрошен доступ к микрофону. Разговор начнётся только после вашего разрешения.");
+    try {
+      const tokenResponse = await fetch(getApiBase() + "/api/voice/realtime-token", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + authSession.access_token, Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!tokenResponse.ok) {
+        const error = await tokenResponse.json().catch(() => ({}));
+        throw new Error(error?.detail?.message || "Сервер пока не разрешил голосовой разговор.");
+      }
+      const tokenData = await tokenResponse.json();
+      if (!tokenData.client_secret || !tokenData.model) throw new Error("Сервер вернул неполные данные голосовой сессии.");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      katiRealtimeStream = stream;
+      const peer = new RTCPeerConnection();
+      katiRealtimePeer = peer;
+      stream.getTracks().forEach(track => peer.addTrack(track, stream));
+      peer.ontrack = async event => {
+        if (!katiRealtimeAudio) return;
+        katiRealtimeAudio.srcObject = event.streams[0];
+        try { await katiRealtimeAudio.play(); }
+        catch { setKatiRealtimeStatus("Разрешите воспроизведение звука в браузере, чтобы услышать Кати."); }
+      };
+      const channel = peer.createDataChannel("kati-events");
+      katiRealtimeChannel = channel;
+      channel.addEventListener("message", event => {
+        let data;
+        try { data = JSON.parse(event.data); } catch { return; }
+        if (data.type === "conversation.item.input_audio_transcription.completed") {
+          appendKatiRealtimeTranscript("Вы", data.transcript);
+        } else if (data.type === "response.output_audio_transcript.done") {
+          appendKatiRealtimeTranscript("Кати", data.transcript);
+        } else if (data.type === "error") {
+          setKatiRealtimeStatus("Голосовой сервис сообщил об ошибке. Можно завершить разговор и попробовать снова.");
+        }
+      });
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      const answerResponse = await fetch("https://api.openai.com/v1/realtime/calls?model=" + encodeURIComponent(tokenData.model), {
+        method: "POST",
+        headers: { Authorization: "Bearer " + tokenData.client_secret, "Content-Type": "application/sdp" },
+        body: offer.sdp
+      });
+      if (!answerResponse.ok) throw new Error("Не удалось установить защищённое голосовое соединение.");
+      const answerSdp = await answerResponse.text();
+      await peer.setRemoteDescription({ type: "answer", sdp: answerSdp });
+      katiRealtimeActive = true;
+      if (katiRealtimeButton) {
+        katiRealtimeButton.disabled = false;
+        katiRealtimeButton.textContent = "■ Завершить разговор";
+        katiRealtimeButton.setAttribute("aria-pressed", "true");
+      }
+      setKatiPresence("listening", "Кати слушает · голосовой разговор");
+      setKatiRealtimeStatus("Вы разговариваете с Кати. Нажмите «Завершить разговор», когда закончите.");
+    } catch (error) {
+      stopKatiRealtime(error instanceof Error ? error.message : "Не удалось запустить голосовой разговор.");
+    } finally {
+      katiRealtimeBusy = false;
+      if (katiRealtimeButton && !katiRealtimeActive) katiRealtimeButton.disabled = false;
+    }
+  };
+  if (katiRealtimeButton) {
+    katiRealtimeButton.addEventListener("click", () => {
+      if (katiRealtimeActive || katiRealtimeBusy) stopKatiRealtime();
+      else startKatiRealtime();
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && (katiRealtimeActive || katiRealtimeBusy)) stopKatiRealtime("Вкладка скрыта — голосовой разговор остановлен, микрофон выключен.");
+  });
   const refreshKatiVoiceCapabilities = async () => {
     if (!katiVoiceNote) return;
     try {
@@ -1082,10 +1212,14 @@ const movieHistoryStyle = document.createElement("style");
       });
       if (!response.ok) throw new Error("voice capability check failed");
       const capabilities = await response.json();
-      if (capabilities?.enabled === true) {
-        katiVoiceNote.textContent = "Сервер сообщает о доступности голосового сервиса, но чат пока озвучивает ответы через голос браузера до отдельного подключения и проверки воспроизведения.";
+      if (capabilities?.realtime_enabled === true) {
+        if (katiRealtimeButton) katiRealtimeButton.hidden = false;
+        if (katiRealtimeNote) katiRealtimeNote.textContent = "Доступен голосовой разговор с AI-Кати. Микрофон включается только после нажатия кнопки; голос синтетический, AI-сгенерированный.";
+        if (katiVoiceNote) katiVoiceNote.textContent = "Отдельные ответы можно слушать браузерным голосом; для живого разговора используйте кнопку «Голосовой разговор».";
       } else {
-        katiVoiceNote.textContent = "Сейчас Кати озвучивает ответы голосом браузера на этом устройстве. Нейросетевой голос на сервере пока не подключён. Пробное приветствие можно прослушать ниже.";
+        if (katiRealtimeButton) katiRealtimeButton.hidden = true;
+        if (katiRealtimeNote) katiRealtimeNote.textContent = "Голосовой разговор пока не включён на сервере. После настройки API-доступа кнопка появится здесь. Микрофон сам не включается.";
+        if (katiVoiceNote) katiVoiceNote.textContent = "Сейчас Кати озвучивает ответы голосом браузера на этом устройстве. Нейросетевой голосовой разговор пока не включён. Пробное приветствие можно прослушать ниже.";
       }
     } catch {
       katiVoiceNote.textContent = "Сейчас доступно браузерное озвучивание ответов. Статус серверного голосового сервиса проверить не удалось.";
