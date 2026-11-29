@@ -159,6 +159,7 @@ jobs:
       - name: Verify staged character reference attachment foundation (disposable PostgreSQL only)
         run: |
           psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -v PWA_TEST_OWNER_ID="$PWA_TEST_OWNER_ID" \
             -f supabase/tests/0027_character_reference_attachment_foundation.sql
       - name: Verify cross-scope media cleanup uniqueness fence (disposable PostgreSQL only)
         run: |
