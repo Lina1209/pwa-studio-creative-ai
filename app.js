@@ -2739,9 +2739,27 @@ const movieHistoryStyle = document.createElement("style");
     if(!isCharacterUuid(ownerId)){if(status)status.textContent="Не удалось проверить идентификатор аккаунта. Локальные материалы не изменены.";return;}
     if(button){button.disabled=true;button.textContent="⏳ Создаём копию…";}
     const say=message=>{if(stillOwner()&&status)status.textContent=message;};
+    let transfer=null;
+    const getTransfer=()=>{
+      if(transfer)return transfer;
+      const api=window.PWACharacterMediaTransfer;
+      if(!api?.createCharacterMediaTransferAdapter)throw new Error("Защищённый модуль облачных изображений не загружен. Обновите страницу.");
+      transfer=api.createCharacterMediaTransferAdapter({
+        apiBase:getApiBase(),
+        getAccessToken:()=>authSession?.access_token||"",
+        getOwnerId:()=>authSession?.user?.id||"",
+        getContextVersion:()=>authContextVersion,
+        isCurrent:(owner,version)=>authContextVersion===version&&authSession?.user?.id===owner
+      });
+      return transfer;
+    };
+    const makeOperationId=()=>{
+      if(!globalThis.crypto?.randomUUID)throw new Error("Безопасный генератор идентификаторов операций недоступен.");
+      return globalThis.crypto.randomUUID();
+    };
     try{
       const localItems=readCharacterLibrary();
-      if(!Array.isArray(localItems)||localItems.length>100){throw new Error("Локальная библиотека содержит недопустимое число записей.");}
+      if(!Array.isArray(localItems)||localItems.length>100)throw new Error("Локальная библиотека содержит недопустимое число записей.");
       if(!localItems.length){say("Библиотека пуста — пока нечего копировать.");return;}
       say("Получаю список облачных паспортов…");
       const cloudItems=[];
@@ -2764,7 +2782,7 @@ const movieHistoryStyle = document.createElement("style");
         if(byLocalId.has(item.source_local_id))throw new Error("Найдены повторяющиеся связи локального и облачного ID. Нужна проверка, автоматическое объединение запрещено.");
         byLocalId.set(item.source_local_id,item);
       }
-      let created=0,updated=0,unchanged=0;
+      let created=0,updated=0,unchanged=0,attachedImages=0;
       for(let index=0;index<localItems.length;index++){
         if(!stillOwner())return;
         const local=localItems[index];
@@ -2785,45 +2803,133 @@ const movieHistoryStyle = document.createElement("style");
           },
           referenceImages:referenceManifest
         };
-        const payload={source_local_id:local.id,name:local.name.trim().slice(0,120),description:String(local.description||"").slice(0,5000),reference_data:referenceData};
+        const payload={
+          source_local_id:local.id,
+          name:local.name.trim().slice(0,120),
+          description:String(local.description||"").slice(0,5000),
+          reference_data:referenceData
+        };
         if(new TextEncoder().encode(JSON.stringify(payload.reference_data)).length>24000)throw new Error("Паспорт «"+payload.name+"» слишком велик для безопасной облачной копии.");
-        const existing=byLocalId.get(local.id);
-        if(!existing){
-          // A passport must not advertise reference assets before an atomic server-side
-          // attachment exists. Keep local images on this device; create cloud metadata
-          // with an empty reference manifest until verified attachment is implemented.
+
+        let cloudRow=byLocalId.get(local.id);
+        let isNew=false,changed=false;
+        let existingManifest=[];
+        if(!cloudRow){
           const cloudCreatePayload={...payload,reference_data:{...payload.reference_data,referenceImages:[]}};
-          const createdRow=await apiRequest("/api/characters",{method:"POST",body:JSON.stringify(cloudCreatePayload)});
+          cloudRow=await apiRequest("/api/characters",{method:"POST",body:JSON.stringify(cloudCreatePayload)});
           if(!stillOwner())return;
-          if(!createdRow||createdRow.source_local_id!==local.id||!isCharacterUuid(createdRow.id)||!Number.isInteger(createdRow.version)||createdRow.version<1)throw new Error("Сервер не подтвердил создание облачного паспорта.");
-          byLocalId.set(local.id,createdRow);created++;
+          if(!cloudRow||cloudRow.source_local_id!==local.id||!isCharacterUuid(cloudRow.id)||!Number.isInteger(cloudRow.version)||cloudRow.version<1)
+            throw new Error("Сервер не подтвердил создание облачного паспорта.");
+          existingManifest=[];
+          byLocalId.set(local.id,cloudRow);
+          created++;
+          isNew=true;
+          changed=true;
         }else{
-          if(!Number.isInteger(existing.version)||existing.version<1)throw new Error("У облачного паспорта отсутствует версия. Обновление остановлено.");
-          // Until an atomic replacement/cleanup transaction exists, cloud media bindings are additive-only.
-          // This prevents PATCH from orphaning or silently rebinding already-uploaded private assets.
-          globalThis.PWACharacterCloudRestore.validateStableReferenceManifest(
-            existing.reference_data?.referenceImages,
-            referenceManifest
-          );
-          const same=existing.name===payload.name&&String(existing.description||"")===String(payload.description||"")&&stableCharacterJson(existing.reference_data||{})===stableCharacterJson(payload.reference_data);
-          if(same){unchanged++;continue;}
+          if(!Number.isInteger(cloudRow.version)||cloudRow.version<1)throw new Error("У облачного паспорта отсутствует версия. Обновление остановлено.");
+          const rawExisting=cloudRow.reference_data?.referenceImages;
+          existingManifest=rawExisting===undefined?[]:rawExisting;
+        }
+
+        const attachmentPlan=globalThis.PWACharacterCloudRestore.validateStableReferenceManifest(
+          existingManifest,
+          referenceManifest
+        );
+        const metadataReferenceData={...referenceData,referenceImages:existingManifest};
+        const metadataSame=!isNew&&cloudRow.name===payload.name&&
+          String(cloudRow.description||"")===String(payload.description||"")&&
+          stableCharacterJson(cloudRow.reference_data||{})===stableCharacterJson(metadataReferenceData);
+
+        if(!isNew&&!metadataSame){
           try{
-            const updatedRow=await apiRequest("/api/characters/"+encodeURIComponent(existing.id),{
-              method:"PATCH",body:JSON.stringify({expected_version:existing.version,name:payload.name,description:payload.description,reference_data:payload.reference_data})
+            const updatedRow=await apiRequest("/api/characters/"+encodeURIComponent(cloudRow.id),{
+              method:"PATCH",
+              body:JSON.stringify({
+                expected_version:cloudRow.version,
+                name:payload.name,
+                description:payload.description,
+                reference_data:metadataReferenceData
+              })
             });
             if(!stillOwner())return;
-            if(!updatedRow||updatedRow.id!==existing.id||updatedRow.version!==existing.version+1)throw new Error("Сервер не подтвердил новую версию паспорта.");
-            byLocalId.set(local.id,updatedRow);updated++;
+            if(!updatedRow||updatedRow.id!==cloudRow.id||updatedRow.version!==cloudRow.version+1)
+              throw new Error("Сервер не подтвердил новую версию паспорта.");
+            cloudRow=updatedRow;
+            byLocalId.set(local.id,cloudRow);
+            changed=true;
           }catch(error){
-            if(error.status===409||error.code==="character_version_conflict"||/409|conflict|конфликт|уже измен/i.test(String(error.message)))throw new Error("Паспорт «"+payload.name+"» изменён в облаке на другом устройстве. Ничего не перезаписано; обновите данные и разрешите конфликт вручную.");
+            if(error.status===409||error.code==="character_version_conflict"||/409|conflict|конфликт|уже измен/i.test(String(error.message)))
+              throw new Error("Паспорт «"+payload.name+"» изменён в облаке на другом устройстве. Ничего не перезаписано; обновите данные и разрешите конфликт вручную.");
             throw error;
           }
         }
+
+        for(const addition of attachmentPlan.additions){
+          if(!stillOwner())return;
+          const localReferences=Array.isArray(local.referenceImages)?local.referenceImages:[];
+          const localReference=localReferences.find(ref=>ref&&(
+            ref.id===addition.assetLocalReferenceId||ref.id===addition.slotId
+          ));
+          const blobKey=localReference?.id||addition.assetLocalReferenceId;
+          const blob=await getCharacterImage(blobKey,ownerId);
+          if(!stillOwner())return;
+          if(!blob)throw new Error("Не найден локальный файл референса «"+(addition.name||addition.slotId)+"». Облачное прикрепление остановлено; локальные данные сохранены.");
+          const fileName=String(localReference?.name||addition.name||"reference.png").slice(0,255);
+          const displayName=String(addition.name||localReference?.name||"Референс").trim().slice(0,120)||"Референс";
+          const media=getTransfer();
+          say("Загружаю изображение «"+displayName+"»…");
+          const uploaded=await media.uploadAsset({
+            characterId:cloudRow.id,
+            localReferenceId:addition.assetLocalReferenceId,
+            fileName,
+            blob
+          });
+          if(!stillOwner())return;
+          const verified=await media.waitForReady({
+            characterId:cloudRow.id,
+            assetId:uploaded.assetId,
+            localReferenceId:addition.assetLocalReferenceId,
+            expectedSha256:uploaded.sha256,
+            expectedSizeBytes:uploaded.sizeBytes,
+            expectedMimeType:uploaded.mimeType
+          });
+          if(!stillOwner())return;
+          const attached=await media.attachAsset({
+            characterId:cloudRow.id,
+            expectedCharacterVersion:cloudRow.version,
+            slotId:addition.slotId,
+            assetLocalReferenceId:addition.assetLocalReferenceId,
+            operationId:makeOperationId(),
+            expectedSha256:verified.sha256,
+            expectedSizeBytes:verified.sizeBytes,
+            expectedMimeType:verified.mimeType,
+            displayName
+          });
+          if(!stillOwner())return;
+          const currentReferences=Array.isArray(cloudRow.reference_data?.referenceImages)
+            ?cloudRow.reference_data.referenceImages:[];
+          const nextReference={
+            slot_id:addition.slotId,
+            asset_local_reference_id:addition.assetLocalReferenceId,
+            name:displayName,
+            type:verified.mimeType
+          };
+          cloudRow={
+            ...cloudRow,
+            version:attached.characterVersion,
+            reference_data:{...(cloudRow.reference_data||{}),referenceImages:[...currentReferences,nextReference]}
+          };
+          byLocalId.set(local.id,cloudRow);
+          attachedImages++;
+          changed=true;
+        }
+        if(!isNew&&!changed)unchanged++;
+        else if(!isNew&&changed)updated++;
         say("Обработано "+(index+1)+" из "+localItems.length+" паспортов…");
       }
-      say("Облачная копия паспортов готова: новых — "+created+", обновлено — "+updated+", без изменений — "+unchanged+". Изображения-референсы пока остаются только на этом устройстве. Локальная библиотека сохранена.");
+      say("Облачная копия готова: новых паспортов — "+created+", обновлено — "+updated+", без изменений — "+unchanged+", изображений прикреплено — "+attachedImages+". Локальная библиотека сохранена.");
     }catch(error){
-      say("Копирование не завершено: "+error.message+" Локальные карточки и изображения сохранены; повторный запуск безопасен.");
+      say("Копирование не завершено: "+error.message+" Уже завершённые облачные операции сохранены; локальные карточки и изображения не изменены. Повторный запуск безопасен.");
     }finally{
       if(button){button.disabled=false;button.textContent="☁ Создать облачную копию";}
     }
