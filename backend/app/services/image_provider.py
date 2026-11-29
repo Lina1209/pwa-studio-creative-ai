@@ -1,4 +1,4 @@
-"""Google Gemini Nano Banana image generation adapter."""
+"""Gemini 3.1 Flash Image adapter using the supported GenerateContent API."""
 from __future__ import annotations
 
 import base64
@@ -11,6 +11,7 @@ from app.core.config import Settings
 
 
 MAX_IMAGE_BYTES = 18 * 1024 * 1024
+ALLOWED_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 
 class ImageProviderError(RuntimeError):
@@ -37,25 +38,30 @@ def _decode_image(value: object) -> bytes:
 
 
 def _extract_image(payload: dict) -> tuple[bytes, str]:
-    for step in payload.get("steps") or []:
-        if not isinstance(step, dict):
-            continue
-        for block in step.get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "image" and block.get("data"):
-                mime = block.get("mime_type") or "image/png"
-                if mime not in {"image/png", "image/jpeg", "image/webp"}:
+    candidates = payload.get("candidates") or []
+    for candidate in candidates:
+        content = candidate.get("content") if isinstance(candidate, dict) else None
+        for part in (content or {}).get("parts", []) if isinstance(content, dict) else []:
+            if not isinstance(part, dict):
+                continue
+            inline = part.get("inlineData") or part.get("inline_data")
+            if isinstance(inline, dict) and inline.get("data"):
+                mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
+                if mime not in ALLOWED_IMAGE_MIME_TYPES:
                     raise ImageProviderError("Gemini returned an unsupported image format.")
-                return _decode_image(block["data"]), mime
-    output = payload.get("output_image")
-    if isinstance(output, dict) and output.get("data"):
-        mime = output.get("mime_type") or "image/png"
-        if mime not in {"image/png", "image/jpeg", "image/webp"}:
-            raise ImageProviderError("Gemini returned an unsupported image format.")
-        return _decode_image(output["data"]), mime
-    raise ImageProviderError("Gemini response did not contain a completed image block.")
+                return _decode_image(inline["data"]), mime
+    raise ImageProviderError("Gemini response did not contain a generated image.")
 
 
-def generate_gemini_image(settings: Settings, prompt: str, *, aspect_ratio: str, image_size: str) -> GeneratedImage:
+def generate_gemini_image(
+    settings: Settings,
+    prompt: str,
+    *,
+    aspect_ratio: str,
+    image_size: str,
+    reference_image: bytes | None = None,
+    reference_image_mime: str | None = None,
+) -> GeneratedImage:
     text = prompt.strip() if isinstance(prompt, str) else ""
     if not 10 <= len(text) <= 3000:
         raise ValueError("Image prompt must contain 10–3000 characters.")
@@ -63,28 +69,41 @@ def generate_gemini_image(settings: Settings, prompt: str, *, aspect_ratio: str,
         raise ValueError("Unsupported image aspect ratio.")
     if image_size not in {"1K", "2K"}:
         raise ValueError("Unsupported image size.")
+    if reference_image is not None:
+        if not reference_image or len(reference_image) > 5 * 1024 * 1024:
+            raise ValueError("Reference image must be between 1 byte and 5 MiB.")
+        if reference_image_mime not in ALLOWED_IMAGE_MIME_TYPES:
+            raise ValueError("Unsupported reference image MIME type.")
+    elif reference_image_mime is not None:
+        raise ValueError("Reference image MIME type requires image data.")
     if not settings.gemini_api_key:
         raise ImageProviderError("Gemini API is not configured on the server.")
+
     model = settings.gemini_image_model.strip()
-    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    parts = []
+    if reference_image is not None:
+        parts.append({
+            "inline_data": {
+                "mime_type": reference_image_mime,
+                "data": base64.b64encode(reference_image).decode("ascii"),
+            }
+        })
+    parts.append({"text": text})
     try:
         with httpx.Client(timeout=httpx.Timeout(180.0, connect=15.0)) as client:
             response = client.post(
                 url,
                 headers={
                     "x-goog-api-key": settings.gemini_api_key,
-                    "Api-Revision": "2026-05-20",
                     "Content-Type": "application/json",
                     "Accept": "application/json",
                 },
                 json={
-                    "model": model,
-                    "input": text,
-                    "response_format": {
-                        "type": "image",
-                        "mime_type": "image/png",
-                        "aspect_ratio": aspect_ratio,
-                        "image_size": image_size,
+                    "contents": [{"role": "user", "parts": parts}],
+                    "generationConfig": {
+                        "responseModalities": ["TEXT", "IMAGE"],
+                        "imageConfig": {"aspectRatio": aspect_ratio, "imageSize": image_size},
                     },
                 },
             )
