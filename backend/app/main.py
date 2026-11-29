@@ -5,11 +5,12 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest, MusicEstimateRequest, MusicGenerateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest, MusicEstimateRequest, MusicGenerateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job, generation_capabilities)
 from app.services.speech_service import estimate_speech, generate_and_store_speech
 from app.services.music_service import estimate_music, generate_and_store_music
+from app.services.image_service import estimate_image, generate_and_store_image
 from uuid import UUID
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -106,6 +107,27 @@ def create_music_request(payload: MusicGenerateRequest, user: StudioUser = Depen
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Lyria перед запуском.")
     return generate_and_store_music(
         settings, user.user_id, prompt=payload.prompt, model=payload.model, quote_id=payload.quote_id,
+    )
+
+
+@app.post(f"{settings.api_prefix}/generation/image/estimate")
+def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.prompt)
+    return estimate_image(settings, payload.prompt, payload.aspect_ratio, payload.image_size)
+
+
+@app.post(f"{settings.api_prefix}/generation/image", status_code=201)
+def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if user.is_anonymous:
+        raise HTTPException(status_code=403, detail="Для платной генерации аватаров войдите в зарегистрированный аккаунт.")
+    check_content(payload.prompt)
+    if not payload.confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    return generate_and_store_image(
+        settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
+        image_size=payload.image_size, quote_id=payload.quote_id,
     )
 
 
