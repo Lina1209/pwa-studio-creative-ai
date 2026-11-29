@@ -346,3 +346,93 @@ def list_image_collection_assets(settings: Settings, owner_id: str, collection_i
         return []
     assets = list_saved_images(settings, owner_id, limit=60)
     return [asset for asset in assets if str(asset.get("id")) in asset_ids]
+
+
+def list_image_version_groups(settings: Settings, owner_id: str) -> list[dict]:
+    groups = _rest(settings, "GET", "media_asset_version_groups", params={
+        "owner_id": f"eq.{owner_id}", "select": "id,title,created_at",
+        "order": "created_at.desc", "limit": "100",
+    }) or []
+    versions = _rest(settings, "GET", "media_asset_versions", params={
+        "owner_id": f"eq.{owner_id}", "select": "version_group_id,version_number",
+        "order": "version_number.desc",
+    }) or []
+    counts: dict[str, int] = {}
+    latest: dict[str, int] = {}
+    for version in versions:
+        key = str(version.get("version_group_id"))
+        counts[key] = counts.get(key, 0) + 1
+        latest[key] = max(latest.get(key, 0), int(version.get("version_number") or 0))
+    return [{**group, "version_count": counts.get(str(group.get("id")), 0),
+             "latest_version": latest.get(str(group.get("id")), 0)} for group in groups]
+
+
+def create_image_version_group(settings: Settings, owner_id: str, asset_id: str, title: str) -> dict:
+    clean_title = " ".join(title.split()).strip()
+    if not clean_title or len(clean_title) > 80:
+        raise HTTPException(status_code=422, detail="Название истории должно содержать от 1 до 80 символов.")
+    asset = _rest(settings, "GET", "media_assets", params={
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "select": "id", "limit": "1",
+    }) or []
+    if not asset:
+        raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
+    created = _rest(settings, "POST", "media_asset_version_groups",
+                    json_body={"owner_id": owner_id, "title": clean_title},
+                    headers={"Prefer": "return=representation"})
+    if not created:
+        raise HTTPException(status_code=502, detail="Не удалось создать историю изображения.")
+    group_id = str(created[0]["id"])
+    _rest(settings, "POST", "media_asset_versions", json_body={
+        "owner_id": owner_id, "version_group_id": group_id, "asset_id": asset_id,
+        "version_number": 1, "label": "Оригинал",
+    }, headers={"Prefer": "return=minimal"})
+    return {"id": group_id, "title": clean_title, "version_count": 1, "latest_version": 1}
+
+
+def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id: str, label: str | None = None) -> dict:
+    group = _rest(settings, "GET", "media_asset_version_groups", params={
+        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+    }) or []
+    if not group:
+        raise HTTPException(status_code=404, detail="История изображения не найдена.")
+    asset = _rest(settings, "GET", "media_assets", params={
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "select": "id", "limit": "1",
+    }) or []
+    if not asset:
+        raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
+    existing = _rest(settings, "GET", "media_asset_versions", params={
+        "owner_id": f"eq.{owner_id}", "version_group_id": f"eq.{group_id}",
+        "asset_id": f"eq.{asset_id}", "select": "version_number,label", "limit": "1",
+    }) or []
+    if existing:
+        return {"version_group_id": group_id, "asset_id": asset_id,
+                "version_number": existing[0]["version_number"], "already_added": True}
+    current = _rest(settings, "GET", "media_asset_versions", params={
+        "owner_id": f"eq.{owner_id}", "version_group_id": f"eq.{group_id}",
+        "select": "version_number", "order": "version_number.desc", "limit": "1",
+    }) or []
+    next_number = int(current[0]["version_number"]) + 1 if current else 1
+    clean_label = " ".join(label.split()).strip()[:80] if isinstance(label, str) else ""
+    _rest(settings, "POST", "media_asset_versions", json_body={
+        "owner_id": owner_id, "version_group_id": group_id, "asset_id": asset_id,
+        "version_number": next_number, "label": clean_label or f"Вариант {next_number}",
+    }, headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    return {"version_group_id": group_id, "asset_id": asset_id, "version_number": next_number}
+
+
+def list_image_versions(settings: Settings, owner_id: str, group_id: str) -> list[dict]:
+    group = _rest(settings, "GET", "media_asset_version_groups", params={
+        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+    }) or []
+    if not group:
+        raise HTTPException(status_code=404, detail="История изображения не найдена.")
+    rows = _rest(settings, "GET", "media_asset_versions", params={
+        "owner_id": f"eq.{owner_id}", "version_group_id": f"eq.{group_id}",
+        "select": "asset_id,version_number,label,created_at", "order": "version_number.asc",
+        "limit": "100",
+    }) or []
+    assets = list_saved_images(settings, owner_id, limit=60)
+    by_id = {str(asset.get("id")): asset for asset in assets}
+    return [{**row, **by_id[str(row["asset_id"])]} for row in rows if str(row.get("asset_id")) in by_id]

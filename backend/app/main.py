@@ -10,7 +10,7 @@ from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job, generation_capabilities)
 from app.services.speech_service import estimate_speech, generate_and_store_speech
 from app.services.music_service import estimate_music, generate_and_store_music
-from app.services.image_service import estimate_image, generate_and_store_image, list_saved_images, set_image_favorite, list_image_collections, create_image_collection, add_image_to_collection, remove_image_from_collection, list_image_collection_assets
+from app.services.image_service import estimate_image, generate_and_store_image, list_saved_images, set_image_favorite, list_image_collections, create_image_collection, add_image_to_collection, remove_image_from_collection, list_image_collection_assets, list_image_version_groups, create_image_version_group, add_image_version, list_image_versions
 from app.services.video_service import estimate_video, create_video_generation, check_video_generation
 from uuid import UUID
 from app.services.auth import StudioUser, get_current_user, require_admin
@@ -116,6 +116,37 @@ def saved_image_assets(user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return list_saved_images(settings, user.user_id)
 
+
+
+
+@app.get(f"{settings.api_prefix}/media/image-version-groups")
+def get_image_version_groups(user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return list_image_version_groups(settings, user.user_id)
+
+
+@app.post(f"{settings.api_prefix}/media/image-version-groups", status_code=201)
+def post_image_version_group(payload: dict, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    asset_id, title = payload.get("asset_id"), payload.get("title")
+    if not isinstance(asset_id, str) or not isinstance(title, str):
+        raise HTTPException(status_code=422, detail="Укажите изображение и название истории.")
+    return create_image_version_group(settings, user.user_id, asset_id, title)
+
+
+@app.get(f"{settings.api_prefix}/media/image-version-groups/{{group_id}}/versions")
+def get_image_versions(group_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return list_image_versions(settings, user.user_id, str(group_id))
+
+
+@app.post(f"{settings.api_prefix}/media/image-version-groups/{{group_id}}/versions")
+def post_image_version(group_id: UUID, payload: dict, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    asset_id, label = payload.get("asset_id"), payload.get("label")
+    if not isinstance(asset_id, str):
+        raise HTTPException(status_code=422, detail="Укажите изображение для новой версии.")
+    return add_image_version(settings, user.user_id, str(group_id), asset_id, label)
 
 
 @app.get(f"{settings.api_prefix}/media/collections")

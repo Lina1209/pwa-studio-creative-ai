@@ -157,5 +157,51 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 404)
 
 
+    @patch("app.services.image_service._rest", side_effect=[
+        [{"id": "asset-1"}], [{"id": "group-1"}], None
+    ])
+    def test_create_version_history_starts_with_original_asset(self, rest):
+        from app.services.image_service import create_image_version_group
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = create_image_version_group(settings, "owner-1", "asset-1", "Мой персонаж")
+        self.assertEqual(result["version_count"], 1)
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
+        self.assertEqual(rest.call_args_list[2].kwargs["json_body"]["version_number"], 1)
+        self.assertEqual(rest.call_args_list[2].kwargs["json_body"]["asset_id"], "asset-1")
+
+    @patch("app.services.image_service._rest", side_effect=[
+        [{"id": "group-1"}], [{"id": "asset-2"}], [], [{"version_number": 2}], None
+    ])
+    def test_add_image_version_increments_version_number_for_owned_assets(self, rest):
+        from app.services.image_service import add_image_version
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = add_image_version(settings, "owner-1", "group-1", "asset-2", "Новый образ")
+        self.assertEqual(result["version_number"], 3)
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["owner_id"], "eq.owner-1")
+        self.assertEqual(rest.call_args_list[4].kwargs["json_body"]["label"], "Новый образ")
+
+    @patch("app.services.image_service._rest", return_value=[])
+    def test_cannot_add_image_to_another_users_version_history(self, rest):
+        from app.services.image_service import add_image_version
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            add_image_version(settings, "owner-1", "group-owned-by-other", "asset-1")
+        self.assertEqual(raised.exception.status_code, 404)
+        rest.assert_called_once()
+
+    @patch("app.services.image_service.list_saved_images", return_value=[{"id": "asset-1", "image_url": "signed"}])
+    @patch("app.services.image_service._rest", side_effect=[
+        [{"id": "group-1"}], [{"asset_id": "asset-1", "version_number": 1, "label": "Оригинал"}]
+    ])
+    def test_list_versions_returns_only_owned_group_images(self, rest, list_images):
+        from app.services.image_service import list_image_versions
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = list_image_versions(settings, "owner-1", "group-1")
+        self.assertEqual(result[0]["image_url"], "signed")
+        self.assertEqual(result[0]["version_number"], 1)
+        list_images.assert_called_once_with(settings, "owner-1", limit=60)
+
+
 if __name__ == "__main__":
     unittest.main()
