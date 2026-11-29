@@ -149,7 +149,7 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         self.assertIn('metadataCommitted?" Карточка уже записана; проверьте состояние библиотеки.":cleanupWarning', handler)
 
 
-    def test_character_cloud_backup_is_authenticated_metadata_only(self):
+    def test_character_cloud_backup_is_authenticated_and_owner_fenced(self):
         start = APP.index("const backupCharacterLibrary = async () =>")
         end = APP.index('$("#backupCharacterLibrary")?.addEventListener', start)
         backup = APP[start:end]
@@ -159,13 +159,13 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         self.assertIn('method:"POST",body:JSON.stringify(cloudCreatePayload)', backup)
         self.assertIn('reference_data:{...payload.reference_data,referenceImages:[]}', backup)
         self.assertIn('if(!stillOwner())return;', backup)
-        self.assertIn('method:"PATCH",body:JSON.stringify({expected_version:existing.version', backup)
+        self.assertIn('expected_version:cloudRow.version', backup)
         self.assertIn("if(error.status===409||error.code===", backup)
         self.assertIn("do{", backup)
         self.assertIn("}while(cursor);", backup)
-        self.assertIn("stableCharacterJson(existing.reference_data||{})", backup)
+        self.assertIn("stableCharacterJson(cloudRow.reference_data||{})", backup)
         self.assertIn("Локальная библиотека сохранена.", backup)
-        self.assertIn("Изображения-референсы пока остаются только на этом устройстве.", backup)
+        self.assertIn("изображений прикреплено", backup)
 
     def test_character_backup_preserves_cloud_reference_manifest(self):
         start = APP.index("const backupCharacterLibrary = async () =>")
@@ -178,14 +178,30 @@ class CharacterLibraryAccountFencingTests(unittest.TestCase):
         self.assertIn("referenceImages:referenceManifest", backup)
         self.assertNotIn("seenReferenceIds.has(refId)", backup)
 
-    def test_character_cloud_backup_never_uploads_or_deletes_image_blobs(self):
+    def test_character_cloud_backup_uses_server_verified_upload_and_never_direct_storage(self):
         start = APP.index("const backupCharacterLibrary = async () =>")
         end = APP.index('$("#backupCharacterLibrary")?.addEventListener', start)
         backup = APP[start:end]
-        self.assertNotIn("getCharacterImage(", backup)
+        self.assertIn("getCharacterImage(", backup)
+        self.assertIn("media.uploadAsset(", backup)
+        self.assertIn("media.waitForReady(", backup)
+        self.assertIn("media.attachAsset(", backup)
+        self.assertIn("expectedCharacterVersion:cloudRow.version", backup)
+        self.assertNotIn("supabaseClient.storage", backup)
         self.assertNotIn("saveCharacterImage(", backup)
         self.assertNotIn("deleteCharacterImage(", backup)
-        self.assertNotIn("supabaseClient.storage", backup)
+
+    def test_character_cloud_backup_attaches_only_after_verified_upload(self):
+        start = APP.index("const backupCharacterLibrary = async () =>")
+        end = APP.index('$("#backupCharacterLibrary")?.addEventListener', start)
+        backup = APP[start:end]
+        self.assertIn('reference_data:{...payload.reference_data,referenceImages:[]}', backup)
+        self.assertIn('expectedSha256:verified.sha256', backup)
+        self.assertIn('expectedSizeBytes:verified.sizeBytes', backup)
+        self.assertIn('expectedMimeType:verified.mimeType', backup)
+        self.assertIn('operationId:makeOperationId()', backup)
+        self.assertIn('referenceImages:[...currentReferences,nextReference]', backup)
+        self.assertIn('byLocalId.set(local.id,cloudRow)', backup)
 
     def test_character_cloud_backup_restores_button_after_account_switch(self):
         start = APP.index("const backupCharacterLibrary = async () =>")
