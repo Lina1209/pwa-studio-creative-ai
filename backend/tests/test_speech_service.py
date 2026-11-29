@@ -1,7 +1,10 @@
 import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.speech_service import estimate_speech
+from app.services.speech_service import estimate_speech, generate_and_store_speech
 
 
 class SpeechQuoteTests(unittest.TestCase):
@@ -35,6 +38,25 @@ class SpeechQuoteTests(unittest.TestCase):
         )
         paid_quote = estimate_speech(paid_settings, "Привет, Кати!", "Kore", "friendly", "ru-RU")
         self.assertTrue(paid_quote["can_generate"])
+
+    @patch("app.services.speech_service._rest", return_value=[{"id": "1"}, {"id": "2"}, {"id": "3"}])
+    @patch("app.services.speech_service.create_generation_job")
+    def test_hourly_limit_blocks_fourth_paid_request(self, create_job, rest):
+        settings = Settings(
+            gemini_api_key="test-only",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="test-service-role",
+            gemini_api_tier="paid",
+        )
+        quote = estimate_speech(settings, "Привет, Кати!", "Kore", "friendly", "ru-RU")
+        with self.assertRaises(HTTPException) as raised:
+            generate_and_store_speech(
+                settings, "00000000-0000-0000-0000-000000000001",
+                text="Привет, Кати!", voice="Kore", style="friendly",
+                language_code="ru-RU", quote_id=quote["quote_id"],
+            )
+        self.assertEqual(raised.exception.status_code, 429)
+        create_job.assert_not_called()
 
     def test_quote_changes_when_text_changes(self):
         settings = Settings(gemini_tts_model="gemini-3.8-flash-tts")
