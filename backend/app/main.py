@@ -202,8 +202,8 @@ async def create_kati_realtime_session(request: Request, user: StudioUser = Depe
                     "OpenAI-Safety-Identifier": safety_id,
                 },
                 files={
-                    "sdp": (None, offer_text),
-                    "session": (None, json.dumps(session_config)),
+                    "sdp": (None, offer_text, "application/sdp"),
+                    "session": (None, json.dumps(session_config), "application/json"),
                 },
             )
         upstream.raise_for_status()
