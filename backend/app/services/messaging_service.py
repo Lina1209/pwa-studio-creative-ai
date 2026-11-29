@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.community_rate_limit import consume_community_rate_limit
 from app.services.supabase_rest import service_role_headers
 
 
@@ -198,6 +199,7 @@ def ensure_target_not_owner(settings: Settings, target_id: str):
 
 def block_user(settings: Settings, blocker_id: str, blocked_id: str):
     _canonical_pair(blocker_id, blocked_id)
+    consume_community_rate_limit(settings, blocker_id, "block_action")
     rows = _request(settings, "POST", "user_blocks",
         params={"on_conflict": "blocker_id,blocked_id"},
         payload={"blocker_id": blocker_id, "blocked_id": blocked_id},
@@ -207,6 +209,7 @@ def block_user(settings: Settings, blocker_id: str, blocked_id: str):
 
 def unblock_user(settings: Settings, blocker_id: str, blocked_id: str):
     _canonical_pair(blocker_id, blocked_id)
+    consume_community_rate_limit(settings, blocker_id, "block_action")
     _request(settings, "DELETE", "user_blocks", params={
         "blocker_id": f"eq.{blocker_id}", "blocked_id": f"eq.{blocked_id}",
     }, prefer="return=minimal")
