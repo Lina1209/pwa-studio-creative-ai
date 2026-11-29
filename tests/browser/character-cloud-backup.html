@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Character cloud backup browser tests</title></head>
 <body><pre id="results">running</pre>
-<script src="../../character-cloud-restore.js"></script>
 <script src="../../character-media-transfer.js"></script>
+<script src="../../character-media-backup-coordinator.js"></script>
 <script>
 (async()=>{
   const out=document.querySelector("#results"),lines=[];
@@ -86,13 +86,22 @@
   ];
   const runPass=async(state)=>{
     const adapter=createAdapter(state);
-    const plan=globalThis.PWACharacterCloudRestore.validateStableReferenceManifest(state.manifest,descriptors);
-    for(const addition of plan.additions){
-      const blob=await readLocalBlob(addition.assetLocalReferenceId,ownerA);
-      const uploaded=await adapter.uploadAsset({characterId:character,localReferenceId:addition.assetLocalReferenceId,fileName:addition.name,blob});
-      const verified=await adapter.waitForReady({characterId:character,assetId:uploaded.assetId,localReferenceId:addition.assetLocalReferenceId,expectedSha256:uploaded.sha256,expectedSizeBytes:uploaded.sizeBytes,expectedMimeType:uploaded.mimeType,timeoutMs:1000,pollIntervalMs:100});
-      await adapter.attachAsset({characterId:character,expectedCharacterVersion:state.version,slotId:addition.slotId,assetLocalReferenceId:addition.assetLocalReferenceId,operationId:crypto.randomUUID(),expectedSha256:verified.sha256,expectedSizeBytes:verified.sizeBytes,expectedMimeType:verified.mimeType,displayName:addition.name});
-    }
+    const cloudRow={
+      id:character,source_local_id:localCharacter,version:state.version,
+      reference_data:{referenceImages:state.manifest.map(item=>({...item}))}
+    };
+    const cloudByLocalId=new Map([[localCharacter,cloudRow]]);
+    return globalThis.PWACharacterMediaBackupCoordinator.backupCharacterMedia({
+      ownerId:ownerA,
+      localItems:[{id:localCharacter,referenceImages:[
+        {id:ref1,slotId:slot1,assetLocalReferenceId:ref1,name:"front.png"},
+        {id:ref2,slotId:slot2,assetLocalReferenceId:ref2,name:"side.png"}
+      ]}],
+      cloudByLocalId,
+      getLocalBlob:(id,ownerId)=>readLocalBlob(id,ownerId),
+      mediaTransfer:adapter,
+      isCurrent:ownerId=>state.owner===ownerId
+    });
   };
   try{
     const partial=makeState();partial.failSecondOnce=true;
