@@ -5,12 +5,13 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest, MusicEstimateRequest, MusicGenerateRequest, ImageEstimateRequest, ImageGenerateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest, MusicEstimateRequest, MusicGenerateRequest, ImageEstimateRequest, ImageGenerateRequest, VideoEstimateRequest, VideoGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job, generation_capabilities)
 from app.services.speech_service import estimate_speech, generate_and_store_speech
 from app.services.music_service import estimate_music, generate_and_store_music
 from app.services.image_service import estimate_image, generate_and_store_image
+from app.services.video_service import estimate_video, create_video_generation, check_video_generation
 from uuid import UUID
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -129,6 +130,33 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
         settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
         image_size=payload.image_size, quote_id=payload.quote_id,
     )
+
+
+@app.post(f"{settings.api_prefix}/generation/video/estimate")
+def estimate_video_request(payload: VideoEstimateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.prompt)
+    return estimate_video(settings, payload.prompt, payload.aspect_ratio, payload.duration_seconds)
+
+
+@app.post(f"{settings.api_prefix}/generation/video", status_code=202)
+def create_video_request(payload: VideoGenerateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if user.is_anonymous:
+        raise HTTPException(status_code=403, detail="Для платной видеогенерации войдите в зарегистрированный аккаунт.")
+    check_content(payload.prompt)
+    if not payload.confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    return create_video_generation(
+        settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
+        duration_seconds=payload.duration_seconds, quote_id=payload.quote_id,
+    )
+
+
+@app.get(f"{settings.api_prefix}/generation/video/{'{'}job_id{'}'}")
+def video_generation_status(job_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return check_video_generation(settings, user.user_id, job_id)
 
 
 @app.post(f"{settings.api_prefix}/generation/jobs", status_code=201)
