@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">Кати — виртуальная помощница PWA Studio</title>
+<desc id="desc">Рыжеволосая девушка с веснушками, зелёными глазами и дружелюбной улыбкой в фирменной одежде цвета морской волны.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#252044"/><stop offset="1" stop-color="#56437c"/></linearGradient>
+ <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffbd72"/><stop offset=".45" stop-color="#d96b35"/><stop offset="1" stop-color="#8d3d2d"/></linearGradient>
+ <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe0c4"/><stop offset="1" stop-color="#eeb89b"/></linearGradient>
+ <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#65c9b5"/><stop offset="1" stop-color="#176b70"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+</defs>
+<circle cx="256" cy="256" r="248" fill="url(#bg)"/>
+<circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
+<path d="M100 512c12-91 68-144 156-144s144 53 156 144" fill="#132f45" opacity=".35" filter="url(#shadow)"/>
+<!-- hair behind shoulders -->
+<path d="M119 242c-18-103 28-189 137-190 111-1 154 86 135 199l-10 159c-5 47-42 74-84 55l-27-24-36 27c-49 19-89-8-94-59z" fill="url(#hair)"/>
+<!-- body -->
+<path d="M102 512c10-83 54-132 130-150l24 24 25-24c78 17 119 69 129 150z" fill="url(#coat)"/>
+<path d="M218 370l38 39 39-39-15-28h-47z" fill="#f4d9c5"/>
+<path d="M208 385l48 44 48-44-14-18-34 30-34-30z" fill="#f2bd79"/>
+<path d="M256 429l-21 83h42z" fill="#e9b66f" opacity=".9"/>
+<!-- neck -->
+<path d="M220 328h72v58c-17 22-54 22-72 0z" fill="url(#skin)"/>
+<!-- face -->
+<path d="M157 186c0-74 42-115 99-115s99 41 99 115v88c0 79-45 125-99 125s-99-46-99-125z" fill="url(#skin)"/>
+<!-- ears -->
+<ellipse cx="155" cy="265" rx="18" ry="28" fill="#efc0a4"/><ellipse cx="357" cy="265" rx="18" ry="28" fill="#efc0a4"/>
+<!-- hair cap and fringe -->
+<path d="M145 231c-15-91 22-171 109-177 92-7 143 62 121 174-16-16-28-38-31-65-30 30-82 39-135 24-12 23-34 39-64 44z" fill="url(#hair)"/>
+<path d="M150 204c-25-54-3-126 44-154-18 44-9 82 16 107-2-46 21-81 49-103-9 46 8 76 43 94-1-39 18-65 39-80 39 42 44 93 25 141-22-31-27-57-25-79-37 37-89 53-151 38-12 17-26 29-40 36z" fill="url(#hair)"/>
+<!-- eyebrows -->
+<path d="M181 231q29-19 55 0M278 231q29-19 55 0" fill="none" stroke="#85452f" stroke-width="7" stroke-linecap="round"/>
+<!-- eyes -->
+<ellipse cx="210" cy="260" rx="19" ry="23" fill="#fff"/><ellipse cx="302" cy="260" rx="19" ry="23" fill="#fff"/>
+<ellipse cx="212" cy="262" rx="11" ry="16" fill="#5c927b"/><ellipse cx="300" cy="262" rx="11" ry="16" fill="#5c927b"/>
+<circle cx="214" cy="263" r="6" fill="#273c3a"/><circle cx="302" cy="263" r="6" fill="#273c3a"/>
+<circle cx="218" cy="255" r="5" fill="#fff"/><circle cx="306" cy="255" r="5" fill="#fff"/>
+<!-- nose and cheeks -->
+<path d="M255 264q-8 28 2 31" fill="none" stroke="#c98770" stroke-width="4" stroke-linecap="round"/>
+<ellipse cx="190" cy="294" rx="27" ry="13" fill="#e98f83" opacity=".25"/><ellipse cx="322" cy="294" rx="27" ry="13" fill="#e98f83" opacity=".25"/>
+<!-- freckles -->
+<g fill="#ad654b" opacity=".85"><circle cx="177" cy="286" r="3"/><circle cx="190" cy="279" r="2.5"/><circle cx="202" cy="291" r="2.6"/><circle cx="215" cy="284" r="2"/><circle cx="297" cy="284" r="2"/><circle cx="310" cy="291" r="2.7"/><circle cx="324" cy="279" r="2.5"/><circle cx="337" cy="287" r="3"/><circle cx="240" cy="308" r="2"/><circle cx="271" cy="310" r="2"/></g>
+<!-- smile -->
+<path d="M224 329q32 31 64 0" fill="#a84f4b" stroke="#9c4a42" stroke-width="4" stroke-linecap="round"/><path d="M235 330q21 13 42 0" fill="none" stroke="#fff2e6" stroke-width="5" stroke-linecap="round"/>
+<!-- hair side locks -->
+<path d="M151 211c-25 54-17 129 2 177 20 41 43 52 58 42-29-40-37-90-33-145zM357 205c25 59 16 137-6 181-18 36-40 49-55 41 30-40 39-91 34-145z" fill="url(#hair)"/>
+<!-- signature star pin -->
+<path d="M340 160l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#f3c779" stroke="#fff0c8" stroke-width="2"/>
+</svg>
