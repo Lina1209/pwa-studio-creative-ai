@@ -15,6 +15,7 @@ on:
     paths:
       - "app.js"
       - "audio-lab.js"
+      - "audio-lab.js"
       - "index.html"
       - "styles.css"
       - ".github/workflows/frontend-syntax.yml"
