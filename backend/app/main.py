@@ -66,9 +66,31 @@ def health():
 
 
 @app.get(f"{settings.api_prefix}/voice/capabilities")
-def voice_capabilities():
-    """Expose only safe, configured capabilities; never expose provider credentials."""
-    realtime_enabled = bool(settings.openai_realtime_enabled and settings.openai_api_key and settings.supabase_url and settings.supabase_service_role_key)
+async def voice_capabilities():
+    """Expose Realtime only when the provider and durable quota store are actually reachable."""
+    base_configured = bool(
+        settings.openai_realtime_enabled
+        and settings.openai_api_key
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    )
+    quota_store_ready = False
+    if base_configured:
+        headers = {"apikey": settings.supabase_service_role_key, "Accept": "application/json"}
+        if settings.supabase_service_role_key.startswith("eyJ"):
+            headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.get(
+                    f"{settings.supabase_url.rstrip('/')}/rest/v1/kati_realtime_voice_usage",
+                    params={"select": "user_id", "limit": "0"},
+                    headers=headers,
+                )
+                response.raise_for_status()
+                quota_store_ready = True
+        except httpx.HTTPError:
+            logger.info("Kati Realtime capability hidden because the quota store is not reachable.")
+    realtime_enabled = base_configured and quota_store_ready
     return {
         "enabled": False,
         "realtime_enabled": realtime_enabled,
