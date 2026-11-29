@@ -32,4 +32,4 @@ jobs:
         with:
           node-version: "22"
       - name: Check JavaScript syntax
-        run: node --check app.js
+        run: node --check app.js && node --check audio-lab.js
