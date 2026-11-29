@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
-from app.services.ai_service import AIConfigurationError, ask_ai
+from app.services.ai_service import AIConfigurationError
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
@@ -57,6 +57,8 @@ def health():
         "ai_configured": ai_configured,
         "authentication_configured": bool(settings.supabase_url),
         "usage_telemetry_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
+        "ai_budget_enforcement_enabled": settings.ai_budget_enforcement_enabled,
+        "ai_budget_store_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
     }
 
 
