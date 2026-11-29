@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.character_api import build_character_router
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterReferenceAttachRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, get_platform_active_user, require_admin
 from app.services.content_safety import check_content, check_prompt_content
@@ -27,6 +27,7 @@ from app.services.media_upload_repository import (
     get_owned_character_for_media_upload,
     reserve_character_reference_upload,
     mark_character_reference_object_uploaded,
+    attach_character_reference,
 )
 from app.services.media_storage_upload import upload_character_reference_object
 from app.services.image_reference_validation import MAX_REFERENCE_BYTES
@@ -100,6 +101,24 @@ def list_character_reference_status(character_id: str, response: Response, user:
     response.headers["Pragma"] = "no-cache"
     get_owned_character_for_media_upload(settings, character_id, user.user_id)
     return list_owned_character_media_assets(settings, character_id, user.user_id)
+
+@app.post(f"{settings.api_prefix}/characters/{{character_id}}/references/attach")
+def attach_character_reference_route(
+    character_id: str,
+    payload: CharacterReferenceAttachRequest,
+    response: Response,
+    user: StudioUser = Depends(get_platform_active_user),
+):
+    """Atomically attach one independently verified staged image to a passport slot."""
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return attach_character_reference(
+        settings,
+        user.user_id,
+        character_id,
+        payload.model_dump(),
+    )
+
 
 @app.post(f"{settings.api_prefix}/characters/{{character_id}}/references", status_code=202)
 async def upload_character_reference(
