@@ -8,8 +8,8 @@ Status: implementation prepared for review; **not deployed and not applied to Su
 - Uses PostgreSQL advisory transaction locks so simultaneous requests cannot all pass the same daily-budget check.
 - Enforces per-user daily spend, global daily spend, and per-user in-flight request limits.
 - Settles the reservation using trusted provider cost metadata. If the provider omits cost metadata, the full reservation is charged conservatively.
-- Releases a reservation when the provider call fails.
-- Leaves a reservation active if settlement fails, so an uncertain charge does not silently become free.
+- Releases a reservation only for a known pre-provider configuration failure.
+- Retains the reservation when a provider call has an ambiguous outcome or settlement fails, so a potentially billed request is not silently treated as free; an operator must reconcile it.
 - Bounds total user/history input to 32,000 characters and provider output to 2,048 tokens.
 
 Initial configurable defaults are $0.05 reserved per request, $0.50 per user/day, $5.00 platform-wide/day, and 2 concurrent requests per user. These are conservative starting controls, not final pricing. Tune them after observing real DeepSeek costs and expected traffic.
@@ -22,7 +22,7 @@ Initial configurable defaults are $0.05 reserved per request, $0.50 per user/day
 4. Verify with a non-production account that reserve, reject, settle, and release work; run simultaneous reservation tests for one user and across multiple users.
 5. Deploy backend code only after the RPC migration is verified. The backend defaults to fail-closed budget enforcement; if the migration is absent or unavailable, AI requests return 503 rather than bypassing the budget gate.
 6. Verify /api/health, a successful AI request, a provider failure/release, a denied daily budget, and the reservation ledger. Confirm no key or prompt is logged.
-7. Reconcile old reserved rows after process crashes. Do not automatically release them until an operator confirms whether the provider request was actually billed.
+7. Reconcile old reserved rows after process crashes and ambiguous provider errors. Do not automatically release them until an operator confirms whether the provider request was actually billed. Known preflight configuration failures are released automatically because the provider call was never started.
 
 ## Important limitations
 
