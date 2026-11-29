@@ -22,7 +22,7 @@
 - FastAPI health endpoint.
 - JWT verification against Supabase JWKS.
 - Authenticated Кати and prompt-generation endpoints.
-- LiteLLM adapter for configured OpenAI, DeepSeek, Anthropic or Ollama provider.
+- LiteLLM adapter for configured OpenAI, DeepSeek, Gemini, Anthropic or Ollama provider. Only one text provider is active per backend deployment at a time; provider switching uses server environment variables.
 - Initial text safety checks. This is not full multimodal moderation.
 
 ## Важные ограничения
@@ -52,7 +52,7 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 - Frontend: GitHub Pages, ветка `main`, каталог `/(root)`.
 - Backend: Render Blueprint из `render.yaml`.
-- Укажите `SUPABASE_URL`, `OWNER_EMAIL`, `AI_PROVIDER`, `AI_MODEL` и секрет выбранного AI-провайдера в настройках Render.
+- Укажите `SUPABASE_URL`, `OWNER_EMAIL`, `AI_PROVIDER`, `AI_MODEL` и серверные секреты используемых провайдеров (`OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) в настройках Render. Наличие нескольких ключей не включает автоматическое переключение: активен провайдер, указанный в `AI_PROVIDER`.
 - Для production CORS укажите точный frontend origin.
 - В frontend `supabase-config.js` допускается только публичный Supabase publishable/anon key.
 
