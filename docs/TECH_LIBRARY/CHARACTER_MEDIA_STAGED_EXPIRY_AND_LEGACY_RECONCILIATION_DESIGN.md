@@ -81,6 +81,7 @@ Create a read-only, owner-scoped reconciliation preview. For each character, par
 - Verify each candidate is `status = 'ready'`, is currently `reconciliation_required`, has the expected private bucket and owner/character-scoped object-key shape, and has complete server-verified SHA-256, size, MIME, and image dimensions.
 - Enforce one-to-one mapping: no duplicate manifest slot, no duplicate asset identity, no media row reused by two slots, and no two logical identities resolving to one physical object key.
 - Verify the manifest's complete referenced set. Missing rows, duplicate rows, malformed descriptors, unverified fingerprints, cross-character references, or ambiguous object keys make the character non-reconcilable automatically.
+- Extra owner/character media rows that are not referenced by the passport remain `reconciliation_required`; they are not silently attached. They do not invalidate an otherwise exact manifest match unless they alias a referenced object key or make the mapping ambiguous.
 
 The preview must expose counts and safe reason codes, never private Storage paths or signed URLs. It performs no writes and no Storage reads/deletes.
 
