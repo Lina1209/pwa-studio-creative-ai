@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     openai_realtime_enabled: bool = False
     openai_realtime_model: str = "gpt-realtime-2.1-mini"
     openai_realtime_voice: Literal["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"] = "marin"
+    kati_realtime_hourly_limit: int = 3
+    kati_realtime_daily_limit: int = 10
     deepseek_api_key: str | None = None
     anthropic_api_key: str | None = None
     ollama_api_base: str = "http://localhost:11434"
