@@ -1101,11 +1101,16 @@ const movieHistoryStyle = document.createElement("style");
     try {
       const utterance = new SpeechSynthesisUtterance(String(content || "").slice(0, 5000));
       utterance.lang = "ru-RU";
-      utterance.rate = 1;
+      const rateControl = document.getElementById("katiVoiceRate");
+      const volumeControl = document.getElementById("katiVoiceVolume");
+      const voiceControl = document.getElementById("katiVoiceSelect");
+      utterance.rate = Number(rateControl?.value || 1);
+      utterance.volume = Number(volumeControl?.value || 1);
       utterance.pitch = 1.04;
       const voices = window.speechSynthesis.getVoices();
+      const selectedVoice = voices.find(voice => voice.name === voiceControl?.value);
       const russianVoice = voices.find(voice => /^ru(-|$)/i.test(voice.lang));
-      if (russianVoice) utterance.voice = russianVoice;
+      if (selectedVoice || russianVoice) utterance.voice = selectedVoice || russianVoice;
       katiActiveSpeakButton = button;
       katiSpeechUtterance = utterance;
       button.dataset.speaking = "true";
@@ -1136,6 +1141,30 @@ const movieHistoryStyle = document.createElement("style");
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && katiSpeechUtterance) stopKatiSpeech();
   });
+  // Populate available Russian voices and expose accessible local speech controls.
+  const populateKatiVoices = () => {
+    const select = document.getElementById("katiVoiceSelect");
+    if (!select || !("speechSynthesis" in window)) return;
+    const previous = select.value;
+    const voices = window.speechSynthesis.getVoices().filter(voice => /^ru(-|$)/i.test(voice.lang));
+    select.replaceChildren(new Option("Автоматически · русский", ""));
+    voices.forEach(voice => select.add(new Option(voice.name + (voice.default ? " · по умолчанию" : ""), voice.name)));
+    if (voices.some(voice => voice.name === previous)) select.value = previous;
+  };
+  if ("speechSynthesis" in window) {
+    populateKatiVoices();
+    window.speechSynthesis.addEventListener?.("voiceschanged", populateKatiVoices);
+  }
+  const bindKatiRange = (inputId, outputId, format) => {
+    const input = document.getElementById(inputId);
+    const output = document.getElementById(outputId);
+    if (!input || !output) return;
+    const update = () => { output.value = format(Number(input.value)); output.textContent = output.value; };
+    input.addEventListener("input", update);
+    update();
+  };
+  bindKatiRange("katiVoiceRate", "katiVoiceRateValue", value => value.toFixed(2).replace(".", ",") + "×");
+  bindKatiRange("katiVoiceVolume", "katiVoiceVolumeValue", value => Math.round(value * 100) + "%");
   const renderAssistantMessage = (role, content) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
