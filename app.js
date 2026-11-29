@@ -2461,4 +2461,23 @@ const movieHistoryStyle = document.createElement("style");
     loadGenerationJobs();
   }
 
+
+  // Subtle pointer parallax for Kati's 2.5D stage. No camera or motion permission is requested.
+  const katiDepthStage = document.querySelector(".kati-stage");
+  const katiDepthWrap = katiDepthStage?.querySelector(".kati-depth-wrap");
+  if (katiDepthStage && katiDepthWrap && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    katiDepthStage.addEventListener("pointermove", event => {
+      if (event.pointerType === "touch") return;
+      const rect = katiDepthStage.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width - 0.5;
+      const y = (event.clientY - rect.top) / rect.height - 0.5;
+      katiDepthWrap.style.setProperty("--kati-tilt-y", (x * 5).toFixed(2) + "deg");
+      katiDepthWrap.style.setProperty("--kati-tilt-x", (-y * 4).toFixed(2) + "deg");
+    }, { passive: true });
+    katiDepthStage.addEventListener("pointerleave", () => {
+      katiDepthWrap.style.setProperty("--kati-tilt-x", "0deg");
+      katiDepthWrap.style.setProperty("--kati-tilt-y", "0deg");
+    }, { passive: true });
+  }
+
 })();
