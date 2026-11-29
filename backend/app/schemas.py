@@ -1,6 +1,7 @@
 from typing import Literal
+from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ChatTurn(BaseModel):
@@ -39,6 +40,25 @@ class PromptResponse(BaseModel):
     prompt: str
     provider: str
     model: str
+
+
+class CharacterReferenceAttachRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_character_version: int = Field(ge=1, strict=True)
+    slot_id: str = Field(
+        min_length=36, max_length=117,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(-[a-z0-9_-]{8,80})?$",
+    )
+    asset_local_reference_id: str = Field(
+        min_length=36, max_length=117,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(-[a-z0-9_-]{8,80})?$",
+    )
+    operation_id: UUID
+    expected_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_size_bytes: int = Field(ge=1, le=8388608, strict=True)
+    expected_file_type: Literal["image/png", "image/jpeg", "image/webp"]
+    display_name: str = Field(min_length=1, max_length=120)
 
 class ReportCreateRequest(BaseModel):
     category: str = Field(pattern=r"^(harassment|impersonation|spam|copyright|unsafe_content|privacy|other)$")
