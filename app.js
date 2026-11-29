@@ -1071,8 +1071,8 @@ const movieHistoryStyle = document.createElement("style");
               setAssistantStatus("Текст распознан и добавлен в поле сообщения. Проверьте его и отправьте вручную.");
             }
             if (interimText) setAssistantStatus("Распознаю: "+interimText);
-          recognition.onnomatch = () => setAssistantStatus("Не удалось разобрать слова. Попробуйте ещё раз или напишите текст.");
           };
+          recognition.onnomatch = () => setAssistantStatus("Не удалось разобрать слова. Попробуйте ещё раз или напишите текст.");
           recognition.onerror = event => {
             const reason = event.error === "not-allowed" || event.error === "service-not-allowed"
               ? "доступ к микрофону запрещён"
