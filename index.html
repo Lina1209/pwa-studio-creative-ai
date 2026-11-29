@@ -250,8 +250,35 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <div class="audio-preview-card" id="speechResultCard" hidden><div><b>Готовая озвучка</b><small id="speechResultMeta">Личная медиатека</small></div><audio id="speechResultPlayer" controls preload="none"></audio><a id="speechDownloadLink" class="secondary-button" download="kati-voice.wav">Скачать WAV</a></div>
     </div>
     <div class="audio-panel" id="audio-panel-music" role="tabpanel" aria-labelledby="audio-tab-music" data-audio-panel="music" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">AI MUSIC STUDIO</div><h3>Создание музыки</h3><p>Опишите музыкальное настроение сцены или всего фильма.</p></div><span class="audio-coming">Скоро</span></div>
-      <div class="audio-form-card"><label for="audioMusicPrompt">Как должна звучать ваша музыка?</label><textarea id="audioMusicPrompt" rows="4" placeholder="Например: загадочная кинематографичная тема, мягкое фортепиано, тёплые струнные, ощущение надежды и тайны..."></textarea><div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div><div class="audio-form-row"><label>Длительность<select><option>30 секунд</option><option>1 минута</option><option>2 минуты</option><option>По длительности сцены</option></select></label><label>Звучание<select><option>Кинематографичное</option><option>Оркестровое</option><option>Электронное</option><option>Акустическое</option></select></label></div><button class="audio-disabled-action" type="button" disabled>♫ Создать музыку · скоро</button><p class="audio-live-status">Создание аудио станет доступно после подключения музыкальной модели.</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">GOOGLE LYRIA 3.5</div><h3>Создание музыки</h3><p>Создавайте авторские песни, инструментальные темы и саундтреки для ваших историй.</p></div><span class="audio-coming">Платная модель</span></div>
+      <div class="audio-form-card">
+        <label for="audioMusicPrompt">Как должна звучать ваша музыка?</label>
+        <textarea id="audioMusicPrompt" rows="5" maxlength="3000" placeholder="Например: оригинальная кинематографичная тема, мягкое фортепиано, тёплые струнные, постепенное нарастание и светлая надежда в финале. Без цитирования существующих песен."></textarea>
+        <div class="audio-form-meta"><span id="audioMusicCount">0 / 3000</span><span>Опишите стиль, инструменты, темп, настроение и вокал или инструментальное звучание.</span></div>
+        <div class="audio-chip-group" aria-label="Быстрые настроения">
+          <button type="button" class="audio-chip" data-music-mood="Загадочная, атмосферная, с мягким напряжением">Загадочная</button>
+          <button type="button" class="audio-chip" data-music-mood="Романтичная, нежная, с фортепиано и струнными">Романтичная</button>
+          <button type="button" class="audio-chip" data-music-mood="Приключенческая, масштабная, оркестровая">Приключенческая</button>
+          <button type="button" class="audio-chip" data-music-mood="Тревожная, кинематографичная, с глубокими басами">Тревожная</button>
+          <button type="button" class="audio-chip" data-music-mood="Спокойная, медитативная, воздушная">Спокойная</button>
+          <button type="button" class="audio-chip" data-music-mood="Вдохновляющая, светлая, торжественная">Вдохновляющая</button>
+        </div>
+        <div class="audio-form-row">
+          <label for="audioMusicModel">Формат<select id="audioMusicModel"><option value="lyria-3.5">Полная композиция · около 2 минут</option><option value="lyria-3-clip-preview">Короткий фрагмент · 30 секунд</option></select></label>
+          <label for="audioMusicStyle">Звучание<select id="audioMusicStyle"><option value="cinematic">Кинематографичное</option><option value="orchestral">Оркестровое</option><option value="electronic">Электронное</option><option value="acoustic">Акустическое</option><option value="ambient">Эмбиент</option><option value="pop">Поп / песня</option></select></label>
+        </div>
+        <button class="secondary-button" id="estimateMusicCost" type="button">Рассчитать стоимость</button>
+        <div id="musicQuote" class="audio-live-status" role="status" aria-live="polite">Оценка: $0,08 за полную композицию или $0,04 за 30-секундный фрагмент. Перед генерацией потребуется подтверждение.</div>
+        <label class="audio-consent-row"><input type="checkbox" id="confirmMusicCharge"><span>Я ознакомилась со стоимостью и подтверждаю отправку описания в Google Lyria. Возможна оплата по тарифам моего API-аккаунта.</span></label>
+        <button class="primary-button" id="generateMusicNow" type="button" disabled>♫ Создать музыку</button>
+        <p class="audio-live-status" id="musicGenerationStatus" role="status" aria-live="polite">Запуск доступен после настройки серверного Gemini API, платного API-уровня и Supabase Storage.</p>
+      </div>
+      <div class="audio-preview-card" id="musicResultCard" hidden>
+        <div><b>Ваша композиция</b><small id="musicResultMeta">Личная медиатека</small></div>
+        <audio id="musicResultPlayer" controls preload="none"></audio>
+        <a id="musicDownloadLink" class="secondary-button" download="studio-music.mp3">Скачать MP3</a>
+        <details id="musicLyricsDetails" hidden><summary>Текст песни / структура</summary><pre id="musicLyricsText"></pre></details>
+      </div>
     </div>
     <div class="audio-panel" id="audio-panel-effects" role="tabpanel" aria-labelledby="audio-tab-effects" data-audio-panel="effects" hidden>
       <div class="audio-panel-intro"><div><div class="eyebrow">SOUND EFFECTS</div><h3>Звуковые эффекты</h3><p>Добавьте детали, которые делают сцену живой и убедительной.</p></div><span class="audio-coming">Библиотека готовится</span></div>
