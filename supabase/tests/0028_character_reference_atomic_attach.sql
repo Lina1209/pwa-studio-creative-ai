@@ -101,10 +101,6 @@ begin
   from public.characters where id=v_character_id and owner_id=v_owner;
   select attachment_status into v_attachment_status
   from public.media_assets where id=v_asset_id and owner_id=v_owner;
-  select version into v_asset_version_after
-  from public.media_assets where id=v_asset_id and owner_id=v_owner;
-  select version into v_asset_version_after
-  from public.media_assets where id=v_asset_id and owner_id=v_owner;
   if v_version <> 1 or jsonb_array_length(v_manifest->'referenceImages') <> 0
      or v_attachment_status <> 'staged' then
     raise exception 'fingerprint mismatch changed passport or staged asset';
@@ -127,6 +123,8 @@ begin
   select version,reference_data into v_version,v_manifest
   from public.characters where id=v_character_id and owner_id=v_owner;
   select attachment_status into v_attachment_status
+  from public.media_assets where id=v_asset_id and owner_id=v_owner;
+  select version into v_asset_version_after
   from public.media_assets where id=v_asset_id and owner_id=v_owner;
   select count(*) into v_receipt_count
   from public.character_reference_attach_receipts
@@ -151,6 +149,8 @@ begin
   select version,reference_data into v_version,v_manifest
   from public.characters where id=v_character_id and owner_id=v_owner;
   select attachment_status into v_attachment_status
+  from public.media_assets where id=v_asset_id and owner_id=v_owner;
+  select version into v_asset_version_after
   from public.media_assets where id=v_asset_id and owner_id=v_owner;
   select count(*) into v_receipt_count
   from public.character_reference_attach_receipts
