@@ -42,7 +42,7 @@ class MusicQuoteTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 409)
         create_job.assert_not_called()
 
-    @patch("app.services.music_service._rest", return_value=[{"id": "1"}, {"id": "2"}, {"id": "3"}])
+    @patch("app.services.music_service._rest", side_effect=[[], [{"id": "1"}, {"id": "2"}, {"id": "3"}]])
     @patch("app.services.music_service.create_generation_job")
     def test_daily_limit_blocks_fourth_music_request(self, create_job, rest):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
