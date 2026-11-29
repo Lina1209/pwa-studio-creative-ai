@@ -2158,8 +2158,7 @@ const movieHistoryStyle = document.createElement("style");
           try {
             const result = await apiRequest("/api/generation/jobs/" + encodeURIComponent(job.id) + "/confirm", { method: "POST" });
             if (generationFeedback) generationFeedback.textContent = result.message || "Подтверждение сохранено. Генератор пока не подключён.";
-            await loadSavedImages();
-        await loadGenerationJobs();
+            await loadGenerationJobs();
           } catch (error) {
             if (generationFeedback) generationFeedback.textContent = error.message;
             confirm.disabled = false;
@@ -2590,6 +2589,7 @@ const movieHistoryStyle = document.createElement("style");
         activeImageQuote = null;
         if (imageConsent) imageConsent.checked = false;
         if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
+        await loadSavedImages();
         await loadGenerationJobs();
       } catch (error) {
         if (generationFeedback) generationFeedback.textContent = error.message;
