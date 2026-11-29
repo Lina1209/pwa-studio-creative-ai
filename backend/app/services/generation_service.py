@@ -17,26 +17,29 @@ def generation_capabilities(settings: Settings) -> dict:
     )
     music_configured = speech_configured
     image_configured = bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key and settings.gemini_api_tier.strip().lower() == "paid")
+    video_configured = image_configured
     studios = [
         {"id": "speech", "label": "Генератор голоса", "job_kind": "speech",
          "status": "ready" if speech_configured else "provider_not_configured"},
         {"id": "music", "label": "Генератор музыки", "job_kind": "music", "status": "ready" if music_configured else "provider_not_configured"},
         {"id": "sound_effect", "label": "Звуковые эффекты", "job_kind": "sound_effect", "status": "provider_not_configured"},
         {"id": "image", "label": "Генератор изображений и аватаров", "job_kind": "image", "status": "ready" if image_configured else "provider_not_configured"},
-        {"id": "video", "label": "Видеогенератор", "job_kind": "video", "status": "provider_not_configured"},
+        {"id": "video", "label": "Видеогенератор", "job_kind": "video", "status": "ready" if video_configured else "provider_not_configured"},
         {"id": "render", "label": "Сборка и рендер", "job_kind": "render", "status": "provider_not_configured"},
     ]
     return {
-        "execution_enabled": speech_configured or image_configured,
+        "execution_enabled": speech_configured or image_configured or video_configured,
         "music_execution_enabled": music_configured,
         "image_execution_enabled": image_configured,
-        "provider_adapters_configured": speech_configured or image_configured,
+        "video_execution_enabled": video_configured,
+        "provider_adapters_configured": speech_configured or image_configured or video_configured,
         "music_provider": "Google Lyria" if music_configured else None,
         "image_provider": "Google Gemini Nano Banana 2" if image_configured else None,
+        "video_provider": "Google Gemini Omni Flash" if video_configured else None,
         "message": (
-            "Провайдеры Google Speech, Lyria и Nano Banana настроены по переменным сервера; реальный доступ проверяется только при запросе."
+            "Провайдеры Google Speech, Lyria, Nano Banana и Omni Flash настроены по переменным сервера; реальный доступ проверяется только при запросе."
             if speech_configured else
-            "Генераторы речи, музыки и изображений ждут серверный ключ Gemini, подтверждённый платный API-уровень и личное хранилище Supabase."
+            "Генераторы речи, музыки, изображений и видео ждут серверный ключ Gemini, подтверждённый платный API-уровень и личное хранилище Supabase."
         ),
         "studios": studios,
     }
