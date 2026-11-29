@@ -15,8 +15,9 @@ This change adds an anonymous Supabase Auth session for visitors who want to tal
 1. In Supabase Dashboard, open **Authentication → Providers**.
 2. Enable **Anonymous Sign-Ins** for the project.
 3. Open **SQL Editor** and run `supabase/migrations/0014_guest_chat_rate_limits.sql`.
-4. Confirm the backend deployment has its existing server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` environment variables. Never add the service-role key to `supabase-config.js` or browser code.
-5. Redeploy the backend after the code change. The static frontend is not deployed automatically by this pull request.
+4. In **Authentication → Rate Limits**, keep anonymous sign-in protections enabled; configure CAPTCHA/Turnstile if available to reduce automated creation of throwaway guest identities.
+5. Confirm the backend deployment has its existing server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` environment variables. Never add the service-role key to `supabase-config.js` or browser code.
+6. Redeploy the backend after the code change. The static frontend is not deployed automatically by this pull request.
 
 If Anonymous Sign-Ins are disabled, the Kati guest button displays a setup message. If the migration or server-side quota credentials are missing, the backend fails closed with HTTP 503 instead of calling a paid AI provider without quota protection.
 
