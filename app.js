@@ -859,6 +859,39 @@ const movieHistoryStyle = document.createElement("style");
   if (authSession?.user) setTimeout(loadAccountRole, 0);
   const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",voice:"Голос и музыка",scenes:"Сценарий и сцены",assistant:"AI Companion",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
 
+
+  // Local audio/video preview. Files stay in this browser; no upload or provider call is made.
+  const initLocalPlayer = ({kind,fileInput,player,name,clear,speed}) => {
+    const input=$("#"+fileInput), media=$("#"+player), label=$("#"+name), clearButton=$("#"+clear), rate=$("#"+speed);
+    if(!input||!media||!label||!clearButton||!rate)return;
+    let objectUrl="";
+    const release=()=>{if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl="";}};
+    const reset=()=>{
+      media.pause();media.removeAttribute("src");media.load();media.hidden=true;
+      input.value="";label.textContent="Файл не выбран";clearButton.disabled=true;release();
+    };
+    input.addEventListener("change",()=>{
+      const file=input.files?.[0];if(!file)return;
+      const expected=kind==="audio"?"audio/":"video/";
+      if(!file.type.startsWith(expected)){
+        label.textContent="Этот файл не распознан как "+(kind==="audio"?"аудио":"видео")+".";
+        input.value="";return;
+      }
+      reset();
+      objectUrl=URL.createObjectURL(file);
+      media.src=objectUrl;media.hidden=false;media.playbackRate=Number(rate.value)||1;
+      label.textContent=file.name+" · "+(file.size/1024/1024).toFixed(1)+" МБ";
+      clearButton.disabled=false;
+      media.load();
+    });
+    rate.addEventListener("change",()=>{media.playbackRate=Number(rate.value)||1;});
+    clearButton.addEventListener("click",reset);
+    media.addEventListener("error",()=>{if(media.currentSrc)label.textContent="Браузер не смог открыть этот формат. Попробуйте MP4 (H.264) или MP3/AAC.";});
+    window.addEventListener("pagehide",release,{once:true});
+  };
+  initLocalPlayer({kind:"audio",fileInput:"studioAudioFile",player:"studioAudioPlayer",name:"studioAudioName",clear:"studioAudioClear",speed:"studioAudioSpeed"});
+  initLocalPlayer({kind:"video",fileInput:"studioVideoFile",player:"studioVideoPlayer",name:"studioVideoName",clear:"studioVideoClear",speed:"studioVideoSpeed"});
+
   function navigate(view) {
     if (!labels[view]) return;
     $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
