@@ -107,3 +107,5 @@ Backend tests run through `.github/workflows/backend-tests.yml` using `python -m
 
 See Google's [Lyria 3.5 music generation guide](https://ai.google.dev/gemini-api/docs/music-generation) and [current pricing](https://ai.google.dev/gemini-api/docs/pricing). Pricing may change; recheck before activating or changing the model.
 
+
+The quote ID is single-use: requests are rejected if that owner already has a job using the same quote. Apply `supabase/migrations/0015_generation_quote_idempotency.sql` before enabling paid speech/music generation; it adds a partial unique index to protect against concurrent replay attempts.
