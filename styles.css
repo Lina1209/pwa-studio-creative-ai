@@ -352,3 +352,13 @@ body.light .local-player-options select{background:#fff;color:#28223c}
 .assistant-history-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .assistant-history-actions button{white-space:nowrap}
 @media(max-width:560px){.assistant-history-toolbar{align-items:flex-start;flex-direction:column;gap:12px}.assistant-history-actions{width:100%;justify-content:flex-start}.assistant-history-actions button{flex:1 1 auto}}
+
+
+/* Quote-first speech generator controls */
+.audio-consent-row{display:flex;align-items:flex-start;gap:10px;margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:12px;line-height:1.55;color:var(--muted)}
+.audio-consent-row input{flex:0 0 auto;width:17px;height:17px;margin:2px 0 0;accent-color:#9c7bf0}
+#audio-panel-speech .audio-form-card>.primary-button:disabled{opacity:.48;cursor:not-allowed}
+#speechResultCard{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+#speechResultCard>div{display:flex;flex-direction:column;gap:4px}
+#speechResultPlayer{flex:1 1 220px;min-width:0;max-width:100%}
+#speechDownloadLink{white-space:nowrap;text-decoration:none}
