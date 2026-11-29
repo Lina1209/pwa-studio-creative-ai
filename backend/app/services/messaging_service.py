@@ -1,5 +1,5 @@
 import httpx
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import HTTPException
 
@@ -22,6 +22,39 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
         raise HTTPException(status_code=502, detail="Messaging storage rejected the request.") from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Messaging storage is temporarily unavailable.") from exc
+
+
+def _consume_message_rate_limit(settings: Settings, sender_id: str):
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Messaging protection is not configured.")
+    url = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/consume_direct_message_rate_limit"
+    try:
+        response = httpx.post(
+            url,
+            json={"p_sender_id": sender_id, "p_window_seconds": 60, "p_max_messages": 20},
+            headers=service_role_headers(settings.supabase_service_role_key, prefer=None),
+            timeout=8.0,
+        )
+        response.raise_for_status()
+        result = response.json()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=503, detail="Messaging protection is temporarily unavailable.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Messaging protection is temporarily unavailable.") from exc
+
+    if isinstance(result, list):
+        result = result[0] if result else {}
+    if not isinstance(result, dict) or result.get("allowed") is not True:
+        retry_after = result.get("retry_after_seconds", 60) if isinstance(result, dict) else 60
+        try:
+            retry_after = max(1, min(3600, int(retry_after)))
+        except (TypeError, ValueError):
+            retry_after = 60
+        raise HTTPException(
+            status_code=429,
+            detail="Вы отправили слишком много сообщений. Подождите немного.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 def _canonical_pair(first: str, second: str):
@@ -70,13 +103,9 @@ def send_message(settings: Settings, sender_id: str, recipient_id: str, body: st
     })
     if blocked:
         raise HTTPException(status_code=403, detail="Messaging is unavailable for this user pair.")
-    recent = _request(settings, "GET", "direct_messages", params={
-        "select": "id", "sender_id": f"eq.{sender_id}",
-        "created_at": f"gte.{(datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()}",
-        "limit": "21",
-    })
-    if len(recent) >= 20:
-        raise HTTPException(status_code=429, detail="Please wait before sending more messages.")
+    # Atomic server-side admission closes the race in a read-then-insert counter.
+    # A failed later insert consumes one slot conservatively for this short window.
+    _consume_message_rate_limit(settings, sender_id)
     thread = _get_or_create_thread(settings, sender_id, recipient_id)
     rows = _request(settings, "POST", "direct_messages",
         params={"select": "id,thread_id,sender_id,recipient_id,body,read_at,created_at"},
