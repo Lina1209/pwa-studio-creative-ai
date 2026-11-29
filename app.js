@@ -1073,13 +1073,32 @@ const movieHistoryStyle = document.createElement("style");
   }
   // Kati read-aloud: browser speech synthesis, started only after an explicit user click.
   let katiSpeechUtterance = null;
+  let katiActiveSpeakButton = null;
+  const resetKatiSpeechButton = button => {
+    if (!button) return;
+    button.dataset.speaking = "false";
+    button.textContent = "🔊 Прослушать";
+    button.setAttribute("aria-pressed", "false");
+  };
+  const stopKatiSpeech = () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    resetKatiSpeechButton(katiActiveSpeakButton);
+    katiActiveSpeakButton = null;
+    katiSpeechUtterance = null;
+    setKatiPresence("idle", "Кати рядом · готова общаться");
+  };
   const speakKatiReply = (content, button) => {
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       setAssistantStatus("Озвучивание не поддерживается этим браузером. Можно продолжить текстовый диалог.");
       return;
     }
+    if (katiActiveSpeakButton === button && button.dataset.speaking === "true") {
+      stopKatiSpeech();
+      return;
+    }
+    // Only one reply may speak at a time; reset the previous message control too.
+    if (katiActiveSpeakButton) stopKatiSpeech();
     try {
-      window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(String(content || "").slice(0, 5000));
       utterance.lang = "ru-RU";
       utterance.rate = 1;
@@ -1087,26 +1106,36 @@ const movieHistoryStyle = document.createElement("style");
       const voices = window.speechSynthesis.getVoices();
       const russianVoice = voices.find(voice => /^ru(-|$)/i.test(voice.lang));
       if (russianVoice) utterance.voice = russianVoice;
-      const original = button.textContent;
-      utterance.onstart = () => { button.textContent = "■ Остановить"; setKatiPresence("speaking", "Кати озвучивает ответ…"); };
-      utterance.onend = () => { button.textContent = original; setKatiPresence("idle", "Кати рядом · готова общаться"); };
-      utterance.onerror = () => { button.textContent = original; setKatiPresence("idle", "Кати рядом · готова общаться"); setAssistantStatus("Не удалось озвучить ответ. Проверьте звук устройства."); };
-      if (button.dataset.speaking === "true") {
-        window.speechSynthesis.cancel();
-        button.dataset.speaking = "false";
-        button.textContent = "🔊 Прослушать";
-        setKatiPresence("idle", "Кати рядом · готова общаться");
-        return;
-      }
-      button.dataset.speaking = "true";
-      utterance.onend = () => { button.dataset.speaking = "false"; button.textContent = "🔊 Прослушать"; setKatiPresence("idle", "Кати рядом · готова общаться"); };
-      utterance.onerror = () => { button.dataset.speaking = "false"; button.textContent = "🔊 Прослушать"; setKatiPresence("idle", "Кати рядом · готова общаться"); setAssistantStatus("Не удалось озвучить ответ. Проверьте звук устройства."); };
+      katiActiveSpeakButton = button;
       katiSpeechUtterance = utterance;
+      button.dataset.speaking = "true";
+      button.textContent = "■ Остановить";
+      button.setAttribute("aria-pressed", "true");
+      const finish = () => {
+        if (katiSpeechUtterance !== utterance) return;
+        resetKatiSpeechButton(button);
+        katiActiveSpeakButton = null;
+        katiSpeechUtterance = null;
+        setKatiPresence("idle", "Кати рядом · готова общаться");
+      };
+      utterance.onstart = () => {
+        if (katiSpeechUtterance === utterance) setKatiPresence("speaking", "Кати озвучивает ответ…");
+      };
+      utterance.onend = finish;
+      utterance.onerror = () => {
+        finish();
+        setAssistantStatus("Не удалось озвучить ответ. Проверьте звук устройства.");
+      };
       window.speechSynthesis.speak(utterance);
     } catch (error) {
+      if (katiActiveSpeakButton === button) stopKatiSpeech();
       setAssistantStatus("Озвучивание недоступно: " + error.message);
     }
   };
+  // Stop speech when the user leaves the page; never leave a stale speaking state.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && katiSpeechUtterance) stopKatiSpeech();
+  });
   const renderAssistantMessage = (role, content) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
