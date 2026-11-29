@@ -1280,7 +1280,7 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus(katiAutoSpeak.checked ? "Автоозвучивание включено на этом устройстве." : "Автоозвучивание выключено.");
     });
   }
-  const renderAssistantMessage = (role, content) => {
+  const renderAssistantMessage = (role, content, allowAutoSpeak = true) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
@@ -1301,7 +1301,7 @@ const movieHistoryStyle = document.createElement("style");
       bubble.appendChild(speak);
     }
     assistantMessages.appendChild(bubble);
-    if (role !== "user" && katiAutoSpeak?.checked) speakKatiReply(content, bubble.querySelector(".assistant-speak-button"));
+    if (role !== "user" && allowAutoSpeak && katiAutoSpeak?.checked) speakKatiReply(content, bubble.querySelector(".assistant-speak-button"));
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = true;
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
@@ -1325,7 +1325,7 @@ const movieHistoryStyle = document.createElement("style");
     if (error) throw error;
     if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
     clearAssistantMessages();
-    (data || []).forEach(message => renderAssistantMessage(message.role, message.content));
+    (data || []).forEach(message => renderAssistantMessage(message.role, message.content, false));
     activeAssistantConversationId = conversationId;
   };
   const renderAssistantHistory = async () => {
