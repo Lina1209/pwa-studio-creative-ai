@@ -16,7 +16,7 @@ const reference = "44444444-4444-4444-8444-444444444444";
 const asset = "55555555-5555-4555-8555-555555555555";
 const blob = new Blob(["image-bytes"], { type: "image/png" });
 const localItems = [{ id: localCharacter, referenceImages: [{ id: reference, name: "face.png" }] }];
-const cloudByLocalId = new Map([[localCharacter, { id: cloudCharacter, source_local_id: localCharacter }]]);
+const cloudByLocalId = new Map([[localCharacter, { id: cloudCharacter, source_local_id: localCharacter, version: 1, reference_data: { referenceImages: [] } }]]);
 const digest = async value => Buffer.from(await webcrypto.subtle.digest("SHA-256", await value.arrayBuffer())).toString("hex");
 
 function transfer(overrides = {}) {
@@ -37,6 +37,16 @@ function transfer(overrides = {}) {
         assetId: asset, characterId: cloudCharacter, localReferenceId: reference,
         sha256: await digest(blob), sizeBytes: blob.size, mimeType: blob.type, status: "ready",
         ...overrides.ready
+      };
+    },
+    async attachAsset(input) {
+      calls.push(["attach", input]);
+      return {
+        characterId: cloudCharacter, characterVersion: input.expectedCharacterVersion + 1,
+        slotId: input.slotId, assetLocalReferenceId: input.assetLocalReferenceId,
+        assetId: asset, attachmentStatus: "attached", operationId: input.operationId,
+        receiptId: "88888888-8888-4888-8888-888888888888",
+        ...overrides.attach
       };
     }
   };
@@ -114,10 +124,23 @@ function transfer(overrides = {}) {
 
   await assert.rejects(() => coordinator.backupCharacterMedia({
     ownerId: owner, localItems,
-    cloudByLocalId: new Map([[localCharacter, { id: cloudCharacter, source_local_id: "66666666-6666-4666-8666-666666666666" }]]),
+    cloudByLocalId: new Map([[localCharacter, { id: cloudCharacter, source_local_id: "66666666-6666-4666-8666-666666666666", version: 1, reference_data: { referenceImages: [] } }]]),
     getLocalBlob: async () => blob, mediaTransfer: transfer(), isCurrent: () => true
   }), /mapping is missing or does not match/);
   console.log("PASS cloud/local character identity mismatch is rejected");
+
+  const alreadyAttachedCloud = { id: cloudCharacter, source_local_id: localCharacter, version: 2,
+    reference_data: { referenceImages: [{ slot_id: reference, asset_local_reference_id: reference, name: "face.png", type: "image/png" }] } };
+  const retryTransfer = transfer();
+  const retry = await coordinator.backupCharacterMedia({
+    ownerId: owner, localItems, cloudByLocalId: new Map([[localCharacter, alreadyAttachedCloud]]),
+    getLocalBlob: async () => { throw new Error("already attached reference must not be read or uploaded again"); },
+    mediaTransfer: retryTransfer, isCurrent: () => true
+  });
+  assert.equal(retry.attached, 0);
+  assert.equal(retry.skippedAlreadyAttached, 1);
+  assert.equal(retryTransfer.calls.length, 0);
+  console.log("PASS retry skips an image already attached in the refreshed cloud manifest");
 
   const noRefs = await coordinator.backupCharacterMedia({
     ownerId: owner, localItems: [{ id: localCharacter, referenceImages: [] }],
