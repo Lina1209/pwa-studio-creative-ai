@@ -1141,7 +1141,41 @@ const movieHistoryStyle = document.createElement("style");
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && katiSpeechUtterance) stopKatiSpeech();
   });
-  // Populate available Russian voices and expose accessible local speech controls.
+  // Voice preferences stay on this device only; no voice setting is sent to the backend.
+  const KATI_VOICE_PREFS_KEY = "pwa-studio:kati-voice-preferences:v1";
+  const readKatiVoicePreferences = () => {
+    try {
+      const raw = window.localStorage.getItem(KATI_VOICE_PREFS_KEY);
+      const saved = raw ? JSON.parse(raw) : {};
+      return saved && typeof saved === "object" ? saved : {};
+    } catch {
+      return {};
+    }
+  };
+  const saveKatiVoicePreferences = () => {
+    try {
+      const voice = document.getElementById("katiVoiceSelect")?.value || "";
+      const rate = Number(document.getElementById("katiVoiceRate")?.value || 1);
+      const volume = Number(document.getElementById("katiVoiceVolume")?.value || 1);
+      window.localStorage.setItem(KATI_VOICE_PREFS_KEY, JSON.stringify({
+        voice,
+        rate: Math.min(1.25, Math.max(0.75, rate)),
+        volume: Math.min(1, Math.max(0, volume))
+      }));
+    } catch {
+      // Private browsing or storage restrictions must not disable speech controls.
+    }
+  };
+  const savedKatiVoicePreferences = readKatiVoicePreferences();
+  const rateControl = document.getElementById("katiVoiceRate");
+  const volumeControl = document.getElementById("katiVoiceVolume");
+  if (rateControl && Number.isFinite(Number(savedKatiVoicePreferences.rate))) {
+    rateControl.value = String(Math.min(1.25, Math.max(0.75, Number(savedKatiVoicePreferences.rate))));
+  }
+  if (volumeControl && Number.isFinite(Number(savedKatiVoicePreferences.volume))) {
+    volumeControl.value = String(Math.min(1, Math.max(0, Number(savedKatiVoicePreferences.volume))));
+  }
+  // Populate available Russian voices and restore the saved choice after browser voices load.
   const populateKatiVoices = () => {
     const select = document.getElementById("katiVoiceSelect");
     if (!select || !("speechSynthesis" in window)) return;
@@ -1149,17 +1183,24 @@ const movieHistoryStyle = document.createElement("style");
     const voices = window.speechSynthesis.getVoices().filter(voice => /^ru(-|$)/i.test(voice.lang));
     select.replaceChildren(new Option("Автоматически · русский", ""));
     voices.forEach(voice => select.add(new Option(voice.name + (voice.default ? " · по умолчанию" : ""), voice.name)));
-    if (voices.some(voice => voice.name === previous)) select.value = previous;
+    const wanted = savedKatiVoicePreferences.voice || previous;
+    if (voices.some(voice => voice.name === wanted)) select.value = wanted;
   };
   if ("speechSynthesis" in window) {
     populateKatiVoices();
     window.speechSynthesis.addEventListener?.("voiceschanged", populateKatiVoices);
   }
+  const voiceSelectControl = document.getElementById("katiVoiceSelect");
+  voiceSelectControl?.addEventListener("change", saveKatiVoicePreferences);
   const bindKatiRange = (inputId, outputId, format) => {
     const input = document.getElementById(inputId);
     const output = document.getElementById(outputId);
     if (!input || !output) return;
-    const update = () => { output.value = format(Number(input.value)); output.textContent = output.value; };
+    const update = () => {
+      output.value = format(Number(input.value));
+      output.textContent = output.value;
+      saveKatiVoicePreferences();
+    };
     input.addEventListener("input", update);
     update();
   };
