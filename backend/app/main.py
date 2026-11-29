@@ -70,12 +70,16 @@ def generation_provider_capabilities(user: StudioUser = Depends(get_current_user
 @app.post(f"{settings.api_prefix}/generation/speech/estimate")
 def estimate_speech_request(payload: SpeechEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.text)
     return estimate_speech(settings, payload.text, payload.voice, payload.style, payload.language_code)
 
 
 @app.post(f"{settings.api_prefix}/generation/speech", status_code=201)
 def create_speech_request(payload: SpeechGenerateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if user.is_anonymous:
+        raise HTTPException(status_code=403, detail="Для платной генерации речи войдите в зарегистрированный аккаунт.")
+    check_content(payload.text)
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
     return generate_and_store_speech(
