@@ -1027,6 +1027,50 @@ const movieHistoryStyle = document.createElement("style");
       if (text) text.textContent = message;
     }
   };
+  // Kati speech input: browser recognition is opt-in, transcription is NOT auto-sent.
+  const katiMicButton = $("#katiMicButton");
+  const KatiSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let katiRecognition = null;
+  if (katiMicButton) {
+    if (!KatiSpeechRecognition) {
+      katiMicButton.disabled = true;
+      katiMicButton.textContent = "🎙️ Голосовой ввод недоступен";
+      katiMicButton.title = "В этом браузере нет поддержки распознавания речи";
+    } else {
+      katiMicButton.addEventListener("click", () => {
+        if (katiRecognition) {
+          try { katiRecognition.stop(); } catch {}
+          return;
+        }
+        try {
+          const recognition = new KatiSpeechRecognition();
+          katiRecognition = recognition;
+          recognition.lang = "ru-RU";
+          recognition.continuous = false;
+          recognition.interimResults = true;
+          recognition.maxAlternatives = 1;
+          recognition.onstart = () => { katiMicButton.textContent = "■ Остановить запись"; setKatiPresence("listening", "Кати слушает · говорите"); setAssistantStatus("Говорите. Распознанный текст появится в поле сообщения, но не отправится автоматически."); };
+          recognition.onresult = event => {
+            const input = $("#assistantInput");
+            if (!input) return;
+            let finalText = "", interimText = "";
+            for (let n=event.resultIndex; n<event.results.length; n++) {
+              const chunk=event.results[n][0]?.transcript || "";
+              if (event.results[n].isFinal) finalText += chunk; else interimText += chunk;
+            }
+            if (finalText) input.value = (input.value ? input.value.trim()+" " : "")+finalText.trim();
+            if (interimText) setAssistantStatus("Распознаю: "+interimText);
+          };
+          recognition.onerror = event => { setAssistantStatus("Голосовой ввод: "+(event.error==="not-allowed"?"доступ к микрофону запрещён":event.error==="no-speech"?"не услышала речь":"ошибка распознавания")+" . Можно написать сообщение текстом."); };
+          recognition.onend = () => { katiRecognition=null; katiMicButton.textContent="🎙️ Говорить"; setKatiPresence("idle", "Кати рядом · готова общаться"); };
+          recognition.start();
+        } catch(error) {
+          katiRecognition=null; katiMicButton.textContent="🎙️ Говорить";
+          setAssistantStatus("Не удалось запустить микрофон: "+error.message);
+        }
+      });
+    }
+  }
   // Kati read-aloud: browser speech synthesis, started only after an explicit user click.
   let katiSpeechUtterance = null;
   const speakKatiReply = (content, button) => {
