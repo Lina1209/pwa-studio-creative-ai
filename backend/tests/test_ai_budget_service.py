@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services import ai_budget_service as budget
+from app.services.ai_service import AIConfigurationError
 
 
 class AIBudgetAdmissionTests(unittest.TestCase):
@@ -75,11 +76,24 @@ class AIBudgetAdmissionTests(unittest.TestCase):
         )
 
     @patch("app.services.ai_budget_service.release_ai_budget")
-    @patch("app.services.ai_budget_service.ask_ai", side_effect=RuntimeError("provider unavailable"))
+    @patch("app.services.ai_budget_service.ask_ai", side_effect=RuntimeError("provider outcome unknown"))
     @patch("app.services.ai_budget_service.reserve_ai_budget", return_value=Decimal("0.05"))
-    def test_provider_failure_releases_reservation(self, reserve, ask, release):
+    def test_uncertain_provider_failure_retains_reservation(self, reserve, ask, release):
         request_id = uuid4()
         with self.assertRaises(RuntimeError):
+            budget.execute_ai_with_budget(
+                self.settings, request_id=request_id,
+                user_id="00000000-0000-0000-0000-000000000001",
+                endpoint="chat", messages=[],
+            )
+        release.assert_not_called()
+
+    @patch("app.services.ai_budget_service.release_ai_budget")
+    @patch("app.services.ai_budget_service.ask_ai", side_effect=AIConfigurationError("missing key"))
+    @patch("app.services.ai_budget_service.reserve_ai_budget", return_value=Decimal("0.05"))
+    def test_preflight_configuration_failure_releases_reservation(self, reserve, ask, release):
+        request_id = uuid4()
+        with self.assertRaises(AIConfigurationError):
             budget.execute_ai_with_budget(
                 self.settings, request_id=request_id,
                 user_id="00000000-0000-0000-0000-000000000001",
