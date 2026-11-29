@@ -49,6 +49,23 @@ class DirectMessageRateLimitTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 429)
         self.assertEqual(raised.exception.headers["Retry-After"], "17")
 
+
+    @patch("app.services.messaging_service.httpx.post")
+    def test_rpc_server_error_fails_closed(self, post):
+        import httpx
+        request = httpx.Request("POST", "https://example.supabase.co/rest/v1/rpc/consume_direct_message_rate_limit")
+        response = httpx.Response(500, request=request)
+        post.return_value = SimpleNamespace(
+            raise_for_status=lambda: (_ for _ in ()).throw(httpx.HTTPStatusError(
+                "server error", request=request, response=response
+            ))
+        )
+
+        with self.assertRaises(HTTPException) as raised:
+            _consume_message_rate_limit(self.settings, self.sender_id)
+
+        self.assertEqual(raised.exception.status_code, 503)
+
     @patch("app.services.messaging_service.httpx.post")
     def test_rpc_unavailable_fails_closed(self, post):
         import httpx
