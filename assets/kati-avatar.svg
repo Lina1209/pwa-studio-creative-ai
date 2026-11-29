@@ -8,6 +8,7 @@
  <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#65c9b5"/><stop offset="1" stop-color="#176b70"/></linearGradient>
  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
 </defs>
+<style>@media (prefers-reduced-motion: reduce){#kati-blink-lids animate,#kati-speaking-mouth animate{display:none}}</style>
 <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
 <path d="M100 512c12-91 68-144 156-144s144 53 156 144" fill="#132f45" opacity=".35" filter="url(#shadow)"/>
@@ -34,6 +35,13 @@
 <ellipse cx="212" cy="262" rx="11" ry="16" fill="#5c927b"/><ellipse cx="300" cy="262" rx="11" ry="16" fill="#5c927b"/>
 <circle cx="214" cy="263" r="6" fill="#273c3a"/><circle cx="302" cy="263" r="6" fill="#273c3a"/>
 <circle cx="218" cy="255" r="5" fill="#fff"/><circle cx="306" cy="255" r="5" fill="#fff"/>
+<!-- Soft eyelids: a natural blink, independent of the surrounding page CSS -->
+<g id="kati-blink-lids" opacity="0">
+ <path d="M188 259q22-22 44 0q-22 20-44 0z" fill="#e9b99d"/>
+ <path d="M280 259q22-22 44 0q-22 20-44 0z" fill="#e9b99d"/>
+ <path d="M188 259q22-22 44 0M280 259q22-22 44 0" fill="none" stroke="#85452f" stroke-width="5" stroke-linecap="round"/>
+ <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.46;.47;.48;1" dur="5.8s" repeatCount="indefinite"/>
+</g>
 <!-- nose and cheeks -->
 <path d="M255 264q-8 28 2 31" fill="none" stroke="#c98770" stroke-width="4" stroke-linecap="round"/>
 <ellipse cx="190" cy="294" rx="27" ry="13" fill="#e98f83" opacity=".25"/><ellipse cx="322" cy="294" rx="27" ry="13" fill="#e98f83" opacity=".25"/>
@@ -41,6 +49,10 @@
 <g fill="#ad654b" opacity=".85"><circle cx="177" cy="286" r="3"/><circle cx="190" cy="279" r="2.5"/><circle cx="202" cy="291" r="2.6"/><circle cx="215" cy="284" r="2"/><circle cx="297" cy="284" r="2"/><circle cx="310" cy="291" r="2.7"/><circle cx="324" cy="279" r="2.5"/><circle cx="337" cy="287" r="3"/><circle cx="240" cy="308" r="2"/><circle cx="271" cy="310" r="2"/></g>
 <!-- smile -->
 <path d="M224 329q32 31 64 0" fill="#a84f4b" stroke="#9c4a42" stroke-width="4" stroke-linecap="round"/><path d="M235 330q21 13 42 0" fill="none" stroke="#fff2e6" stroke-width="5" stroke-linecap="round"/>
+<!-- Speech mouth overlay reserved for future audio-driven viseme control -->
+<path id="kati-speaking-mouth" d="M235 330q21 19 42 0q-2 19-21 19q-19 0-21-19z" fill="#8f3941" opacity="0">
+ <animate attributeName="opacity" values="0;.65;0" dur=".32s" repeatCount="indefinite"/>
+</path>
 <!-- hair side locks -->
 <path d="M151 211c-25 54-17 129 2 177 20 41 43 52 58 42-29-40-37-90-33-145zM357 205c25 59 16 137-6 181-18 36-40 49-55 41 30-40 39-91 34-145z" fill="url(#hair)"/>
 <!-- signature star pin -->
