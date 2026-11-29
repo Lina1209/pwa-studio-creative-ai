@@ -51,6 +51,18 @@ def _decode_audio(encoded: object, mime_type: object = "audio/wav") -> tuple[byt
 def _audio_part(payload: dict) -> tuple[bytes, str]:
     """Extract audio from the Gemini Interactions REST response.
 
+    The REST API's documented single-response field is output_audio.data.
+    Some streamed/step-shaped responses expose the same payload under steps.
+    """
+    direct_audio = payload.get("output_audio")
+    if isinstance(direct_audio, dict):
+        return _decode_audio(
+            direct_audio.get("data"),
+            direct_audio.get("mime_type") or direct_audio.get("mimeType") or "audio/wav",
+        )
+
+    """Extract audio from the Gemini Interactions REST response.
+
     The Interactions API returns audio in steps[].content[] items with type
     "audio" and base64 data. The candidates/inlineData shape belongs to the
     older generateContent API and is retained only as a defensive fallback.
