@@ -10,8 +10,10 @@
 </defs>
 <style>@media (prefers-reduced-motion: reduce){#kati-blink-lids{display:none}}@keyframes kati-mouth-talk{0%,100%{transform:scaleY(.72)}50%{transform:scaleY(1.12)}}
 #kati-speaking-mouth{transform-box:fill-box;transform-origin:center;}
-.is-speaking #kati-speaking-mouth{opacity:1!important;animation:kati-mouth-talk .18s ease-in-out infinite alternate;}
+.is-speaking #kati-speaking-mouth{opacity:1!important;transform:scaleY(.78);}
 .is-speaking #kati-smile{opacity:.22;}
+.speech-beat #kati-speaking-mouth{animation:kati-mouth-talk .16s ease-out 1;}
+@media(prefers-reduced-motion:reduce){.speech-beat #kati-speaking-mouth{animation:none!important}}
 </style>
 <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#e5b77c" stroke-opacity=".45" stroke-width="2"/>
