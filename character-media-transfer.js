@@ -40,6 +40,55 @@
       if(!asset||!UUID.test(asset.id||"")||asset.character_id!==characterId||asset.local_reference_id!==localReferenceId||asset.file_type!==blob.type||asset.size_bytes!==blob.size||!["pending_upload","object_uploaded","ready"].includes(asset.status)||!["pending","complete"].includes(data.verification))fail("Server did not confirm the exact uploaded image.");
       return Object.freeze({assetId:asset.id,characterId,localReferenceId,status:asset.status,verification:data.verification,sha256:digest,sizeBytes:blob.size,mimeType:blob.type});
     };
+    const attachAsset=async({characterId,expectedCharacterVersion,slotId,assetLocalReferenceId,operationId,expectedSha256,expectedSizeBytes,expectedMimeType,displayName}={})=>{
+      const ctx=capture();
+      const localKey=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(-[a-z0-9_-]{8,80})?$/;
+      if(typeof characterId!=="string"||!UUID.test(characterId)||
+         !Number.isSafeInteger(expectedCharacterVersion)||expectedCharacterVersion<1||
+         typeof slotId!=="string"||!localKey.test(slotId)||
+         typeof assetLocalReferenceId!=="string"||!localKey.test(assetLocalReferenceId)||
+         typeof operationId!=="string"||!UUID.test(operationId)||
+         !/^[a-f0-9]{64}$/.test(expectedSha256||"")||
+         !Number.isSafeInteger(expectedSizeBytes)||expectedSizeBytes<1||expectedSizeBytes>MAX_BYTES||
+         !MIME.has(expectedMimeType)||typeof displayName!=="string"||!displayName.trim()||displayName.length>120)
+        fail("Atomic cloud attachment descriptor is invalid.");
+      const response=await request("/api/characters/"+encodeURIComponent(characterId)+"/references/attach",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          expected_character_version:expectedCharacterVersion,
+          slot_id:slotId,
+          asset_local_reference_id:assetLocalReferenceId,
+          operation_id:operationId,
+          expected_sha256:expectedSha256,
+          expected_size_bytes:expectedSizeBytes,
+          expected_file_type:expectedMimeType,
+          display_name:displayName.trim()
+        })
+      },ctx);
+      if(!response.ok){
+        if(response.status===409)fail("Облачный паспорт изменился на другом устройстве. Обновите список и повторите копирование.");
+        if(response.status===404)fail("Облачный паспорт или проверенное изображение не найдено.");
+        fail("Сервер не подтвердил атомарное прикрепление изображения (HTTP "+response.status+").");
+      }
+      let data;try{data=await response.json();}catch{fail("Ответ операции прикрепления повреждён.");}
+      assertCurrent(ctx);
+      if(!data||data.character_id!==characterId||data.character_version!==expectedCharacterVersion+1||
+         data.slot_id!==slotId||data.asset_local_reference_id!==assetLocalReferenceId||
+         !UUID.test(data.asset_id||"")||data.attachment_status!=="attached"||
+         data.operation_id!==operationId||!UUID.test(data.receipt_id||""))
+        fail("Сервер вернул несогласованное подтверждение прикрепления.");
+      return Object.freeze({
+        characterId,
+        characterVersion:data.character_version,
+        slotId,
+        assetLocalReferenceId,
+        assetId:data.asset_id,
+        attachmentStatus:"attached",
+        operationId,
+        receiptId:data.receipt_id
+      });
+    };
     const waitForReady=async({characterId,assetId,localReferenceId,expectedSha256,expectedSizeBytes,expectedMimeType,timeoutMs=30000,pollIntervalMs=1000}={})=>{
       const ctx=capture();
       if(typeof characterId!=="string"||!UUID.test(characterId)||typeof assetId!=="string"||!UUID.test(assetId)||typeof localReferenceId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(-[a-z0-9_-]{8,80})?$/i.test(localReferenceId)||!/^[a-f0-9]{64}$/i.test(expectedSha256||"")||!Number.isSafeInteger(expectedSizeBytes)||expectedSizeBytes<1||expectedSizeBytes>MAX_BYTES||!MIME.has(expectedMimeType)||!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000||!Number.isSafeInteger(pollIntervalMs)||pollIntervalMs<100||pollIntervalMs>5000)fail("Cloud verification descriptor is invalid.");
@@ -68,7 +117,7 @@
         assertCurrent(ctx);
       }
     };
-    return Object.freeze({downloadAsset,uploadAsset,waitForReady});
+    return Object.freeze({downloadAsset,uploadAsset,waitForReady,attachAsset});
   }
   globalThis.PWACharacterMediaTransfer=Object.freeze({createCharacterMediaTransferAdapter});
 })();
