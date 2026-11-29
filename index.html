@@ -203,6 +203,15 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <section class="panel saved-images-panel" aria-labelledby="savedImagesHeading">
     <div class="result-head"><div><b id="savedImagesHeading">Мои изображения</b><p class="helper-text">Личная галерея сохранённых генераций. Доступна только после входа в ваш аккаунт.</p></div><button class="secondary-button" id="refreshSavedImages" type="button">↻ Обновить</button></div>
     <p id="savedImagesStatus" class="helper-text" role="status" aria-live="polite">Загрузка личной галереи…</p>\n    <label class="helper-text" for="savedImagesFilter">Показать: <select id="savedImagesFilter"><option value="all">Все изображения</option><option value="favorites">Избранное ★</option></select></label>
+    <div class="image-collections-tools">
+      <form id="imageCollectionForm" class="inline-form">
+        <label for="imageCollectionName">Новая коллекция</label>
+        <input id="imageCollectionName" name="name" maxlength="60" placeholder="Например, Персонажи" required>
+        <button class="secondary-button" type="submit">＋ Создать</button>
+      </form>
+      <p id="imageCollectionsStatus" class="helper-text" role="status" aria-live="polite">Личные коллекции загружаются…</p>
+      <div id="imageCollectionsList" class="image-collections-list"></div>
+    </div>
     <div id="savedImagesGrid" class="saved-images-grid"><p class="helper-text">Загружаем изображения…</p></div>
   </section>
   <div class="generation-layout video-generation-layout">
