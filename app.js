@@ -1020,9 +1020,14 @@ const movieHistoryStyle = document.createElement("style");
   const setKatiPresence = (state, message) => {
     const stage = document.querySelector(".kati-stage");
     const label = $("#katiStateLabel");
-    if (stage) stage.dataset.katiState = state;
+    if (stage) {
+      stage.dataset.katiState = state;
+      stage.setAttribute("aria-label", "Кати: " + message);
+    }
+    const modeLabel = $(".kati-mode-current");
+    if (modeLabel) modeLabel.textContent = ({ listening:"🎙️ Кати слушает", thinking:"✧ Кати думает", answering:"✦ Кати ответила", speaking:"🔊 Кати говорит", idle:"Текстовый режим активен" })[state] || "Кати рядом";
     if (label) {
-      label.classList.toggle("is-busy", state === "thinking");
+      label.classList.toggle("is-busy", state === "thinking" || state === "listening" || state === "speaking");
       const text = label.querySelector("span:last-child");
       if (text) text.textContent = message;
     }
@@ -1065,7 +1070,7 @@ const movieHistoryStyle = document.createElement("style");
             katiMicButton.textContent = "■ Остановить запись";
             katiMicButton.setAttribute("aria-pressed", "true");
             setKatiPresence("listening", "Кати слушает · говорите");
-            setAssistantStatus("Говорите. Распознанный текст появится в поле сообщения, но не отправится автоматически.");
+            setAssistantStatus(katiVoiceAutoSend?.checked ? "Говорите. После одной реплики распознавание завершится и сообщение отправится." : "Говорите. Распознанный текст появится в поле сообщения для проверки.");
           };
           recognition.onresult = event => {
             const input = $("#assistantInput");
