@@ -2455,6 +2455,12 @@ const movieHistoryStyle = document.createElement("style");
       if (imageQuoteBox) imageQuoteBox.textContent = message;
     };
     imageGenerationForm.addEventListener("submit", event => event.preventDefault());
+    $("#useKatiAvatarPrompt")?.addEventListener("click", () => {
+      if (imagePromptInput) {
+        imagePromptInput.value = "Создай фирменный портрет вымышленного персонажа Кати — узнаваемой доброжелательной помощницы нашей творческой AI-студии. Молодая взрослая девушка с длинными медно-рыжими волосами, лёгкими естественными веснушками, выразительными серо-зелёными глазами и тёплой открытой улыбкой. Современный творческий образ: элегантная одежда в глубоких сливовых, лавандовых и мягких бирюзовых оттенках, небольшая звёздная деталь как знак студии. Кадр по плечи, взгляд в камеру, мягкий кинематографичный свет, чистый стильный фон с деликатными световыми частицами, премиальная стилизованная 3D-анимация, выразительное лицо, естественные пропорции, высокая детализация. Персонаж оригинальный, не копировать известных людей или существующих героев. Без текста, логотипов и водяных знаков.";
+        imagePromptInput.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+    });
     imagePromptInput?.addEventListener("input", () => resetImageQuote());
     ["imageStyle", "imageAspect", "imageSize"].forEach(id => $("#" + id)?.addEventListener("change", () => resetImageQuote()));
     imageConsent?.addEventListener("change", () => {
