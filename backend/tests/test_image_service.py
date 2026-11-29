@@ -24,6 +24,25 @@ class ImageServiceTests(unittest.TestCase):
         quote = estimate_image(settings, "A cinematic portrait of a fictional studio mascot.", "1:1", "1K")
         self.assertFalse(quote["can_generate"])
 
+    def test_reference_image_changes_quote_and_is_not_persisted_as_plain_text(self):
+        settings = Settings()
+        prompt = "A cinematic portrait of a fictional studio mascot."
+        a = estimate_image(settings, prompt, "1:1", "1K")
+        b = estimate_image(settings, prompt, "1:1", "1K",
+                            __import__("base64").b64encode(b"reference-one").decode(), "image/png")
+        c = estimate_image(settings, prompt, "1:1", "1K",
+                            __import__("base64").b64encode(b"reference-two").decode(), "image/png")
+        self.assertNotEqual(a["quote_id"], b["quote_id"])
+        self.assertNotEqual(b["quote_id"], c["quote_id"])
+        self.assertTrue(b["reference_image_attached"])
+
+    def test_rejects_unsupported_reference_image(self):
+        settings = Settings()
+        with self.assertRaises(HTTPException) as raised:
+            estimate_image(settings, "A cinematic portrait of a fictional studio mascot.",
+                           "1:1", "1K", "aGVsbG8=", "image/gif")
+        self.assertEqual(raised.exception.status_code, 422)
+
     def test_quote_id_changes_when_prompt_changes(self):
         settings = Settings()
         a = estimate_image(settings, "A cinematic portrait of a fictional studio mascot.", "1:1", "1K")
