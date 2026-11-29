@@ -989,7 +989,7 @@ const movieHistoryStyle = document.createElement("style");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
     text.className = "assistant-message-content";
-    text.textContent = (role === "user" ? "Вы: " : "Studio AI: ") + content;
+    text.textContent = (role === "user" ? "Вы: " : "Китти: ") + content;
     bubble.appendChild(text);
     if (role !== "user") {
       const copy = document.createElement("button");
