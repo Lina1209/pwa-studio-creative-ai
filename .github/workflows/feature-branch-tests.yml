@@ -39,6 +39,7 @@ jobs:
           bash -n supabase/tests/0018_0019_media_upload_cleanup_cross_worker_race.sh
           bash -n supabase/tests/0019_media_cleanup_batch_race.sh
           bash -n supabase/tests/0028_character_reference_atomic_attach_race.sh
+          bash -n supabase/tests/0028_character_reference_attach_cleanup_race.sh
 
   media-cleanup-postgres-integration:
     runs-on: ubuntu-latest
@@ -170,6 +171,8 @@ jobs:
             -f supabase/tests/0028_character_reference_atomic_attach.sql
       - name: Race concurrent atomic character reference attachments (disposable PostgreSQL only)
         run: bash supabase/tests/0028_character_reference_atomic_attach_race.sh
+      - name: Race atomic attachment against character cleanup intent (disposable PostgreSQL only)
+        run: bash supabase/tests/0028_character_reference_attach_cleanup_race.sh
       - name: Verify cross-scope media cleanup uniqueness fence (disposable PostgreSQL only)
         run: |
           psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
