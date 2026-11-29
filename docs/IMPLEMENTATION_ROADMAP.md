@@ -151,3 +151,11 @@ Done when: users can chat safely, moderation is enforced server-side, and admin 
 ## Platform rules and moderation
 
 The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md](./ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md), including policy taxonomy, layered filters, enforcement ladder, temporary/permanent bans, appeals, audit logging, and privacy requirements. These capabilities are planned and must be enforced server-side; frontend-only filters or hidden buttons do not count as security.
+
+
+### Gemini speech adapter preparation (2026-11-29)
+
+- Added server-only `GEMINI_API_KEY` and `GEMINI_TTS_MODEL` settings; no credential value is committed or exposed to the browser.
+- Added an isolated Gemini TTS adapter that validates transcript length, voice/language inputs, provider response shape and audio MIME type. It is not wired to a public endpoint or worker, so no user request can trigger a paid provider call yet.
+- Added unit tests for audio extraction, invalid responses, missing credentials, transcript limits and the request contract, plus a GitHub Actions backend test workflow.
+- Next gate: obtain verified server-side Gemini API access, then implement cost estimate → explicit confirmation → worker dispatch → private audio asset → usage metering. Do not infer API access from a consumer subscription.
