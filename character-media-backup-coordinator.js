@@ -59,6 +59,28 @@
       if (refs.length > 6) fail("A character contains more than six local references.");
       if (!refs.length) { skippedWithoutLocalReferences++; continue; }
 
+      // Preflight the complete resulting manifest before uploading any bytes.
+      // The database transaction allows at most six total reference slots.
+      const plannedSlots = new Set(), plannedAssets = new Set();
+      for (const ref of refs) {
+        const slot = ref?.slotId ?? ref?.slot_id ?? ref?.id;
+        const assetIdentity = ref?.assetLocalReferenceId ?? ref?.asset_local_reference_id ?? ref?.id;
+        if (typeof slot !== "string" || !LOCAL_REFERENCE.test(slot) ||
+            typeof assetIdentity !== "string" || !LOCAL_REFERENCE.test(assetIdentity))
+          fail("Local reference identity is invalid.");
+        if (plannedSlots.has(slot) || plannedAssets.has(assetIdentity))
+          fail("Local reference slots or immutable asset identities are duplicated.");
+        plannedSlots.add(slot); plannedAssets.add(assetIdentity);
+        if (attachedBySlot.has(slot)) {
+          if (attachedBySlot.get(slot) !== assetIdentity) fail("Cloud reference slot is already bound to a different immutable asset.");
+          continue;
+        }
+        if (attachedAssets.has(assetIdentity)) fail("Cloud immutable asset identity is already attached to another slot.");
+      }
+      const additionsCount = [...plannedSlots].filter(slot => !attachedBySlot.has(slot)).length;
+      if (existingManifest.length + additionsCount > 6)
+        fail("Character reference limit is six images; no cloud upload was started.");
+
       const seenLocalIds = new Set();
       const seenSlots = new Set();
       const seenAssetIdentities = new Set();
