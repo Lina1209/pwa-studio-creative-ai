@@ -27,16 +27,16 @@ def generation_capabilities(settings: Settings) -> dict:
         {"id": "render", "label": "Сборка и рендер", "job_kind": "render", "status": "provider_not_configured"},
     ]
     return {
-        "execution_enabled": speech_configured,
+        "execution_enabled": speech_configured or image_configured,
         "music_execution_enabled": music_configured,
         "image_execution_enabled": image_configured,
-        "provider_adapters_configured": speech_configured,
+        "provider_adapters_configured": speech_configured or image_configured,
         "music_provider": "Google Lyria" if music_configured else None,
         "image_provider": "Google Gemini Nano Banana 2" if image_configured else None,
         "message": (
-            "Провайдеры Google Speech и Lyria настроены по переменным сервера; реальный доступ проверяется только при запросе."
+            "Провайдеры Google Speech, Lyria и Nano Banana настроены по переменным сервера; реальный доступ проверяется только при запросе."
             if speech_configured else
-            "Генераторы речи и музыки ждут серверный ключ Gemini, подтверждённый платный API-уровень и личное хранилище Supabase."
+            "Генераторы речи, музыки и изображений ждут серверный ключ Gemini, подтверждённый платный API-уровень и личное хранилище Supabase."
         ),
         "studios": studios,
     }
