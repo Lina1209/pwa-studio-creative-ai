@@ -9,6 +9,15 @@
   const supabaseClient = window.supabase && supabaseConfig.url && supabaseConfig.publishableKey
     ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.publishableKey)
     : null;
+  // Guest identity is isolated from the user's normal account and exists only in this tab.
+  // Supabase Anonymous Sign-Ins must be enabled in the project Auth settings.
+  const guestSupabaseClient = window.supabase && supabaseConfig.url && supabaseConfig.publishableKey
+    ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.publishableKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      })
+    : null;
+  let guestSession = null;
+  let guestChatHistory = [];
   let authSession = null;
   let authContextVersion = 0;
   let activeAssistantConversationId = null;
@@ -255,8 +264,9 @@ const movieHistoryStyle = document.createElement("style");
   const apiRequest = async (path, options = {}) => {
     const base = getApiBase();
     if (!base) throw new Error("Сначала укажите адрес развёрнутого backend API в разделе «Настройки».");
-    const token = authSession?.access_token;
-    const response = await fetch(base + path, { ...options, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(options.headers || {}) } });
+    const { authToken, ...requestOptions } = options;
+    const token = authToken || authSession?.access_token;
+    const response = await fetch(base + path, { ...requestOptions, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(requestOptions.headers || {}) } });
     let data = {};
     try { data = await response.json(); } catch {}
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
@@ -1119,10 +1129,64 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  $("#assistantGuestStart")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    if (authSession?.user) {
+      setAssistantStatus("Вы уже вошли в аккаунт. Ваши диалоги сохраняются в личной истории.");
+      return;
+    }
+    if (!guestSupabaseClient) {
+      setAssistantStatus("Гостевой режим недоступен: проверьте настройки Supabase.");
+      return;
+    }
+    button.disabled = true;
+    setAssistantStatus("Создаём временную защищённую гостевую сессию…");
+    try {
+      const { data, error } = await guestSupabaseClient.auth.signInAnonymously();
+      if (error) throw error;
+      if (!data?.session?.access_token) throw new Error("Supabase не вернул гостевую сессию.");
+      guestSession = data.session;
+      guestChatHistory = [];
+      activeAssistantConversationId = null;
+      clearAssistantMessages();
+      if (assistantHistoryList) assistantHistoryList.replaceChildren();
+      setAssistantStatus("Гостевой режим активен. Диалог временный и будет доступен только в этой вкладке.");
+      $("#assistantInput").focus();
+    } catch (error) {
+      const message = /anonymous|disabled|not enabled/i.test(error.message)
+        ? "Гостевые входы пока не включены в Supabase. Включите Authentication → Providers → Anonymous, затем повторите попытку."
+        : "Не удалось открыть гостевой режим: " + error.message;
+      setAssistantStatus(message);
+    } finally { button.disabled = false; }
+  });
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
-    if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы продолжить общение с Кати."); return; }
+    if (!authSession?.user) {
+      if (!guestSession?.access_token) {
+        setAssistantStatus("Для разговора без регистрации нажмите «Начать гостевой разговор».");
+        return;
+      }
+      const guestButton = $("#assistantForm button");
+      guestButton.disabled = true; input.disabled = true; input.value = "";
+      try {
+        renderAssistantMessage("user", value);
+        const result = await apiRequest("/api/chat", {
+          method: "POST",
+          authToken: guestSession.access_token,
+          body: JSON.stringify({ message: value, history: guestChatHistory.slice(-20) })
+        });
+        guestChatHistory.push({ role: "user", content: value }, { role: "assistant", content: result.reply });
+        guestChatHistory = guestChatHistory.slice(-20);
+        renderAssistantMessage("assistant", result.reply);
+        setAssistantStatus("Гостевой диалог активен · история хранится только в памяти этой вкладки.");
+      } catch (error) {
+        setAssistantStatus("Кати не смогла ответить: " + error.message);
+      } finally {
+        guestButton.disabled = false; input.disabled = false; input.focus();
+      }
+      return;
+    }
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
