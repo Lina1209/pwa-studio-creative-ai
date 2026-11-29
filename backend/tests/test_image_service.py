@@ -66,7 +66,8 @@ class ImageServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             generate_and_store_image(settings, "00000000-0000-0000-0000-000000000001",
                                      prompt="A cinematic portrait of a fictional studio mascot.",
-                                     aspect_ratio="1:1", image_size="1K", quote_id=quote["quote_id"])
+                                     aspect_ratio="1:1", image_size="1K", quote_id=quote["quote_id"],
+                                     quote_nonce=quote["quote_nonce"])
         self.assertEqual(raised.exception.status_code, 429)
         self.assertEqual(rest.call_args_list[-1].args[1], "POST")
         create_job.assert_not_called()
@@ -80,7 +81,8 @@ class ImageServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             generate_and_store_image(settings, "00000000-0000-0000-0000-000000000001",
                                      prompt="A cinematic portrait of a fictional studio mascot.",
-                                     aspect_ratio="1:1", image_size="1K", quote_id=quote["quote_id"])
+                                     aspect_ratio="1:1", image_size="1K", quote_id=quote["quote_id"],
+                                     quote_nonce=quote["quote_nonce"])
         self.assertEqual(raised.exception.status_code, 409)
         create_job.assert_not_called()
 
