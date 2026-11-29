@@ -1,12 +1,11 @@
 """Authenticated atomic character-reference attach route tests."""
 import unittest
 from unittest.mock import patch
-from uuid import uuid4
-
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.core.config import Settings
 from app.services.auth import StudioUser, get_current_user, get_platform_active_user
 
 OWNER = "11111111-1111-4111-8111-111111111111"
@@ -117,7 +116,8 @@ class CharacterReferenceAttachRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         attach.assert_not_called()
 
-    def test_missing_authentication_is_rejected(self):
+    @patch("app.services.auth.get_settings", return_value=Settings(supabase_url="https://auth.example.test"))
+    def test_missing_authentication_is_rejected(self, get_settings):
         app.dependency_overrides.clear()
         response = self.client.post(
             f"/api/characters/{CHARACTER}/references/attach",
