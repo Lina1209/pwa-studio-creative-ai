@@ -2605,6 +2605,9 @@ const movieHistoryStyle = document.createElement("style");
     let imageCollections = [];
     let activeCollectionId = null;
     let activeCollectionImages = null;
+    let imageVersionGroups = [];
+    let activeVersionGroupId = null;
+    let activeVersionImages = null;
     const collectionsStatus = $("#imageCollectionsStatus");
     const collectionsList = $("#imageCollectionsList");
     const renderImageCollections = () => {
@@ -2690,6 +2693,42 @@ const movieHistoryStyle = document.createElement("style");
         if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось загрузить коллекции.";
       }
     };
+    const versionGroupsList = $("#imageVersionGroupsList");
+    const renderImageVersionGroups = () => {
+      if (!versionGroupsList) return;
+      versionGroupsList.replaceChildren();
+      imageVersionGroups.forEach(group => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "image-collection-chip";
+        button.textContent = group.title + " · " + group.version_count + " вер.";
+        button.setAttribute("aria-pressed", String(activeVersionGroupId === group.id));
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            activeVersionGroupId = group.id;
+            activeCollectionId = null;
+            activeCollectionImages = null;
+            activeVersionImages = await apiRequest("/api/media/image-version-groups/" + encodeURIComponent(group.id) + "/versions");
+            if (collectionsStatus) collectionsStatus.textContent = "История «" + group.title + "»: " + activeVersionImages.length + " версий.";
+            renderImageVersionGroups();
+            renderSavedImages();
+          } catch (error) {
+            if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось открыть историю.";
+          } finally { button.disabled = false; }
+        });
+        versionGroupsList.append(button);
+      });
+    };
+    const loadImageVersionGroups = async () => {
+      if (!authSession?.access_token) return;
+      try {
+        imageVersionGroups = await apiRequest("/api/media/image-version-groups");
+        renderImageVersionGroups();
+      } catch (error) {
+        if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось загрузить историю работ.";
+      }
+    };
     $("#imageCollectionForm")?.addEventListener("submit", async event => {
       event.preventDefault();
       const input = $("#imageCollectionName");
@@ -2707,16 +2746,20 @@ const movieHistoryStyle = document.createElement("style");
 
     const renderSavedImages = () => {
       if (!savedImagesGrid) return;
-      const visible = activeCollectionId
-        ? (activeCollectionImages || [])
-        : (savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache);
+      const visible = activeVersionGroupId
+        ? (activeVersionImages || [])
+        : (activeCollectionId
+          ? (activeCollectionImages || [])
+          : (savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache));
       savedImagesGrid.replaceChildren();
       if (!visible.length) {
-        savedImagesGrid.textContent = activeCollectionId
-          ? "В этой коллекции пока нет изображений. Добавьте их из общей галереи."
-          : (savedImagesMode === "favorites"
-            ? "В избранном пока пусто. Нажмите ☆ на понравившемся изображении."
-            : "Пока здесь пусто. Создайте первое изображение — оно появится в этой галерее.");
+        savedImagesGrid.textContent = activeVersionGroupId
+          ? "В этой истории пока нет доступных версий."
+          : (activeCollectionId
+            ? "В этой коллекции пока нет изображений. Добавьте их из общей галереи."
+            : (savedImagesMode === "favorites"
+              ? "В избранном пока пусто. Нажмите ☆ на понравившемся изображении."
+              : "Пока здесь пусто. Создайте первое изображение — оно появится в этой галерее."));
         return;
       }
       visible.forEach(asset => {
@@ -2762,6 +2805,75 @@ const movieHistoryStyle = document.createElement("style");
         link.textContent = "Открыть / скачать";
         card.append(img, details);
         details.append(title, meta, favorite, link);
+        const versionTools = document.createElement("div");
+        versionTools.className = "image-version-tools";
+        const createHistory = document.createElement("button");
+        createHistory.type = "button";
+        createHistory.className = "secondary-button";
+        createHistory.textContent = "＋ Начать историю этой работы";
+        createHistory.addEventListener("click", async () => {
+          const suggested = (asset.prompt || "Моя творческая работа").trim().slice(0, 80);
+          const titleText = window.prompt("Название истории", suggested);
+          if (!titleText || !titleText.trim()) return;
+          createHistory.disabled = true;
+          try {
+            const created = await apiRequest("/api/media/image-version-groups", {
+              method: "POST", body: JSON.stringify({asset_id: asset.id, title: titleText.trim()})
+            });
+            await loadImageVersionGroups();
+            if (collectionsStatus) collectionsStatus.textContent = "История создана. Исходное изображение сохранено как версия 1.";
+            activeVersionGroupId = created.id;
+            activeVersionImages = await apiRequest("/api/media/image-version-groups/" + encodeURIComponent(created.id) + "/versions");
+            renderImageVersionGroups();
+            renderSavedImages();
+          } catch (error) {
+            if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось создать историю.";
+          } finally { createHistory.disabled = false; }
+        });
+        const versionSelect = document.createElement("select");
+        versionSelect.setAttribute("aria-label", "Выбрать историю для добавления варианта");
+        const versionPlaceholder = document.createElement("option");
+        versionPlaceholder.value = "";
+        versionPlaceholder.textContent = imageVersionGroups.length ? "Добавить в историю как вариант…" : "Сначала начните историю";
+        versionSelect.append(versionPlaceholder);
+        imageVersionGroups.forEach(group => {
+          const option = document.createElement("option");
+          option.value = group.id;
+          option.textContent = group.title;
+          versionSelect.append(option);
+        });
+        const addVersion = document.createElement("button");
+        addVersion.type = "button";
+        addVersion.className = "secondary-button";
+        addVersion.textContent = "Добавить как новую версию";
+        addVersion.disabled = !imageVersionGroups.length;
+        addVersion.addEventListener("click", async () => {
+          if (!versionSelect.value) return;
+          const group = imageVersionGroups.find(item => item.id === versionSelect.value);
+          const label = window.prompt("Название варианта (необязательно)", "Новый вариант");
+          if (label === null) return;
+          addVersion.disabled = true;
+          try {
+            await apiRequest("/api/media/image-version-groups/" + encodeURIComponent(versionSelect.value) + "/versions", {
+              method: "POST", body: JSON.stringify({asset_id: asset.id, label})
+            });
+            await loadImageVersionGroups();
+            if (activeVersionGroupId === versionSelect.value) {
+              activeVersionImages = await apiRequest("/api/media/image-version-groups/" + encodeURIComponent(versionSelect.value) + "/versions");
+              renderSavedImages();
+            }
+            if (collectionsStatus) collectionsStatus.textContent = "Изображение добавлено в историю «" + (group?.title || "") + "». Оригинал не изменён.";
+          } catch (error) {
+            if (collectionsStatus) collectionsStatus.textContent = error.message || "Не удалось добавить версию.";
+          } finally { addVersion.disabled = false; }
+        });
+        versionTools.append(createHistory, versionSelect, addVersion);
+        details.append(versionTools);
+        if (activeVersionGroupId) {
+          const versionLabel = document.createElement("small");
+          versionLabel.textContent = "Версия " + (asset.version_number || "") + (asset.label ? " · " + asset.label : "");
+          details.append(versionLabel);
+        }
         if (activeCollectionId) {
           const remove = document.createElement("button");
           remove.type = "button";
@@ -2800,6 +2912,7 @@ const movieHistoryStyle = document.createElement("style");
         renderSavedImages();
         if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + savedImagesCache.length + ". Защищённые ссылки действуют 30 минут.";
         await loadImageCollections();
+        await loadImageVersionGroups();
       } catch (error) {
         savedImagesGrid.textContent = error.message || "Не удалось загрузить галерею.";
         if (savedImagesStatus) savedImagesStatus.textContent = "Попробуйте обновить галерею.";
@@ -2808,6 +2921,8 @@ const movieHistoryStyle = document.createElement("style");
     savedImagesFilter?.addEventListener("change", () => {
       activeCollectionId = null;
       activeCollectionImages = null;
+      activeVersionGroupId = null;
+      activeVersionImages = null;
       savedImagesMode = savedImagesFilter.value === "favorites" ? "favorites" : "all";
       renderSavedImages();
     });
