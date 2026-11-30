@@ -39,7 +39,7 @@ The unique media metadata index and unique job result reference add database-lev
 
 ## Orphan cleanup queue
 
-`generation_media_cleanup_jobs` stores exact owner-prefixed object paths when immediate Storage compensation fails. `enqueue_generation_media_cleanup` validates the fixed generated-path format, owner binding and safe reason code, and is idempotent per object path. The table and function are service-role-only.
+`generation_media_cleanup_jobs` stores exact owner-prefixed object paths when immediate Storage compensation fails. `enqueue_generation_media_cleanup` validates the fixed generated-path format, owner binding and safe reason code, and is idempotent per object path. It refuses to enqueue a path already referenced by a canonical media row. The table and function are service-role-only.
 
 This proposal intentionally does not add the cleanup worker/claim lease protocol. Until that worker is implemented, the queue records orphans durably but does not delete them automatically.
 
@@ -54,6 +54,7 @@ The PostgreSQL 17 workflow now builds a disposable fixture matching the live leg
 - cross-owner object path rejection;
 - provider/user filename spoof rejection;
 - idempotent exact-object cleanup enqueue;
+- cleanup enqueue refusal when the object is already referenced by a canonical media row;
 - unsafe cleanup path rejection;
 - browser-role denial and service-role-only access.
 
