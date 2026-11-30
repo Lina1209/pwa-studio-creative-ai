@@ -32,7 +32,7 @@ begin
 end $$;
 SQL
 
-OWN_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | tail -n 2 | head -n 1)"
+OWN_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | tail -n 1)"
 OTHER_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | tail -n 2 | head -n 1)"
 [[ "$OWN_COUNT" == "1" ]] || { echo "Owner should read one row, got $OWN_COUNT"; exit 1; }
 [[ "$OTHER_COUNT" == "0" ]] || { echo "Other user should read zero rows, got $OTHER_COUNT"; exit 1; }
