@@ -356,3 +356,67 @@ Existing unit tests and PR CI can validate service logic with mocked HTTP/REST r
 6. Only after evidence is recorded, propose a reviewed PR sequence for merge; production migration/deployment remains a separate approval gate.
 
 No image, character, collection, version, Storage object or user creative asset was deleted or modified during this audit.
+
+
+## Cross-studio architecture, project persistence and finance integration — focused audit (2026-11-30)
+
+### Important distinction: there is a substantial integration branch, but it is not production
+
+PR #2 (draft, open, not merged) is based on current main and carries a clean integration branch `integration/clean-review` at commit `11abb23ae53fcd70c3e039d43c7e213453125b58`. Its PR description records a successful source-branch GitHub Actions run `45081015951`, including backend unit tests and PostgreSQL migration/concurrency integration tests, but explicitly requires CI to run again on the clean integration branch. It also says no production migrations, payment provider, billing, provider spend limits or secrets were changed. Render remains on main. Do not treat PR #2 code as live.
+
+PR #1 is a separate, large open non-draft audit branch `audit/full-project-review`; it changes overlapping backend/frontend and finance/generation areas. PR #2's clean integration work is not a license to merge PR #1 wholesale. Establish ancestry, exact file diffs and test evidence before choosing one canonical integration line.
+
+### Project persistence and Mini Cinema
+
+The clean integration branch includes `movie-storage.js`, a local IndexedDB recovery vault (`pwa-studio-local-vault`, database version 1, store `records`) while retaining localStorage as a synchronous compatibility cache. In `app.js`, account refresh triggers generation-job restoration, restores local movie storage for the active user, loads cloud movie projects, roles and entitlements. The branch also includes account-scoped project synchronization work and generation-job restoration hooks.
+
+This is a meaningful resilience improvement, but local IndexedDB is a device-local recovery copy, not a cloud backup. A device change, browser-data clear or storage eviction can still lose local-only drafts. Cloud persistence must be tested separately, including offline edits, two devices, account switching, concurrent edits, deletion tombstones, restore and network interruption. Never describe IndexedDB alone as cloud save.
+
+### Shared generation worker and lifecycle
+
+The clean integration branch contains a provider-neutral generation job service, worker, worker runtime/repository, result storage validation and storage-recovery planner. The worker uses leased jobs/heartbeats, checks provider identity and requires provider idempotency support before submission; it uses the stable job ID as the provider idempotency key across retries. Result validation checks owner-scoped object path, bucket and SHA-256. Recovery logic classifies pending/orphan storage objects rather than blindly deleting them.
+
+Critical scope limitation: the inspected worker implementation is image-centric (`ImageGenerationProvider`, `PrivateImageStorage`, image upload). Its existence does not prove all music, speech, video, avatar and 3D providers are connected to the same durable worker. Provider adapters must be added one modality at a time and verified end-to-end.
+
+### Credits, payments and owner operations
+
+The clean integration branch includes distinct services for credit wallet, pricing, payment orders, plan quotas/entitlements, finance authorization and finance operation requests. Payment order creation is server-priced and idempotent; catalog-backed purchase orders derive authoritative price/currency from approved database snapshots. Finance operations are represented as explicit requests rather than unrestricted wallet mutation. Initial entitlement grant is disabled unless explicitly configured.
+
+PR #3 (draft) adds read-only one-statement finance integrity snapshots across wallet, ledger, holds, credit lots, generation provider costs, payment orders, verified provider events, purchase snapshots, fulfillment outbox, subscriptions, approved plans, quotas and refund evidence. It includes migrations 0099–0103 and disposable-database tests. It is based on `integration/clean-review`, not main, and must be reviewed as an extension of PR #2—not merged independently against main. It is an audit layer, not proof that production accounting is populated or reconciled.
+
+PR #10 (draft) is a separate atomic AI budget admission change, based on `fix/supabase-secret-key-headers-2026-11-29`. It is not the shared customer credit wallet. Reconcile it with the canonical provider-cost reservation functions in the integration branch before selecting a single admission path; avoid double reservations and duplicate ledgers.
+
+PR #23 is documentation-only lifecycle design. It must be reconciled with the concrete job/outbox implementation already in PR #2 so the design does not create a second incompatible schema or worker model.
+
+### Newly confirmed risks and remediation
+
+| ID | Severity | Finding | Required remediation |
+|---|---|---|---|
+| SYS-01 | P1 | Several broad branches overlap: PR #1 audit/full-project-review, PR #2 integration/clean-review, PR #3 finance audit, PR #4 auth/key compatibility and PR #10 budget admission. | Select one canonical base branch; rebase/rebuild dependent PRs onto it and compare migrations/routes/schema before any merge. |
+| SYS-02 | P1 | PR #2 CI success belongs to its source branch run, not necessarily its current clean integration head. | Trigger and inspect fresh CI for exact head SHA 11abb23...; require backend, frontend, migration and concurrency jobs green before merge. |
+| SYS-03 | P1 | Durable worker inspected in PR #2 is image-centric. Other modalities may still execute synchronously or use separate provider polling. | Inventory each adapter's execution path; route all modalities through one durable job contract and worker/outbox with provider-specific retry/idempotency support. |
+| SYS-04 | P1 | Local IndexedDB recovery and cloud project persistence are separate layers. | Test device-local recovery and cloud synchronization independently; report save status truthfully (local, syncing, cloud-confirmed, conflict, offline). |
+| SYS-05 | P1 | Finance has several layers (AI budget, user credits, plan quota, payment orders, provider costs, refund ledger). | Keep them distinct but reconcile through stable job/order IDs; define one authoritative wallet ledger and one provider-cost ledger. Never subtract provider budget directly from user balance. |
+| SYS-06 | P1 | Finance snapshot migrations 0099–0103 are on PR #3 based on PR #2, not production. | Validate the full ordered migration inventory and disposable PostgreSQL test suite; only then propose a migration release plan. |
+| SYS-07 | P2 | Worker requires provider idempotency support; unsupported providers are rejected rather than risking duplicate paid operations. | For each provider document native idempotency guarantees or implement a safe operation journal/reconciliation path; do not simply disable the guard. |
+| SYS-08 | P2 | Storage recovery planner identifies orphan candidates but this audit did not verify any automated cleanup or production run. | Keep recovery report read-only first; require retention/grace period, job-state cross-check and human-reviewed deletion before any cleanup automation. |
+| SYS-09 | P2 | Local IndexedDB can be unavailable, blocked by another tab or evicted by the browser. | Add visible fallback/error states, quota monitoring and verified cloud save; do not silently report saved when IndexedDB write fails. |
+| SYS-10 | P2 | PR #3 finance audit and PR #10 AI budget admission may overlap provider-cost evidence. | Assign ownership of provider reservation, actual-cost event, settlement and snapshot fields; add duplicate-write/replay tests across services. |
+
+### End-to-end acceptance matrix required before production
+
+1. Project lifecycle: create/edit/save offline/reconnect/sync on second device/switch accounts/restore version/soft-delete and restore; assert no cross-user leakage or lost update.
+2. Generation lifecycle: quote, explicit confirmation, idempotent job admission, worker lease, provider operation, private storage, integrity verification, settlement, notification; simulate process restart at every boundary.
+3. Shared media: generated asset appears once in gallery, can be attached to a character and scene, remains private, and can be handed to the correct studio without copying or deleting source media.
+4. Finance: one confirmed payment fulfills once; one generation reserves once; provider actual cost records once; ambiguous timeout remains under reconciliation; refunds do not over-refund; purchased credit and subscription quota remain distinguishable.
+5. Operations office: metrics carry source, timestamp, currency and coverage; read-only account-wide views; secrets excluded; every proposed financial or production mutation requires separate owner approval.
+
+### Next safe engineering sequence
+
+1. Obtain exact current head SHAs and fresh CI for PR #1/#2/#3/#4/#10; inspect changed migrations and route contracts.
+2. Treat `integration/clean-review` as a candidate integration base only; do not merge until fresh CI and dependency graph are verified.
+3. Build a modality matrix showing provider, adapter, durable worker support, idempotency, output ingestion, cost settlement and staging evidence.
+4. Run isolated two-account project/media/worker/finance tests; no production data or user assets.
+5. Update PR #48 with the final integration graph and prioritized remediation tickets.
+
+No production account, user project, media asset, wallet, provider balance, payment, secret or deployed service was modified during this audit.
