@@ -1,5 +1,6 @@
 import logging
 from pathlib import PurePosixPath
+from urllib.parse import quote
 from typing import Iterator
 from uuid import UUID
 
@@ -61,24 +62,40 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
     object_path = _storage_path_for_owner(row.get("storage_path"), verified_owner)
     file_name = str(row.get("file_name") or "download")[:120]
     media_type = str(row.get("file_type") or "application/octet-stream")
+    encoded_path = quote(object_path, safe="/")
     storage_url = (
         f"{settings.supabase_url.rstrip('/')}/storage/v1/object/authenticated/"
-        f"{BUCKET}/" + httpx.URL("https://placeholder.invalid/" + object_path).raw_path.decode("ascii").lstrip("/")
+        f"{BUCKET}/{encoded_path}"
     )
+
+    client = httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0))
+    try:
+        upstream = client.send(
+            client.build_request("GET", storage_url, headers=_rest_headers(settings)),
+            stream=True,
+        )
+        upstream.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        client.close()
+        status = 404 if exc.response.status_code == 404 else 503
+        logger.warning("Media download rejected: upstream_status=%s", exc.response.status_code)
+        raise HTTPException(status_code=status, detail="Media asset not found." if status == 404 else "Media download is temporarily unavailable.") from exc
+    except httpx.HTTPError as exc:
+        client.close()
+        logger.warning("Media download request failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Media download is temporarily unavailable.") from exc
 
     def stream() -> Iterator[bytes]:
         try:
-            with httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
-                with client.stream("GET", storage_url, headers=_rest_headers(settings)) as upstream:
-                    if upstream.status_code == 404:
-                        return
-                    upstream.raise_for_status()
-                    for chunk in upstream.iter_bytes(1024 * 1024):
-                        if chunk:
-                            yield chunk
+            for chunk in upstream.iter_bytes(1024 * 1024):
+                if chunk:
+                    yield chunk
         except httpx.HTTPError as exc:
             logger.warning("Media download stream failed: error_type=%s", type(exc).__name__)
             raise
+        finally:
+            upstream.close()
+            client.close()
 
     # Proxy bytes through our API; no signed bearer URL reaches the browser.
     safe_name = file_name.replace('"', "").replace("\\r", "").replace("\\n", "")
