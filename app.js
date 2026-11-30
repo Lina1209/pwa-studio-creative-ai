@@ -421,9 +421,9 @@ const movieHistoryStyle = document.createElement("style");
       mediaStatus("Личная медиатека доступна после входа в аккаунт.");
       $("#mediaUploadInput") && ($("#mediaUploadInput").disabled = true);
       $("#mediaLoadMore") && ($("#mediaLoadMore").hidden = true);
-      return;
+      return false;
     }
-    if (mediaBusy) return;
+    if (mediaBusy) return false;
     mediaBusy = true;
     const userId = authSession.user.id, version = authContextVersion;
     mediaStatus("Загружаем ваши материалы…");
@@ -438,11 +438,13 @@ const movieHistoryStyle = document.createElement("style");
       mediaStatus("Материалов: " + mediaItems.length + (items.length === mediaPageSize ? " · можно загрузить ещё" : ""));
       $("#mediaUploadInput") && ($("#mediaUploadInput").disabled = false);
       $("#mediaLoadMore") && ($("#mediaLoadMore").hidden = items.length < mediaPageSize);
+      return true;
     } catch (error) {
       if (version === authContextVersion && authSession?.user?.id === userId) {
         mediaStatus("Не удалось загрузить медиатеку: " + error.message);
         if (grid) { grid.replaceChildren(); const empty=document.createElement("div"); empty.className="media-library-empty"; empty.textContent="Проверьте подключение и попробуйте обновить список."; grid.appendChild(empty); }
       }
+      return false;
     } finally { mediaBusy = false; }
   };
   const previewMediaAsset = async (item, card, button) => {
@@ -1776,7 +1778,7 @@ const movieHistoryStyle = document.createElement("style");
     mediaRefreshStage.addEventListener("click",async()=>{
       if(!authSession?.user){mediaStatus("Войдите в аккаунт, чтобы обновить личную медиатеку.");return;}
       mediaRefreshStage.disabled=true;mediaRefreshStage.textContent="Обновляем…";
-      try{await loadMediaLibrary();fillMediaChoices();mediaStatus("Список материалов обновлён.");}
+      try{const refreshed=await loadMediaLibrary();if(refreshed){fillMediaChoices();mediaStatus("Список материалов обновлён.");}else mediaStatus("Не удалось обновить список. Проверьте подключение или повторите попытку.");}
       catch(error){mediaStatus("Не удалось обновить медиатеку: "+error.message);}
       finally{mediaRefreshStage.disabled=false;mediaRefreshStage.textContent="↻ Обновить медиатеку";}
     });
