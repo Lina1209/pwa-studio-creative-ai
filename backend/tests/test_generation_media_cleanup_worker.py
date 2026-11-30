@@ -15,8 +15,9 @@ PATH = f"{OWNER}/generated/{OBJECT}.png"
 
 
 class FakeRepository:
-    def __init__(self, claims, complete_result=True, fail_result="retry"):
+    def __init__(self, claims, complete_result=True, fail_result="retry", referenced=False):
         self.claims = list(claims)
+        self.referenced = referenced
         self.complete_result = complete_result
         self.fail_result = fail_result
         self.claim_args = None
@@ -26,6 +27,9 @@ class FakeRepository:
     def claim_batch(self, **kwargs):
         self.claim_args = kwargs
         return self.claims[:kwargs["batch_size"]]
+
+    def is_referenced(self, claim):
+        return self.referenced
 
     def complete(self, claim):
         self.completed.append(claim)
@@ -71,6 +75,15 @@ class GenerationMediaCleanupWorkerTests(unittest.TestCase):
                 self.assertEqual(storage.calls, [("studio-media", PATH)])
                 self.assertEqual(repo.completed, [claim])
                 self.assertEqual(repo.failed, [])
+
+    def test_referenced_media_object_is_completed_without_storage_delete(self):
+        claim = make_claim()
+        repo, storage = FakeRepository([claim], referenced=True), FakeStorage(204)
+        result = run_generation_cleanup_batch(repo, storage, worker_id="cleanup-referenced")
+        self.assertEqual(result.completed, 1)
+        self.assertEqual(repo.completed, [claim])
+        self.assertEqual(storage.calls, [])
+        self.assertEqual(repo.failed, [])
 
     def test_transient_http_status_schedules_bounded_retry(self):
         for status in (408, 425, 429, 500, 503, 599):
