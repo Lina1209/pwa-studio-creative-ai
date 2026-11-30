@@ -39,3 +39,8 @@ jobs:
         env:
           PYTHONPATH: backend
         run: python -m unittest backend.tests.test_generation_media_cleanup_worker -v
+      - name: Run generated media cleanup repository tests when present in a stacked PR
+        if: hashFiles('backend/tests/test_generation_media_cleanup_repository.py') != ''
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_generation_media_cleanup_repository -v
