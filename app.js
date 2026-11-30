@@ -63,7 +63,7 @@
     if (nextUserId && $("#view-generations")?.classList.contains("active")) setTimeout(() => loadGenerationHistory(false), 0);
     if (nextUserId !== generationOwnerId) {
       generationOwnerId = nextUserId;
-      generationRows = []; generationOffset = 0; generationRequestVersion += 1; generationBusy = false;
+      generationRows = []; generationOffset = 0; generationHasMore = false; generationRequestVersion += 1; generationBusy = false;
       const list = $("#generationList"); if (list) list.replaceChildren();
       const status = $("#generationStatus"); if (status) status.textContent = nextUserId ? "Откройте раздел, чтобы загрузить историю." : "Войдите в аккаунт, чтобы открыть личную историю.";
     }
@@ -273,6 +273,7 @@ const movieHistoryStyle = document.createElement("style");
   // Private generation history UI. It reads status only; it never starts jobs or spends credits.
   let generationOffset = 0;
   let generationRows = [];
+  let generationHasMore = false;
   let generationOwnerId = null;
   let generationBusy = false;
   let generationRequestVersion = 0;
@@ -328,7 +329,7 @@ const movieHistoryStyle = document.createElement("style");
       list.appendChild(card);
     });
     const more = $("#generationLoadMore");
-    if (more) more.hidden = generationRows.length < generationOffset + 20;
+    if (more) more.hidden = !generationHasMore;
   };
   const loadGenerationHistory = async (append = false) => {
     const status = $("#generationStatus");
@@ -352,6 +353,7 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== generationRequestVersion || authSession?.user?.id !== owner) return;
       if (!Array.isArray(rows)) throw new Error("Сервер вернул неверный формат истории.");
       generationRows = append ? generationRows.concat(rows) : rows;
+      generationHasMore = rows.length === 20;
       generationOffset = offset + rows.length;
       renderGenerationRows();
       if (status) status.textContent = generationRows.length
