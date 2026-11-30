@@ -67,6 +67,37 @@ class AuthVerificationTests(unittest.TestCase):
             auth.get_current_user(self.credentials)
         self.assertEqual(error.exception.status_code, 401)
 
+    def test_noncanonical_uppercase_uuid_subject_is_rejected(self):
+        self.decode_mock.return_value["sub"] = USER_ID.upper()
+        with self.assertRaises(HTTPException) as error:
+            auth.get_current_user(self.credentials)
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_jwt_signature_failure_is_rejected(self):
+        self.decode_mock.side_effect = auth.jwt.InvalidSignatureError("bad signature")
+        with self.assertRaises(HTTPException) as error:
+            auth.get_current_user(self.credentials)
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_jwks_unavailable_fails_closed(self):
+        self.key_client.get_signing_key_from_jwt = lambda token: (_ for _ in ()).throw(
+            RuntimeError("JWKS unavailable")
+        )
+        with self.assertRaises(HTTPException) as error:
+            auth.get_current_user(self.credentials)
+        self.assertEqual(error.exception.status_code, 503)
+
+    def test_jwt_decode_pins_expected_issuer_audience_and_algorithms(self):
+        auth.get_current_user(self.credentials)
+        kwargs = self.decode_mock.call_args.kwargs
+        self.assertEqual(kwargs["algorithms"], ["ES256", "RS256"])
+        self.assertEqual(kwargs["audience"], "authenticated")
+        self.assertEqual(kwargs["issuer"], "https://example.supabase.co/auth/v1")
+        self.assertEqual(
+            kwargs["options"]["require"],
+            ["exp", "sub", "iss", "aud", "role"],
+        )
+
     def test_oversized_token_is_rejected_before_jwks_lookup(self):
         self.key_client.get_signing_key_from_jwt = lambda token: self.fail(
             "JWKS lookup must not run for oversized tokens"
