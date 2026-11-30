@@ -173,3 +173,10 @@ A code search on current main found the five privileged REST call sites addresse
 ### Next gate
 
 Wait for backend run `46365761775` to finish on the exact final head. If it fails, inspect the failed step and correct only that isolated branch. If it passes, request code review and keep PR #49 separate from the much larger integration work. Do not merge or deploy automatically.
+
+
+### Final CI result for PR #49 (updated 2026-11-30)
+
+The backend workflow `46365761775` completed with conclusion **success** on the exact final PR head `3c070f6988d7cc9ca43e27c5e76c930b40f9a96f`. Its dependency installation, Python compile and full backend pytest steps all completed successfully. The existing Kati workflow `46365761786` also completed successfully on the same head. This is the first verified fresh CI pass on the current-main-based reconciliation branch.
+
+PR #49 remains draft and unmerged. CI does not validate a real Supabase connection or secret key against the user's live project; that remains a separate isolated staging test.
