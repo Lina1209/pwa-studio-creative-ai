@@ -188,13 +188,21 @@ begin
 
   -- A previous canonical row is returned idempotently. Normally a successful
   -- commit also terminally completes the job in this same transaction.
-  select c.*,m.* into v_commit,v_asset
+  select c.* into v_commit
   from public.generation_media_asset_commits c
-  join public.media_assets m on m.id=c.asset_id and m.owner_id=c.owner_id
   where c.job_id=v_job.id
-  for update of c,m;
+  for update;
 
   if found then
+    select m.* into v_asset
+    from public.media_assets m
+    where m.id=v_commit.asset_id
+      and m.owner_id=v_commit.owner_id
+    for update;
+    if not found then
+      raise exception 'Canonical generated media mapping points to a missing or mismatched asset'
+        using errcode='55000';
+    end if;
     -- Only the private server-written association is canonical. Metadata on
     -- media_assets is descriptive and may be user-writable under legacy RLS.
     if v_commit.owner_id is distinct from v_job.user_id
