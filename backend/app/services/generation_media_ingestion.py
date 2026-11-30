@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import tempfile
 from dataclasses import dataclass
 from typing import BinaryIO, Iterable, Protocol
 from uuid import UUID, uuid4
@@ -116,40 +117,45 @@ class PrivateStorageWriter(Protocol):
         """Delete exactly one object; never delete by prefix."""
 
 
-def _sha256_and_validate(file_obj: BinaryIO, content_type: str) -> tuple[int, str, str]:
+def _snapshot_and_validate(file_obj: BinaryIO, content_type: str) -> tuple[BinaryIO, int, str, str]:
+    """Copy once into a bounded spool, then validate/hash/upload that exact snapshot.
+
+    This prevents a mutable or concurrently modified source file from changing
+    between the integrity check and the Storage upload.
+    """
     if content_type not in ALLOWED_TYPES:
         raise IngestionRejected("generated_output_type_rejected")
+
+    snapshot = tempfile.SpooledTemporaryFile(max_size=2 * CHUNK_SIZE, mode="w+b")
     try:
-        file_obj.seek(0, 2)
-        size = file_obj.tell()
-        file_obj.seek(0)
-    except (AttributeError, OSError) as exc:
-        raise IngestionRejected("generated_output_not_seekable") from exc
-    if not isinstance(size, int) or size < 1:
-        raise IngestionRejected("generated_output_empty")
-    if size > MAX_UPLOAD_BYTES:
-        raise IngestionRejected("generated_output_too_large")
-    try:
-        _validate_signature(file_obj, content_type)
         digest = hashlib.sha256()
         counted = 0
         while True:
             chunk = file_obj.read(CHUNK_SIZE)
             if not chunk:
                 break
+            if not isinstance(chunk, (bytes, bytearray, memoryview)):
+                raise IngestionRejected("generated_output_invalid")
             counted += len(chunk)
             if counted > MAX_UPLOAD_BYTES:
                 raise IngestionRejected("generated_output_too_large")
+            snapshot.write(chunk)
             digest.update(chunk)
-        if counted != size:
-            raise IngestionRejected("generated_output_size_changed")
-        file_obj.seek(0)
+
+        if counted < 1:
+            raise IngestionRejected("generated_output_empty")
+
+        snapshot.seek(0)
+        _validate_signature(snapshot, content_type)
+        extension, _category = ALLOWED_TYPES[content_type]
+        snapshot.seek(0)
+        return snapshot, counted, digest.hexdigest(), extension
     except IngestionRejected:
+        snapshot.close()
         raise
     except Exception as exc:
+        snapshot.close()
         raise IngestionRejected("generated_output_invalid") from exc
-    extension, category = ALLOWED_TYPES[content_type]
-    return size, digest.hexdigest(), extension
 
 
 def _chunks(file_obj: BinaryIO) -> Iterable[bytes]:
@@ -198,7 +204,7 @@ def ingest_generated_output(
     ):
         raise WorkerLeaseLost("worker_lease_lost")
 
-    size, digest, extension = _sha256_and_validate(
+    snapshot, size, digest, extension = _snapshot_and_validate(
         output.file_obj, output.declared_content_type
     )
     file_type = output.declared_content_type
@@ -206,16 +212,19 @@ def ingest_generated_output(
     object_path = f"{binding.owner_id}/generated/{uuid4()}.{extension}"
 
     try:
-        storage.upload(
-            bucket=BUCKET,
-            object_path=object_path,
-            content_type=file_type,
-            size_bytes=size,
-            chunks=_chunks(output.file_obj),
-        )
-    except Exception as exc:
-        logger.warning("Generated media Storage upload failed: error_type=%s", type(exc).__name__)
-        raise IngestionRejected("storage_upload_failed") from exc
+        try:
+            storage.upload(
+                bucket=BUCKET,
+                object_path=object_path,
+                content_type=file_type,
+                size_bytes=size,
+                chunks=_chunks(snapshot),
+            )
+        except Exception as exc:
+            logger.warning("Generated media Storage upload failed: error_type=%s", type(exc).__name__)
+            raise IngestionRejected("storage_upload_failed") from exc
+    finally:
+        snapshot.close()
 
     try:
         asset, created = repository.commit_asset_if_lease_current(
