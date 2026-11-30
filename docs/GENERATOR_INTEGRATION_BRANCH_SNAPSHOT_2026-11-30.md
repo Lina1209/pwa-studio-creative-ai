@@ -123,9 +123,9 @@ The current-main integration branch now contains:
 The test baseline is deliberately limited to existing main-branch behavior. It does not test generation yet and makes no network, provider, database or Storage calls.
 
 Draft PR #52: https://github.com/Lina1209/pwa-studio-creative-ai/pull/52
-Latest observed head: `9b8a07cf9969c3dab7f90988ba62f732ffb1581a`.
+Latest observed head: `6972913ab93220583423b133a3f54027f7cdb6e6`.
 Latest observed base: current main `32a74906dcf02e7ee58c132481148c416cc8018c`.
-Latest compare: 4 commits ahead, 0 behind, exactly 3 files changed. PR metadata reported mergeable and draft. No workflow run or combined status was returned for this PR head at the time of this snapshot, so the new tests are not yet claimed as executed or passed.
+Latest compare after documentation refresh: 5 commits ahead, 0 behind, exactly 3 files changed. PR remains draft. GitHub's mergeable field changed between reads (true, then false after the latest commit), so treat mergeability as pending GitHub recalculation and do not merge. No workflow run or combined status was returned for the latest PR head, so the new tests are not yet claimed as executed or passed.
 
 ## Updated current status
 
