@@ -273,6 +273,19 @@ const movieHistoryStyle = document.createElement("style");
     return data;
   };
 
+  const apiBinaryRequest = async (path) => {
+    const base = getApiBase();
+    if (!base) throw new Error("Сначала укажите адрес развёрнутого backend API в разделе «Настройки».");
+    const token = authSession?.access_token;
+    const response = await fetch(base + path, {headers: token ? {Authorization:"Bearer "+token} : {}});
+    if (!response.ok) {
+      let detail = "Не удалось получить изображение из личной медиатеки.";
+      try { const data = await response.json(); detail = data.detail || detail; } catch {}
+      throw new Error(detail);
+    }
+    return response;
+  };
+
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
     async generate({ transcript, outputType, language, sourceKind, fileName }) {
@@ -2656,7 +2669,8 @@ const movieHistoryStyle = document.createElement("style");
       resetImageQuote("Эталон изменён. Рассчитайте стоимость заново.");
       if (referenceStatus) referenceStatus.textContent = "Загружаем выбранное изображение из вашей медиатеки…";
       try {
-        const response = await fetch(asset.image_url, {credentials: "omit"});
+        if (!asset.id) throw new Error("Не найден идентификатор изображения в медиатеке.");
+        const response = await apiBinaryRequest("/media/images/" + encodeURIComponent(asset.id) + "/reference");
         if (!response.ok) throw new Error("Не удалось открыть сохранённое изображение.");
         const blob = await response.blob();
         const mime = (blob.type || asset.mime_type || "").split(";")[0].toLowerCase();
@@ -3342,7 +3356,8 @@ const movieHistoryStyle = document.createElement("style");
       const characterName = character?.name || "Персонаж";
       if (videoReferenceStatus) videoReferenceStatus.textContent = "Загружаем эталон персонажа «" + characterName + "»…";
       try {
-        const response = await fetch(reference.image_url, {credentials:"omit"});
+        if (!reference.asset_id) throw new Error("Не найден идентификатор эталона персонажа.");
+        const response = await apiBinaryRequest("/media/images/" + encodeURIComponent(reference.asset_id) + "/reference");
         if (!response.ok) throw new Error("Не удалось открыть эталон из личной медиатеки.");
         const blob = await response.blob();
         const mime = (blob.type || reference.mime_type || "").split(";")[0].toLowerCase();
