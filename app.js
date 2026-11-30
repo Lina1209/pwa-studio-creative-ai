@@ -1550,6 +1550,42 @@ const movieHistoryStyle = document.createElement("style");
       const textarea=document.createElement("textarea"); textarea.rows=(key==="story"||key==="storyboard")?7:6; textarea.maxLength=30000; textarea.placeholder=placeholder; textarea.style.cssText="display:block;width:100%;min-height:150px;padding:13px;border:1px solid rgba(166,154,187,.35);border-radius:9px;background:#0f0e1d;color:#eee9fa;font:inherit;font-size:14px;line-height:1.55;resize:vertical;visibility:visible;opacity:1;";
       textarea.value=project[key]||(key==="story"?project.idea||"":""); inputs[key]=textarea; wrap.append(label,textarea); form.append(wrap);
     });
+    let movieLibraryCharacters=[];
+    let sceneCharacterAssignmentsInput=null;
+    let movieCharacterSelection=null;
+    if(stage.key==="characters"){
+      const casting=document.createElement("section");
+      casting.className="movie-stage-field";
+      casting.style.cssText="display:grid;gap:12px;padding:16px;border:1px solid rgba(166,154,187,.28);border-radius:14px;background:rgba(17,16,32,.72);";
+      const castingTitle=document.createElement("h3"); castingTitle.textContent="✦ Герои из личной библиотеки";
+      const castingHelp=document.createElement("p"); castingHelp.className="helper-text"; castingHelp.textContent="Выберите сохранённых персонажей, которые участвуют в фильме. Их описания и эталоны останутся связанными с проектом; исходные изображения не копируются и не удаляются.";
+      const castingList=document.createElement("div"); castingList.style.cssText="display:grid;gap:9px;";
+      const castingStatus=document.createElement("p"); castingStatus.className="helper-text"; castingStatus.setAttribute("role","status");
+      const assignmentLabel=document.createElement("label"); assignmentLabel.textContent="Кто появляется в каждой сцене"; assignmentLabel.style.cssText="display:grid;gap:8px;font-weight:700;color:#e5def5;";
+      sceneCharacterAssignmentsInput=document.createElement("textarea"); sceneCharacterAssignmentsInput.rows=5; sceneCharacterAssignmentsInput.maxLength=12000;
+      sceneCharacterAssignmentsInput.placeholder="Сцена 1 — Кати, капитан Артём.\nСцена 2 — Кати одна в старом маяке.\nСцена 3 — Кати и капитан Артём вместе…";
+      sceneCharacterAssignmentsInput.value=project.sceneCharacterAssignments||"";
+      sceneCharacterAssignmentsInput.style.cssText="width:100%;min-height:120px;padding:12px;border:1px solid rgba(166,154,187,.35);border-radius:9px;background:#0f0e1d;color:#eee9fa;font:inherit;line-height:1.5;";
+      assignmentLabel.append(sceneCharacterAssignmentsInput);
+      movieCharacterSelection=new Set(Array.isArray(project.characterLibraryIds)?project.characterLibraryIds:[]);
+      casting.append(castingTitle,castingHelp,castingList,castingStatus,assignmentLabel); form.append(casting);
+      apiRequest("/api/characters").then(characters=>{
+        movieLibraryCharacters=Array.isArray(characters)?characters:[];
+        if(!movieLibraryCharacters.length){castingStatus.textContent="Библиотека пока пуста. Сначала создайте персонажей в Медиатеке и добавьте им эталонные изображения.";return;}
+        castingList.replaceChildren();
+        movieLibraryCharacters.forEach(character=>{
+          const label=document.createElement("label"); label.style.cssText="display:flex;align-items:flex-start;gap:10px;padding:10px;border:1px solid rgba(166,154,187,.2);border-radius:10px;";
+          const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.checked=movieCharacterSelection.has(character.id); checkbox.style.cssText="margin-top:4px;accent-color:#a98aff;";
+          checkbox.addEventListener("change",()=>{if(checkbox.checked)movieCharacterSelection.add(character.id);else movieCharacterSelection.delete(character.id);});
+          const details=document.createElement("span"); details.style.cssText="display:grid;gap:3px;";
+          const name=document.createElement("b"); name.textContent=character.name;
+          const desc=document.createElement("small"); desc.textContent=[character.description,character.appearance_notes].filter(Boolean).join(" · ")||"Описание пока не добавлено.";
+          const refs=document.createElement("small"); refs.textContent="Эталонов: "+(character.references||[]).length;
+          details.append(name,desc,refs); label.append(checkbox,details); castingList.append(label);
+        });
+        castingStatus.textContent="Отметьте героев фильма и распределите их по сценам ниже. Выбрано: "+movieCharacterSelection.size+". Изменения сохранятся вместе с этапом.";
+      }).catch(error=>{castingStatus.textContent="Не удалось загрузить библиотеку персонажей: "+(error.message||"ошибка");});
+    }
     let showTitlesControl=null;
     if(stage.key==="edit"){
       const titlesWrap=document.createElement("label");
@@ -1615,7 +1651,9 @@ const movieHistoryStyle = document.createElement("style");
             "Пиши по-русски, структурированно и практически, чтобы описание можно было использовать как основу для генерации изображений и видео.",
             "\nСЦЕНАРИЙ:\n"+story,
             "\nРАСКАДРОВКА:\n"+storyboard,
-            "\nТЕКУЩИЕ ОПИСАНИЯ ПЕРСОНАЖЕЙ:\n"+String(inputs.characters?.value||characters).slice(0,7000)
+            "\nТЕКУЩИЕ ОПИСАНИЯ ПЕРСОНАЖЕЙ:\n"+String(inputs.characters?.value||characters).slice(0,7000),
+            "\nПЕРСОНАЖИ ИЗ ЛИЧНОЙ БИБЛИОТЕКИ (сохраняй указанные имена и внешность):\n"+movieLibraryCharacters.filter(item=>movieCharacterSelection?.has(item.id)).map(item=>[item.name,item.description,item.appearance_notes].filter(Boolean).join(" — ")).join("\n"),
+            "\nРАСПРЕДЕЛЕНИЕ ПЕРСОНАЖЕЙ ПО СЦЕНАМ:\n"+String(sceneCharacterAssignmentsInput?.value||latest.sceneCharacterAssignments||"Пока не задано.").slice(0,12000)
           ].join("\n");
         }else if(stage.key==="voices"){
           prompt=[
@@ -1689,6 +1727,10 @@ const movieHistoryStyle = document.createElement("style");
         if(index<0){draftStatus.textContent="Не удалось найти этот фильм. Вернитесь к проекту и откройте этап снова.";return;}
         const current=latest[index]; addMovieVersion(current);
         stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
+        if(stage.key==="characters"){
+          current.characterLibraryIds=[...(movieCharacterSelection||[])];
+          current.sceneCharacterAssignments=sceneCharacterAssignmentsInput?.value.trim()||"";
+        }
         if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
         if(stage.key==="story" && current.story) current.idea=current.story;
         current.updatedAt=new Date().toISOString();
@@ -1710,6 +1752,10 @@ const movieHistoryStyle = document.createElement("style");
       const latest=movieRead(); const index=latest.findIndex(item=>item.id===projectId); if(index<0)return;
       const current=latest[index]; addMovieVersion(current);
       stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
+      if(stage.key==="characters"){
+        current.characterLibraryIds=[...(movieCharacterSelection||[])];
+        current.sceneCharacterAssignments=sceneCharacterAssignmentsInput?.value.trim()||"";
+      }
       if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
       current.completedSteps=(Array.isArray(current.completedSteps)?current.completedSteps:[]).filter(key=>movieStages.findIndex(item=>item.key===key)<=stageIndex);
       if(!current.completedSteps.includes(stage.key))current.completedSteps.push(stage.key);
