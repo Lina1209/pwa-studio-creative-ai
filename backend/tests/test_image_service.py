@@ -4,7 +4,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.image_service import estimate_image, generate_and_store_image, set_image_favorite
+from app.services.image_service import estimate_image, generate_and_store_image, get_owned_image_reference, set_image_favorite
 
 
 class ImageServiceTests(unittest.TestCase):
@@ -220,6 +220,56 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(result[0]["image_url"], "signed")
         self.assertEqual(result[0]["version_number"], 1)
         list_images.assert_called_once_with(settings, "owner-1", limit=60)
+
+
+    @patch("app.services.image_service._rest", return_value=[])
+    @patch("app.services.image_service.httpx.Client")
+    def test_private_reference_rejects_missing_or_foreign_asset_before_storage_read(self, client, rest):
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            get_owned_image_reference(settings, "owner-1", "asset-not-owned")
+        self.assertEqual(raised.exception.status_code, 404)
+        client.assert_not_called()
+        self.assertEqual(rest.call_args.kwargs["params"]["owner_id"], "eq.owner-1")
+
+    @patch("app.services.image_service._rest", return_value=[{
+        "object_path": "another-owner/images/private.png",
+        "mime_type": "image/png",
+        "file_size_bytes": 1024,
+    }])
+    @patch("app.services.image_service.httpx.Client")
+    def test_private_reference_rejects_object_path_outside_owner_prefix(self, client, rest):
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            get_owned_image_reference(settings, "owner-1", "asset-1")
+        self.assertEqual(raised.exception.status_code, 404)
+        client.assert_not_called()
+
+    @patch("app.services.image_service._rest", return_value=[{
+        "object_path": "owner-1/images/large.png",
+        "mime_type": "image/png",
+        "file_size_bytes": 5 * 1024 * 1024 + 1,
+    }])
+    @patch("app.services.image_service.httpx.Client")
+    def test_private_reference_rejects_oversized_metadata_before_storage_read(self, client, rest):
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            get_owned_image_reference(settings, "owner-1", "asset-1")
+        self.assertEqual(raised.exception.status_code, 413)
+        client.assert_not_called()
+
+    @patch("app.services.image_service._rest", return_value=[{
+        "object_path": "owner-1/images/animated.gif",
+        "mime_type": "image/gif",
+        "file_size_bytes": 1024,
+    }])
+    @patch("app.services.image_service.httpx.Client")
+    def test_private_reference_rejects_unsupported_mime_before_storage_read(self, client, rest):
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        with self.assertRaises(HTTPException) as raised:
+            get_owned_image_reference(settings, "owner-1", "asset-1")
+        self.assertEqual(raised.exception.status_code, 404)
+        client.assert_not_called()
 
 
 if __name__ == "__main__":
