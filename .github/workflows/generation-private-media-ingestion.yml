@@ -6,8 +6,7 @@ on:
       - feature/generation-private-ingestion-adapter-2026-11-30
   pull_request:
     branches:
-      - main
-      - feature/private-media-read-api-2026-11-30
+      - feature/generation-private-ingestion-adapter-2026-11-30
 
 jobs:
   generation-media-ingestion:
