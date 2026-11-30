@@ -33,6 +33,9 @@ class GenerationCleanupRepository(Protocol):
     ) -> Sequence[ClaimedGenerationCleanup]:
         """Call the atomic claim RPC; return only rows carrying fresh lease tokens."""
 
+    def is_referenced(self, claim: ClaimedGenerationCleanup) -> bool:
+        """Check whether a canonical media row already references this exact object."""
+
     def complete(self, claim: ClaimedGenerationCleanup) -> bool:
         """Call the fenced completion RPC; false means the lease is stale."""
 
@@ -119,6 +122,14 @@ def run_generation_cleanup_batch(
     for claim in claims:
         try:
             path = _validated_owner_path(claim.owner_id, claim.object_path)
+            # A queued orphan can become a canonical asset before this worker
+            # reaches it. Never delete an object currently referenced by media.
+            if repository.is_referenced(claim):
+                if repository.complete(claim):
+                    completed += 1
+                else:
+                    stale += 1
+                continue
             status = storage.delete_status(bucket=BUCKET, object_path=path)
         except ValueError as exc:
             # Persist only a fixed safe code; never copy arbitrary exception text.
