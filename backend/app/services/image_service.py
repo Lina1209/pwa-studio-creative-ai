@@ -96,7 +96,8 @@ def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=
 def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
                              aspect_ratio: str, image_size: str, quote_id: str, quote_nonce: str,
                              reference_image_base64: str | None = None,
-                             reference_image_mime: str | None = None) -> dict:
+                             reference_image_mime: str | None = None,
+                             version_group_id: str | None = None) -> dict:
     reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
     quote = estimate_image(settings, prompt, aspect_ratio, image_size, reference_image_base64, reference_image_mime,
                             quote_nonce=quote_nonce)
@@ -104,6 +105,12 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         raise HTTPException(status_code=409, detail="Оценка изменилась. Рассчитайте стоимость заново.")
     if not quote["can_generate"]:
         raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API, платный API-уровень и личное хранилище.")
+    if version_group_id:
+        owned_group = _rest(settings, "GET", "media_asset_version_groups", params={
+            "id": f"eq.{version_group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+        }) or []
+        if not owned_group:
+            raise HTTPException(status_code=404, detail="История изображения не найдена в вашем аккаунте.")
     _headers(settings)
     used_quote = _rest(settings, "GET", "generation_jobs",
         params={"owner_id": f"eq.{owner_id}", "settings->>quote_id": f"eq.{quote_id}",
@@ -172,6 +179,15 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось добавить изображение в медиатеку.")
         metadata_inserted = True
+        history_version = None
+        if version_group_id:
+            try:
+                history_version = add_image_version(
+                    settings, owner_id, version_group_id, asset_id, "Новая генерация"
+                )
+            except Exception:
+                # A history-link failure must not discard a successfully paid and saved image.
+                history_version = {"attached": False}
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
@@ -182,6 +198,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
                 "provider": "Google Gemini Nano Banana 2", "model": image.model,
                 "estimated_cost_usd": quote["estimated_cost_usd"],
                 "reference_image_used": bool(reference_bytes),
+                "history_version": history_version,
                 "message": "Изображение создано и сохранено в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
         if metadata_inserted:

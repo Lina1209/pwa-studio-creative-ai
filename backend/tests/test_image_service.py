@@ -106,6 +106,25 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["asset_id"], "eq.asset-1")
 
     @patch("app.services.image_service._rest", return_value=[])
+    @patch("app.services.image_service.create_generation_job")
+    @patch("app.services.image_service.generate_gemini_image")
+    def test_foreign_or_missing_history_is_rejected_before_paid_generation(self, provider, create_job, rest):
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        quote = estimate_image(settings, "A cinematic portrait of a fictional studio mascot.", "1:1", "1K")
+        with self.assertRaises(HTTPException) as raised:
+            generate_and_store_image(
+                settings, "owner-1", prompt="A cinematic portrait of a fictional studio mascot.",
+                aspect_ratio="1:1", image_size="1K", quote_id=quote["quote_id"],
+                quote_nonce=quote["quote_nonce"], version_group_id="00000000-0000-0000-0000-000000000099",
+            )
+        self.assertEqual(raised.exception.status_code, 404)
+        rest.assert_called_once()
+        provider.assert_not_called()
+        create_job.assert_not_called()
+
+
+    @patch("app.services.image_service._rest", return_value=[])
     def test_cannot_favorite_another_users_image(self, rest):
         settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
         with self.assertRaises(HTTPException) as raised:

@@ -175,6 +175,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <label for="imagePrompt">Опишите изображение или персонажа</label>
       <textarea id="imagePrompt" rows="7" maxlength="3000" required placeholder="Опишите внешность, одежду, позу, настроение, фон и художественный стиль."></textarea>
       <button class="secondary-button" id="useKatiAvatarPrompt" type="button">✦ Вставить фирменное описание Кати</button>
+      <label for="imageVersionTarget">Продолжить историю работы (необязательно)</label>
+      <select id="imageVersionTarget"><option value="">Создать отдельное изображение</option></select>
+      <p class="helper-text">Если выбрать историю, новое изображение автоматически сохранится в ней следующей версией. Исходные работы останутся нетронутыми.</p>
       <label for="imageReferenceFile">Эталонное фото или рисунок персонажа (необязательно)</label>
       <input id="imageReferenceFile" type="file" accept="image/png,image/jpeg,image/webp">
       <p class="helper-text" id="imageReferenceStatus">Можно прикрепить PNG, JPEG или WebP до 5 МБ. Используйте только изображения, на которые у вас есть права или разрешение. Файл передаётся провайдеру для этой генерации и не сохраняется в истории задания.</p>

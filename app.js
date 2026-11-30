@@ -2479,10 +2479,12 @@ const movieHistoryStyle = document.createElement("style");
       "watercolor painting": "акварельная живопись",
       "anime illustration": "аниме-иллюстрация"
     };
+    const imageVersionTarget = $("#imageVersionTarget");
     const imageRequestPayload = () => ({
       prompt: [imagePromptInput?.value.trim() || "", "Визуальный стиль: " + (imageStyleLabels[$("#imageStyle")?.value] || "кинематографичный портрет") + ". Высокое качество, выразительная композиция, чистая детализация."].join("\n\n"),
       aspect_ratio: $("#imageAspect")?.value || "1:1",
       image_size: $("#imageSize")?.value || "1K",
+      ...(imageVersionTarget?.value ? {version_group_id: imageVersionTarget.value} : {}),
       ...(referenceImageBase64 ? {reference_image_base64: referenceImageBase64, reference_image_mime: referenceImageMime} : {})
     });
     const resetImageQuote = (message = "Параметры изменены. Рассчитайте стоимость заново.") => {
@@ -2491,6 +2493,7 @@ const movieHistoryStyle = document.createElement("style");
       if (imageGenerateButton) imageGenerateButton.disabled = true;
       if (imageQuoteBox) imageQuoteBox.textContent = message;
     };
+    imageVersionTarget?.addEventListener("change", () => resetImageQuote("История изменена. Рассчитайте стоимость заново."));
     imageGenerationForm.addEventListener("submit", event => event.preventDefault());
     $("#useKatiAvatarPrompt")?.addEventListener("click", () => {
       if (imagePromptInput) {
@@ -2585,7 +2588,11 @@ const movieHistoryStyle = document.createElement("style");
         if (badge) badge.textContent = "ГОТОВО";
         if (generationResult) generationResult.textContent =
           result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
-        if (generationFeedback) generationFeedback.textContent = "Готово! Изображение сохранено в личной медиатеке.";
+        if (generationFeedback) generationFeedback.textContent = result.history_version?.version_number
+          ? "Готово! Изображение сохранено в медиатеке как версия " + result.history_version.version_number + "."
+          : (result.history_version?.attached === false
+            ? "Изображение сохранено. Не удалось автоматически добавить его в историю — его можно прикрепить вручную из галереи."
+            : "Готово! Изображение сохранено в личной медиатеке.");
         activeImageQuote = null;
         if (imageConsent) imageConsent.checked = false;
         if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
@@ -2728,6 +2735,21 @@ const movieHistoryStyle = document.createElement("style");
       if (!authSession?.access_token) return;
       try {
         imageVersionGroups = await apiRequest("/api/media/image-version-groups");
+        if (imageVersionTarget) {
+          const selected = imageVersionTarget.value;
+          imageVersionTarget.replaceChildren();
+          const standalone = document.createElement("option");
+          standalone.value = "";
+          standalone.textContent = "Создать отдельное изображение";
+          imageVersionTarget.append(standalone);
+          imageVersionGroups.forEach(group => {
+            const option = document.createElement("option");
+            option.value = group.id;
+            option.textContent = group.title + " · " + group.latest_version + " вер.";
+            imageVersionTarget.append(option);
+          });
+          if (selected && imageVersionGroups.some(group => group.id === selected)) imageVersionTarget.value = selected;
+        }
         renderImageVersionGroups();
         renderSavedImages();
       } catch (error) {
