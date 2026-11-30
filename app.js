@@ -61,6 +61,7 @@
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
     }
     authSession = session;
+    if ($("#view-library")?.classList.contains("active")) window.PWAStudioLoadMediaLibrary?.();
     const user = session && session.user;
     authGate.hidden = true;
     $("#openLogin").hidden = !!user;
@@ -359,6 +360,7 @@ const movieHistoryStyle = document.createElement("style");
     const more = $("#mediaLoadMore");
     if (more) more.hidden = mediaItems.length < mediaPageSize;
   };
+  window.PWAStudioLoadMediaLibrary = () => loadMediaLibrary();
   const loadMediaLibrary = async ({ append = false } = {}) => {
     const grid = $("#mediaLibraryGrid");
     if (!authSession?.user) {
