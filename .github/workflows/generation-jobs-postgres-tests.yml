@@ -12,6 +12,7 @@ on:
       - main
       - proposal/generation-jobs-outbox-postgres17-2026-11-30
       - feature/generation-job-owner-status-api-2026-11-30
+      - feature/generation-job-history-api-2026-11-30
       - feature/generation-history-ui-2026-11-30
 
 jobs:
