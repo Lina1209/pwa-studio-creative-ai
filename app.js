@@ -269,6 +269,8 @@ const movieHistoryStyle = document.createElement("style");
   const mediaPageSize = 30;
   let mediaFilter = "all";
   let mediaBusy = false;
+  const mediaPreviewUrls = new Set();
+  const clearMediaPreviewUrls = () => { mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url)); mediaPreviewUrls.clear(); };
   const mediaApiRequest = async (path, options = {}) => {
     if (!authSession?.user || !authSession.access_token) throw new Error("Войдите в аккаунт, чтобы работать с личными файлами.");
     const headers = { Authorization: "Bearer " + authSession.access_token, ...(options.headers || {}) };
@@ -293,6 +295,7 @@ const movieHistoryStyle = document.createElement("style");
     const grid = $("#mediaLibraryGrid");
     if (!grid) return;
     const visible = mediaItems.filter(item => mediaFilter === "all" || mediaCategory(item) === mediaFilter);
+    clearMediaPreviewUrls();
     grid.replaceChildren();
     if (!visible.length) {
       const empty = document.createElement("div");
@@ -316,12 +319,24 @@ const movieHistoryStyle = document.createElement("style");
         const sizeLabel = size ? (size >= 1048576 ? (size / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(size / 1024)) + " КБ") : "";
         meta.textContent = [item.file_type || "Файл", sizeLabel, date].filter(Boolean).join(" · ");
         info.append(title, meta);
+        const actions = document.createElement("div");
+        actions.className = "media-asset-actions";
+        const category = mediaCategory(item);
+        if (["image", "video", "audio"].includes(category)) {
+          const preview = document.createElement("button");
+          preview.type = "button";
+          preview.className = "secondary-button media-preview-button";
+          preview.textContent = category === "image" ? "Просмотр" : "Воспроизвести";
+          preview.addEventListener("click", () => previewMediaAsset(item, card, preview));
+          actions.appendChild(preview);
+        }
         const download = document.createElement("button");
         download.type = "button";
         download.className = "secondary-button media-download-button";
         download.textContent = "Скачать";
         download.addEventListener("click", () => downloadMediaAsset(item, download));
-        card.append(icon, info, download);
+        actions.appendChild(download);
+        card.append(icon, info, actions);
         grid.appendChild(card);
       });
     }
@@ -360,8 +375,48 @@ const movieHistoryStyle = document.createElement("style");
       }
     } finally { mediaBusy = false; }
   };
-  const downloadMediaAsset = async item => {
-    const button = $(".media-download-button").find(node => node.closest(".media-asset-card")?.querySelector("b")?.textContent === item.file_name);
+  const previewMediaAsset = async (item, card, button) => {
+    const existing = card.querySelector(".media-asset-preview");
+    if (existing) {
+      const url = existing.dataset.objectUrl;
+      if (url) { URL.revokeObjectURL(url); mediaPreviewUrls.delete(url); }
+      existing.remove();
+      button.textContent = mediaCategory(item) === "image" ? "Просмотр" : "Воспроизвести";
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Загружаем…";
+    try {
+      const response = await mediaApiRequest("/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST" });
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      mediaPreviewUrls.add(url);
+      const preview = document.createElement("div");
+      preview.className = "media-asset-preview";
+      preview.dataset.objectUrl = url;
+      let player;
+      const category = mediaCategory(item);
+      if (category === "image") {
+        player = document.createElement("img");
+        player.alt = item.file_name || "Предпросмотр изображения";
+        player.loading = "lazy";
+      } else {
+        player = document.createElement(category === "video" ? "video" : "audio");
+        player.controls = true;
+        player.preload = "metadata";
+        if (category === "video") player.playsInline = true;
+      }
+      player.src = url;
+      preview.appendChild(player);
+      card.appendChild(preview);
+      button.textContent = "Скрыть";
+      mediaStatus("Предпросмотр загружен. Файл остаётся приватным.");
+    } catch (error) {
+      mediaStatus("Не удалось открыть предпросмотр: " + error.message);
+      button.textContent = mediaCategory(item) === "image" ? "Просмотр" : "Воспроизвести";
+    } finally { button.disabled = false; }
+  };
+  const downloadMediaAsset = async (item, button) => {
     if (button) { button.disabled = true; button.textContent = "Готовим…"; }
     try {
       const response = await mediaApiRequest("/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST" });
