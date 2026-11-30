@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.core.config import Settings
 from app.services.generation_media_cleanup_repository import (
