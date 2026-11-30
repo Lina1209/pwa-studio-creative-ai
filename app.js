@@ -60,7 +60,8 @@
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
     }
     authSession = session;
-    if ($("#view-generations") && nextUserId !== generationRows._ownerId) {
+    if (nextUserId !== generationOwnerId) {
+      generationOwnerId = nextUserId;
       generationRows = []; generationOffset = 0; generationRequestVersion += 1; generationBusy = false;
       const list = $("#generationList"); if (list) list.replaceChildren();
       const status = $("#generationStatus"); if (status) status.textContent = nextUserId ? "Откройте раздел, чтобы загрузить историю." : "Войдите в аккаунт, чтобы открыть личную историю.";
@@ -271,6 +272,7 @@ const movieHistoryStyle = document.createElement("style");
   // Private generation history UI. It reads status only; it never starts jobs or spends credits.
   let generationOffset = 0;
   let generationRows = [];
+  let generationOwnerId = null;
   let generationBusy = false;
   let generationRequestVersion = 0;
   const generationStatusLabels = {
