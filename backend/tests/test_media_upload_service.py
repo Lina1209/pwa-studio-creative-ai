@@ -48,6 +48,16 @@ class MediaUploadTests(unittest.TestCase):
             upload_media(self.settings, OWNER, OversizedFile(), "large.png", "image/png")
         self.assertEqual(caught.exception.status_code, 413)
 
+    @patch("app.services.media_upload_service._project_is_owned", return_value=False)
+    def test_upload_rejects_project_not_owned_before_storage(self, project_check):
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(
+                self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png",
+                "22222222-2222-4222-8222-222222222222",
+            )
+        self.assertEqual(caught.exception.status_code, 404)
+        project_check.assert_called_once()
+
     @patch("app.services.media_upload_service.httpx.Client")
     def test_upload_streams_to_private_bucket_and_saves_legacy_metadata(self, client_factory):
         client = MagicMock()
