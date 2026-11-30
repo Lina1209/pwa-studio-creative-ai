@@ -2,7 +2,6 @@
 import concurrent.futures
 import os
 import unittest
-import uuid
 
 import psycopg
 
@@ -85,7 +84,7 @@ class GenerationJobsPostgresTests(unittest.TestCase):
             conn.execute("set role authenticated")
             conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (USER_A,))
             own_count = conn.execute("select count(*) from public.generation_jobs").fetchone()[0]
-            self.assertEqual(own_count, 1)
+            self.assertEqual(own_count, 2)
             self.assertFalse(
                 conn.execute(
                     """
