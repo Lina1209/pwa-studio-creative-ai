@@ -211,3 +211,32 @@ Not ready until:
 Reconcile this design with existing drafts for credit system, generation quote/reserve/settle lifecycle, provider budget admission, finance/integrity audit, payment idempotency, generation jobs/outbox, and security/storage policies. Do not create duplicate or conflicting ledgers.
 
 This is a design proposal only. It does not create a working office, payment integration, provider balance API, database schema, or production permission. No migrations, deployments, purchases, refunds, transfers, or production changes are authorized by this document.
+
+
+## 14. Integration inventory and no-duplicate-ledger rule
+
+Known existing project work that must be reconciled before implementation (these are separate drafts/designs, not evidence of production readiness):
+
+| Existing work | Responsibility | Operations Office integration rule |
+|---|---|---|
+| PR #3 — Finance & Integrity Audit | Read-only financial/integrity snapshot | Reuse its verified read models where suitable; do not create a competing totals calculator. |
+| PR #10 — provider AI budget admission | Admission/control for AI provider spend | Treat as provider-side budget guard, not as the user's credit wallet or complete accounting ledger. |
+| PR #23 — durable generation jobs and billing lifecycle | Quote, explicit confirmation, reservation, durable job, settlement/reconciliation contract | Use this as the generation transaction lifecycle; expose its states and evidence in the office. It is a design contract, not a deployed workflow. |
+| PR #2 — broad security/reliability/finance integration foundation | Draft integration tests and proposed payment/job/security infrastructure | Review for reusable invariants and test cases; do not assume its large draft diff is merged or fully passing. |
+| PR #17 — storage write lockdown | Security gate for private media writes | Include its review status in release readiness; do not bypass it for the office. |
+| PR #29 — atomic image quota reservation | Image-specific concurrency improvement | Do not mistake image-only quota atomicity for a universal wallet or cross-provider budget ledger. |
+| PR #26 and related generator PRs | Provider adapters, generation UI and jobs | Read actual provider/model usage and cost evidence from the job lifecycle; do not infer costs from UI selections alone. |
+| PR #47 — Kati canonical identity | Kati naming and assistant identity | Keep owner Operations Guardian separate from Kati and do not mix their permissions or conversation history. |
+
+Before schema work, create a field-by-field mapping for: payment order, settlement, subscription entitlement, credit ledger entry, generation quote, reservation, job, provider usage/cost, provider invoice, refund, and accounting journal entry. Each business event must have one canonical writer and stable idempotency key. Read models may be duplicated for dashboards only if they are derived and traceable to canonical records.
+
+### Required reconciliation checks
+1. Identify the actual current branch and migration state for every draft; verify what is merged to main versus merely proposed.
+2. Check existing Supabase tables, RLS policies, RPCs, and migration history read-only before designing migrations. Confirm the target project identity first.
+3. Reconcile migration numbering and dependencies; known historical duplicate prefixes mean migration order cannot be guessed.
+4. Trace one test purchase from payment provider webhook through order, entitlement, credit ledger, and accounting journal.
+5. Trace one generation from quote through confirmation, reservation, provider submission, media persistence, actual-cost settlement, and refund/reconciliation.
+6. Verify that provider account balance, provider usage cost, user's internal credit balance, and platform cash are never conflated.
+7. Define a source-of-truth and freshness contract for every Owner Office dashboard metric.
+
+No schema migration, payment integration, role change, or production operation is authorized by this inventory.
