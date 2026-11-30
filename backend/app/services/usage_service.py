@@ -37,7 +37,7 @@ def record_ai_usage(
         "cost_source": result.cost_source,
     }
     url = f"{settings.supabase_url.rstrip('/')}/rest/v1/ai_usage"
-    headers = service_role_headers(settings.supabase_service_role_key, prefer="return=minimal)
+    headers = service_role_headers(settings.supabase_service_role_key, prefer="return=minimal")
     try:
         with httpx.Client(timeout=5.0) as client:
             response = client.post(url, json=payload, headers=headers)
