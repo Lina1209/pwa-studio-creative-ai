@@ -72,6 +72,7 @@ class GenerationPrivateStorageTests(unittest.TestCase):
     def test_stream_accepts_exact_declared_length(self):
         self.assertEqual(list(_bounded_chunks([b"12", b"34"], 4)), [b"12", b"34"])
 
+    @patch("app.services.generation_private_storage.httpx.Client")
     def test_delete_is_limited_to_one_validated_object(self, factory):
         client = MagicMock()
         client.__enter__.return_value = client
