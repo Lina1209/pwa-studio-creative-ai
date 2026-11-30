@@ -99,3 +99,44 @@ A missing status/run response is recorded as **no evidence returned**, not as pr
 ## Explicitly not done
 
 No branch was merged or force-updated. No PR was closed. No SQL was applied. No production or staging secrets were read or changed. No Render settings or deployment were changed. No provider request, payment, refund, credit deduction, upload deletion, or media cleanup was performed.
+
+
+## Follow-up verification — exact PR #2 base drift and test scope (2026-11-30)
+
+A second comparison against the repository's current refs changes the integration decision:
+
+- PR #2's base SHA is `6bb6eb91152ff14045e4d82d928cf073dfe0ad97`, which is also the merge base returned by GitHub for `main...integration/clean-review`. Current comparison: **diverged, 717 commits ahead and 162 commits behind**. GitHub currently reports `mergeable=false`.
+- PR #4 current comparison against `main`: **diverged, 441 commits ahead and 89 commits behind**; merge base `bd316a43203e9967c5ebc7a8ee0e959c42a28884`.
+- Comparing PR #4 against the PR #2 integration head returns **diverged, 514 commits ahead and 717 behind**. It is not a child branch of the PR #2 candidate and cannot be safely integrated by a simple merge.
+- No PR-triggered workflow runs were returned for PR #2's exact current head `11abb23ae53fcd70c3e039d43c7e213453125b58`. This is missing evidence, not proof that no other workflow was ever run.
+
+### Revised integration decision
+
+PR #2 remains the strongest *source candidate* by scope and test architecture, but it is **not currently merge-ready and must not be described as a clean merge candidate against today's main**. Its head is behind main and GitHub reports merge conflicts/unresolved mergeability. Do not update/rebase the branch in place yet. First create a separate integration-reconciliation branch from current main, then port/replay the reviewed PR #2 tree in controlled slices and resolve conflicts with tests. Preserve PR #2 as an immutable reference until that review is complete. PR #4 should remain a separate source of targeted changes only.
+
+### What PR #2's CI actually tests
+
+The `quality.yml` workflow defines:
+1. JavaScript syntax, Python compile, backend pytest, manifest JSON validation.
+2. Disposable PostgreSQL migration/integration tests.
+
+The PostgreSQL job uses a purpose-built test harness, not a blanket apply of every migration file. The generation test harness creates minimal `auth` and `storage` schemas and explicitly includes selected migrations: 0005, 0007, 0009–0030, then 0050, 0088 and 0046, with later focused SQL tests including payment fulfillment and other domains. This is useful targeted coverage, but does **not** prove every migration from 0001 through 0098 is applied in order in a pristine Supabase-compatible database. The harness also uses minimal mock schemas and roles; it is not a substitute for a full Supabase stack and real RLS/Storage acceptance tests.
+
+Required additions before release:
+- a generated migration manifest checking unique version prefixes and explicit dependency order;
+- a disposable full-chain test applying every migration in canonical order to a Supabase-compatible PostgreSQL baseline;
+- explicit test for both original main 0005 files and the intended forward-only reconciliation;
+- test that every migration referenced by a workflow exists and every migration intended for release is covered by at least one test;
+- rerun backend and SQL workflows on the new reconciliation branch's exact head;
+- verify two-account RLS/Storage boundaries separately.
+
+### Immediate safe next actions
+
+1. Keep PR #2 and #4 untouched as historical review sources.
+2. Create a new branch from current main for reconciliation, not by force-updating either existing branch.
+3. Port one domain at a time: Supabase headers/auth, core security, generation jobs, customer wallet, provider budget, payment fulfillment, privacy/messaging, UI.
+4. For every domain, record source PR/file, target file, conflict resolution, tests, and migration dependencies.
+5. Keep PR #3's finance snapshot work separate until the canonical finance/wallet/payment source tables are settled; rerun its tests only after its base is reconciled.
+6. No schema rollout until the real project's migration ledger is inspected read-only and compared against the final manifest.
+
+No branch was rebased, force-updated, merged, or deployed in this follow-up. No database or secrets were accessed or changed.
