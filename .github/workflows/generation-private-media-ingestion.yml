@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/private-media-read-api-2026-11-30
 
 jobs:
   generation-media-ingestion:
