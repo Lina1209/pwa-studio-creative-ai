@@ -2480,6 +2480,35 @@ const movieHistoryStyle = document.createElement("style");
       "anime illustration": "аниме-иллюстрация"
     };
     const imageVersionTarget = $("#imageVersionTarget");
+    window.useSavedImageAsReference = async (asset) => {
+      resetImageQuote("Эталон изменён. Рассчитайте стоимость заново.");
+      if (referenceStatus) referenceStatus.textContent = "Загружаем выбранное изображение из вашей медиатеки…";
+      try {
+        const response = await fetch(asset.image_url, {credentials: "omit"});
+        if (!response.ok) throw new Error("Не удалось открыть сохранённое изображение.");
+        const blob = await response.blob();
+        const mime = (blob.type || asset.mime_type || "").split(";")[0].toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(mime) || blob.size < 1 || blob.size > 5 * 1024 * 1024) {
+          throw new Error("Для эталона подходят PNG, JPEG или WebP размером до 5 МБ.");
+        }
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать выбранный эталон."));
+          reader.readAsDataURL(blob);
+        });
+        referenceImageBase64 = String(dataUrl).split(",")[1] || null;
+        referenceImageMime = mime;
+        if (!referenceImageBase64) throw new Error("Не удалось подготовить эталон.");
+        if (referenceFileInput) referenceFileInput.value = "";
+        if (referenceStatus) referenceStatus.textContent = "Эталон выбран из вашей медиатеки. Внешность и ключевые детали попросим сохранить в следующей генерации.";
+        imageGenerationForm.scrollIntoView({behavior:"smooth", block:"start"});
+      } catch (error) {
+        referenceImageBase64 = null;
+        referenceImageMime = null;
+        if (referenceStatus) referenceStatus.textContent = error.message || "Не удалось выбрать эталон.";
+      }
+    };
     const imageRequestPayload = () => ({
       prompt: [imagePromptInput?.value.trim() || "", "Визуальный стиль: " + (imageStyleLabels[$("#imageStyle")?.value] || "кинематографичный портрет") + ". Высокое качество, выразительная композиция, чистая детализация."].join("\n\n"),
       aspect_ratio: $("#imageAspect")?.value || "1:1",
@@ -2831,7 +2860,21 @@ const movieHistoryStyle = document.createElement("style");
         link.rel = "noopener noreferrer";
         link.textContent = "Открыть / скачать";
         card.append(img, details);
-        details.append(title, meta, favorite, link);
+        const useAsReference = document.createElement("button");
+        useAsReference.type = "button";
+        useAsReference.className = "secondary-button";
+        useAsReference.textContent = "✦ Использовать как эталон персонажа";
+        useAsReference.addEventListener("click", async () => {
+          useAsReference.disabled = true;
+          try {
+            if (typeof window.useSavedImageAsReference !== "function") throw new Error("Генератор пока недоступен.");
+            await window.useSavedImageAsReference(asset);
+            if (savedImagesStatus) savedImagesStatus.textContent = "Эталон загружен в генератор. Следующая генерация сможет опираться на этот образ.";
+          } catch (error) {
+            if (savedImagesStatus) savedImagesStatus.textContent = error.message || "Не удалось выбрать эталон.";
+          } finally { useAsReference.disabled = false; }
+        });
+        details.append(title, meta, favorite, link, useAsReference);
         const versionTools = document.createElement("div");
         versionTools.className = "image-version-tools";
         const createHistory = document.createElement("button");
