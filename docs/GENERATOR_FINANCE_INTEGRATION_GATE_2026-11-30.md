@@ -170,3 +170,13 @@ A new docs-only design artifact has been added: `docs/UNIFIED_PRIVATE_MEDIA_LIBR
 - Private bucket, server-side service-role use, owner-derived object paths, and one-hour signed URLs are positive foundations, but lifecycle cleanup is best-effort and file signatures/metadata stripping/cost settlement remain incomplete.
 - Recommendation: do not merge generator routes or apply their migrations to production. First reconcile schema, then implement atomic signed quote/credit admission and a durable image-only worker with recovery and mocked-provider tests.
 - Documentation-only; no provider calls, Storage writes, database changes, grants, secrets, or deployments.
+
+
+## Generator migration vs live-schema preflight (2026-11-30)
+- Added `docs/GENERATOR_MIGRATION_LIVE_SCHEMA_PREFLIGHT_2026-11-30.md` (commit `a80ab842d6c881901ae52c846f3355b606d2a0a1`).
+- Re-read the live Supabase schema using read-only queries: `media_assets` has only the legacy eight columns; `generation_jobs` does not exist; the live owner-only ALL policy and authenticated CRUD grants remain.
+- Candidate migration `0013_generation_jobs_and_assets.sql` is incompatible: `CREATE TABLE IF NOT EXISTS media_assets` does not add normalized columns to the existing table. The later policy references missing `bucket_id` and `object_path` and fails. Since the migration is not explicitly transaction-wrapped, earlier job-table creation/grants may be left partially applied.
+- The candidate also gives authenticated full CRUD over finance-bearing generation job state. Do not apply it.
+- PR #54's draft compatibility SQL improves job-table access to authenticated SELECT-only, but does not remove the existing authenticated write policy/grants on `media_assets`; it is not yet a complete media write-boundary migration.
+- The report defines a disposable PostgreSQL 17 negative test to reproduce the failure and positive tests for transactional migration, grants/RLS, owner isolation, replay/concurrency, Storage, worker recovery and actual-cost settlement.
+- Documentation only. No SQL was executed on production; no provider, Storage, payment, secret, grant or deployment changes.
