@@ -212,5 +212,6 @@ Added:
 The inventory is intentionally labelled partial: it is not a full directory listing and does not establish which migrations were applied. The exact target Supabase project and applied migration history remain unconfirmed. No SQL, live database, Storage, or production setting was touched.
 
 Latest CI after adding the migration guard:
-- Backend contract run `46375547533` on head `6898cd4f88ef2986be350478b7dfc492d0d849f0` was still installing dependencies when last checked; compile/tests had not yet run.
+- Backend contract run `46375547533` on head `6898cd4f88ef2986be350478b7dfc492d0d849f0` completed successfully: dependency installation, `compileall`, and all `unittest` tests passed, including the migration inventory guard.
 - Kati checks run `46375547538` on the same head completed successfully.
+- The subsequent commit `4d1ef590b93395cd680ab09a2a0bf72c7c053beb` only updated this snapshot documentation.
