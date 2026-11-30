@@ -199,6 +199,25 @@ begin
   for update;
 
   if found then
+    -- A pre-existing row is reusable only if it is the exact canonical receipt
+    -- for this job attempt and this uploaded object. Never silently bless a
+    -- conflicting row or consume the lease against unrelated media.
+    if v_asset.project_id is distinct from v_job.project_id
+       or v_asset.file_name is distinct from v_expected_name
+       or v_asset.file_type is distinct from p_file_type
+       or v_asset.storage_path is distinct from p_object_path
+       or v_asset.metadata->>'source' is distinct from 'generation'
+       or v_asset.metadata->>'generation_job_id' is distinct from v_job.id::text
+       or v_asset.metadata->>'job_attempt' is distinct from v_job.attempt_count::text
+       or v_asset.metadata->>'sha256' is distinct from p_sha256
+       or v_asset.metadata->>'size_bytes' is distinct from p_size_bytes::text
+       or v_asset.metadata->>'category' is distinct from v_category
+       or v_asset.metadata->>'moderation_status' is distinct from 'pending'
+       or v_asset.metadata->>'schema_version' is distinct from '1' then
+      raise exception 'Existing generated media receipt does not match this job attempt'
+        using errcode='55000';
+    end if;
+
     update public.generation_jobs
        set status='succeeded',completed_at=pg_catalog.clock_timestamp(),
            result_asset_id=v_asset.id,
