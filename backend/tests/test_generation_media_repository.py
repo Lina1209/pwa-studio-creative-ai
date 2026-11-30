@@ -213,7 +213,6 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), "generation_media_commit_binding_mismatch")
 
     @patch("app.services.generation_media_repository.httpx.Client")
-    @patch("app.services.generation_media_repository.httpx.Client")
     def test_lost_response_reconciliation_reads_job_then_owner_scoped_media_row(self, factory):
         client = MagicMock()
         client.__enter__.return_value = client
