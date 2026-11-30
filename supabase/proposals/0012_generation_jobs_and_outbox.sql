@@ -172,6 +172,7 @@ declare
   v_type text;
   v_provider text;
   v_model text;
+  v_snapshot jsonb;
 begin
   if p_user_id is null
      or p_job_type not in ('image_generation','video_generation','audio_generation',
@@ -196,8 +197,8 @@ begin
   returning id into v_job_id;
 
   if v_job_id is null then
-    select j.id,j.request_hash,j.project_id,j.job_type,j.provider,j.model
-      into v_job_id,v_hash,v_project_id,v_type,v_provider,v_model
+    select j.id,j.request_hash,j.project_id,j.job_type,j.provider,j.model,j.request_snapshot
+      into v_job_id,v_hash,v_project_id,v_type,v_provider,v_model,v_snapshot
     from public.generation_jobs j
     where j.user_id=p_user_id and j.idempotency_key=p_idempotency_key
     for update;
@@ -210,7 +211,8 @@ begin
        or v_project_id is distinct from p_project_id
        or v_type is distinct from p_job_type
        or v_provider is distinct from btrim(p_provider)
-       or v_model is distinct from btrim(p_model) then
+       or v_model is distinct from btrim(p_model)
+       or v_snapshot is distinct from coalesce(p_request_snapshot,'{}'::jsonb) then
       raise exception 'Idempotency key reused for a different request' using errcode='22023';
     end if;
 
