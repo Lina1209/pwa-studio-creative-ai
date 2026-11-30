@@ -420,3 +420,71 @@ PR #23 is documentation-only lifecycle design. It must be reconciled with the co
 5. Update PR #48 with the final integration graph and prioritized remediation tickets.
 
 No production account, user project, media asset, wallet, provider balance, payment, secret or deployed service was modified during this audit.
+
+
+## Kati, account boundaries, moderation and Owner Operations — focused audit (2026-11-30)
+
+### Verified current architecture and branch boundaries
+
+The current main branch contains authenticated text chat, chat history-related UI in the broader integration branch, direct messaging, notifications, user reports, suspensions and public-profile services. PR #2 (`integration/clean-review`) adds a broader set of account, privacy, direct-messaging, support and owner-finance controls, but is still open/draft and not deployed. The Kati canonical-name change is PR #47 (`fix/kati-canonical-name`), a separate draft branch. The Owner Operations Office is PR #48 and currently documentation/specification only; no dedicated production owner route or Guardian runtime was verified.
+
+The clean integration branch includes `backend/app/services/ai_service.py`; it explicitly enables only DeepSeek and deliberately has no automatic provider fallback. Synchronous AI calls use bounded in-process concurrency and reserve estimated provider cost before the call; ambiguous provider failures are not blindly retried. This is useful protection for text chat but is not durable queued processing and does not itself establish Kati voice/TTS.
+
+### Authentication and owner authorization
+
+The integration branch `auth.py` verifies bearer tokens through Supabase JWKS and provides `require_admin` plus a narrow `OWNER_CAPABILITIES` allowlist. Unknown capabilities fail closed; denied access is audited. Finance authorization primitives require explicit grants and scope, prohibit self-approval and require an independent executor for high-risk actions. However, the inspected `FinanceGrant` is a trusted server-resolved snapshot primitive; this audit did not confirm a complete persistent grant-resolution registry and owner-office MFA/re-auth enforcement. An admin role alone must not be treated as a blanket finance or production mutation permission.
+
+### Kati / assistant experience
+
+- Current main has Kati/text-assistant UI and authenticated chat route; the integration branch adds assistant API tests and account/history integration.
+- PR #47 updates canonical identity documentation and name variants. It does not deliver speech recognition, microphone permissions, TTS, a live speaking avatar or an always-on agent.
+- The inspected `ai_service.py` is DeepSeek text/vision, not a TTS implementation. No verified Kati TTS provider adapter or voice playback lifecycle was found in the integration branch paths inspected.
+- Conversation history must be owner-scoped and account-switch safe; client-side UI state alone is not a privacy boundary. The browser must never store provider credentials.
+
+### Moderation, messages and notifications
+
+Main branch includes services/routes for reports, suspension/revocation, notifications, direct messaging, blocks/unblocks, message edits and delete-for-self. Integration branch adds a direct-messaging API module, profiles and support inbox. This is a solid base for a creator community and admin inbox.
+
+However, the content-safety module explicitly describes itself as a conservative first-layer text keyword/pattern guard, not complete moderation. It says image/video moderation, reports, appeals and human review are separate. Thus it must not be represented as a comprehensive safety system. Need independent image/video/audio checks, spam/rate controls, report review, appeal lifecycle, moderator audit trail and safe handling of user uploads. Do not make a permanent-ban claim without verified enforcement on every relevant API path.
+
+### Owner Operations Office
+
+PR #48 specifies a private owner-only route, allowlist/deny-by-default, read-only first, audit and finance separation. The integration branch already has useful admin read-only APIs for AI provider readiness, AI budget/usage, site analytics, provider costs and wallet summaries; sensitive reads are audited and financial endpoints return no-store. Provider status exposes only safe metadata, and only DeepSeek is enabled in the inspected implementation.
+
+Gaps before an owner office can be called operational:
+- dedicated route/UI and independent owner authorization are not present on main;
+- MFA or step-up re-authentication for sensitive views/actions was not verified;
+- no complete cross-studio system-health dashboard/alerting pipeline was verified;
+- no unified incident journal linking deploy SHA, request/job IDs, provider operation IDs and finance reconciliation was verified;
+- no Guardian agent execution surface was verified. Keep any future Guardian read-only by default, with narrowly scoped actions and separate explicit approval for writes.
+
+### Newly confirmed risks and remediation
+
+| ID | Severity | Finding | Required remediation |
+|---|---|---|---|
+| KAT-02 | P1 | Kati canonical-name PR #47 is documentation/prompt identity work, not voice/avatar implementation. | Keep identity and voice milestones separate; build explicit mic consent, recording indicator, cancel/stop, TTS playback, language/voice controls and mobile permission tests. |
+| KAT-03 | P1 | No verified TTS adapter/voice lifecycle was found in the inspected integration branch; text DeepSeek service is not speech synthesis. | Add a dedicated provider adapter, cost/retention policy, generated audio storage and playback tests; never imply voice is live until tested. |
+| KAT-04 | P1 | Chat history and browser state can leak across account switches if caches are not keyed and cleared by verified user ID. | Test two-account switching, sign-out, token expiry, guest→registered transition and server-side owner scoping; never trust a client-supplied owner ID. |
+| MOD-02 | P1 | Existing keyword guard is explicitly not comprehensive and does not cover image/video moderation. | Add layered modality-specific checks, human review, reports/appeals, rate limits and adversarial tests; fail safely when required moderation service is unavailable. |
+| MOD-03 | P1 | Reports/suspensions/direct messaging exist on main, but comprehensive enforcement coverage across every write/upload/generation endpoint was not proven. | Map all user-controlled ingress routes and enforce suspension, block, rate and moderation gates consistently at server boundaries. |
+| OWN-02 | P1 | Owner office is a spec only; admin role/capabilities are not equivalent to a verified private owner-only office with step-up auth. | Implement server-side owner UUID allowlist, deny-by-default route, MFA/reauth, audited reads, no-store responses and explicit capability map before UI exposure. |
+| OWN-03 | P1 | Finance authorization primitives exist, but persistent grant resolver and complete two-person execution workflow were not verified. | Implement trusted grant registry, expiry/revocation, scope checks, independent requester/approver/executor and audit evidence; keep all money-moving actions unavailable until complete. |
+| OWN-04 | P2 | Current admin AI/provider reports cover selected operational metrics but not a unified all-modality health/incident ledger. | Add source/timestamp/freshness/coverage fields and correlation IDs across deploy, job, provider, storage and finance events. |
+| SEC-02 | P1 | A passing text safety test or a hidden admin button does not prove complete platform security. | Test authorization at every backend endpoint and storage policy, including direct API calls, guest sessions and cross-account object IDs. |
+| SEC-03 | P2 | Privacy consent and privacy-request primitives exist on integration branch, but end-user data export/deletion completion and retention jobs were not verified. | Define operational retention/deletion workflow, evidence and provider/storage propagation; distinguish submitted request from completed erasure. |
+
+### Acceptance tests required
+
+1. Kati: two accounts cannot read each other's history; sign-out clears in-memory/private caches; provider key never reaches browser; rate limit and timeout do not create duplicate charges.
+2. Voice: microphone permission denied/granted/revoked; visible recording state; stop/cancel; Russian and Kazakh sample tests; TTS failure fallback; no recording retention without explicit policy/consent.
+3. Community: suspended user cannot send messages, upload, publish or generate; blocked pair cannot message; report creates a reviewable case; moderator action and appeal are audited; cross-user data access denied.
+4. Owner office: non-owner denied by backend even with guessed URL; owner without step-up denied for sensitive actions; no secrets in response/logs; reads audited; finance mutation requires independent approval/execution and remains disabled in phase 1.
+5. Privacy: consent version and withdrawal recorded; export/deletion requests are idempotent; deletion is not marked complete until all defined systems confirm.
+
+### Next safe sequence
+
+1. Keep PR #47, PR #48 and PR #2 distinct; establish exact dependency/CI state before merging.
+2. Complete Kati text/history isolation tests first, then design voice/TTS as a separate provider and privacy workstream.
+3. Map moderation/suspension enforcement to every API and storage ingress, then add missing modality moderation and appeals.
+4. Implement Owner Office read-only route with server allowlist + step-up auth + audit before any Guardian automation.
+5. Only after tests, propose a reviewable PR series; no production roles, migrations, secrets, media or deployments changed in this audit.
