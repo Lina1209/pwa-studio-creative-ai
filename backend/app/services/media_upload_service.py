@@ -63,7 +63,7 @@ def _validate_signature(file_obj: BinaryIO, content_type: str) -> None:
     if content_type == "image/jpeg":
         valid = head.startswith(b"\xff\xd8\xff")
     elif content_type == "image/png":
-        valid = head.startswith(b"\x89PNG\\r\\n\x1a\\n")
+        valid = head.startswith(b"\x89PNG\r\n\x1a\n")
     elif content_type == "image/webp":
         valid = len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP"
     elif content_type == "image/gif":
