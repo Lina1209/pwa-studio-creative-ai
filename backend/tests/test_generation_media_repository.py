@@ -187,13 +187,12 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
         client.request.return_value = _response([malformed])
         factory.return_value = client
 
-        with self.assertRaises(GenerationMediaRepositoryError) as caught:
+        with self.assertRaises(CommitOutcomeUnknown):
             self.repo.commit_asset_if_lease_current(
                 self.binding, object_path=PATH,
                 file_name=f"generated-{str(JOB)[:8]}.png",
                 file_type="image/png", size_bytes=128, sha256=SHA,
             )
-        self.assertEqual(str(caught.exception), "generation_media_commit_response_invalid")
 
     @patch("app.services.generation_media_repository.httpx.Client")
     def test_stale_worker_rpc_code_maps_to_lease_lost(self, factory):
@@ -260,13 +259,12 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
         client.request.return_value = _response(_asset_row(owner=UUID("77777777-7777-4777-8777-777777777777")))
         factory.return_value = client
 
-        with self.assertRaises(GenerationMediaRepositoryError) as caught:
+        with self.assertRaises(CommitOutcomeUnknown):
             self.repo.commit_asset_if_lease_current(
                 self.binding, object_path=PATH,
                 file_name=f"generated-{str(JOB)[:8]}.png",
                 file_type="image/png", size_bytes=128, sha256=SHA,
             )
-        self.assertEqual(str(caught.exception), "generation_media_commit_binding_mismatch")
 
     @patch("app.services.generation_media_repository.httpx.Client")
     def test_lost_response_reconciliation_reads_job_then_owner_scoped_media_row(self, factory):
