@@ -44,6 +44,8 @@ A worker may lose the HTTP response after the database committed the asset and m
 
 The reconciliation query never selects or returns `storage_path`, bucket IDs, signed URLs, provider URLs, or raw metadata to the browser.
 
+If the RPC transport fails or returns an ambiguous server error and reconciliation cannot prove whether the transaction committed, the ingestion service **retains the uploaded object** and reports an unknown outcome. It does not enqueue deletion or run compensating delete in this state, because the database may already reference that object. A definitive 4xx rejection or stale-lease response is handled separately and may safely trigger exact-object compensation.
+
 ## Security and trust boundaries
 
 - Service credentials stay server-side.
