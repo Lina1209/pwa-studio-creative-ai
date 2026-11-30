@@ -1587,7 +1587,7 @@ const movieHistoryStyle = document.createElement("style");
       }).catch(error=>{castingStatus.textContent="Не удалось загрузить библиотеку персонажей: "+(error.message||"ошибка");});
     }
     let sceneProductionCards=[];
-    let sceneCardsContainer=null;
+    let sceneCardsContainer=null;\n    let sceneCharacterLibraryLoaded=false;
     const renderSceneProductionCards=()=>{
       if(!sceneCardsContainer)return;
       sceneCardsContainer.replaceChildren();
@@ -1620,7 +1620,7 @@ const movieHistoryStyle = document.createElement("style");
             details.append(name,notes,refs); label.append(checkbox,details); cast.append(label);
           });
         }else{
-          const empty=document.createElement("p"); empty.textContent="Загрузка библиотеки персонажей…"; empty.style.cssText="margin:0;font-size:12px;color:#b9b2ca;"; cast.append(empty);
+          const empty=document.createElement("p"); empty.textContent=sceneCharacterLibraryLoaded?"Библиотека пока пуста. Добавьте персонажей в Медиатеке, чтобы назначать их сценам.":"Загрузка библиотеки персонажей…"; empty.style.cssText="margin:0;font-size:12px;color:#b9b2ca;"; cast.append(empty);
         }
         const continuity=document.createElement("button"); continuity.type="button"; continuity.className="secondary-button"; continuity.textContent="Добавить описание выбранных героев в оба промта"; continuity.disabled=!selectedIds.size;
         continuity.addEventListener("click",()=>{
