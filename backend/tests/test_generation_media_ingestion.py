@@ -37,6 +37,9 @@ class FakeRepository:
             raise WorkerLeaseLost("stale")
         return self.binding
 
+    def get_committed_asset(self, job_id, attempt, lease_token):
+        return getattr(self, "committed_asset", None)
+
     def commit_asset_if_lease_current(self, binding, **kwargs):
         self.commit_calls.append((binding, kwargs))
         if self.commit_error:
@@ -163,6 +166,14 @@ class GenerationMediaIngestionTests(unittest.TestCase):
             ingest_generated_output(self.settings, repo, storage, self.output)
         self.assertEqual(str(caught.exception), "asset_binding_mismatch")
         self.assertEqual(len(storage.deletes), 1)
+
+    def test_lost_commit_response_reconciles_existing_asset_without_second_upload(self):
+        repo, storage = FakeRepository(stale=True), FakeStorage()
+        repo.committed_asset = repo.asset
+        asset = ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(asset.asset_id, ASSET)
+        self.assertEqual(storage.uploads, [])
+        self.assertEqual(storage.deletes, [])
 
     def test_storage_upload_failure_never_inserts_metadata(self):
         repo, storage = FakeRepository(), FakeStorage(upload_error=True)
