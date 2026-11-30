@@ -1772,6 +1772,14 @@ const movieHistoryStyle = document.createElement("style");
     mediaHelp.style.cssText="margin:0;font-size:13px;opacity:.8;";
     const mediaSelect=document.createElement("select"); mediaSelect.style.cssText="width:100%;min-height:44px;padding:10px;border-radius:9px;";
     const mediaAdd=document.createElement("button"); mediaAdd.type="button"; mediaAdd.className="secondary-button"; mediaAdd.textContent="＋ Добавить выбранный файл";
+    const mediaRefreshStage=document.createElement("button");mediaRefreshStage.type="button";mediaRefreshStage.className="secondary-button";mediaRefreshStage.textContent="↻ Обновить медиатеку";
+    mediaRefreshStage.addEventListener("click",async()=>{
+      if(!authSession?.user){mediaStatus("Войдите в аккаунт, чтобы обновить личную медиатеку.");return;}
+      mediaRefreshStage.disabled=true;mediaRefreshStage.textContent="Обновляем…";
+      try{await loadMediaLibrary();fillMediaChoices();mediaStatus("Список материалов обновлён.");}
+      catch(error){mediaStatus("Не удалось обновить медиатеку: "+error.message);}
+      finally{mediaRefreshStage.disabled=false;mediaRefreshStage.textContent="↻ Обновить медиатеку";}
+    });
     const mediaList=document.createElement("div"); mediaList.style.cssText="display:grid;gap:7px;";
     const allowed=stage.key==="characters"?["image"]:stage.key==="voices"?["audio"]:stage.key==="edit"?["image","video","audio"]:["image"];
     const assigned=()=>{const map=project.mediaAssignments&&typeof project.mediaAssignments==="object"?project.mediaAssignments:{};return Array.isArray(map[stage.key])?map[stage.key]:[];};
@@ -1824,7 +1832,7 @@ const movieHistoryStyle = document.createElement("style");
       }
       renderAssigned();
     });
-    mediaBox.append(mediaHeading,mediaHelp,mediaSelect,mediaAdd,mediaList);form.append(mediaBox);
+    mediaBox.append(mediaHeading,mediaHelp,mediaSelect,mediaAdd,mediaRefreshStage,mediaList);form.append(mediaBox);
     if(!mediaItems.length&&authSession?.user)loadMediaLibrary().then(fillMediaChoices).catch(()=>fillMediaChoices());else fillMediaChoices();
     const aiTools=document.createElement("div"); aiTools.className="movie-stage-ai-tools";
     aiTools.style.cssText="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;width:100%;";
