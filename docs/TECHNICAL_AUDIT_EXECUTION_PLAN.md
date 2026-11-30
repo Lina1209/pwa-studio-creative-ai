@@ -488,3 +488,77 @@ Gaps before an owner office can be called operational:
 3. Map moderation/suspension enforcement to every API and storage ingress, then add missing modality moderation and appeals.
 4. Implement Owner Office read-only route with server allowlist + step-up auth + audit before any Guardian automation.
 5. Only after tests, propose a reviewable PR series; no production roles, migrations, secrets, media or deployments changed in this audit.
+
+
+## Infrastructure, CI, migrations and deployment audit (2026-11-30)
+
+### Render: live account metadata (read-only inspection)
+
+The Render workspace currently lists four services associated with this repository:
+- Production API `pwa-studio-creative-ai`: Docker web service, Free plan, Frankfurt, branch `main`, auto-deploy on commit, public IP allowlist `0.0.0.0/0`, URL `https://pwa-studio-creative-ai.onrender.com`.
+- `pwa-studio-kati-test`: separate Docker web service, Free plan, Frankfurt, branch `feature/unified-generation-foundation`, auto-deploy on commit, public IP allowlist `0.0.0.0/0`, URL `https://pwa-studio-kati-test.onrender.com`.
+- `pwa-studio-creative-ai PR #6`: preview-like Docker service on `fix/movie-sync-account-guards`, parented to production.
+- `pwa-studio-pr-6-ui-test`: static test service on `fix/movie-sync-account-guards`.
+
+Production's latest recorded build and deploy events in the inspected event page succeeded on 2026-11-29. The Kati test service also has recent successful build/deploy events. This confirms successful Render build/deploy events only, not application-level functional health or end-to-end feature correctness. Direct health endpoint inspection from this audit environment was inconclusive.
+
+Important discrepancy: live Render service metadata reports an empty `healthCheckPath` for production and Kati test, while the repository `render.yaml` declares `/api/health` for the Blueprint service. Confirm the active service's intended health-check configuration and apply only after approval. A health check is not a substitute for dependency readiness or synthetic tests.
+
+The test service is publicly reachable at the Render subdomain and uses `0.0.0.0/0`, just like production. This may be acceptable for a deliberately public test, but it must be treated as internet-exposed. Verify that it has separate test-only Supabase credentials, AI provider keys, data and buckets; never reuse production service-role keys or production data in the test branch. No secret values were read.
+
+### Docker and dependency baseline
+
+`backend/Dockerfile` uses Python 3.12 slim, disables bytecode, runs as non-root UID 10001 and binds Uvicorn to `0.0.0.0:${PORT:-8000}`. These are positive baseline choices. However:
+- `backend/requirements.txt` uses broad version ranges (FastAPI, Uvicorn, Pydantic Settings, LiteLLM, PyJWT, HTTPX) and there is no committed lock/constraints file on main;
+- the Docker build installs directly from those ranges, so identical source commits can resolve different dependency versions over time;
+- no automated dependency vulnerability/SBOM scan was verified on main;
+- no container image scan or reproducible build attestation was verified.
+
+Recommended: introduce a tested constraints/lock strategy, automated Dependabot or equivalent updates, pip audit/SCA and image scan in CI; update versions only in isolated PRs with full tests. Do not perform blind mass upgrades.
+
+### CI and test coverage on main
+
+The only workflow file in `.github/workflows` on main is `kati-checks.yml`. It checks JavaScript syntax, Python compilation and presence of selected Kati UI strings. It does not run backend pytest, PostgreSQL migration tests, browser/mobile tests, security tests, dependency scanning or end-to-end generation tests. The main commit inspected had no combined status entries returned by the GitHub status endpoint; that is not proof that no workflow ever ran, but it means no status evidence was available for that SHA through this query.
+
+Broader backend/unit/integration workflows exist in draft feature branches (including PR #2 and PR #10), not as confirmed main-branch gates. Their checks must be rerun against the chosen clean integration head before merge. A passing syntax check is not a release gate.
+
+### Migration inventory and collision
+
+The main branch currently contains migrations 0001–0011, but has two distinct files with the same `0005` version prefix:
+- `0005_cloud_projects_and_storage.sql`
+- `0005_moderation_admin.sql`
+
+This is a migration-history collision risk for tools that identify migrations by version prefix. Do not apply migrations blindly or rename an already-applied migration. First compare the live Supabase migration history to the exact repository files, determine which version(s) actually ran, and create a forward-only repair plan. Draft branches add further migration numbering and previously identified duplicate-prefix conflicts; build one canonical ordered migration manifest across all candidate PRs before any schema change.
+
+### Runtime logs
+
+A read-only Render log query returned two historical `400 Bad Request` errors from Supabase REST reads of `user_notifications` on 2026-11-25. No newer warning/error app log entries were returned in that query window. The error's underlying cause is not established by the log line alone; likely areas to check are deployed schema/policy/column compatibility and notification service query shape. Reproduce with a sanitized test account against staging, inspect the exact response body there, and verify the table/policy migration state before changing production.
+
+### Additional infrastructure risks
+
+| ID | Severity | Finding | Required remediation |
+|---|---|---|---|
+| INF-01 | P1 | Production Render metadata has no configured HTTP health-check path despite `/api/health` being declared in `render.yaml`. | Reconcile dashboard/Blueprint state; configure the intended lightweight health check after explicit approval and verify success events. |
+| INF-02 | P1 | Separate Kati test service is internet-exposed and auto-deploys from a feature branch. | Verify strict separation of credentials, database, buckets and test data; add rate limits/abuse controls; disable or restrict the test service if it is no longer needed, only with approval. |
+| INF-03 | P1 | Duplicate migration version prefix `0005` on main. | Freeze schema rollout; compare live migration history; prepare a forward-only, collision-free migration plan. |
+| INF-04 | P1 | Main CI validates syntax and Kati markers only; no backend test or migration test gate is confirmed on main. | Add backend unit tests, disposable PostgreSQL migration/concurrency tests, frontend tests and security checks as required branch protection gates. |
+| INF-05 | P2 | Runtime dependency ranges are not locked, reducing build reproducibility. | Adopt lock/constraints and automated vulnerability scanning with controlled upgrades. |
+| INF-06 | P2 | Render Blueprint and live service settings differ for health check; `render.yaml` also declares several legacy provider variables while current inspected AI adapter enables DeepSeek only. | Make IaC the documented source of truth; remove stale provider declarations only after confirming no service depends on them. |
+| INF-07 | P2 | Historical notification REST 400 errors lack correlated request IDs and response diagnostics in the observed log line. | Add sanitized structured error category, request/job correlation ID and schema/policy diagnostics without logging message bodies or credentials. |
+| INF-08 | P2 | No confirmed continuous uptime/synthetic checks, alert routing, backup-restore drill or disaster-recovery RTO/RPO evidence was found in this audit. | Define uptime checks, alert owner, backup schedule, restore drill, RPO/RTO and recovery runbook; verify actual Supabase backup plan separately. |
+
+### Release readiness gates
+
+Do not call the platform publicly launch-ready until all of the following are evidenced:
+1. one canonical integration branch and a fresh green CI run on its exact head;
+2. unique, ordered migrations reconciled against live Supabase migration history;
+3. staging isolated from production secrets, users, data and Storage;
+4. production health check and alerting verified;
+5. backup restore rehearsal and documented RPO/RTO;
+6. two-account authorization/RLS/Storage isolation tests;
+7. representative image, video, audio, speech and export workflows tested against real staging providers and storage;
+8. finance quote/reserve/settle/refund/idempotency and provider-cost reconciliation tests;
+9. mobile browser/PWA offline, account switching, upload recovery and accessibility checks;
+10. rollback procedure and owner sign-off.
+
+No Render configuration, secrets, production database, migration history, deployment, user data or creative media were changed during this inspection.
