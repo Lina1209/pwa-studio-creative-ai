@@ -83,7 +83,9 @@ def get_generation_job_status(settings: Settings, owner_id: str, job_id: str) ->
     attempt_count = row.get("attempt_count")
     max_attempts = row.get("max_attempts")
     if (
-        status not in _ALLOWED_STATUSES
+        not isinstance(status, str)
+        or status not in _ALLOWED_STATUSES
+        or not isinstance(job_type, str)
         or job_type not in _ALLOWED_TYPES
         or not isinstance(attempt_count, int)
         or isinstance(attempt_count, bool)
