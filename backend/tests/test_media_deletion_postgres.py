@@ -153,5 +153,38 @@ class MediaDeletionPostgresTests(unittest.TestCase):
             second.close()
 
 
+    def test_expired_lease_is_reclaimed_with_new_fencing_generation(self):
+        with psycopg.connect(DATABASE_URL) as conn:
+            asset_id, owner_id = self._asset(conn)
+            conn.execute(
+                "INSERT INTO media_delete_test.lifecycle(asset_id, owner_id, state) "
+                "VALUES (%s, %s, 'pending_storage_delete')",
+                (asset_id, owner_id),
+            )
+            event_id = uuid.uuid4()
+            conn.execute(
+                "INSERT INTO media_delete_test.outbox("
+                "id, asset_id, owner_id, state, attempt_count, lease_token, "
+                "lease_expires_at, lease_generation"
+                ") VALUES (%s, %s, %s, 'processing', 1, 'old-lease', now() - interval '1 second', 4)",
+                (event_id, asset_id, owner_id),
+            )
+            reclaimed = conn.execute(
+                "UPDATE media_delete_test.outbox "
+                "SET lease_token='new-lease', lease_expires_at=now() + interval '30 seconds', "
+                "lease_generation=lease_generation + 1, attempt_count=attempt_count + 1 "
+                "WHERE id=%s AND state='processing' AND lease_expires_at <= now() "
+                "RETURNING lease_token, lease_generation, attempt_count",
+                (event_id,),
+            ).fetchone()
+            self.assertEqual(reclaimed, ("new-lease", 5, 2))
+            stale_update = conn.execute(
+                "UPDATE media_delete_test.outbox SET state='completed' "
+                "WHERE id=%s AND lease_token='old-lease' AND lease_generation=4",
+                (event_id,),
+            )
+            self.assertEqual(stale_update.rowcount, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
