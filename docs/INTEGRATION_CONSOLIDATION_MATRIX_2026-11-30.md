@@ -140,3 +140,36 @@ Required additions before release:
 6. No schema rollout until the real project's migration ledger is inspected read-only and compared against the final manifest.
 
 No branch was rebased, force-updated, merged, or deployed in this follow-up. No database or secrets were accessed or changed.
+
+
+## Reconciliation branch and first isolated code port (2026-11-30)
+
+Created a new branch from the current `main`: `integration/reconciliation-2026-11-30`. It does not rewrite PR #2 or PR #4. The branch is the controlled landing area for small, reviewed changes from older draft lines.
+
+### PR #49 — Supabase service-role header compatibility
+
+Opened draft PR #49 from the reconciliation branch to current `main`:
+- one shared helper in `backend/app/services/supabase_rest.py`;
+- legacy JWT-shaped service-role keys are sent in `apikey` and Bearer headers;
+- opaque `sb_secret_*` keys are sent only in `apikey`;
+- helper applied to messaging (including the owner-lookup request), moderation, notifications, profile and usage telemetry;
+- four unit tests cover new secret keys, legacy JWT keys, optional Prefer header and blank-key rejection;
+- new backend unit-test workflow compiles the backend and runs the full pytest suite.
+
+This is a minimal port of the reviewed PR #9/#4 header correction onto current main, preserving current main service logic rather than replacing entire service files from stale branches.
+
+### First CI evidence on PR #49
+
+GitHub Actions started on exact head `3c070f6988d7cc9ca43e27c5e76c930b40f9a96f`:
+- Existing Kati check run `46365761786` completed successfully, including JavaScript syntax, Python compile and Kati UI checks.
+- New backend unit run `46365761775` was in progress at the time of this update (dependency installation still running; compile and pytest steps pending).
+- An earlier push run `46365653198` completed successfully, but it ran on the preceding commit before the final one-line telemetry helper correction. Therefore it is not accepted as final-head backend test evidence.
+- PR #49 remains draft and unmerged. No live Supabase call has been performed.
+
+### Scope check
+
+A code search on current main found the five privileged REST call sites addressed by this patch. No other direct `Authorization: Bearer {settings.supabase_service_role_key}` occurrence was returned by that search. This is source-search evidence, not proof of runtime behavior.
+
+### Next gate
+
+Wait for backend run `46365761775` to finish on the exact final head. If it fails, inspect the failed step and correct only that isolated branch. If it passes, request code review and keep PR #49 separate from the much larger integration work. Do not merge or deploy automatically.
