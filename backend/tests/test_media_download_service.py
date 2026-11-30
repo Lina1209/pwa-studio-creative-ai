@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.media_download_service import _storage_path_for_owner, download_media
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 
 OWNER = "11111111-1111-4111-8111-111111111111"
 ASSET = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -59,6 +60,7 @@ class MediaDownloadTests(unittest.TestCase):
         params = metadata_client.get.call_args.kwargs["params"]
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["id"], f"eq.{ASSET}")
+        self.assertEqual(params["or"], VISIBLE_ASSET_OR_FILTER)
         self.assertIn("/storage/v1/object/authenticated/studio-media/", stream_client.build_request.call_args.args[1])
         self.assertNotIn("sign", stream_client.build_request.call_args.args[1])
         self.assertEqual(response.headers["cache-control"], "private, no-store, max-age=0")
