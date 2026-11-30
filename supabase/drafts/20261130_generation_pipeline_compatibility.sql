@@ -104,7 +104,7 @@ create index if not exists generation_jobs_status_created_idx
 
 -- Keep this FK additive and idempotent. If the constraint already exists under
 -- another name, reconcile manually rather than creating a duplicate relationship.
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -117,7 +117,7 @@ begin
       references public.generation_jobs(id)
       on delete set null;
   end if;
-end $;
+end $$;
 
 alter table public.generation_jobs enable row level security;
 drop policy if exists "Users manage own generation jobs" on public.generation_jobs;
