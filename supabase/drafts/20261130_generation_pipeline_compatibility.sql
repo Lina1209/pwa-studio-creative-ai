@@ -25,23 +25,6 @@ alter table public.media_assets
   add column if not exists height integer,
   add column if not exists duration_seconds numeric(12,3);
 
--- Keep this FK additive and idempotent. If the constraint already exists under
--- another name, reconcile manually rather than creating a duplicate relationship.
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.media_assets'::regclass
-      and conname = 'media_assets_generation_job_id_fkey'
-  ) then
-    alter table public.media_assets
-      add constraint media_assets_generation_job_id_fkey
-      foreign key (generation_job_id)
-      references public.generation_jobs(id)
-      on delete set null;
-  end if;
-end $$;
-
 -- Validate only newly populated generator metadata; legacy rows may remain NULL.
 do $$
 begin
@@ -118,6 +101,23 @@ create index if not exists generation_jobs_owner_created_idx
 create index if not exists generation_jobs_status_created_idx
   on public.generation_jobs(status, created_at)
   where status in ('queued','processing');
+
+-- Keep this FK additive and idempotent. If the constraint already exists under
+-- another name, reconcile manually rather than creating a duplicate relationship.
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.media_assets'::regclass
+      and conname = 'media_assets_generation_job_id_fkey'
+  ) then
+    alter table public.media_assets
+      add constraint media_assets_generation_job_id_fkey
+      foreign key (generation_job_id)
+      references public.generation_jobs(id)
+      on delete set null;
+  end if;
+end $;
 
 alter table public.generation_jobs enable row level security;
 drop policy if exists "Users manage own generation jobs" on public.generation_jobs;
