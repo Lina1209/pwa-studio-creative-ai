@@ -163,6 +163,16 @@ begin
     raise exception 'Exact canonical media receipt was not reconciled idempotently';
   end if;
 
+  v_rejected:=false;
+  begin
+    perform public.enqueue_generation_media_cleanup(v_user_a,v_path,'media_record_failed');
+  exception when sqlstate '55000' then
+    v_rejected:=true;
+  end;
+  if not v_rejected then
+    raise exception 'Cleanup enqueue accepted an object referenced by a canonical media row';
+  end if;
+
   -- A conflicting pre-existing row must not consume the lease or complete the job.
   select job_id into v_job
   from public.create_generation_job_with_outbox(
