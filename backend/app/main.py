@@ -126,13 +126,13 @@ def post_studio_character(payload: dict, user: StudioUser = Depends(get_current_
                             payload.get("appearance_notes", ""))
 
 
-@app.patch(f"{settings.api_prefix}/characters/{character_id}")
+@app.patch(f"{settings.api_prefix}/characters/{{character_id}}")
 def patch_studio_character(character_id: UUID, payload: dict, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return update_character(settings, user.user_id, str(character_id), payload)
 
 
-@app.post(f"{settings.api_prefix}/characters/{character_id}/archive")
+@app.post(f"{settings.api_prefix}/characters/{{character_id}}/archive")
 def post_archive_studio_character(character_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return archive_character(settings, user.user_id, str(character_id))
@@ -305,18 +305,18 @@ def generation_requests(user: StudioUser = Depends(get_current_user)):
     return list_generation_jobs(settings, user.user_id)
 
 
-@app.get(f"{settings.api_prefix}/generation/jobs/{job_id}")
+@app.get(f"{settings.api_prefix}/generation/jobs/{{job_id}}")
 def generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
     return get_generation_job(settings, user.user_id, job_id)
 
 
-@app.post(f"{settings.api_prefix}/generation/jobs/{job_id}/confirm")
+@app.post(f"{settings.api_prefix}/generation/jobs/{{job_id}}/confirm")
 def confirm_generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return confirm_generation_job(settings, user.user_id, job_id)
 
 
-@app.post(f"{settings.api_prefix}/generation/jobs/{job_id}/cancel")
+@app.post(f"{settings.api_prefix}/generation/jobs/{{job_id}}/cancel")
 def cancel_generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
     return cancel_generation_job(settings, user.user_id, job_id)
 
