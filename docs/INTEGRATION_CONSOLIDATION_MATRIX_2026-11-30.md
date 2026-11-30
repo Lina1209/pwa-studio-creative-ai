@@ -225,3 +225,29 @@ Required preservation checklist before any PR #2 feature is ported:
 This finding supersedes any earlier wording that could be read as PR #2 being the selected canonical integration branch. **Current main is the preservation baseline; the new reconciliation branch is the only safe place for selective integration.**
 
 No production migrations, live database inspection, merge, or deployment was performed.
+
+
+## Deeper schema compatibility blockers — messaging, notifications and profiles (2026-11-30)
+
+Beyond migration version numbers, the current-main and PR #2 trees define incompatible database shapes under the same table names. These are hard blockers for applying the PR #2 migration chain on top of an existing current-main schema.
+
+| Current main object | PR #2 integration object | Conflict / required decision |
+|---|---|---|
+| `public.direct_messages` from `0007_direct_messages.sql`: `thread_id`, `sender_id`, `recipient_id`, `body`, `attachments`, `read_at`, edit/delete timestamps | `public.direct_messages` from `0093_private_direct_messaging.sql`: `conversation_id`, `sender_user_id`, `body`, `idempotency_key`; participant FK and different indexes | Same table name, incompatible columns and relationship model. `CREATE TABLE IF NOT EXISTS` will not transform the existing table; later indexes/functions may fail or silently assume wrong semantics. Design a single canonical messaging schema and explicit forward migration. |
+| `public.user_notifications` from `0006_notifications.sql`: `user_id`, `type`, `title`, `body`, `data`, `read_at` | `public.user_notifications` from `0094_direct_message_notifications.sql`: `recipient_user_id`, `actor_user_id`, `conversation_id`, `message_id`, `kind`, `dedupe_key` | Same table name, incompatible columns and type constraints. A later `CREATE TABLE IF NOT EXISTS` cannot upgrade the old shape. Define one notification contract supporting report/system/direct-message events and backfill safely. |
+| `public.user_blocks` from `0008_user_blocks.sql` | `public.direct_user_blocks` from `0095_direct_messaging_safety_controls.sql` | Parallel block stores can disagree. Choose one canonical block source and enforce it in every messaging ingress. |
+| `public.user_profiles` from `0009_user_profiles.sql` | `public.profiles` extended by `0097_creator_profiles_and_discovery.sql` | Two profile stores with different columns, identity and privacy semantics. Map current accounts and profile values; choose one canonical profile read/write source before enabling discovery. |
+| `public.user_reports`, `public.user_suspensions`, `public.admin_audit_log` from `0005_moderation_admin.sql` | PR #2 adds `direct_message_reports` in `0095`, but no equivalent platform-wide report/suspension/audit table set was found in its migration tree | Message-level reports do not replace platform-wide moderation reports, account suspensions or append-only admin audit. Preserve current-main moderation. |
+
+### Required migration design before any schema rollout
+
+1. Decide canonical schemas for direct conversations/messages, blocks, notifications, profiles and moderation.
+2. Build a column-by-column mapping from current-main tables to the chosen target; identify rows that cannot be mapped without loss.
+3. Create forward-only migrations with preflight assertions, explicit backfill, dual-read/write window only if necessary, consistency checks, and rollback/compensation strategy.
+4. Do not use `CREATE TABLE IF NOT EXISTS` as a substitute for schema reconciliation; test both empty database and database already containing the current-main schema.
+5. Add PostgreSQL integration fixtures for both baselines: pristine Supabase-compatible schema and current-main schema with representative rows. Assert preserved IDs, unread/read states, message attachments/edit/delete history, block behavior, profile visibility and moderation audit.
+6. Keep user-facing API contracts stable or version them; verify all frontend routes and two-account access isolation.
+
+The current PR #2 test harness is valuable but builds a minimal test schema and applies selected integration migrations. It does not currently demonstrate a migration from the actual current-main schema with its existing user data into the PR #2 schema. That upgrade path is mandatory before any merge or live migration.
+
+No live Supabase schema or data was inspected or changed.
