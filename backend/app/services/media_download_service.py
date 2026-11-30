@@ -10,7 +10,10 @@ from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.core.config import Settings
-from app.services.media_service import _headers as _rest_headers
+from app.services.media_service import (
+    VISIBLE_ASSET_OR_FILTER,
+    _headers as _rest_headers,
+)
 
 logger = logging.getLogger(__name__)
 BUCKET = "studio-media"
@@ -48,6 +51,7 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
                     "id": f"eq.{verified_asset}",
                     "owner_id": f"eq.{verified_owner}",
                     "limit": "1",
+                    "or": VISIBLE_ASSET_OR_FILTER,
                 },
                 headers=_rest_headers(settings),
             )
