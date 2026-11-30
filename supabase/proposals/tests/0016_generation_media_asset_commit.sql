@@ -173,6 +173,42 @@ begin
     raise exception 'Cleanup enqueue accepted an object referenced by a canonical media row';
   end if;
 
+  -- User-writable media metadata must never be trusted as the canonical
+  -- generation receipt. A spoofed row cannot satisfy the private mapping.
+  select job_id into v_job
+  from public.create_generation_job_with_outbox(
+    v_user_a,null,'image_generation','test_provider','test_model',
+    'media-commit-test-key-spoof',repeat('9',64),'{}'::jsonb
+  );
+  select * into v_claim
+  from public.claim_generation_jobs('media-ingestion-test-worker',1,120)
+  where job_id=v_job;
+  v_path:=v_user_a::text||'/generated/abababab-abab-4bab-8bab-abababababab.png';
+  insert into public.media_assets(owner_id,file_name,file_type,storage_path,metadata)
+  values(
+    v_user_a,'generated-'||left(v_job::text,8)||'.png','image/png',v_path,
+    jsonb_build_object(
+      'source','generation','generation_job_id',v_job::text,
+      'job_attempt',v_claim.attempt_count,'sha256',repeat('9',64),
+      'size_bytes',1024,'category','image','moderation_status','pending',
+      'schema_version',1
+    )
+  );
+  select * into v_asset
+  from public.commit_generation_media_asset(
+    v_job,v_claim.attempt_count,v_claim.lease_token,
+    v_user_a::text||'/generated/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd.png',
+    'generated-'||left(v_job::text,8)||'.png','image/png',1024,repeat('a',64)
+  );
+  if v_asset.asset_id is null or v_asset.created is distinct from true
+     or v_asset.asset_id=(select id from public.media_assets
+                          where storage_path=v_path)
+     or not exists(select 1 from public.generation_media_asset_commits
+                   where job_id=v_job and asset_id=v_asset.asset_id
+                     and owner_id=v_user_a and sha256=repeat('a',64)) then
+    raise exception 'User-writable metadata spoof was accepted as canonical receipt';
+  end if;
+
   -- A conflicting pre-existing row must not consume the lease or complete the job.
   select job_id into v_job
   from public.create_generation_job_with_outbox(
@@ -226,6 +262,21 @@ begin
   end;
   if not v_rejected then
     raise exception 'Unsafe cleanup path was accepted';
+  end if;
+
+  if not (select relrowsecurity from pg_class
+             where oid='public.generation_media_asset_commits'::regclass) then
+    raise exception 'Canonical generation media mapping must have RLS enabled';
+  end if;
+  if has_table_privilege('authenticated','public.generation_media_asset_commits','SELECT')
+     or has_table_privilege('anon','public.generation_media_asset_commits','SELECT')
+     or has_function_privilege('authenticated',
+       'public.commit_generation_media_asset(uuid,integer,uuid,text,text,text,bigint,text)','EXECUTE') then
+    raise exception 'Private canonical media mapping is exposed to browser roles';
+  end if;
+  if not has_table_privilege('service_role','public.generation_media_asset_commits','SELECT')
+     or not has_table_privilege('service_role','public.generation_media_asset_commits','INSERT') then
+    raise exception 'Service role lacks canonical mapping privileges';
   end if;
 
   if has_table_privilege('authenticated','public.generation_media_cleanup_jobs','SELECT')
