@@ -218,6 +218,17 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <div id="imageVersionGroupsList" class="image-collections-list"></div>
     </div>
     <div id="savedImagesGrid" class="saved-images-grid"><p class="helper-text">Загружаем изображения…</p></div>
+    <section class="panel" aria-labelledby="characterLibraryHeading" style="margin-top:18px">
+      <div class="result-head"><div><b id="characterLibraryHeading">Моя библиотека персонажей</b><p class="helper-text">Сохраняйте описание героя и привязывайте к нему свои изображения-эталоны. Архивирование не удаляет работы.</p></div><button class="secondary-button" id="refreshCharacters" type="button">↻ Обновить</button></div>
+      <form id="characterCreateForm" class="inline-form">
+        <label for="characterName">Имя персонажа</label><input id="characterName" maxlength="80" required placeholder="Например, Кати">
+        <label for="characterDescription">Описание</label><input id="characterDescription" maxlength="2000" placeholder="Роль, характер, история">
+        <label for="characterAppearance">Постоянные детали внешности</label><input id="characterAppearance" maxlength="2000" placeholder="Волосы, глаза, одежда, аксессуары">
+        <button class="secondary-button" type="submit">＋ Создать персонажа</button>
+      </form>
+      <p id="characterLibraryStatus" class="helper-text" role="status" aria-live="polite">Персонажи загружаются…</p>
+      <div id="characterLibraryList" class="image-collections-list"></div>
+    </section>
   </section>
   <div class="generation-layout video-generation-layout">
     <form class="panel generation-form" id="videoGenerationForm">
