@@ -1,0 +1,42 @@
+name: Generator migration live-schema preflight
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "tests/postgres/**"
+      - "tests/scripts/test_generator_migration_legacy_schema.sh"
+      - ".github/workflows/generator-migration-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  legacy-schema-preflight:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: pwa_preflight
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_preflight"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_preflight
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Reproduce legacy-schema migration failure safely
+        run: bash tests/scripts/test_generator_migration_legacy_schema.sh
