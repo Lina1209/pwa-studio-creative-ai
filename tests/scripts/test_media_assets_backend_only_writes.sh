@@ -35,7 +35,60 @@ begin
 end $$;
 SQL
 
-OWN_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | tail -n 1)"
+OWN_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | grep -E '^[0-9]+"
+OTHER_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | grep -E '^[0-9]+"
+[[ "$OWN_COUNT" == "1" ]] || { echo "Owner should read one row, got $OWN_COUNT"; exit 1; }
+[[ "$OTHER_COUNT" == "0" ]] || { echo "Other user should read zero rows, got $OTHER_COUNT"; exit 1; }
+
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; INSERT INTO public.media_assets(owner_id,file_name) VALUES ('11111111-1111-4111-8111-111111111111','forbidden.png');" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct INSERT unexpectedly succeeded"; exit 1
+fi
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; UPDATE public.media_assets SET file_name='tampered.png';" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct UPDATE unexpectedly succeeded"; exit 1
+fi
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; DELETE FROM public.media_assets;" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct DELETE unexpectedly succeeded"; exit 1
+fi
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE service_role; INSERT INTO public.media_assets(owner_id,file_name) VALUES ('11111111-1111-4111-8111-111111111111','server.png'); RESET ROLE;" >/dev/null
+
+echo "PASS: owner-only authenticated reads; no direct authenticated writes; backend service_role can write."
+echo "BLOCKER: apply only after all supported clients have migrated to the trusted media API."
+ | tail -n 1)"
+OTHER_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | tail -n 2 | head -n 1)"
+[[ "$OWN_COUNT" == "1" ]] || { echo "Owner should read one row, got $OWN_COUNT"; exit 1; }
+[[ "$OTHER_COUNT" == "0" ]] || { echo "Other user should read zero rows, got $OTHER_COUNT"; exit 1; }
+
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; INSERT INTO public.media_assets(owner_id,file_name) VALUES ('11111111-1111-4111-8111-111111111111','forbidden.png');" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct INSERT unexpectedly succeeded"; exit 1
+fi
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; UPDATE public.media_assets SET file_name='tampered.png';" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct UPDATE unexpectedly succeeded"; exit 1
+fi
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; DELETE FROM public.media_assets;" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct DELETE unexpectedly succeeded"; exit 1
+fi
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE service_role; INSERT INTO public.media_assets(owner_id,file_name) VALUES ('11111111-1111-4111-8111-111111111111','server.png'); RESET ROLE;" >/dev/null
+
+echo "PASS: owner-only authenticated reads; no direct authenticated writes; backend service_role can write."
+echo "BLOCKER: apply only after all supported clients have migrated to the trusted media API."
+ | tail -n 1)"
+[[ "$OWN_COUNT" == "1" ]] || { echo "Owner should read one row, got $OWN_COUNT"; exit 1; }
+[[ "$OTHER_COUNT" == "0" ]] || { echo "Other user should read zero rows, got $OTHER_COUNT"; exit 1; }
+
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; INSERT INTO public.media_assets(owner_id,file_name) VALUES ('11111111-1111-4111-8111-111111111111','forbidden.png');" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct INSERT unexpectedly succeeded"; exit 1
+fi
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; UPDATE public.media_assets SET file_name='tampered.png';" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct UPDATE unexpectedly succeeded"; exit 1
+fi
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; DELETE FROM public.media_assets;" >/dev/null 2>&1; then
+  echo "ERROR: authenticated direct DELETE unexpectedly succeeded"; exit 1
+fi
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE service_role; INSERT INTO public.media_assets(owner_id,file_name) VALUES ('11111111-1111-4111-8111-111111111111','server.png'); RESET ROLE;" >/dev/null
+
+echo "PASS: owner-only authenticated reads; no direct authenticated writes; backend service_role can write."
+echo "BLOCKER: apply only after all supported clients have migrated to the trusted media API."
+ | tail -n 1)"
 OTHER_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | tail -n 2 | head -n 1)"
 [[ "$OWN_COUNT" == "1" ]] || { echo "Owner should read one row, got $OWN_COUNT"; exit 1; }
 [[ "$OTHER_COUNT" == "0" ]] || { echo "Other user should read zero rows, got $OTHER_COUNT"; exit 1; }
