@@ -33,7 +33,7 @@ def _safe_metadata(value):
         return {
             str(key): _safe_metadata(item)
             for key, item in value.items()
-            if str(key).lower() not in _PRIVATE_METADATA_KEYS
+            if not any(token in str(key).lower() for token in ("path", "url", "token", "bucket", "secret", "service_role", "access_key")) and str(key).lower() not in _PRIVATE_METADATA_KEYS
         }
     if isinstance(value, list):
         return [_safe_metadata(item) for item in value]
