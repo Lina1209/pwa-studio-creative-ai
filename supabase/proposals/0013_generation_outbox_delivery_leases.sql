@@ -137,9 +137,8 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_attempts integer;
   v_count integer;
-  v_state text;
+  v_dead_letter_at timestamptz;
 begin
   if p_error_code is null or p_error_code !~ '^[a-zA-Z0-9_.-]{1,100}$'
      or p_retry_after_seconds is null
@@ -162,13 +161,13 @@ begin
      and e.dead_letter_at is null
      and e.lease_token=p_lease_token
      and e.lease_expires_at > pg_catalog.clock_timestamp()
-  returning e.delivery_attempts,e.dead_letter_at into v_attempts,v_state;
+  returning e.dead_letter_at into v_dead_letter_at;
 
   get diagnostics v_count = row_count;
   if v_count=0 then
     return 'stale_lease';
   end if;
-  if v_state is not null then
+  if v_dead_letter_at is not null then
     return 'dead_letter';
   end if;
   return 'retry_scheduled';
