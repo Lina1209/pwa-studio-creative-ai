@@ -288,6 +288,17 @@ begin
     raise exception 'Invalid generated media cleanup identity' using errcode='22023';
   end if;
 
+  -- Never enqueue an object that is already referenced by a canonical
+  -- media row. The worker performs the same check again immediately before
+  -- Storage deletion as defense in depth.
+  if exists (
+    select 1 from public.media_assets m
+    where m.owner_id=p_owner_id and m.storage_path=p_object_path
+  ) then
+    raise exception 'Generated media object is already referenced by an asset'
+      using errcode='55000';
+  end if;
+
   insert into public.generation_media_cleanup_jobs(owner_id,object_path,reason_code)
   values(p_owner_id,p_object_path,p_reason_code)
   on conflict(object_path) do update
