@@ -198,3 +198,97 @@ Sandbox acceptance:
 - Whether a second processor is justified by volume and operational cost.
 
 **Release gate:** payments stay disabled until merchant eligibility and contract are confirmed, selected provider sandbox passes, legal/tax terms are reviewed, live schema/migrations reconciled, and owner explicitly approves activation.
+
+
+## Global reach and unified currency model — international customers
+
+### Core decision: one accounting model, not one forced charge currency
+
+PWA Studio should be multi-currency from day one. Do not force every customer to pay in USD, and do not assume that the currency shown in the studio is the currency their bank will debit.
+
+Use four separate layers:
+
+1. **Internal credit unit:** a platform-defined integer unit (for example, Studio Credits). It is not USD, KZT, RUB or cash, has no cash redemption value unless legally approved, and is never silently converted into money. Every operation has a versioned credit price.
+2. **Reference pricing currency:** USD may be used initially as a stable reference for comparing international AI-provider costs and calculating a draft price catalogue. This is an internal pricing benchmark, not necessarily the customer's charge currency and not the studio's statutory accounting currency.
+3. **Customer display/charge currency:** show a localized price in the customer's selected or reliably detected currency (KZT, RUB, EUR, USD, etc.) only where the merchant contract and processor support charging in that currency. Customer must see and confirm the exact amount and currency before redirecting to checkout.
+4. **Settlement and statutory accounting currencies:** record what the processor actually settles and what the business bank receives. Keep the legal entity's required bookkeeping/tax currency as its statutory accounting currency, confirmed by a Kazakhstan accountant. Never replace this with an arbitrary USD-only ledger.
+
+### Recommended currency mechanics
+
+- Keep all monetary amounts as integer minor units (tiyn/cents/rubles cents) plus ISO currency code; never use floating-point money.
+- Preserve the original customer order amount/currency, processor transaction amount/currency, settlement gross/fees/net/currency, bank deposit amount/currency, provider invoice amount/currency, and FX conversion as separate immutable facts.
+- Every FX conversion record must store source amount/currency, target amount/currency, rate, source (processor/bank/approved FX feed), timestamp, spread/fee and whether the rate is indicative or final.
+- The checkout quote is locked for a short explicit period. If expired, recalculate and ask for confirmation again. Never change an already-confirmed order price because the exchange rate moved.
+- Maintain a versioned price book by product, customer market, currency, provider costs and tax treatment. USD reference cost can inform the price, but customer prices should use deliberate market price points rather than volatile minute-by-minute FX.
+- For an early release, choose a small approved set of currencies (for example KZT, USD, EUR; add RUB only if a compliant acquiring and settlement route is actually contracted). Do not advertise every currency before it can be charged and refunded.
+- If the provider only accepts a transaction in USD, say clearly “You will be charged in USD; your bank may convert this to your account currency and may apply its own exchange rate/fee.” Do not pretend the KZT/RUB estimate is the final bank debit.
+- Avoid dynamic currency conversion at checkout unless its rate, markup and customer consent are explicit. Prefer the processor's merchant-presentment currency where supported and compare the total cost to the customer.
+- Refund the original transaction in its original charge currency and follow the provider's FX/refund rules. The cardholder's eventual local-currency refund can differ because issuer FX rates and fees may change; disclose this possibility without promising an exact local-currency amount.
+- For reporting, show original transaction currency and a consolidated management view. If a USD management view is used, label it as converted reporting, retain the actual statutory ledger, and show FX source/time. It must never overwrite original records.
+
+### Why DeepSeek/Gemini charges can be in USD while the owner's card is in KZT or RUB
+
+This is normal cross-border card processing. A provider may invoice the business in USD. The owner's bank or card network converts the USD amount into the card account currency at authorization/settlement, possibly with a foreign-transaction fee and a rate that changes between authorization and final posting. The amount temporarily blocked can differ from the final posted amount. PWA Studio should therefore record the supplier invoice in its original USD currency and separately record the bank debit and conversion evidence. Never infer the exact KZT/RUB cost from a displayed USD balance alone.
+
+### Global payment-method strategy
+
+A payment method is not a single global switch. Availability depends on:
+- customer's country and card issuing bank;
+- merchant's legal entity and acquiring country;
+- provider/processor and its enabled acquiring route;
+- charge and settlement currencies;
+- product category and risk approval;
+- device/browser and wallet eligibility;
+- local scheme and cross-border restrictions.
+
+**Cards:** prioritize Visa and Mastercard issued by banks in supported markets, with 3-D Secure and clear issuer decline handling. Add American Express, UnionPay and local schemes only where the selected acquirer confirms them in the merchant contract and sandbox.
+
+**Google Pay / Apple Pay:** these are wallet checkout options, not substitutes for acquiring. The acquirer/gateway must enable them for the merchant, country, currency and browser/device. The wallet supplies a tokenized payment credential; the processor still performs authorization, settlement and refund. Google lists Kazakhstan among countries where online/app Google Pay purchases are supported, but that does not guarantee that a particular PWA Studio merchant account or gateway is enabled. Russia's Google Pay help page says payments are not working there at this time. Do not promise Google Pay globally or in Russia.
+
+**Local methods:** for Kazakhstan, investigate Kaspi and local bank/QR methods in addition to international cards. For other countries, add local schemes/wallets only after provider-by-provider reach, refund support, KYC and settlement checks. Do not assume that “Visa/Mastercard accepted” means all domestic cards in a country are covered.
+
+**Russia:** treat as a separate legal/compliance market, not as an ordinary extension of global Visa/Mastercard/Google Pay. International Visa and Mastercard networks suspended Russian operations; Google says Google Pay payments are not working in Russia. Any Russia-facing option must be reviewed against current sanctions, export controls, bank/provider restrictions, merchant eligibility, local law, payout path and refund capability. Do not route around restrictions, use nominee entities, or accept payment methods where the processor cannot legally settle and refund. If no compliant route is verified, clearly mark payments unavailable in that market while allowing free/public content access where lawful.
+
+### Provider shortlist must be global, not just Kazakhstan
+
+Keep the Kazakhstan candidates already identified (Halyk ePay, Freedom Pay KZ, Airba Pay, CloudPayments KZ) as local acquiring candidates. Add international candidates for written eligibility checks, not assumptions:
+- **Adyen:** global acquiring/tokenization benchmark; confirm whether it will onboard the actual legal entity and product.
+- **Checkout.com:** international card acquiring candidate; country, industry and settlement eligibility require direct confirmation.
+- **Worldpay / FIS:** broad acquiring benchmark; confirm merchant country and cross-border terms.
+- **PayPal:** wallet option only if a valid business account and receiving/withdrawal path are available for the merchant's country and business type.
+- **Payture:** its public site describes multi-currency forms, routing and local payment methods across several markets, including Russia and neighboring countries. It may be worth a formal conversation for a separately approved Russian/CIS route, but its exact acquiring entity, sanctions controls, eligible merchant countries, fees, currencies and settlement destination must be confirmed in writing.
+- **A regional orchestration layer** may later connect multiple PSPs, but only after meaningful traffic. Orchestration does not remove the need for legal merchant eligibility, KYC, settlement reconciliation and refund ownership.
+
+Do not choose a provider solely because its marketing page lists a country or wallet. Ask for a signed capability matrix for our exact legal entity, product, customer markets and settlement bank account.
+
+### Country/currency checkout rules
+
+- Determine market from a user-selected country first; IP geolocation is only a suggestion and must not override the user's choice.
+- Offer a visible currency selector. Persist preference, but revalidate availability at checkout.
+- Never infer the issuing country or currency from IP alone. The PSP/card BIN response is authoritative only to the extent its contract and privacy rules permit.
+- If the selected method/currency is unsupported, explain this before the customer enters details and offer only lawful supported alternatives.
+- Do not retry a declined card through another acquirer automatically if the decline indicates insufficient funds, suspected fraud, restricted card or issuer refusal. Cascading may be considered only for technical/acquirer availability failures and only under the processor/card-network rules, with no duplicate capture.
+- Track approval/decline rates by country, issuer region, payment method, currency and provider using minimized/aggregated data.
+- Make refunds possible through the same provider/payment route whenever required; if a method cannot refund, do not enable it for a product where refunds may be due.
+
+### Additional global acceptance tests
+
+- Customer in Kazakhstan selects KZT, pays with a KZT card, and sees the exact final KZT order.
+- Customer in Europe selects EUR; processor supports EUR presentment and settlement path is reconciled.
+- Customer with a KZT/RUB card is quoted in USD: clear FX disclosure appears before consent; actual bank debit is not falsely predicted.
+- FX rate changes after quote: old order remains locked; expired quote is recalculated only after customer reconfirms.
+- Google Pay appears only on eligible device/browser/country/merchant configuration; tokenized credential never enters app logs.
+- Google Pay unavailable in Russia; unsupported cards are not falsely advertised.
+- Local method (e.g. Kaspi) is shown only when contracted and available for the customer's country and merchant entity.
+- Partial/full refund returns through original provider route; original and refund currency/FX are both reconciled.
+- Settlement report in one currency and bank deposit in another creates a transparent FX journal entry, not an unexplained discrepancy.
+- Provider outage does not trigger unsafe duplicate payment attempts or multiple credit grants.
+
+## Official references for international availability and currency
+
+- Google Pay country/function availability: https://support.google.com/googlepay/answer/12429287?hl=ru
+- Google Pay Russia payment status: https://support.google.com/pay/answer/7397640?hl=en-GB
+- Adyen settlement and payout currency mechanics: https://docs.adyen.com/account/supported-currencies
+- Payture public international and multi-currency capabilities: https://payture.com/en
+- Mastercard payment facilitator directory (useful for checking listed entities, not proof of our onboarding eligibility): https://www.mastercard.com/global/en/business/support/payment-facilitators.html
+- Visa tokenization overview: https://www.visa.com/en-us/products/visa-token-service
