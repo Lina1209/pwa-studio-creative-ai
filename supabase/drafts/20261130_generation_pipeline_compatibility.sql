@@ -104,7 +104,7 @@ create index if not exists generation_jobs_status_created_idx
 
 -- Keep this FK additive and idempotent. If the constraint already exists under
 -- another name, reconcile manually rather than creating a duplicate relationship.
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -117,12 +117,12 @@ begin
       references public.generation_jobs(id)
       on delete set null;
   end if;
-end $;
+end $$;
 
 -- Close direct browser write access to media metadata. Current main has no
 -- direct browser CRUD path for media_assets; uploads and metadata mutations must
 -- go through trusted server code. Preserve owner-scoped reads for the library.
-do $
+do $$
 declare
   policy_row record;
 begin
@@ -136,7 +136,7 @@ begin
   loop
     execute format('drop policy %I on public.media_assets', policy_row.policyname);
   end loop;
-end $;
+end $$;
 
 drop policy if exists "Users read own media assets" on public.media_assets;
 create policy "Users read own media assets" on public.media_assets
