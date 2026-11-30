@@ -6,8 +6,10 @@ on:
       - "design/**"
     paths:
       - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "supabase/drafts/20261130_generation_pipeline_compatibility.sql"
       - "tests/postgres/**"
       - "tests/scripts/test_generator_migration_legacy_schema.sh"
+      - "tests/scripts/test_generator_compatibility_draft.sh"
       - ".github/workflows/generator-migration-preflight.yml"
   pull_request:
     paths:
@@ -39,6 +41,7 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_preflight
+      POSITIVE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_compatibility
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,3 +51,11 @@ jobs:
           sudo apt-get install -y postgresql-client
       - name: Reproduce legacy-schema migration failure safely
         run: bash tests/scripts/test_generator_migration_legacy_schema.sh
+      - name: Create isolated database for additive-draft test
+        run: createdb -h localhost -U postgres pwa_compatibility
+        env:
+          PGPASSWORD: postgres
+      - name: Validate additive compatibility draft twice
+        run: bash tests/scripts/test_generator_compatibility_draft.sh
+        env:
+          DATABASE_URL: ${{ env.POSITIVE_DATABASE_URL }}
