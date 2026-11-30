@@ -1,6 +1,14 @@
 name: Generator migration live-schema preflight
 
 on:
+  push:
+    branches:
+      - "design/**"
+    paths:
+      - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "tests/postgres/**"
+      - "tests/scripts/test_generator_migration_legacy_schema.sh"
+      - ".github/workflows/generator-migration-preflight.yml"
   pull_request:
     paths:
       - "supabase/migrations/0013_generation_jobs_and_assets.sql"
