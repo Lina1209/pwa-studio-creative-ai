@@ -766,3 +766,74 @@ All authorization must be enforced server-side and preferably through canonical 
 - Shedevrum terms: https://yandex.ru/legal/shedevrum_termsofuse/ru/
 
 These references describe other platforms' current published product behavior; they do not establish legal rights or technical guarantees for PWA Studio.
+
+
+## Prompt privacy, authorship and controlled reuse
+
+A prompt is a creative work asset and may contain valuable know-how, unpublished concepts, character designs, story structure, production methods or confidential details. It must receive privacy and permission controls independently from the generated image, video, audio or other output. Publishing a result must **not** automatically publish its prompt, negative prompt, reference instructions, seed, workflow settings, hidden system instructions or private attachments.
+
+### Default protection
+
+- Prompts and prompt histories are private to their owner by default, including prompts used to create a public output.
+- Guest users, other creators, followers, collection viewers and public APIs never receive prompt text unless the author explicitly grants that specific permission.
+- Public cards, social previews, downloads and metadata must not expose prompts, negative prompts, hidden parameters, private filenames or reference URLs.
+- The author chooses separately whether to show: no prompt; a short public summary; selected prompt excerpt; full prompt; or a reusable/copyable prompt. Default: no prompt disclosure.
+- Prompt visibility and prompt reuse are separate permissions. A visible prompt is not automatically licensed for copying, adaptation, commercial use or resale.
+- A creator may share a prompt with selected people, followers, by link or publicly, and may revoke future access. Revocation cannot retrieve text already copied or downloaded by someone who previously had access.
+- Prompt previews should not send the complete prompt in page source, public API payloads, analytics, social metadata or preloaded client state. Hiding text with CSS is not protection.
+
+### Authorship and AI-assistance declaration
+
+For every prompt/workflow, record a creator-selected provenance category. Do not claim that software can reliably determine authorship from the text alone.
+
+1. **Written by creator** — the creator declares that they composed the prompt themselves.
+2. **Creator-written, AI-assisted** — the creator wrote it and used AI for brainstorming, translation, correction, expansion or refinement.
+3. **AI-generated, creator-edited** — AI produced an initial draft and the creator made meaningful edits.
+4. **AI-generated, lightly edited or unedited** — AI produced most of the prompt.
+5. **Adapted from a template or third-party source** — record the source and any applicable licence/attribution.
+6. **Collaborative / mixed authorship** — multiple human contributors and/or AI tools contributed.
+7. **Unknown / not declared** — use when the creator cannot confidently state the origin.
+
+The creator may update a declaration, but the system must retain an auditable, timestamped history of changes rather than silently overwriting the original declaration. A declaration is a provenance statement, not a legal ruling or proof of copyright ownership. Never label a prompt “human-authored” solely because an AI detector gave a score.
+
+### Prompt provenance passport
+
+For each saved prompt version, where available, retain privately:
+- stable prompt ID and version ID;
+- owner and contributor account IDs with role/consent;
+- creation and edit timestamps;
+- creator-selected authorship category and declaration timestamp;
+- optional source/template URL, source licence and attribution text;
+- optional AI tool/provider/model and whether it drafted, translated, edited or expanded the prompt;
+- parent prompt/version relationship for derivatives;
+- content hash for integrity and change tracking;
+- links to generation job/output IDs created from that version;
+- visibility, copy/reuse and licence permissions with version and effective timestamps.
+
+Do not require disclosure of sensitive personal data or full private conversation transcripts to make a declaration. Keep the prompt content itself private and apply retention/deletion controls separately from the minimal audit record.
+
+### Prompt reuse and creator permissions
+
+- Separate toggles: show prompt, copy prompt, save as template, adapt/remix, use commercially, attribute creator, and permit inclusion in public prompt gallery.
+- Defaults are OFF. A creator can allow free reuse, allow reuse with attribution, allow non-commercial reuse only, allow paid credit-based access, or prohibit reuse.
+- If a prompt is sold/unlocked for Studio Credits, show the exact permission and cost before confirmation. A credit unlock grants only the stated prompt access/licence; it is not creator cash income or a royalty. Studio Credits remain non-transferable and non-cash.
+- Prompt authors may voluntarily share a prompt for free with a named user or audience, without requiring payment.
+- A derived prompt should preserve source attribution and parent-version lineage when the source licence requires it. Do not imply that attribution alone grants permission.
+- Never allow a buyer to claim exclusive ownership of a prompt if it was already shared, licensed, generated from a non-exclusive template or restricted by an upstream provider licence.
+- Keep prompt access events and paid unlocks auditable and idempotent. Do not expose private prompt text to support/admin staff by default; exceptional access must be narrowly scoped, justified and audited.
+
+### Limits and anti-copy safeguards
+
+When a prompt is displayed to another person, PWA Studio cannot guarantee that it cannot be copied, photographed, screen-recorded or transcribed. We must not advertise “copy-proof” protection. The strongest practical protection is keeping it private or not displaying the full text. For authorized sharing, use permission-checked APIs, short-lived access, rate limits, abuse detection and revocation of future access. Do not rely on disabling right-click, selecting text or browser shortcuts.
+
+### Required acceptance tests
+
+- Publishing an output does not publish its prompt, negative prompt, seed, private references or workflow parameters.
+- Guest, second account, blocked user and unauthenticated API requests cannot retrieve private prompt content or prompt history.
+- Prompt visibility does not imply copy/reuse rights; each permission is enforced server-side.
+- Prompt permission revocation blocks future API access and invalidates outstanding short-lived access where technically possible.
+- Public prompt cards expose only the explicitly approved fields; no hidden prompt text appears in HTML, JSON, page source, analytics, logs or social previews.
+- Authorship categories and edits are timestamped; an AI detector cannot silently assign or overwrite authorship.
+- Adapted prompts preserve source/licence attribution where required; unknown or incompatible source rights prevent public resale/reuse.
+- Paid prompt unlocks are quoted, confirmed, idempotent and recorded separately from cash earnings.
+- Private prompt contents are excluded from routine admin dashboards, logs and telemetry; any exceptional access is justified and audited.
