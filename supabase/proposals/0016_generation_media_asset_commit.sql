@@ -40,16 +40,6 @@ begin
   end if;
 
   if exists (
-    select 1 from public.media_assets
-    where metadata->>'source'='generation'
-      and metadata ? 'generation_job_id'
-    group by metadata->>'generation_job_id'
-    having count(*)>1
-  ) then
-    raise exception 'Duplicate generation_job_id metadata already exists in media_assets; reconcile before adding unique index';
-  end if;
-
-  if exists (
     select 1 from pg_constraint
     where conrelid=v_jobs and conname='generation_jobs_result_asset_id_fkey'
   ) or exists (
@@ -61,12 +51,304 @@ begin
 end;
 $$;
 
--- The JSON metadata key is used only as a legacy-schema-compatible association.
--- A unique partial index provides a database-level one-asset-per-job invariant.
-create unique index media_assets_one_generation_asset_per_job
-  on public.media_assets ((metadata->>'generation_job_id'))
-  where metadata->>'source'='generation'
-    and metadata ? 'generation_job_id';
+-- Canonical job-to-asset association is held in a private table, never inferred
+-- from user-writable media_assets.metadata. This prevents an authenticated
+-- owner from spoofing a generation receipt by inserting their own media row.
+create table public.generation_media_asset_commits (
+  job_id uuid primary key references public.generation_jobs(id) on delete cascade,
+  asset_id uuid not null unique references public.media_assets(id) on delete restrict,
+  owner_id uuid not null,
+  project_id uuid,
+  job_attempt integer not null check (job_attempt between 1 and 8),
+  object_path text not null unique,
+  file_name text not null,
+  file_type text not null,
+  size_bytes bigint not null check (size_bytes between 1 and 52428800),
+  sha256 text not null check (sha256 ~ '^[0-9a-f]{64}alter table public.generation_jobs
+  add column result_asset_id uuid,
+  add constraint generation_jobs_result_asset_id_fkey
+    foreign key (result_asset_id)
+    references public.media_assets(id)
+    on delete set null;
+
+create unique index generation_jobs_result_asset_id_unique
+  on public.generation_jobs(result_asset_id)
+  where result_asset_id is not null;
+
+-- The cleanup queue is deliberately private and separate from the existing
+-- generation admission outbox event type. It records exact object keys only.
+create table public.generation_media_cleanup_jobs (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null,
+  object_path text not null unique,
+  reason_code text not null
+    check (reason_code in (
+      'worker_lease_lost','media_record_failed','duplicate_job_output',
+      'asset_binding_mismatch'
+    )),
+  status text not null default 'pending'
+    check (status in ('pending','processing','retry','completed','dead_letter')),
+  attempt_count integer not null default 0 check (attempt_count between 0 and 8),
+  next_attempt_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz,
+  last_error_code text
+    check (last_error_code is null or last_error_code ~ '^[a-zA-Z0-9_.-]{1,100}$'),
+  constraint generation_media_cleanup_status_timestamp check (
+    (status='completed' and completed_at is not null)
+    or (status<>'completed' and completed_at is null)
+  )
+);
+
+create index generation_media_cleanup_claim_idx
+  on public.generation_media_cleanup_jobs(next_attempt_at,created_at,id)
+  where status in ('pending','retry');
+
+alter table public.generation_media_cleanup_jobs enable row level security;
+revoke all on public.generation_media_cleanup_jobs from public,anon,authenticated;
+grant all on public.generation_media_cleanup_jobs to service_role;
+
+create function public.commit_generation_media_asset(
+  p_job_id uuid,
+  p_attempt integer,
+  p_lease_token uuid,
+  p_object_path text,
+  p_file_name text,
+  p_file_type text,
+  p_size_bytes bigint,
+  p_sha256 text
+)
+returns table(
+  asset_id uuid,
+  owner_id uuid,
+  project_id uuid,
+  file_name text,
+  file_type text,
+  created_at timestamptz,
+  metadata jsonb,
+  created boolean
+)
+language plpgsql
+security definer
+set search_path=pg_catalog,public
+as $$
+declare
+  v_job public.generation_jobs%rowtype;
+  v_ext text;
+  v_category text;
+  v_expected_name text;
+  v_asset public.media_assets%rowtype;
+  v_commit public.generation_media_asset_commits%rowtype;
+  v_created boolean := false;
+begin
+  if p_job_id is null or p_attempt is null or p_attempt not between 1 and 8
+     or p_lease_token is null or p_object_path is null or p_file_name is null or p_file_type is null
+     or p_size_bytes is null or p_size_bytes not between 1 and 52428800
+     or p_sha256 is null or p_sha256 !~ '^[0-9a-f]{64}$' then
+    raise exception 'Invalid generated media commit parameters' using errcode='22023';
+  end if;
+
+  select j.* into v_job
+  from public.generation_jobs j
+  where j.id=p_job_id
+    and j.status='running'
+    and j.attempt_count=p_attempt
+    and j.lease_token=p_lease_token
+    and j.lease_expires_at>pg_catalog.clock_timestamp()
+  for update;
+
+  if not found then
+    raise exception 'Generation worker lease is stale or job is not running' using errcode='55000';
+  end if;
+
+  case p_file_type
+    when 'image/jpeg' then v_ext:='jpg'; v_category:='image';
+    when 'image/png' then v_ext:='png'; v_category:='image';
+    when 'image/webp' then v_ext:='webp'; v_category:='image';
+    when 'image/gif' then v_ext:='gif'; v_category:='image';
+    when 'audio/mpeg' then v_ext:='mp3'; v_category:='audio';
+    when 'audio/mp4' then v_ext:='m4a'; v_category:='audio';
+    when 'audio/wav' then v_ext:='wav'; v_category:='audio';
+    when 'audio/ogg' then v_ext:='ogg'; v_category:='audio';
+    when 'audio/webm' then v_ext:='webm'; v_category:='audio';
+    when 'video/mp4' then v_ext:='mp4'; v_category:='video';
+    when 'video/webm' then v_ext:='webm'; v_category:='video';
+    when 'video/quicktime' then v_ext:='mov'; v_category:='video';
+    else raise exception 'Generated media type is not allowed' using errcode='22023';
+  end case;
+
+  v_expected_name:='generated-'||left(v_job.id::text,8)||'.'||v_ext;
+  if p_file_name is distinct from v_expected_name
+     or p_object_path !~ (
+       '^'||v_job.user_id::text||'/generated/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.'||v_ext||'$'
+     ) then
+    raise exception 'Generated media object identity is invalid' using errcode='22023';
+  end if;
+
+  -- A previous canonical row is returned idempotently. Normally a successful
+  -- commit also terminally completes the job in this same transaction.
+  select c.*,m.* into v_commit,v_asset
+  from public.generation_media_asset_commits c
+  join public.media_assets m on m.id=c.asset_id and m.owner_id=c.owner_id
+  where c.job_id=v_job.id
+  for update of c,m;
+
+  if found then
+    -- Only the private server-written association is canonical. Metadata on
+    -- media_assets is descriptive and may be user-writable under legacy RLS.
+    if v_commit.owner_id is distinct from v_job.user_id
+       or v_commit.project_id is distinct from v_job.project_id
+       or v_commit.job_attempt is distinct from v_job.attempt_count
+       or v_commit.object_path is distinct from p_object_path
+       or v_commit.file_name is distinct from v_expected_name
+       or v_commit.file_type is distinct from p_file_type
+       or v_commit.size_bytes is distinct from p_size_bytes
+       or v_commit.sha256 is distinct from p_sha256
+       or v_commit.category is distinct from v_category
+       or v_commit.schema_version is distinct from 1
+       or v_asset.project_id is distinct from v_job.project_id
+       or v_asset.file_name is distinct from v_expected_name
+       or v_asset.file_type is distinct from p_file_type
+       or v_asset.storage_path is distinct from p_object_path
+       or v_asset.metadata->>'source' is distinct from 'generation'
+       or v_asset.metadata->>'generation_job_id' is distinct from v_job.id::text
+       or v_asset.metadata->>'job_attempt' is distinct from v_job.attempt_count::text
+       or v_asset.metadata->>'sha256' is distinct from p_sha256
+       or v_asset.metadata->>'size_bytes' is distinct from p_size_bytes::text
+       or v_asset.metadata->>'category' is distinct from v_category
+       or v_asset.metadata->>'moderation_status' is distinct from 'pending'
+       or v_asset.metadata->>'schema_version' is distinct from '1' then
+      raise exception 'Existing generated media receipt does not match this job attempt'
+        using errcode='55000';
+    end if;
+
+    update public.generation_jobs
+       set status='succeeded',completed_at=pg_catalog.clock_timestamp(),
+           result_asset_id=v_asset.id,
+           worker_id=null,lease_token=null,lease_expires_at=null,
+           heartbeat_at=null,next_attempt_at=null,last_error_code=null,
+           updated_at=pg_catalog.clock_timestamp()
+     where id=v_job.id;
+
+    return query select v_asset.id,v_asset.owner_id,v_asset.project_id,
+      v_asset.file_name,v_asset.file_type,v_asset.created_at,v_asset.metadata,false;
+    return;
+  end if;
+
+  insert into public.media_assets(
+    owner_id,project_id,file_name,file_type,storage_path,metadata
+  ) values (
+    v_job.user_id,v_job.project_id,v_expected_name,p_file_type,p_object_path,
+    jsonb_build_object(
+      'source','generation',
+      'generation_job_id',v_job.id::text,
+      'job_attempt',v_job.attempt_count,
+      'sha256',p_sha256,
+      'size_bytes',p_size_bytes,
+      'category',v_category,
+      'moderation_status','pending',
+      'schema_version',1
+    )
+  )
+  returning * into v_asset;
+  v_created:=true;
+
+  insert into public.generation_media_asset_commits(
+    job_id,asset_id,owner_id,project_id,job_attempt,object_path,
+    file_name,file_type,size_bytes,sha256,category,schema_version
+  ) values (
+    v_job.id,v_asset.id,v_job.user_id,v_job.project_id,v_job.attempt_count,
+    p_object_path,v_expected_name,p_file_type,p_size_bytes,p_sha256,
+    v_category,1
+  );
+
+  -- Asset insertion, private canonical mapping and job success are atomic. A lost response can be safely
+  -- reconciled by reading the owner-scoped job receipt; no second asset can win.
+  update public.generation_jobs
+     set status='succeeded',completed_at=pg_catalog.clock_timestamp(),
+         result_asset_id=v_asset.id,
+         worker_id=null,lease_token=null,lease_expires_at=null,
+         heartbeat_at=null,next_attempt_at=null,last_error_code=null,
+         updated_at=pg_catalog.clock_timestamp()
+   where id=v_job.id;
+
+  return query select v_asset.id,v_asset.owner_id,v_asset.project_id,
+    v_asset.file_name,v_asset.file_type,v_asset.created_at,v_asset.metadata,v_created;
+end;
+$$;
+
+create function public.enqueue_generation_media_cleanup(
+  p_owner_id uuid,
+  p_object_path text,
+  p_reason_code text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path=pg_catalog,public
+as $$
+declare
+  v_id uuid;
+begin
+  if p_owner_id is null or p_object_path is null or p_reason_code is null
+     or p_reason_code not in (
+       'worker_lease_lost','media_record_failed','duplicate_job_output',
+       'asset_binding_mismatch'
+     )
+     or p_object_path !~ (
+       '^'||p_owner_id::text||'/generated/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp|gif|mp3|m4a|wav|ogg|webm|mp4|mov)$'
+     ) then
+    raise exception 'Invalid generated media cleanup identity' using errcode='22023';
+  end if;
+
+  -- Never enqueue an object that is already referenced by a canonical
+  -- media row. The worker performs the same check again immediately before
+  -- Storage deletion as defense in depth.
+  if exists (
+    select 1 from public.media_assets m
+    where m.owner_id=p_owner_id and m.storage_path=p_object_path
+  ) then
+    raise exception 'Generated media object is already referenced by an asset'
+      using errcode='55000';
+  end if;
+
+  insert into public.generation_media_cleanup_jobs(owner_id,object_path,reason_code)
+  values(p_owner_id,p_object_path,p_reason_code)
+  on conflict(object_path) do update
+    set updated_at=pg_catalog.clock_timestamp()
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.commit_generation_media_asset(uuid,integer,uuid,text,text,text,bigint,text)
+  from public,anon,authenticated;
+revoke all on function public.enqueue_generation_media_cleanup(uuid,text,text)
+  from public,anon,authenticated;
+grant execute on function public.commit_generation_media_asset(uuid,integer,uuid,text,text,text,bigint,text)
+  to service_role;
+grant execute on function public.enqueue_generation_media_cleanup(uuid,text,text)
+  to service_role;
+
+comment on function public.commit_generation_media_asset(uuid,integer,uuid,text,text,text,bigint,text) is
+  'Atomically verifies the current worker lease, inserts one private legacy media_assets row, and marks the generation job succeeded.';
+comment on table public.generation_media_cleanup_jobs is
+  'Private exact-object cleanup queue for failed generated media ingestion compensation.';
+comment on function public.enqueue_generation_media_cleanup(uuid,text,text) is
+  'Service-role-only idempotent enqueue of one validated owner-prefixed generated Storage object for cleanup.';
+
+commit;
+),
+  category text not null check (category in ('image','audio','video')),
+  schema_version integer not null default 1 check (schema_version=1),
+  created_at timestamptz not null default now()
+);
+
+alter table public.generation_media_asset_commits enable row level security;
+revoke all on public.generation_media_asset_commits from public,anon,authenticated;
+grant all on public.generation_media_asset_commits to service_role;
 
 alter table public.generation_jobs
   add column result_asset_id uuid,
