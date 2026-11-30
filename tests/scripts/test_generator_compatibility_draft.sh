@@ -56,14 +56,24 @@ begin
     and cmd='SELECT' and 'authenticated'=any(roles);
   if select_policies <> 1 then raise exception 'Expected exactly one authenticated SELECT policy on generation_jobs'; end if;
 
-  -- Deliberately surface the remaining gap: legacy media_assets still grants
-  -- authenticated CRUD and its owner-only ALL policy is retained by this draft.
-  if has_table_privilege('authenticated','public.media_assets','INSERT') is not true
-     or has_table_privilege('authenticated','public.media_assets','UPDATE') is not true
-     or has_table_privilege('authenticated','public.media_assets','DELETE') is not true
-    then raise exception 'Fixture expectation changed: media_assets client write boundary needs a fresh review'; end if;
+  if has_table_privilege('authenticated','public.media_assets','SELECT') is not true
+     or has_table_privilege('authenticated','public.media_assets','INSERT') is true
+     or has_table_privilege('authenticated','public.media_assets','UPDATE') is true
+     or has_table_privilege('authenticated','public.media_assets','DELETE') is true
+    then raise exception 'media_assets authenticated privileges are not SELECT-only'; end if;
+
+  if has_table_privilege('service_role','public.media_assets','INSERT') is not true
+     or has_table_privilege('service_role','public.media_assets','UPDATE') is not true
+     or has_table_privilege('service_role','public.media_assets','DELETE') is not true
+    then raise exception 'service_role lacks intended media_assets write privileges'; end if;
+
+  select count(*) into select_policies
+  from pg_policies
+  where schemaname='public' and tablename='media_assets'
+    and cmd='SELECT' and 'authenticated'=any(roles);
+  if select_policies <> 1 then raise exception 'Expected exactly one authenticated SELECT policy on media_assets'; end if;
 end $$;
 SQL
 
 echo "PASS: additive draft preserves legacy data, adds normalized columns, is repeatable, and keeps generation_jobs service-managed."
-echo "KNOWN GAP: authenticated CRUD on media_assets remains; this draft does not close the media write boundary."
+echo "PASS: authenticated media_assets access is SELECT-only; service_role retains write privileges."
