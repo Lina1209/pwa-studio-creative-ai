@@ -185,3 +185,6 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
     except (httpx.HTTPError, ValueError) as exc:
         logger.warning("Media upload failed: error_type=%s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="The media upload could not be completed.") from exc
+    except Exception as exc:
+        logger.warning("Media upload failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="The media upload could not be completed.") from exc
