@@ -85,6 +85,11 @@ class GenerationIngestionRepository(Protocol):
     def get_current_binding(self, job_id: UUID, attempt: int, lease_token: UUID) -> GenerationJobBinding:
         """Return immutable job owner/project only if this exact lease is current."""
 
+    def get_committed_asset(
+        self, job_id: UUID, attempt: int, lease_token: UUID
+    ) -> IngestedAsset | None:
+        """Reconcile a lost commit response using the canonical owner-bound result asset."""
+
     def commit_asset_if_lease_current(
         self,
         binding: GenerationJobBinding,
