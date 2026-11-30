@@ -149,6 +149,7 @@ declare
   v_category text;
   v_expected_name text;
   v_asset public.media_assets%rowtype;
+  v_existing public.media_assets%rowtype;
   v_commit public.generation_media_asset_commits%rowtype;
   v_created boolean := false;
 begin
@@ -252,6 +253,18 @@ begin
     return query select v_asset.id,v_asset.owner_id,v_asset.project_id,
       v_asset.file_name,v_asset.file_type,v_asset.created_at,v_asset.metadata,false;
     return;
+  end if;
+
+  -- A pre-existing object-path row without the private canonical mapping is
+  -- a conflict, not a successful receipt. Never create a second media row
+  -- pointing at the same Storage object or adopt user-writable metadata.
+  select m.* into v_existing
+  from public.media_assets m
+  where m.storage_path=p_object_path
+  for update;
+  if found then
+    raise exception 'Generated media object path is already occupied by a non-canonical asset'
+      using errcode='55000';
   end if;
 
   insert into public.media_assets(
