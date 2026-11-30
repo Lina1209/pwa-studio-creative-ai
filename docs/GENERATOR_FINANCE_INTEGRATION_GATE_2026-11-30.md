@@ -94,3 +94,36 @@ The overlapping paths are:
 
 ### Decision
 Keep PR #2 draft and do not merge it wholesale. Passing PostgreSQL 17 CI validates its isolated migration/test chain only; it does not resolve the branch divergence or prove the combined current-main application works. The safer path is to extract and integrate small reviewed slices onto current main: (a) security/auth hardening after owner UUID configuration plan, (b) backend generation/quote/credit foundations, (c) frontend integration preserving current Kati/community/Mini Cinema, and (d) payment foundation only after a separate provider and compliance review. Re-run the full PostgreSQL 17 and backend/frontend tests after each slice. No production migration, secret change, merge, or deployment has been performed.
+
+
+## Follow-up: focused authentication hardening PR #56
+A separate, small auth-hardening PR was created directly from current main:
+- PR #56: `security/auth-hardening-review-2026-11-30`
+- It adds an 8 KiB bearer-token limit before JWKS lookup, bounded JWKS timeout/cache lifespan, explicit `role=authenticated` enforcement, canonical UUID subject validation, and six focused regression tests.
+- Existing `OWNER_USER_ID` and transitional `OWNER_EMAIL` behavior are preserved; no Render environment change or owner UUID guess is made.
+- GitHub Actions run `46393471538` completed successfully on head `7395fdc9cff6d77ac43b83cea9ff4cd2ca9b3e4d`.
+
+This is a green isolated CI result, not a production release. PR #56 remains draft and unmerged pending review. No Supabase, Render, secrets, or production data were changed.
+
+## Follow-up: generator-to-media compatibility review
+The generator candidate stack was re-read at the exact PR #54 head (`6bd3f65532ec23be7f9db8635cf556e91a47eba9`) and its base generator branch (`bd608e01040af06fc95cdfd6a3fd8c12ef0bc992`).
+
+### Confirmed blockers
+1. **The compatibility helper is only partial.** `media_asset_compat.py` derives the required legacy fields `file_name`, `file_type`, and `storage_path`, but candidate generator flows still target normalized fields such as `kind`, `bucket_id`, `object_path`, and `generation_job_id`. Those columns do not exist in the live `public.media_assets` table. The helper therefore does not make the generator stack compatible with production.
+2. **The candidate migration cannot repair this with IF NOT EXISTS.** Its `CREATE TABLE IF NOT EXISTS public.media_assets` sees the live legacy table and skips creation; it does not add the normalized columns. Later statements and services can still fail against the live schema.
+3. **Job admission is not a finance reservation.** `create_generation_job` creates an `awaiting_confirmation` row with no immutable server quote, no atomic wallet hold, no idempotency reservation, and no provider budget cap. `confirm_generation_job` changes the status to queued and records consent only; it explicitly does not call a worker. This is a useful request-state prototype, not a billable generation lifecycle.
+4. **Candidate RLS gives the browser excessive job authority.** The draft migration grants authenticated users SELECT/INSERT/UPDATE/DELETE on `generation_jobs` with owner-only RLS. Owner scoping is not enough for financial state: a browser must not be able to set status, confirmation timestamps, actual provider cost, or terminal job state. These transitions belong to trusted server/RPC/worker paths.
+5. **Provider adapters are not proof of a deployed execution system.** Image, music and speech adapters perform synchronous provider HTTP requests; the video adapter starts an asynchronous interaction and requires status/result retrieval. The repository evidence does not establish a durable worker deployment, crash recovery, provider operation journal, or end-to-end Storage roundtrip. Provider calls can incur cost and must not be wired into the current request handlers before quote/hold admission and durable execution exist.
+6. **Capability flags are configuration claims, not live readiness tests.** `generation_capabilities` derives “ready” from key/storage presence and a configured paid tier. It does not prove provider entitlement, model availability, billing state, or Storage write/read access. UI must describe this as configured/unverified until a health probe and safe end-to-end test exist.
+7. **Storage metadata and object upload need one trusted boundary.** The server must validate file signatures, MIME, byte limits, owner folder, project/scene ownership, and private bucket before inserting metadata. Browser clients must not be able to forge generation results or attach arbitrary storage paths.
+
+### Integration decision
+- Do not merge PR #26, #31, #39, or #54 as a stack into current main.
+- Do not apply candidate migration `0013_generation_jobs_and_assets.sql` to live Supabase.
+- Do not enable provider calls from current UI or mark image/video/music/speech studios production-ready.
+- First design a single reviewed media contract against the actual live legacy schema, or a separately reviewed additive migration with explicit backfill/rollback and clone testing. Do not maintain two competing media asset models.
+- Then implement trusted generation admission: signed immutable quote, owner-bound idempotency key, atomic credit hold plus outbox, worker-only state transitions, provider operation journal, actual-cost settlement/refund, and private Storage persistence.
+- Change candidate RLS so browser users can read only their own job status; no direct client insert/update/delete of job or finance state.
+- Only after the above, connect each provider adapter behind the worker and run contract tests with mocked providers before any separately approved paid live test.
+
+This review is static repository analysis plus existing CI evidence. It does not call providers, alter production, or incur charges.
