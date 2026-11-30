@@ -329,7 +329,7 @@ const movieHistoryStyle = document.createElement("style");
     if (!visible.length) {
       const empty = document.createElement("div");
       empty.className = "media-library-empty";
-      empty.textContent = mediaItems.length ? "В этой категории пока нет файлов." : "Здесь пока нет материалов. Загрузите первый файл.";
+      empty.textContent = query ? "По вашему запросу ничего не найдено." : mediaItems.length ? "В этой категории пока нет файлов." : "Здесь пока нет материалов. Загрузите первый файл.";
       grid.appendChild(empty);
     } else {
       visible.forEach(item => {
@@ -416,9 +416,11 @@ const movieHistoryStyle = document.createElement("style");
     }
     button.disabled = true;
     button.textContent = "Загружаем…";
+    const previewUserId = authSession?.user?.id, previewVersion = authContextVersion;
     try {
       const response = await mediaApiRequest("/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST" });
       const blob = await response.blob();
+      if (previewVersion !== authContextVersion || authSession?.user?.id !== previewUserId) return;
       const url = URL.createObjectURL(blob);
       mediaPreviewUrls.add(url);
       const preview = document.createElement("div");
@@ -448,9 +450,11 @@ const movieHistoryStyle = document.createElement("style");
   };
   const downloadMediaAsset = async (item, button) => {
     if (button) { button.disabled = true; button.textContent = "Готовим…"; }
+    const downloadUserId = authSession?.user?.id, downloadVersion = authContextVersion;
     try {
       const response = await mediaApiRequest("/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST" });
       const blob = await response.blob();
+      if (downloadVersion !== authContextVersion || authSession?.user?.id !== downloadUserId) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url; link.download = item.file_name || "media-file";
