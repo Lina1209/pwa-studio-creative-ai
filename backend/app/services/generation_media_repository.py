@@ -237,6 +237,9 @@ class SupabaseGenerationIngestionRepository:
         mapping = mappings[0]
         try:
             mapping_project = self._parse_uuid(mapping["project_id"]) if mapping.get("project_id") else None
+            mapping_type = mapping.get("file_type")
+            mapping_size = mapping.get("size_bytes")
+            mapping_version = mapping.get("schema_version")
             if (
                 self._parse_uuid(mapping["job_id"]) != job_id
                 or self._parse_uuid(mapping["asset_id"]) != asset_id
@@ -244,17 +247,19 @@ class SupabaseGenerationIngestionRepository:
                 or mapping_project != project_id
                 or mapping.get("job_attempt") != attempt
                 or isinstance(mapping.get("job_attempt"), bool)
-                or mapping.get("file_name") != f"generated-{str(job_id)[:8]}.{ALLOWED_TYPES.get(mapping.get('file_type'), ('',''))[0]}"
-                or mapping.get("file_type") not in ALLOWED_TYPES
-                or mapping.get("size_bytes") < 1
-                or mapping.get("size_bytes") > 50 * 1024 * 1024
-                or not isinstance(mapping.get("size_bytes"), int)
-                or isinstance(mapping.get("size_bytes"), bool)
+                or not isinstance(mapping_type, str)
+                or mapping_type not in ALLOWED_TYPES
+                or not isinstance(mapping_size, int)
+                or isinstance(mapping_size, bool)
+                or not 1 <= mapping_size <= 50 * 1024 * 1024
+                or mapping.get("file_name") != f"generated-{str(job_id)[:8]}.{ALLOWED_TYPES[mapping_type][0]}"
                 or not isinstance(mapping.get("sha256"), str)
                 or len(mapping["sha256"]) != 64
                 or any(ch not in "0123456789abcdef" for ch in mapping["sha256"])
-                or mapping.get("category") != ALLOWED_TYPES[mapping["file_type"]][1]
-                or mapping.get("schema_version") != 1
+                or mapping.get("category") != ALLOWED_TYPES[mapping_type][1]
+                or not isinstance(mapping_version, int)
+                or isinstance(mapping_version, bool)
+                or mapping_version != 1
             ):
                 raise ValueError("canonical_mapping_invalid")
         except (KeyError, TypeError, ValueError) as exc:
