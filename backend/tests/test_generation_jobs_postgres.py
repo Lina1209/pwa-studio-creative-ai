@@ -3,8 +3,10 @@ import concurrent.futures
 import os
 import unittest
 
-import psycopg
+if not os.environ.get("GENERATION_JOBS_TEST_DATABASE_URL"):
+    raise unittest.SkipTest("requires disposable PostgreSQL 17 workflow")
 
+import psycopg
 
 DB_URL = os.environ["GENERATION_JOBS_TEST_DATABASE_URL"]
 USER_A = "10000000-0000-4000-8000-000000000001"
