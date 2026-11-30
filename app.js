@@ -371,6 +371,14 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
   $("#generationRefresh")?.addEventListener("click", () => loadGenerationHistory(false));
+  // Poll only while this page is visible and the first page contains active jobs.
+  window.setInterval(() => {
+    const page = $("#view-generations");
+    const active = generationRows.some(job => ["queued", "running", "retry_wait"].includes(job.status));
+    if (page?.classList.contains("active") && authSession?.user && active && !document.hidden) {
+      loadGenerationHistory(false);
+    }
+  }, 15000);
   $("#generationLoadMore")?.addEventListener("click", () => loadGenerationHistory(true));
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
