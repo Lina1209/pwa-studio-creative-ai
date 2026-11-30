@@ -191,6 +191,17 @@ def ingest_generated_output(
             output.job_id, output.attempt, output.lease_token
         )
     except WorkerLeaseLost:
+        # A prior commit may have succeeded while its HTTP response was lost.
+        # Reconcile only the canonical result attached to this exact job attempt.
+        reconcile = getattr(repository, "get_committed_asset", None)
+        if callable(reconcile):
+            try:
+                existing = reconcile(output.job_id, output.attempt, output.lease_token)
+            except Exception as exc:
+                logger.warning("Generated media receipt reconciliation failed: error_type=%s", type(exc).__name__)
+                raise IngestionRejected("generation_media_receipt_unavailable") from exc
+            if existing is not None:
+                return existing
         raise
     except Exception as exc:
         logger.warning("Generation ingestion binding lookup failed: error_type=%s", type(exc).__name__)
