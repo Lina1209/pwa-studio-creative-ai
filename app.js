@@ -263,6 +263,143 @@ const movieHistoryStyle = document.createElement("style");
     return data;
   };
 
+  // Private Media Library: all file operations use the authenticated backend proxy.
+  let mediaItems = [];
+  let mediaOffset = 0;
+  const mediaPageSize = 30;
+  let mediaFilter = "all";
+  let mediaBusy = false;
+  const mediaApiRequest = async (path, options = {}) => {
+    if (!authSession?.user || !authSession.access_token) throw new Error("Войдите в аккаунт, чтобы работать с личными файлами.");
+    const headers = { Authorization: "Bearer " + authSession.access_token, ...(options.headers || {}) };
+    if (!(options.body instanceof FormData) && options.body !== undefined && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+    const response = await fetch(getApiBase() + path, { ...options, headers });
+    if (!response.ok) {
+      let data = {};
+      try { data = await response.json(); } catch {}
+      throw new Error(data.detail || "Не удалось выполнить операцию с медиатекой (" + response.status + ").");
+    }
+    return response;
+  };
+  const mediaCategory = item => {
+    const type = String(item.file_type || "");
+    if (type.startsWith("image/")) return "image";
+    if (type.startsWith("video/")) return "video";
+    if (type.startsWith("audio/")) return "audio";
+    return "other";
+  };
+  const mediaStatus = message => { const node = $("#mediaLibraryStatus"); if (node) node.textContent = message; };
+  const renderMediaLibrary = () => {
+    const grid = $("#mediaLibraryGrid");
+    if (!grid) return;
+    const visible = mediaItems.filter(item => mediaFilter === "all" || mediaCategory(item) === mediaFilter);
+    grid.replaceChildren();
+    if (!visible.length) {
+      const empty = document.createElement("div");
+      empty.className = "media-library-empty";
+      empty.textContent = mediaItems.length ? "В этой категории пока нет файлов." : "Здесь пока нет материалов. Загрузите первый файл.";
+      grid.appendChild(empty);
+    } else {
+      visible.forEach(item => {
+        const card = document.createElement("article");
+        card.className = "media-asset-card";
+        const icon = document.createElement("div");
+        icon.className = "media-asset-icon";
+        icon.textContent = mediaCategory(item) === "image" ? "▧" : mediaCategory(item) === "video" ? "▶" : mediaCategory(item) === "audio" ? "♫" : "▤";
+        const info = document.createElement("div");
+        info.className = "media-asset-info";
+        const title = document.createElement("b");
+        title.textContent = item.file_name || "Без названия";
+        const meta = document.createElement("small");
+        const date = item.created_at ? new Date(item.created_at).toLocaleDateString() : "";
+        const size = Number(item.metadata?.size_bytes || 0);
+        const sizeLabel = size ? (size >= 1048576 ? (size / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(size / 1024)) + " КБ") : "";
+        meta.textContent = [item.file_type || "Файл", sizeLabel, date].filter(Boolean).join(" · ");
+        info.append(title, meta);
+        const download = document.createElement("button");
+        download.type = "button";
+        download.className = "secondary-button media-download-button";
+        download.textContent = "Скачать";
+        download.addEventListener("click", () => downloadMediaAsset(item));
+        card.append(icon, info, download);
+        grid.appendChild(card);
+      });
+    }
+    const more = $("#mediaLoadMore");
+    if (more) more.hidden = mediaItems.length < mediaPageSize;
+  };
+  const loadMediaLibrary = async ({ append = false } = {}) => {
+    const grid = $("#mediaLibraryGrid");
+    if (!authSession?.user) {
+      mediaItems = []; mediaOffset = 0;
+      if (grid) { grid.replaceChildren(); const empty=document.createElement("div"); empty.className="media-library-empty"; empty.textContent="Войдите в аккаунт, чтобы увидеть личные материалы."; grid.appendChild(empty); }
+      mediaStatus("Личная медиатека доступна после входа в аккаунт.");
+      $("#mediaUploadInput") && ($("#mediaUploadInput").disabled = true);
+      $("#mediaLoadMore") && ($("#mediaLoadMore").hidden = true);
+      return;
+    }
+    if (mediaBusy) return;
+    mediaBusy = true;
+    const userId = authSession.user.id, version = authContextVersion;
+    mediaStatus("Загружаем ваши материалы…");
+    try {
+      const response = await mediaApiRequest("/api/media?limit=" + mediaPageSize + "&offset=" + (append ? mediaOffset : 0));
+      const data = await response.json();
+      if (version !== authContextVersion || authSession?.user?.id !== userId) return;
+      const items = Array.isArray(data.items) ? data.items : [];
+      mediaItems = append ? [...mediaItems, ...items] : items;
+      mediaOffset = mediaItems.length;
+      renderMediaLibrary();
+      mediaStatus("Материалов: " + mediaItems.length + (items.length === mediaPageSize ? " · можно загрузить ещё" : ""));
+      $("#mediaUploadInput") && ($("#mediaUploadInput").disabled = false);
+      $("#mediaLoadMore") && ($("#mediaLoadMore").hidden = items.length < mediaPageSize);
+    } catch (error) {
+      if (version === authContextVersion && authSession?.user?.id === userId) {
+        mediaStatus("Не удалось загрузить медиатеку: " + error.message);
+        if (grid) { grid.replaceChildren(); const empty=document.createElement("div"); empty.className="media-library-empty"; empty.textContent="Проверьте подключение и попробуйте обновить список."; grid.appendChild(empty); }
+      }
+    } finally { mediaBusy = false; }
+  };
+  const downloadMediaAsset = async item => {
+    const button = $(".media-download-button").find(node => node.closest(".media-asset-card")?.querySelector("b")?.textContent === item.file_name);
+    if (button) { button.disabled = true; button.textContent = "Готовим…"; }
+    try {
+      const response = await mediaApiRequest("/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST" });
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = item.file_name || "media-file";
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      mediaStatus("Файл подготовлен для скачивания.");
+    } catch (error) { mediaStatus("Не удалось скачать файл: " + error.message); }
+    finally { if (button) { button.disabled = false; button.textContent = "Скачать"; } }
+  };
+  $("#mediaUploadInput")?.addEventListener("change", async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) { mediaStatus("Файл больше 50 МБ. Выберите файл меньшего размера."); event.target.value = ""; return; }
+    const form = new FormData(); form.append("file", file, file.name);
+    const input = event.target; input.disabled = true;
+    mediaStatus("Загружаем «" + file.name + "»…");
+    try {
+      const response = await mediaApiRequest("/api/media/upload", { method: "POST", body: form });
+      const saved = await response.json();
+      mediaItems = [saved, ...mediaItems.filter(item => item.id !== saved.id)];
+      mediaOffset = Math.max(mediaOffset, mediaItems.length);
+      renderMediaLibrary();
+      mediaStatus("Файл «" + (saved.file_name || file.name) + "» загружен в личную медиатеку.");
+    } catch (error) { mediaStatus("Не удалось загрузить файл: " + error.message); }
+    finally { input.disabled = false; input.value = ""; }
+  });
+  $("#mediaRefresh")?.addEventListener("click", () => loadMediaLibrary());
+  $("#mediaLoadMore")?.addEventListener("click", () => loadMediaLibrary({ append: true }));
+  $(".media-filter").forEach(button => button.addEventListener("click", () => {
+    mediaFilter = button.dataset.mediaFilter || "all";
+    $(".media-filter").forEach(node => node.classList.toggle("active", node === button));
+    renderMediaLibrary();
+  }));
+
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
     async generate({ transcript, outputType, language, sourceKind, fileName }) {
@@ -867,6 +1004,7 @@ const movieHistoryStyle = document.createElement("style");
     $("#sidebar").classList.remove("open");
     window.location.hash = view === "home" ? "" : view;
     if(view==="guestspace" && typeof renderGuestSpace==="function")renderGuestSpace();
+    if(view==="library") loadMediaLibrary();
     window.scrollTo({top:0,behavior:"smooth"});
   }
 
