@@ -32,7 +32,7 @@ begin
  select count(*) into n from pg_policies
  where schemaname='public' and tablename='media_assets';
  if n <> 1 then raise exception 'Expected exactly one owner-scoped media_assets policy after cutover'; end if;
-end $;
+end $$;
 SQL
 
 OWN_COUNT="$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false); SELECT count(*) FROM public.media_assets; RESET ROLE;" | tail -n 1)"
