@@ -1587,7 +1587,8 @@ const movieHistoryStyle = document.createElement("style");
       }).catch(error=>{castingStatus.textContent="Не удалось загрузить библиотеку персонажей: "+(error.message||"ошибка");});
     }
     let sceneProductionCards=[];
-    let sceneCardsContainer=null;\n    let sceneCharacterLibraryLoaded=false;
+    let sceneCardsContainer=null;
+    let sceneCharacterLibraryLoaded=false;
     const renderSceneProductionCards=()=>{
       if(!sceneCardsContainer)return;
       sceneCardsContainer.replaceChildren();
@@ -1626,8 +1627,8 @@ const movieHistoryStyle = document.createElement("style");
         continuity.addEventListener("click",()=>{
           const chosen=movieLibraryCharacters.filter(item=>selectedIds.has(item.id));
           if(!chosen.length)return;
-          const block="СОХРАНЕНИЕ ВНЕШНОСТИ ПЕРСОНАЖЕЙ:\\n"+chosen.map(item=>"- "+item.name+": "+[item.description,item.appearance_notes].filter(Boolean).join(". ")+" Сохранять узнаваемые черты, лицо, причёску, одежду и пропорции во всех кадрах; не менять внешность без прямого указания.").join("\\n");
-          ["imagePrompt","videoPrompt"].forEach(key=>{if(!String(scene[key]||"").includes("СОХРАНЕНИЕ ВНЕШНОСТИ ПЕРСОНАЖЕЙ"))scene[key]=[String(scene[key]||"").trim(),block].filter(Boolean).join("\\n\\n").slice(0,5000);});
+          const block="СОХРАНЕНИЕ ВНЕШНОСТИ ПЕРСОНАЖЕЙ:\n"+chosen.map(item=>"- "+item.name+": "+[item.description,item.appearance_notes].filter(Boolean).join(". ")+" Сохранять узнаваемые черты, лицо, причёску, одежду и пропорции во всех кадрах; не менять внешность без прямого указания.").join("\n");
+          ["imagePrompt","videoPrompt"].forEach(key=>{if(!String(scene[key]||"").includes("СОХРАНЕНИЕ ВНЕШНОСТИ ПЕРСОНАЖЕЙ"))scene[key]=[String(scene[key]||"").trim(),block].filter(Boolean).join("\n\n").slice(0,5000);});
           renderSceneProductionCards();
         });
         cast.append(continuity); card.append(cast);
@@ -1648,8 +1649,11 @@ const movieHistoryStyle = document.createElement("style");
       sceneProductionCards=Array.isArray(project.sceneProductionCards)?project.sceneProductionCards.map(item=>({...item,characterIds:Array.isArray(item.characterIds)?[...item.characterIds]:[]})):[];
       apiRequest("/api/characters").then(characters=>{
         movieLibraryCharacters=Array.isArray(characters)?characters:[];
+        sceneCharacterLibraryLoaded=true;
         renderSceneProductionCards();
       }).catch(error=>{
+        sceneCharacterLibraryLoaded=true;
+        renderSceneProductionCards();
         if(sceneCardsContainer){const note=document.createElement("p");note.textContent="Не удалось загрузить библиотеку персонажей: "+(error.message||"ошибка")+". Карточки сцен и введённые данные сохранены.";note.style.cssText="color:#e5c98d;font-size:12px;";sceneCardsContainer.prepend(note);}
       });
       if(!sceneProductionCards.length){
