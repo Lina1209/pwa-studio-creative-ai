@@ -161,6 +161,9 @@ def generate_and_store_speech(
         asset_id = str(uuid4())
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
+            # Keep compatibility with the existing required legacy columns.
+            "file_name": object_path.rsplit("/", 1)[-1],
+            "file_type": audio.mime_type, "storage_path": object_path,
             "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
             "mime_type": audio.mime_type, "file_size_bytes": len(audio.content),
             "metadata": {"source": "gemini_tts", "model": audio.model, "voice": voice,
