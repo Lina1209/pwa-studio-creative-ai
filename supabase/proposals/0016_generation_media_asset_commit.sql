@@ -138,7 +138,7 @@ begin
   if position('/generated/' in new.storage_path)>0 then
     if new.owner_id is null
        or new.storage_path !~ (
-         '^'||new.owner_id::text||'/generated/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.] (jpg|png|webp|gif|mp3|m4a|wav|ogg|webm|mp4|mov)'
+         '^'||new.owner_id::text||'/generated/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp|gif|mp3|m4a|wav|ogg|webm|mp4|mov)'||pg_catalog.chr(36)
        ) then
       raise exception 'Generated media path does not match its owner'
         using errcode='23514';
