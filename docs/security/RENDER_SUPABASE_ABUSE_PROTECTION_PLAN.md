@@ -9,6 +9,8 @@ Repository and deployment configuration inspected on 2026-11-30:
 - The API is a FastAPI application in a Docker Web Service.
 - `render.yaml` declares a service named `pwa-studio-creative-ai-api`, while the previously identified live service is named `pwa-studio-creative-ai`. Treat this as configuration drift. Do not apply the Blueprint or rename/recreate a service until the live Render service and its linked repository settings are reconciled.
 - The Blueprint's CORS allowlist contains the GitHub Pages frontend origin. CORS is a browser-origin policy, **not** an anti-bot, authentication, or DDoS control.
+- A read-only Render account inspection confirmed the live production service: `pwa-studio-creative-ai`, ID `srv-dc003cuc6qcc73ap4tsg`, branch `main`, Frankfurt, Free plan, one instance, public hostname `pwa-studio-creative-ai.onrender.com`, and public IP allowlist `0.0.0.0/0`. The Render service listing did not show a custom domain. The public `onrender.com` subdomain is enabled.
+- The same Render workspace also contains separate test/preview services. They must not be confused with the production service or changed as part of this plan.
 - The application currently installs `UploadBodyLimitMiddleware` only for the media upload route. It enforces a bounded upload body; it is not a general API rate limiter.
 - FastAPI routes use verified Supabase bearer tokens for protected actions. The backend does not implement the user's password sign-in form; Supabase Auth is the identity provider boundary.
 - AI chat and prompt-generation routes call the configured AI provider and record usage, but the inspected route file does not show per-user admission quotas, a shared request limiter, or a global AI concurrency gate.
