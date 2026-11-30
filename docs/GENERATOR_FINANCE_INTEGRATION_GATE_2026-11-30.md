@@ -150,3 +150,12 @@ This is a static code review of the candidate branch. It does not authorize enab
 
 ## Unified media-library design follow-up
 A new docs-only design artifact has been added: `docs/UNIFIED_PRIVATE_MEDIA_LIBRARY_DESIGN_2026-11-30.md` (commit `1e1c3248c809650d7bacee9e33f6658f41d1e0d6`). It defines one canonical asset identity, legacy-field dual-write/backfill strategy, private Storage rules, same-owner relationship invariants, per-asset capability grants, safe public serializers, API contracts, deletion/retention states, and staged rollout/acceptance tests. It explicitly does not add or execute SQL, change live grants, expose public sharing, or alter production. The key immediate gate remains schema reconciliation against the actual live `media_assets` shape before any candidate media route can be integrated.
+
+
+## Media-library screen/API integration audit (2026-11-30)
+- Added `docs/MEDIA_LIBRARY_SCREEN_API_INTEGRATION_AUDIT_2026-11-30.md` (commit `083e8f0137acc7ea2664ddebd27f8be028d88043`).
+- Current `main` Media Library is an empty placeholder; no asset upload/list/preview/download/delete API or browser Storage flow was found in the inspected paths.
+- The generator candidate replaces that placeholder with image/video generation forms and a generation-job list, not a unified media-asset gallery. It also adds local-only audio/video preview in the editor.
+- Candidate route registration has generation/job endpoints but no general media-asset CRUD/list, favorites, collections, versions, sharing, or per-asset permissions.
+- Next safe slice: owner-scoped, read-only, cursor-paginated asset listing and preview contract against the verified legacy live schema; defer upload, sharing, browser Storage writes, and generator-to-gallery integration until the schema and worker/storage lifecycle are verified.
+- Read-only inspection and documentation only; no app code, DB, Storage, grants, provider settings, or deployment changed.
