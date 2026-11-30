@@ -57,7 +57,6 @@ class GenerationPrivateStorageTests(unittest.TestCase):
         self.assertEqual(call.kwargs["headers"]["Content-Length"], "4")
         self.assertNotIn("public", call.args[0])
 
-    @patch("app.services.generation_private_storage.httpx.Client")
     def test_stream_rejects_more_bytes_than_declared(self):
         with self.assertRaises(ValueError):
             list(_bounded_chunks([b"12345"], 4))
