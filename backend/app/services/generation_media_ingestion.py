@@ -246,6 +246,20 @@ def ingest_generated_output(
         _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "worker_lease_lost")
         raise
     except Exception as exc:
+        # A transport timeout can happen after the database committed. Never
+        # delete an object until a reconciliation read proves no canonical row exists.
+        reconcile = getattr(repository, "get_committed_asset", None)
+        if callable(reconcile):
+            try:
+                existing = reconcile(output.job_id, output.attempt, output.lease_token)
+            except Exception as reconcile_exc:
+                logger.error(
+                    "Generated media commit outcome is unknown; object retained for safe reconciliation: error_type=%s",
+                    type(reconcile_exc).__name__,
+                )
+                raise IngestionRejected("media_commit_outcome_unknown") from exc
+            if existing is not None:
+                return existing
         _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "media_record_failed")
         logger.warning("Generated media metadata commit failed: error_type=%s", type(exc).__name__)
         raise IngestionRejected("media_record_failed") from exc
