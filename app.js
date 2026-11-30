@@ -1631,7 +1631,39 @@ const movieHistoryStyle = document.createElement("style");
           ["imagePrompt","videoPrompt"].forEach(key=>{if(!String(scene[key]||"").includes("СОХРАНЕНИЕ ВНЕШНОСТИ ПЕРСОНАЖЕЙ"))scene[key]=[String(scene[key]||"").trim(),block].filter(Boolean).join("\n\n").slice(0,5000);});
           renderSceneProductionCards();
         });
-        cast.append(continuity); card.append(cast);
+        cast.append(continuity);
+        const handoffRow=document.createElement("div"); handoffRow.style.cssText="display:flex;flex-wrap:wrap;gap:8px;";
+        const makeGeneratorPrompt=(key)=>{
+          const chosen=movieLibraryCharacters.filter(item=>selectedIds.has(item.id));
+          const base=String(scene[key]||"").trim()||[scene.title,scene.description].filter(Boolean).join(". ");
+          const castText=chosen.map(item=>"- "+item.name+": "+[item.description,item.appearance_notes].filter(Boolean).join(". ")).join("\n");
+          return [base,scene.characters?"Персонажи сцены: "+scene.characters:"",castText?"СОХРАНЕНИЕ ВНЕШНОСТИ И УЗНАВАЕМОСТИ:\n"+castText+"\nСохранять лицо, причёску, одежду, пропорции и отличительные детали персонажей. Не менять внешность между кадрами без прямого указания.":""].filter(Boolean).join("\n\n").slice(0,5000);
+        };
+        const sendToImage=document.createElement("button"); sendToImage.type="button"; sendToImage.className="secondary-button"; sendToImage.textContent="✦ Передать в генератор изображений";
+        sendToImage.addEventListener("click",async()=>{
+          const input=document.querySelector("#imagePrompt");
+          if(!input){return;}
+          input.value=makeGeneratorPrompt("imagePrompt"); input.dispatchEvent(new Event("input",{bubbles:true}));
+          const firstReference=movieLibraryCharacters.filter(item=>selectedIds.has(item.id)).flatMap(item=>(item.references||[]).map(reference=>({reference,character:item}))).find(item=>item.reference.image_url);
+          if(firstReference&&typeof window.useSavedImageAsReference==="function"){
+            await window.useSavedImageAsReference(firstReference.reference);
+          }else{
+            document.querySelector("#imageGenerationForm")?.scrollIntoView({behavior:"smooth",block:"start"});
+          }
+        });
+        const sendToVideo=document.createElement("button"); sendToVideo.type="button"; sendToVideo.className="secondary-button"; sendToVideo.textContent="▶ Передать в видеогенератор";
+        sendToVideo.addEventListener("click",async()=>{
+          const input=document.querySelector("#videoPrompt");
+          if(!input){return;}
+          input.value=makeGeneratorPrompt("videoPrompt"); input.dispatchEvent(new Event("input",{bubbles:true}));
+          const firstReference=movieLibraryCharacters.filter(item=>selectedIds.has(item.id)).flatMap(item=>(item.references||[]).map(reference=>({reference,character:item}))).find(item=>item.reference.image_url);
+          if(firstReference&&typeof window.useCharacterReferenceInVideo==="function"){
+            await window.useCharacterReferenceInVideo(firstReference.reference,firstReference.character.name);
+          }else{
+            document.querySelector("#videoGenerationForm")?.scrollIntoView({behavior:"smooth",block:"start"});
+          }
+        });
+        handoffRow.append(sendToImage,sendToVideo); cast.append(handoffRow); card.append(cast);
         const row=document.createElement("div"); row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;";
         const statusLabel=document.createElement("label"); statusLabel.textContent="Статус: "; statusLabel.style.color="#e5def5;";
         const status=document.createElement("select"); [["planned","Подготовлена"],["ready","Готова к генерации"],["generated","Материал создан"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;status.append(option);});
