@@ -32,7 +32,7 @@ class MediaUploadTests(unittest.TestCase):
             supabase_url="https://example.supabase.co",
             supabase_service_role_key="eyJtest-server-key",
         )
-        self.png = b"\\x89PNG\\r\\n\\x1a\\n" + b"test-payload"
+        self.png = b"\x89PNG\r\n\x1a\n" + b"test-payload"
 
     def test_filename_is_display_safe_and_not_used_as_storage_path(self):
         self.assertEqual(_clean_filename("../../private\\\\photo.png"), "photo.png")
