@@ -468,3 +468,139 @@ Never convert customer-purchased credits into creator cash or present a credit r
 - Creator rewards in Studio Credits are visibly separate from cash earnings and cannot be transferred or redeemed.
 - Organic discovery does not rank creators solely by revenue or price.
 - If fees or payout restrictions make a transaction uneconomic or unavailable, the system explains this and leaves free publishing intact.
+
+
+## Creator authorship, output rights and proof of origin
+
+### Non-negotiable product promise
+
+PWA Studio must not quietly claim ownership of a creator's work merely because it was generated or stored on our platform. Our default contract direction is:
+
+- The user keeps ownership of material they uploaded and of any copyright or other rights they actually hold in their human-created contributions.
+- PWA Studio does not take ownership of user inputs or outputs.
+- The user receives the broadest use rights that the underlying model/provider contract and applicable law actually permit for that specific generation.
+- The platform receives only a limited, non-exclusive licence needed to store, process, secure, display and deliver the work according to the user's settings. Public-gallery publication additionally permits the display and distribution necessary for that publication. No blanket right to sell the creator's work, train unrelated models on it, or sublicense it for unrelated marketing.
+- A user may choose a public credit/name, pseudonym or anonymous publication. Attribution preference is separate from legal identity and payout/KYC identity.
+- A subscription is access to generation capacity and features; it is not a transfer of authorship to PWA Studio and must not be used to confiscate rights already validly granted for completed eligible works.
+
+This is a proposed product policy, not a claim that every AI output automatically qualifies for copyright. Copyright, authorship and commercial-use permission are different questions.
+
+### Subscription-time entitlement: how we should model it
+
+Do not copy Suno's exact policy blindly. Adopt a clear, auditable PWA rule, subject to each provider's actual licence:
+
+1. At generation time, save the user's plan and entitlement snapshot, generation timestamp, model/provider and model version, provider terms/licence version, output ID and whether commercial use was permitted.
+2. If the user had an eligible paid plan when the work was generated, the commercial-use permission for that eligible work should continue after subscription expiry, where the provider contract allows us to grant that continuing permission. Do not require the user to keep paying monthly just to retain the rights already earned for that output.
+3. If a work was generated under a free tier or a provider licence that permits only personal/non-commercial use, upgrading later must not silently rewrite its history or grant commercial rights retroactively. The user may regenerate under an eligible plan or obtain a separately documented licence if the provider supports it.
+4. Subscription cancellation ends future paid generation entitlements and paid-only features according to the published plan. It does not delete the user's existing works, erase their provenance records, revoke previously granted perpetual rights, or remove their ability to use/download works they are still contractually entitled to keep.
+5. If a provider's terms change, preserve the licence version and rights applicable when that output was generated. A new provider or new terms apply prospectively unless the old contract lawfully says otherwise.
+6. Never show a generic “commercial rights included” badge unless the provider/model/plan combination has been reviewed and the exact output qualifies.
+
+### Provider rights registry — mandatory before enabling a generator
+
+Every image, music, speech, video, avatar and 3D provider/model needs a reviewed capability record:
+
+- input ownership and permitted input types;
+- output ownership/assignment language, if any;
+- personal-use and commercial-use permission;
+- whether rights depend on subscription tier, annual vs monthly plan, download/export, or generation date;
+- whether rights survive cancellation, downgrade, account closure or provider termination;
+- public sharing/remix/derivative-work rules;
+- provider's licence to use inputs/outputs for service delivery, marketing, model training or improvement, including opt-out controls;
+- exclusivity/uniqueness disclaimers and similar-output risk;
+- watermark/fingerprint/metadata requirements;
+- prohibited content and territory restrictions;
+- third-party music, voice, likeness, stock, font and dataset restrictions;
+- complaint/takedown route and required evidence;
+- provider contract version, source URL, legal reviewer, review date and next review date.
+
+If any essential right is unknown, contradictory or unavailable, mark the model **“personal use only / commercial rights not verified”** or disable monetized export. Do not infer rights from an API being technically accessible.
+
+### Human authorship and AI-assisted work
+
+The interface must distinguish:
+- human-created inputs (original lyrics, script, drawings, recordings, photography, performances, editing and creative arrangement);
+- AI-generated material;
+- human-edited or arranged final work;
+- third-party material with a separate licence.
+
+For each project, offer an optional private creative-process record: original drafts, prompt iterations, selected variants, arrangement/edit history, stems/layers where available, timestamps and user-confirmed contribution notes. This helps document genuine human creative contribution, but it does not guarantee copyright or prove every legal claim.
+
+For Kazakhstan, the AI Law's Article 23 states that AI-assisted works receive copyright protection only where there is creative human contribution; human creative text prompts may themselves be protected when they meet the law's standard. The exact application to a particular image/song/video requires legal assessment. Do not tell a user that merely entering a short prompt automatically makes them the copyright author.
+
+### Provenance and evidence package for every saved/exported work
+
+Create a private, tamper-evident work record with:
+- immutable work ID and creator account ID;
+- created/updated/published/exported timestamps (UTC plus display timezone);
+- SHA-256 hash of each original output and each platform-produced export;
+- provider/model/version and generation job ID;
+- plan/rights snapshot and provider terms version;
+- user inputs and prompt history stored privately with retention controls;
+- human edits, arrangement, uploaded source assets and licence declarations;
+- original files, variants, stems and project history where available;
+- public attribution choice and publication history;
+- download/export receipts and any licence certificate actually supported by the provider;
+- signed platform provenance statement, with key rotation and verification endpoint.
+
+For supported media types, investigate C2PA Content Credentials to attach verifiable creation/edit history. Keep a server-side evidence record as well: metadata can be stripped by social platforms or editing tools, and C2PA itself warns provenance can be incomplete or removed. A watermark or metadata record is evidence of origin, not conclusive proof of copyright ownership.
+
+### Public sharing and creator choice
+
+Each work should have an explicit rights/visibility panel before publication:
+- Private — visible only to the creator and authorized collaborators.
+- Public, attribution requested — may be viewed/shared under the selected platform display licence; credit the creator and link back to the original work where the destination allows.
+- Public, no public name — creator may use a pseudonym or remain anonymous while platform retains private account-level evidence.
+- Download/share permission — state whether viewers may stream, download, remix or reuse. Default remix/reuse OFF.
+- Commercial licence for buyers — only if the creator has authority to grant it and the provider licence allows it; show exact permitted uses, territory, duration, exclusivity and price. Never sell “exclusive copyright” in an output that cannot legally be made exclusive.
+
+A public post is not the same as transferring copyright to the public. However, once a file is downloaded or copied to another platform, PWA Studio cannot technically prevent all copying. Explain that honestly.
+
+### If a work becomes popular and someone claims it
+
+Build a creator protection and dispute workflow:
+1. Creator can open the work's **Proof of Origin** page and download an evidence pack containing original file/hash, timestamps, generation record, human-contribution record, licence snapshot and export receipt.
+2. Provide a simple report form for suspected copying, impersonation, false attribution or unauthorized commercial use. Ask for the original work, disputed URL/platform, dates and supporting evidence.
+3. Preserve evidence and access logs under a documented retention policy; do not expose private prompts, account identity or payment/KYC details publicly.
+4. A trained human reviewer checks the claim and applicable jurisdiction/platform policy. The system may help prepare a notice, but must not automatically accuse, threaten or issue legal conclusions.
+5. Give the other party a response/counter-notice path and handle repeat abuse. Do not remove a disputed work solely because someone makes an unsupported claim.
+6. Where appropriate, help the creator prepare a platform takedown/copyright notice and point to the receiving platform's official process. PWA Studio cannot force another social network to remove content or decide a court-level ownership dispute.
+7. Keep an immutable case timeline and provide appeal/escalation to qualified counsel for high-value disputes.
+
+### Rights and licence labels in plain language
+
+Use separate labels, never one ambiguous “owned” badge:
+- **Creator's original contribution** — human-authored material the creator says they made.
+- **AI-assisted output** — generated using the named model/provider.
+- **Commercial use permitted** — contractually allowed for this output under its saved provider/plan licence; does not guarantee copyright protection.
+- **Copyright protection uncertain** — legal protection depends on human contribution and jurisdiction.
+- **Remix/reuse allowed** — only the specific uses the creator has enabled and is authorized to permit.
+- **Licence certificate** — platform/provider evidence of a licence, not a government copyright registration or court ruling.
+
+### Legal and operational release gates
+
+Before launch, counsel in Kazakhstan and target markets must review:
+- user terms and platform licence scope;
+- provider pass-through licences and any AI training/marketing rights;
+- author moral rights, attribution, pseudonyms and assignment rules;
+- human contribution and AI disclosure requirements;
+- copyright registration/evidence options and collective rights implications for music;
+- voice/likeness/publicity and consent, especially cloned voices and real-person avatars;
+- third-party source material, samples, lyrics, fonts, stock assets and derivative works;
+- marketplace buyer licences, resale and exclusive-rights claims;
+- takedown/counter-notice and cross-border dispute procedures.
+
+**Launch blocker:** no monetized sale or “commercial rights included” promise for a modality/provider until its rights registry entry, customer-facing licence wording, evidence export and complaint workflow pass legal and technical review.
+
+### Acceptance tests
+
+- A user's work remains available under the saved eligible licence after subscription expiry; cancellation does not erase or silently downgrade that work's historic rights.
+- A free-tier output is not retroactively promoted to commercial use merely because the user later subscribes.
+- Provider/model/plan combinations without verified commercial rights are visibly restricted from monetized export.
+- PWA Studio never claims ownership of a user's work by default and never grants rights the provider did not authorize.
+- Private prompts and account identity are not exposed in public metadata or proof pages.
+- Every export can be matched to a saved output hash, timestamp, provider/plan rights snapshot and creator account.
+- A creator can choose public credit, pseudonym or anonymous publication without losing private proof records.
+- Remix/download/commercial reuse are off unless explicitly enabled and legally permitted.
+- A complaint preserves evidence, supports counter-notice and human review, and does not promise guaranteed takedown.
+- A licence certificate is never described as copyright registration or a guarantee of enforceable copyright.
