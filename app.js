@@ -3078,6 +3078,8 @@ const movieHistoryStyle = document.createElement("style");
           card.append(title, description, appearance, refs, select, attach, archive);
           (character.references || []).forEach(reference => {
             if (!reference.image_url) return;
+            const referenceWrap = document.createElement("div");
+            referenceWrap.className = "character-reference-item";
             const img = document.createElement("img");
             img.src = reference.image_url;
             img.alt = "Эталон персонажа " + character.name;
@@ -3086,7 +3088,34 @@ const movieHistoryStyle = document.createElement("style");
             img.style.height = "72px";
             img.style.objectFit = "cover";
             img.style.borderRadius = "10px";
-            card.append(img);
+            const useForImage = document.createElement("button");
+            useForImage.type = "button";
+            useForImage.className = "secondary-button";
+            useForImage.textContent = "Для генератора изображений";
+            useForImage.addEventListener("click", async () => {
+              try {
+                if (typeof window.useSavedImageAsReference !== "function") throw new Error("Генератор изображений пока недоступен.");
+                await window.useSavedImageAsReference({image_url:reference.image_url, mime_type:reference.mime_type});
+                if (characterLibraryStatus) characterLibraryStatus.textContent = "Эталон «" + character.name + "» выбран для генерации изображения. Проверьте описание сцены и пересчитайте стоимость.";
+              } catch (error) {
+                if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось передать эталон в генератор изображений.";
+              }
+            });
+            const useForVideo = document.createElement("button");
+            useForVideo.type = "button";
+            useForVideo.className = "secondary-button";
+            useForVideo.textContent = "Для видеогенератора";
+            useForVideo.addEventListener("click", async () => {
+              try {
+                if (typeof window.useCharacterReferenceInVideo !== "function") throw new Error("Видеогенератор пока недоступен.");
+                await window.useCharacterReferenceInVideo(reference, character.name);
+                if (characterLibraryStatus) characterLibraryStatus.textContent = "Эталон «" + character.name + "» выбран для видео. Для каждого нового ролика нужно заново рассчитать стоимость.";
+              } catch (error) {
+                if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось передать эталон в видеогенератор.";
+              }
+            });
+            referenceWrap.append(img, useForImage, useForVideo);
+            card.append(referenceWrap);
           });
           characterLibraryList.append(card);
         });
@@ -3133,6 +3162,35 @@ const movieHistoryStyle = document.createElement("style");
     let videoReferenceImageMime = null;
     const videoReferenceFileInput = $("#videoReferenceFile");
     const videoReferenceStatus = $("#videoReferenceStatus");
+    window.useCharacterReferenceInVideo = async (reference, characterName) => {
+      resetVideoQuote();
+      if (videoReferenceStatus) videoReferenceStatus.textContent = "Загружаем эталон персонажа «" + characterName + "»…";
+      try {
+        const response = await fetch(reference.image_url, {credentials:"omit"});
+        if (!response.ok) throw new Error("Не удалось открыть эталон из личной медиатеки.");
+        const blob = await response.blob();
+        const mime = (blob.type || reference.mime_type || "").split(";")[0].toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(mime) || blob.size < 1 || blob.size > 5 * 1024 * 1024) {
+          throw new Error("Для видеоэталона подходят PNG, JPEG или WebP размером до 5 МБ.");
+        }
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать эталон персонажа."));
+          reader.readAsDataURL(blob);
+        });
+        videoReferenceImageBase64 = String(dataUrl).split(",")[1] || null;
+        videoReferenceImageMime = mime;
+        if (!videoReferenceImageBase64) throw new Error("Не удалось подготовить эталон.");
+        if (videoReferenceFileInput) videoReferenceFileInput.value = "";
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталон персонажа «" + characterName + "» выбран для видео. Рассчитайте стоимость заново.";
+        videoGenerationForm.scrollIntoView({behavior:"smooth", block:"start"});
+      } catch (error) {
+        videoReferenceImageBase64 = null;
+        videoReferenceImageMime = null;
+        if (videoReferenceStatus) videoReferenceStatus.textContent = error.message || "Не удалось выбрать эталон персонажа.";
+      }
+    };
     let videoPollTimer = null;
     let activeVideoJobId = null;
     const videoRequestPayload = () => ({
