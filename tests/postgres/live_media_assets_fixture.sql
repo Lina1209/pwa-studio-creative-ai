@@ -10,7 +10,7 @@ alter role service_role bypassrls;
 
 create schema if not exists auth;
 create table auth.users (id uuid primary key);
-create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
 create table public.projects (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id)
