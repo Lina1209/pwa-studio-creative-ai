@@ -104,3 +104,7 @@ jobs:
         env:
           GENERATION_JOBS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/generation_jobs_test
         run: python -m unittest backend.tests.test_generation_jobs_postgres -v
+      - name: Run owner-scoped generation status API tests
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_generation_job_status_service -v
