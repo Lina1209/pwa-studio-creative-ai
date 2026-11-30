@@ -75,7 +75,14 @@ class MediaUploadTests(unittest.TestCase):
             "created_at": "2026-11-30T00:00:00+00:00",
             "metadata": {"size_bytes": len(self.png), "category": "image", "moderation_status": "pending"},
         }]
-        client.post.side_effect = [storage_response, metadata_response]
+        streamed_upload = []
+        def post_side_effect(url, **kwargs):
+            if "/storage/v1/object/" in url:
+                streamed_upload.append(b"".join(kwargs["content"]))
+                return storage_response
+            return metadata_response
+
+        client.post.side_effect = post_side_effect
         client_factory.return_value = client
 
         result = upload_media(
@@ -90,8 +97,7 @@ class MediaUploadTests(unittest.TestCase):
         self.assertIn("/storage/v1/object/studio-media/", storage_call.args[0])
         self.assertEqual(storage_call.kwargs["headers"]["Content-Length"], str(len(self.png)))
         self.assertEqual(storage_call.kwargs["headers"]["Content-Type"], "image/png")
-        streamed = b"".join(storage_call.kwargs["content"])
-        self.assertEqual(streamed, self.png)
+        self.assertEqual(streamed_upload, [self.png])
         metadata_payload = client.post.call_args_list[1].kwargs["json"]
         self.assertEqual(metadata_payload["owner_id"], OWNER)
         self.assertEqual(metadata_payload["storage_path"].split("/")[0], OWNER)
