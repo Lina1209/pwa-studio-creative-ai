@@ -49,3 +49,19 @@ PR #2's changed-file count is 273 (not 161 as its description says); correct the
 
 ## Status of this audit
 This document records repository and CI evidence only. It does not certify a real provider request, deployed worker, live Storage roundtrip, payment checkout, or production migration. Production remains unchanged.
+
+
+## Follow-up: exact PostgreSQL CI failure and isolated patch
+After inspecting the failed job log for PR #2 head 11abb23, the failure is now identified precisely:
+- Migration 0093 defines direct_messages_body_length as requiring 1..5000 non-whitespace characters.
+- Migration 0098 soft-deletes a message by setting body='' and deleted_at=now().
+- The existing CHECK constraint still rejects the empty redacted body, so delete_direct_message() fails inside the direct-message integration test.
+- The failure is a migration/constraint mismatch, not a transient database outage.
+
+A narrow patch was committed to the PR #2 branch:
+- Commit: 2f5e2ad6250f87c5248630854877a66e087e2029
+- File: supabase/migrations/0098_direct_message_edit_delete.sql
+- It replaces the body constraint so an empty body is permitted only when deleted_at is non-null; non-deleted messages still require 1..5000 non-whitespace characters.
+- It preserves the existing soft-delete redaction behavior and service-role-only mutation RPC grants.
+
+**Verification status:** the patch is committed and PR #2 now points to this commit, but GitHub Actions has not yet reported a run for the new SHA at the time of this audit update. Therefore the fix is plausible and narrowly scoped, but is not yet marked CI-passing. Do not merge until the full PostgreSQL integration job passes and all later skipped checks complete.
