@@ -33,6 +33,14 @@ class WorkerLeaseLost(IngestionRejected):
     """The worker no longer owns the current job lease."""
 
 
+class CommitRejected(IngestionRejected):
+    """The database definitively rejected the media commit before committing."""
+
+
+class CommitOutcomeUnknown(IngestionRejected):
+    """The commit may have succeeded; never delete its uploaded object blindly."""
+
+
 @dataclass(frozen=True)
 class GenerationJobBinding:
     job_id: UUID
@@ -84,6 +92,11 @@ class IngestedAsset:
 class GenerationIngestionRepository(Protocol):
     def get_current_binding(self, job_id: UUID, attempt: int, lease_token: UUID) -> GenerationJobBinding:
         """Return immutable job owner/project only if this exact lease is current."""
+
+    def get_committed_asset(
+        self, job_id: UUID, attempt: int, lease_token: UUID
+    ) -> IngestedAsset | None:
+        """Reconcile a lost commit response using the canonical owner-bound result asset."""
 
     def commit_asset_if_lease_current(
         self,
@@ -186,6 +199,17 @@ def ingest_generated_output(
             output.job_id, output.attempt, output.lease_token
         )
     except WorkerLeaseLost:
+        # A prior commit may have succeeded while its HTTP response was lost.
+        # Reconcile only the canonical result attached to this exact job attempt.
+        reconcile = getattr(repository, "get_committed_asset", None)
+        if callable(reconcile):
+            try:
+                existing = reconcile(output.job_id, output.attempt, output.lease_token)
+            except Exception as exc:
+                logger.warning("Generated media receipt reconciliation failed: error_type=%s", type(exc).__name__)
+                raise IngestionRejected("generation_media_receipt_unavailable") from exc
+            if existing is not None:
+                return existing
         raise
     except Exception as exc:
         logger.warning("Generation ingestion binding lookup failed: error_type=%s", type(exc).__name__)
@@ -227,16 +251,49 @@ def ingest_generated_output(
             sha256=digest,
         )
     except WorkerLeaseLost:
+        # A 55000 response can mean either that this lease is stale or that a
+        # previous request already committed and cleared the lease. Never
+        # delete the uploaded object until the canonical receipt is checked.
+        reconcile = getattr(repository, "get_committed_asset", None)
+        if callable(reconcile):
+            try:
+                existing = reconcile(output.job_id, output.attempt, output.lease_token)
+            except Exception as exc:
+                logger.error(
+                    "Generated media lease rejection could not be reconciled; object retained: error_type=%s",
+                    type(exc).__name__,
+                )
+                raise IngestionRejected("generation_media_receipt_unavailable") from exc
+            if existing is not None:
+                return existing
         _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "worker_lease_lost")
         raise
-    except Exception as exc:
+    except CommitRejected as exc:
         _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "media_record_failed")
-        logger.warning("Generated media metadata commit failed: error_type=%s", type(exc).__name__)
+        logger.warning("Generated media metadata commit was rejected: error_type=%s", type(exc).__name__)
         raise IngestionRejected("media_record_failed") from exc
+    except Exception as exc:
+        # Network/5xx/malformed-success outcomes may have committed. Reconcile
+        # if possible, but retain the object if the outcome cannot be proven.
+        reconcile = getattr(repository, "get_committed_asset", None)
+        if callable(reconcile):
+            try:
+                existing = reconcile(output.job_id, output.attempt, output.lease_token)
+            except Exception as reconcile_exc:
+                logger.error(
+                    "Generated media commit outcome is unknown; object retained for safe reconciliation: error_type=%s",
+                    type(reconcile_exc).__name__,
+                )
+                raise IngestionRejected("media_commit_outcome_unknown") from exc
+            if existing is not None:
+                return existing
+        logger.error(
+            "Generated media commit outcome could not be proven; object retained: error_type=%s",
+            type(exc).__name__,
+        )
+        raise IngestionRejected("media_commit_outcome_unknown") from exc
 
-    if asset.owner_id != binding.owner_id or (
-        asset.project_id is not None and asset.project_id != binding.project_id
-    ):
+    if asset.owner_id != binding.owner_id or asset.project_id != binding.project_id:
         # Never return a receipt that crosses the trusted job ownership boundary.
         _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "asset_binding_mismatch")
         raise IngestionRejected("asset_binding_mismatch")

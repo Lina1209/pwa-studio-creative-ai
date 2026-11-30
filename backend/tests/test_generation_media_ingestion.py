@@ -4,6 +4,8 @@ from uuid import UUID
 
 from app.core.config import Settings
 from app.services.generation_media_ingestion import (
+    CommitOutcomeUnknown,
+    CommitRejected,
     GeneratedOutput,
     GenerationJobBinding,
     IngestedAsset,
@@ -24,7 +26,9 @@ class FakeRepository:
         self.stale = stale
         self.existing = existing
         self.commit_error = commit_error
+        self.commit_unknown = False
         self.cleanup_error = cleanup_error
+        self.reconcile_error = False
         self.cleanup_requests = []
         self.commit_calls = []
         self.asset = IngestedAsset(
@@ -37,10 +41,17 @@ class FakeRepository:
             raise WorkerLeaseLost("stale")
         return self.binding
 
+    def get_committed_asset(self, job_id, attempt, lease_token):
+        if self.reconcile_error:
+            raise RuntimeError("database unavailable")
+        return getattr(self, "committed_asset", None)
+
     def commit_asset_if_lease_current(self, binding, **kwargs):
         self.commit_calls.append((binding, kwargs))
         if self.commit_error:
-            raise RuntimeError("database unavailable")
+            raise CommitRejected("database rejected commit")
+        if self.commit_unknown:
+            raise CommitOutcomeUnknown("database response lost")
         return self.asset, not self.existing
 
     def record_orphan_cleanup(self, **kwargs):
@@ -129,6 +140,31 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertEqual(len(storage.deletes), 1)
         self.assertEqual(storage.deletes[0]["bucket"], "studio-media")
 
+    def test_stale_lease_response_reconciles_committed_asset_before_compensation(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.committed_asset = repo.asset
+        def stale_after_upload(binding, **kwargs):
+            raise WorkerLeaseLost("lease cleared after successful commit")
+        repo.commit_asset_if_lease_current = stale_after_upload
+        asset = ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(asset.asset_id, ASSET)
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
+    def test_stale_lease_reconciliation_failure_retains_uploaded_object(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.reconcile_error = True
+        def stale_after_upload(binding, **kwargs):
+            raise WorkerLeaseLost("lease cleared after successful commit")
+        repo.commit_asset_if_lease_current = stale_after_upload
+        with self.assertRaises(IngestionRejected) as caught:
+            ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(str(caught.exception), "generation_media_receipt_unavailable")
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
     def test_existing_job_asset_is_idempotently_reused_and_duplicate_object_removed(self):
         repo, storage = FakeRepository(existing=True), FakeStorage()
         asset = ingest_generated_output(self.settings, repo, storage, self.output)
@@ -163,6 +199,45 @@ class GenerationMediaIngestionTests(unittest.TestCase):
             ingest_generated_output(self.settings, repo, storage, self.output)
         self.assertEqual(str(caught.exception), "asset_binding_mismatch")
         self.assertEqual(len(storage.deletes), 1)
+
+    def test_lost_commit_response_reconciles_existing_asset_without_second_upload(self):
+        repo, storage = FakeRepository(stale=True), FakeStorage()
+        repo.committed_asset = repo.asset
+        asset = ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(asset.asset_id, ASSET)
+        self.assertEqual(storage.uploads, [])
+        self.assertEqual(storage.deletes, [])
+
+    def test_commit_response_loss_reconciles_before_any_compensating_delete(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.commit_unknown = True
+        repo.committed_asset = repo.asset
+        asset = ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(asset.asset_id, ASSET)
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
+    def test_unknown_commit_outcome_with_no_receipt_still_retains_object(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.commit_unknown = True
+        with self.assertRaises(IngestionRejected) as caught:
+            ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(str(caught.exception), "media_commit_outcome_unknown")
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
+    def test_unknown_commit_outcome_retains_object_instead_of_deleting_possible_asset(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.commit_unknown = True
+        repo.reconcile_error = True
+        with self.assertRaises(IngestionRejected) as caught:
+            ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(str(caught.exception), "media_commit_outcome_unknown")
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
 
     def test_storage_upload_failure_never_inserts_metadata(self):
         repo, storage = FakeRepository(), FakeStorage(upload_error=True)

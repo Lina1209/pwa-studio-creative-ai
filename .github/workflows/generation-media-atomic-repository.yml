@@ -1,0 +1,43 @@
+name: Generation media atomic repository tests
+
+on:
+  push:
+    branches:
+      - feature/generation-media-atomic-repository-2026-11-30
+  pull_request:
+    branches:
+      - feature/generation-media-cleanup-worker-cycle-v2-2026-11-30
+      - feature/generation-media-atomic-repository-2026-11-30
+
+jobs:
+  generation-media-repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend test dependencies
+        run: python -m pip install "fastapi>=0.115,<1.0" "pydantic-settings>=2.5,<3.0" "httpx>=0.27,<1.0" "python-multipart>=0.0.20,<1.0" "PyJWT[crypto]>=2.10,<3.0"
+      - name: Compile backend
+        run: python -m compileall -q backend/app backend/tests
+      - name: Test atomic generated media repository adapter
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_generation_media_repository -v
+      - name: Test ingestion and lost-response recovery
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_generation_media_ingestion -v
+      - name: Test private Storage adapter
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_generation_private_storage -v
+      - name: Test cleanup repository and worker regressions
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_generation_media_cleanup_repository backend.tests.test_generation_media_cleanup_worker -v
+      - name: Test existing private media upload regressions
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_media_upload_service -v
