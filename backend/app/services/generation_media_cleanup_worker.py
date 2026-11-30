@@ -117,12 +117,29 @@ def run_generation_cleanup_batch(
     completed = retry_scheduled = dead_lettered = stale = 0
 
     for claim in claims:
-        error_code = "storage_delete_failed"
-        retryable = False
-        delay = 1
         try:
             path = _validated_owner_path(claim.owner_id, claim.object_path)
             status = storage.delete_status(bucket=BUCKET, object_path=path)
+        except ValueError as exc:
+            # Persist only a fixed safe code; never copy arbitrary exception text.
+            safe_code = str(exc) if str(exc) in {
+                "private_media_path_rejected",
+                "cleanup_owner_invalid",
+                "cleanup_owner_path_mismatch",
+            } else "cleanup_validation_failed"
+            result = repository.fail(
+                claim, error_code=safe_code, retryable=False,
+                retry_after_seconds=1,
+            )
+        except (TimeoutError, ConnectionError, OSError, httpx.TimeoutException, httpx.NetworkError):
+            delay = retry_delay_factory(claim.attempt_count)
+            if not isinstance(delay, int) or isinstance(delay, bool) or not 1 <= delay <= 21600:
+                raise ValueError("retry delay must be between 1 and 21600 seconds")
+            result = repository.fail(
+                claim, error_code="storage_transport_failure", retryable=True,
+                retry_after_seconds=delay,
+            )
+        else:
             outcome, retryable = _classify_status(status)
             if outcome == "completed":
                 if repository.complete(claim):
@@ -130,33 +147,16 @@ def run_generation_cleanup_batch(
                 else:
                     stale += 1
                 continue
-            error_code = outcome
+            delay = 1
             if retryable:
                 delay = retry_delay_factory(claim.attempt_count)
                 if not isinstance(delay, int) or isinstance(delay, bool) or not 1 <= delay <= 21600:
                     raise ValueError("retry delay must be between 1 and 21600 seconds")
-        except ValueError as exc:
-            # Only known safe validation codes are persisted; exception text is
-            # intentionally not copied to database or logs.
-            error_code = str(exc) if str(exc) in {
-                "private_media_path_rejected",
-                "cleanup_owner_invalid",
-                "cleanup_owner_path_mismatch",
-            } else "cleanup_validation_failed"
-            retryable = False
-        except (TimeoutError, ConnectionError, OSError, httpx.TimeoutException, httpx.NetworkError):
-            error_code = "storage_transport_failure"
-            retryable = True
-            delay = retry_delay_factory(claim.attempt_count)
-            if not isinstance(delay, int) or isinstance(delay, bool) or not 1 <= delay <= 21600:
-                raise ValueError("retry delay must be between 1 and 21600 seconds")
+            result = repository.fail(
+                claim, error_code=outcome, retryable=retryable,
+                retry_after_seconds=delay,
+            )
 
-        result = repository.fail(
-            claim,
-            error_code=error_code,
-            retryable=retryable,
-            retry_after_seconds=delay,
-        )
         if result == "stale_lease":
             stale += 1
         elif result == "retry":
