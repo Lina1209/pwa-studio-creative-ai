@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - proposal/generation-jobs-outbox-postgres17-2026-11-30
+      - feature/generation-job-owner-status-api-2026-11-30
   pull_request:
     branches:
       - main
+      - proposal/generation-jobs-outbox-postgres17-2026-11-30
 
 jobs:
   generation-jobs-postgres:
@@ -30,8 +32,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install PostgreSQL test driver
-        run: python -m pip install "psycopg[binary]>=3.2,<4"
+      - name: Install PostgreSQL and API test dependencies
+        run: python -m pip install "psycopg[binary]>=3.2,<4" "httpx>=0.27,<1.0" "fastapi>=0.115,<1.0" "pydantic-settings>=2.5,<3.0"
+      - name: Compile backend Python modules
+        env:
+          PYTHONPATH: backend
+        run: python -m compileall -q backend/app backend/tests
       - name: Bootstrap disposable Supabase-compatible schema
         env:
           PGPASSWORD: postgres
@@ -104,3 +110,7 @@ jobs:
         env:
           GENERATION_JOBS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/generation_jobs_test
         run: python -m unittest backend.tests.test_generation_jobs_postgres -v
+      - name: Run owner-scoped generation status API tests
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_generation_job_status_service -v

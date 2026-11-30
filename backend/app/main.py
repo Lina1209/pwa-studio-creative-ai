@@ -14,6 +14,7 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
+from app.services.generation_job_status_service import get_generation_job_status
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -67,6 +68,12 @@ def auth_me(user: StudioUser = Depends(get_current_user)):
 @app.get(f"{settings.api_prefix}/admin/me")
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
+
+
+@app.get(f"{settings.api_prefix}/generation/jobs/{'{'}job_id{'}'}")
+def generation_job_status(job_id: str, user: StudioUser = Depends(get_current_user)):
+    """Return a minimal status receipt for a job owned by the verified caller."""
+    return get_generation_job_status(settings, user.user_id, job_id)
 
 
 
