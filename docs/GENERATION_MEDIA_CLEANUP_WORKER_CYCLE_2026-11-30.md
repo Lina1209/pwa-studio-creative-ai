@@ -6,7 +6,8 @@ Status: isolated worker-cycle implementation; not wired to FastAPI or scheduled.
 ## What is implemented
 
 - `backend/app/services/generation_media_cleanup_worker.py` is a bounded, dependency-injected single-batch orchestrator.
-- The repository is an explicit protocol. A future concrete adapter must call only the service-role-only 0017 claim/heartbeat/complete/fail RPCs and preserve lease tokens. No SQL connection or worker startup is created here.
+- `backend/app/services/generation_media_cleanup_repository.py` provides a bounded PostgREST adapter for the service-role-only 0017 claim/complete/fail RPCs. It validates returned claim identities and safe outcomes, keeps the service key server-side, disables redirects, and sanitizes upstream errors. It is not instantiated by the app or worker startup.
+- The worker still accepts the repository through an explicit protocol; tests use a fake repository. The adapter has isolated HTTP-mock tests and must not be pointed at production until the 0017 proposal is separately reviewed and applied in an approved environment.
 - The Storage adapter validates the fixed private `studio-media` bucket and one owner-prefixed generated object path. `delete_status` returns only the HTTP status; it never exposes response bodies.
 - Success is idempotent for 200/204/404.
 - 408/425/429/5xx and transport errors are retryable with full-jitter exponential backoff, minimum 1 second and maximum 6 hours.
@@ -27,7 +28,8 @@ Status: isolated worker-cycle implementation; not wired to FastAPI or scheduled.
 
 - Success, missing-object idempotency, transient HTTP statuses, permanent failures, 401/403 operator action, transport failures, cross-owner paths, malformed paths, stale completion/failure, and claim bounds.
 - Fixed-bucket Storage adapter tests, including status-only handling of upstream errors.
-- Tests are run in the existing isolated generation-media workflow.
+- PostgREST repository tests for server-only credentials, RPC payloads, strict response validation, and upstream error redaction.
+- Tests are run in the isolated generation-media workflow.
 
 ## Not implemented / not enabled
 
