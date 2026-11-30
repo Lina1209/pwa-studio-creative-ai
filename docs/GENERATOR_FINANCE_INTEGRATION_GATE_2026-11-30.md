@@ -180,3 +180,12 @@ A new docs-only design artifact has been added: `docs/UNIFIED_PRIVATE_MEDIA_LIBR
 - PR #54's draft compatibility SQL improves job-table access to authenticated SELECT-only, but does not remove the existing authenticated write policy/grants on `media_assets`; it is not yet a complete media write-boundary migration.
 - The report defines a disposable PostgreSQL 17 negative test to reproduce the failure and positive tests for transactional migration, grants/RLS, owner isolation, replay/concurrency, Storage, worker recovery and actual-cost settlement.
 - Documentation only. No SQL was executed on production; no provider, Storage, payment, secret, grant or deployment changes.
+
+
+## Disposable PostgreSQL 17 migration regression test added (2026-11-30)
+- Added a test-only fixture at `tests/postgres/live_media_assets_fixture.sql` that reproduces the verified legacy eight-column `media_assets` table, its owner RLS policy, and authenticated CRUD grants.
+- Added `tests/scripts/test_generator_migration_legacy_schema.sh`. It runs candidate migration 0013 only against a disposable PostgreSQL database, expects the missing `bucket_id` / `object_path` policy error, and asserts the non-transactional partial-application sentinel plus unsafe authenticated CRUD grants on `generation_jobs`.
+- Added isolated workflow `.github/workflows/generator-migration-preflight.yml` using PostgreSQL 17 service container. It runs on pushes to this audit branch and matching PR changes; no production credentials or provider keys are used.
+- Workflow run `46395536476` was observed in progress at the time of this note; **no passing result is claimed yet**. Check the linked run before treating this regression test as validated.
+- This test intentionally proves the current candidate migration is unsafe; it does not approve or execute the PR #54 draft compatibility SQL.
+- All database work in this workflow is ephemeral CI-only. No hosted Supabase, Render, Storage, paid provider, payment, or production system is involved.
