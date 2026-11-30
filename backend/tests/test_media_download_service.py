@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -64,7 +65,9 @@ class MediaDownloadTests(unittest.TestCase):
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
         self.assertEqual(response.media_type, "image/png")
         self.assertNotIn("signed", response.headers.get("location", ""))
-        self.assertEqual(b"".join(response.body_iterator), b"png-data")
+        async def collect_body():
+            return b"".join([chunk async for chunk in response.body_iterator])
+        self.assertEqual(asyncio.run(collect_body()), b"png-data")
         upstream.close.assert_called_once()
         stream_client.close.assert_called_once()
 
