@@ -17,6 +17,8 @@ Adds a service-role-only claim/heartbeat/complete/fail protocol for the exact-ob
 - Heartbeat extends only the current unexpired token.
 - Completion requires the current unexpired token.
 - Failure requires the current unexpired token and a safe error code; retry delay is bounded from 1 second to 6 hours.
+- Before claiming, pending/retry entries already referenced by `media_assets.storage_path` are marked completed without deleting the object.
+- The worker performs a second owner-scoped reference check immediately before Storage deletion; if the object is referenced, it completes the cleanup record without deleting.
 - At most eight claims are allowed; exhausted jobs enter `dead_letter`.
 - Queue table and all RPCs remain inaccessible to anon/authenticated roles; service_role only.
 
@@ -24,8 +26,9 @@ Adds a service-role-only claim/heartbeat/complete/fail protocol for the exact-ob
 
 The worker must:
 1. Claim exact cleanup rows from the RPC.
-2. Validate the owner-prefixed generated object key again before calling Storage.
-3. Delete only from the fixed private `studio-media` bucket.
+2. Validate the owner-prefixed generated object key again.
+3. Query `media_assets` by both owner ID and exact storage path; if a canonical row exists, complete the cleanup record without deleting.
+4. Delete only from the fixed private `studio-media` bucket.
 4. Treat Storage 200/204/404 as complete; retry transient network/408/425/429/5xx responses; dead-letter invalid paths or permanent authorization/configuration errors for operator action.
 5. Acknowledge or fail using the lease token; stale workers must never update a reclaimed row.
 6. Never log the object path, service credentials, or signed URLs.
@@ -41,6 +44,7 @@ The PostgreSQL 17 workflow applies proposal 0017 and verifies:
 - retry transition and fresh token on re-claim;
 - eight-attempt dead-letter cap;
 - expired-lease recovery;
+- queued object already referenced by `media_assets` is marked complete and never claimed;
 - service-role-only table/RPC access.
 
 ## Safety
