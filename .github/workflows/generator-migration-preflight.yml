@@ -12,7 +12,6 @@ on:
       - "tests/scripts/test_generator_migration_legacy_schema.sh"
       - "tests/scripts/test_generator_compatibility_draft.sh"
       - "tests/scripts/test_media_assets_backend_only_writes.sh"
-      - "tests/scripts/test_media_assets_backend_only_writes.sh"
       - ".github/workflows/generator-migration-preflight.yml"
   pull_request:
     paths:
@@ -48,7 +47,6 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_preflight
-      POSITIVE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_compatibility
     steps:
       - name: Checkout
         uses: actions/checkout@v4
