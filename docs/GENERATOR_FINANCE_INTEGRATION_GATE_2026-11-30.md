@@ -73,3 +73,24 @@ The CI workflow on PR #2 was updated to use PostgreSQL 17, matching the live pro
 This establishes that the candidate migration/test suite passes on a clean PostgreSQL 17 CI database. It does **not** establish compatibility with a clone of the live Supabase schema, nor does it validate provider adapters, worker deployment, Storage roundtrips, or payment activation.
 
 GitHub reports PR #2 `mergeable_state=dirty` at this head. This is a separate merge-conflict gate. Do not merge or retarget branches until the exact conflicting paths are identified and reconciled. Production remains unchanged.
+
+
+## Follow-up: PR #2 divergence and merge-conflict investigation
+A fresh comparison against current `main` shows that PR #2 is substantially behind the live development branch:
+- Merge base: `6bb6eb91152ff14045e4d82d928cf073dfe0ad97`.
+- PR head: `5fed507113b953574bab7e2d53c39dacc8791c4c`.
+- Current main has advanced 163 commits; the PR branch has 719 commits after the merge base.
+- The compare endpoint reports 29 files changed on main and 273 on the PR branch, with 11 overlapping paths.
+- GitHub reports `mergeable_state=dirty`; the PR is not mergeable as-is.
+
+The overlapping paths are:
+`README.md`, `app.js`, `backend/README.md`, `backend/app/core/config.py`, `backend/app/main.py`, `backend/app/schemas.py`, `backend/app/services/auth.py`, `docs/IMPLEMENTATION_ROADMAP.md`, `index.html`, `styles.css`, `sw.js`.
+
+### High-risk semantic overlaps
+1. **Admin identity configuration:** current main supports singular `OWNER_USER_ID` with a transitional `OWNER_EMAIL` fallback. PR #2 changes this to a server-only `OWNER_USER_IDS` UUID allowlist and removes email-based admin assignment. The stronger UUID-only policy is desirable, but it must be migrated deliberately and the verified owner UUID must be configured before any release. Otherwise the owner can lose admin access.
+2. **Kati and community features:** current main has newer Kati Russian assistant, community moderation, reports, notifications, direct messaging and suspension-protection work. PR #2's older snapshots of `app.js`, `index.html`, `backend/app/main.py`, and schemas must not overwrite these newer features.
+3. **Frontend/service-worker overlap:** current main has recent Mini Cinema, AI assistance, video-title, voice workflow, and Kati changes. The PR's large frontend snapshots and service-worker cache changes require functional reconciliation, not automatic conflict resolution.
+4. **Backend overlap:** current main has additional auth, community, suspension, notification, and conversation-history routes. The PR's much larger backend includes new finance/generation/support services. Route and schema integration must preserve both sets.
+
+### Decision
+Keep PR #2 draft and do not merge it wholesale. Passing PostgreSQL 17 CI validates its isolated migration/test chain only; it does not resolve the branch divergence or prove the combined current-main application works. The safer path is to extract and integrate small reviewed slices onto current main: (a) security/auth hardening after owner UUID configuration plan, (b) backend generation/quote/credit foundations, (c) frontend integration preserving current Kati/community/Mini Cinema, and (d) payment foundation only after a separate provider and compliance review. Re-run the full PostgreSQL 17 and backend/frontend tests after each slice. No production migration, secret change, merge, or deployment has been performed.
