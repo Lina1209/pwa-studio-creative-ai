@@ -140,6 +140,31 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertEqual(len(storage.deletes), 1)
         self.assertEqual(storage.deletes[0]["bucket"], "studio-media")
 
+    def test_stale_lease_response_reconciles_committed_asset_before_compensation(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.committed_asset = repo.asset
+        def stale_after_upload(binding, **kwargs):
+            raise WorkerLeaseLost("lease cleared after successful commit")
+        repo.commit_asset_if_lease_current = stale_after_upload
+        asset = ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(asset.asset_id, ASSET)
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
+    def test_stale_lease_reconciliation_failure_retains_uploaded_object(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.reconcile_error = True
+        def stale_after_upload(binding, **kwargs):
+            raise WorkerLeaseLost("lease cleared after successful commit")
+        repo.commit_asset_if_lease_current = stale_after_upload
+        with self.assertRaises(IngestionRejected) as caught:
+            ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(str(caught.exception), "generation_media_receipt_unavailable")
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
     def test_existing_job_asset_is_idempotently_reused_and_duplicate_object_removed(self):
         repo, storage = FakeRepository(existing=True), FakeStorage()
         asset = ingest_generated_output(self.settings, repo, storage, self.output)
