@@ -168,3 +168,21 @@ A fresh source review of the current PR #46 image adapter/service found that the
 
 Official pricing reference: https://ai.google.dev/gemini-api/docs/pricing
 Official Gemini API getting-started reference (model id and Interactions example): https://ai.google.dev/gemini-api/docs/get-started
+
+
+## Gemini adapter and generation-admission contract (2026-11-30)
+
+The isolated branch now also contains:
+- `backend/app/core/config.py`: server-only Gemini image key/model settings. No key value was configured or read.
+- `backend/app/services/image_provider.py`: isolated Gemini Developer API adapter. It makes one HTTP request only when called by a future caller; it is not connected to any route, job, storage, wallet, or UI.
+- `backend/tests/test_image_provider.py`: mocked HTTP tests for image extraction, signature/MIME matching, reference input, request configuration and missing key.
+- `backend/app/services/generation_admission_contract.py`: provider-free domain contract for canonical request fingerprints, owner-bound fresh quotes, idempotency replay, separate Studio Credit and provider-budget reservations, job-state transitions, and hold settlement rules.
+- `backend/tests/test_generation_admission_contract.py`: tests for stable fingerprints, duplicate request replay without double reservation, idempotency-key payload conflicts, cross-owner/stale quote rejection, negative/naive input rejection, unknown-outcome holds, and safe state transitions.
+
+**Important boundary:** the admission module is a pure validation contract, not a production repository, SQL transaction, queue or worker. It deliberately does not persist or reserve anything. Production implementation still requires one atomic database transaction with unique constraints/row locking to create the job, reserve the customer credit hold, reserve provider exposure, and insert an outbox event. The worker/reconciler must preserve UNKNOWN outcomes and must not blindly retry paid provider requests.
+
+GitHub Actions:
+- Previously verified on code head `332c0e27bed130220de31a4f1149a1d744c0f891`: `Backend contract tests` run `46374418235` passed; `Проверка Кати` run `46374418136` passed.
+- New run `46374724790` was triggered for head `ea4574c013559e5cf21fba526583c13d6b09ed1c`. At the time of this snapshot update, checkout and Python setup had passed, dependency installation was still in progress, and compile/tests had not yet run. Do not treat the new admission/provider tests as passed until that run is terminal and successful.
+
+No Gemini API call, provider spend, key configuration, Supabase query/migration, Storage write, payment, production deployment, or user-media change was made.
