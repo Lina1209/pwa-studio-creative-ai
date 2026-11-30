@@ -9,6 +9,7 @@ The former empty Media Library placeholder has been replaced with an authenticat
 - on-demand protected previews for images, audio and video, using short-lived in-memory object URLs that are revoked when the preview closes or the list rerenders;
 - clear displayed media and revoke preview URLs when the authenticated account changes;
 - filter visible assets by image, video and audio MIME category;
+- search loaded items by filename and sort the loaded page by newest, oldest, name or size;
 - paginate in batches of 30;
 - show safe filename, MIME type, size and created date;
 - display a guest sign-in prompt rather than exposing any private assets.
@@ -22,7 +23,7 @@ The UI has responsive styles for mobile screens. A Node syntax-check step was ad
 - This is a first functional library integration, not a full asset-management suite.
 - No delete/rename/metadata-edit action is exposed.
 - Preview is on-demand (not automatic) to avoid downloading every large file just to render the list. Browser playback depends on the device's supported codecs.
-- No bulk upload, resumable upload, drag-and-drop, search, sort controls or folder management.
+- Search and sorting currently apply to items loaded in the browser (not a server-wide query); no bulk upload, resumable upload, drag-and-drop or folder management yet.
 - The API currently lists media rows from `public.media_assets`; it does not yet merge generated outputs or project-local media references from other tables.
 - Guest files are not uploaded to the cloud.
 - The upload route's 50 MiB cap and MIME/signature checks remain the backend enforcement boundary.
