@@ -1,6 +1,7 @@
 """Disposable PostgreSQL 17 integration tests for the generation-jobs proposal."""
 import concurrent.futures
 import os
+import threading
 import unittest
 import uuid
 
@@ -115,7 +116,7 @@ class GenerationJobsPostgresTests(unittest.TestCase):
         # one operation may win: either the asset exists and enqueue refuses,
         # or the tombstone exists and the direct legacy insert is rejected.
         path = f"{USER_A}/generated/{uuid.uuid4()}.png"
-        barrier = __import__('threading').Barrier(2)
+        barrier = threading.Barrier(2)
 
         def enqueue_cleanup():
             try:
