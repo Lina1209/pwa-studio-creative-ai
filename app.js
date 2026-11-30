@@ -2999,6 +2999,123 @@ const movieHistoryStyle = document.createElement("style");
     $("#refreshSavedImages")?.addEventListener("click", loadSavedImages);
     loadSavedImages();
 
+    const characterLibraryList = $("#characterLibraryList");
+    const characterLibraryStatus = $("#characterLibraryStatus");
+    let studioCharacters = [];
+    const loadStudioCharacters = async () => {
+      if (!characterLibraryList) return;
+      if (!authSession?.access_token) {
+        characterLibraryList.textContent = "Войдите в аккаунт, чтобы открыть личную библиотеку персонажей.";
+        return;
+      }
+      try {
+        studioCharacters = await apiRequest("/api/characters");
+        characterLibraryList.replaceChildren();
+        if (!studioCharacters.length) {
+          characterLibraryList.textContent = "Пока нет персонажей. Создайте первого героя выше.";
+        }
+        studioCharacters.forEach(character => {
+          const card = document.createElement("article");
+          card.className = "image-collection-chip";
+          card.style.display = "block";
+          card.style.minWidth = "min(100%, 280px)";
+          const title = document.createElement("b");
+          title.textContent = character.name;
+          const description = document.createElement("p");
+          description.className = "helper-text";
+          description.textContent = character.description || "Описание пока не добавлено.";
+          const appearance = document.createElement("p");
+          appearance.className = "helper-text";
+          appearance.textContent = character.appearance_notes ? "Внешность: " + character.appearance_notes : "Постоянные детали внешности не указаны.";
+          const refs = document.createElement("p");
+          refs.className = "helper-text";
+          refs.textContent = "Эталонов: " + (character.references || []).length;
+          const select = document.createElement("select");
+          select.setAttribute("aria-label", "Выберите своё изображение для персонажа " + character.name);
+          const empty = document.createElement("option");
+          empty.value = "";
+          empty.textContent = "Выбрать изображение из моей галереи…";
+          select.append(empty);
+          savedImagesCache.forEach(asset => {
+            const option = document.createElement("option");
+            option.value = asset.id;
+            option.textContent = (asset.prompt || "Изображение").slice(0, 70);
+            select.append(option);
+          });
+          const attach = document.createElement("button");
+          attach.type = "button";
+          attach.className = "secondary-button";
+          attach.textContent = "＋ Прикрепить эталон";
+          attach.addEventListener("click", async () => {
+            if (!select.value) {
+              if (characterLibraryStatus) characterLibraryStatus.textContent = "Сначала выберите изображение из своей галереи.";
+              return;
+            }
+            attach.disabled = true;
+            try {
+              await apiRequest("/api/characters/" + encodeURIComponent(character.id) + "/references/" + encodeURIComponent(select.value), {method:"POST"});
+              if (characterLibraryStatus) characterLibraryStatus.textContent = "Эталон прикреплён. Исходное изображение осталось в галерее.";
+              await loadStudioCharacters();
+            } catch (error) {
+              if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось прикрепить эталон.";
+            } finally { attach.disabled = false; }
+          });
+          const archive = document.createElement("button");
+          archive.type = "button";
+          archive.className = "secondary-button";
+          archive.textContent = "В архив";
+          archive.addEventListener("click", async () => {
+            if (!window.confirm("Переместить персонажа в архив? Его изображения останутся в медиатеке.")) return;
+            archive.disabled = true;
+            try {
+              await apiRequest("/api/characters/" + encodeURIComponent(character.id) + "/archive", {method:"POST"});
+              await loadStudioCharacters();
+              if (characterLibraryStatus) characterLibraryStatus.textContent = "Персонаж перемещён в архив. Его исходные изображения не удалялись.";
+            } catch (error) {
+              if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось архивировать персонажа.";
+            } finally { archive.disabled = false; }
+          });
+          card.append(title, description, appearance, refs, select, attach, archive);
+          (character.references || []).forEach(reference => {
+            if (!reference.image_url) return;
+            const img = document.createElement("img");
+            img.src = reference.image_url;
+            img.alt = "Эталон персонажа " + character.name;
+            img.loading = "lazy";
+            img.style.width = "72px";
+            img.style.height = "72px";
+            img.style.objectFit = "cover";
+            img.style.borderRadius = "10px";
+            card.append(img);
+          });
+          characterLibraryList.append(card);
+        });
+        if (characterLibraryStatus) characterLibraryStatus.textContent = "Ваши персонажи доступны только в вашем аккаунте. " + studioCharacters.length + " активных.";
+      } catch (error) {
+        if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось загрузить библиотеку персонажей.";
+      }
+    };
+    $("#characterCreateForm")?.addEventListener("submit", async event => {
+      event.preventDefault();
+      const name = $("#characterName")?.value.trim();
+      if (!name) return;
+      const button = event.currentTarget.querySelector('button[type="submit"]');
+      if (button) button.disabled = true;
+      try {
+        await apiRequest("/api/characters", {method:"POST", body:JSON.stringify({
+          name, description:$("#characterDescription")?.value.trim() || "",
+          appearance_notes:$("#characterAppearance")?.value.trim() || ""
+        })});
+        event.currentTarget.reset();
+        if (characterLibraryStatus) characterLibraryStatus.textContent = "Персонаж сохранён в вашей личной библиотеке.";
+        await loadStudioCharacters();
+      } catch (error) {
+        if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось создать персонажа.";
+      } finally { if (button) button.disabled = false; }
+    });
+    $("#refreshCharacters")?.addEventListener("click", loadStudioCharacters);
+    loadStudioCharacters();
+
     $("#refreshGenerationJobs")?.addEventListener("click", loadGenerationJobs);
     loadGenerationJobs();
   }
