@@ -83,3 +83,54 @@ Do not copy the candidate `app.js`, `index.html`, `backend/app/main.py`, `schema
 - No CI run has been initiated on this empty documentation/integration branch.
 - No live Supabase, Storage or provider test performed.
 - No merge, deployment, billing activation or production mutation.
+
+
+## Fresh PR head and CI reconciliation (2026-11-30)
+
+The following PR metadata and workflow runs were fetched again from GitHub after creating the clean integration branch. All listed feature PRs remain open and draft; none was merged by this work.
+
+| PR | Head SHA (short) | Base branch | Latest reported CI on head | Integration note |
+|---:|---|---|---|---|
+| #26 | `bd608e01040a` | `feature/kati-guest-chat-foundation` | Backend unit tests: pass; frontend syntax: pass | Generator foundation; stacked, not based on main |
+| #29 | `6a0b21373bd5` | `feature/studio-generators-foundation` | Backend + frontend: pass | Atomic image quota/quote; stacked on #26 |
+| #30 | `ad6c03764cea` | `fix/image-quote-and-atomic-limits` | Backend + frontend: pass | Private image gallery |
+| #31 | `c132da43c021` | `feature/studio-generators-foundation` | Backend + frontend: pass | Gemini TTS API fix; provider still needs isolated live validation |
+| #32 | `824a2233213d` | `feature/unified-generation-foundation` | No PR-triggered run returned for this head | Guest chat recovery; separate branch chain |
+| #33 | `9f19e92cb635` | `feature/persistent-image-gallery` | Backend + frontend: pass | Favorites |
+| #34 | `36d3eb7e63bc` | `feature/image-favorites` | Backend + frontend: pass | Collections |
+| #35 | `6065ddb53c7c` | `feature/personal-image-collections` | Backend + frontend: pass | Collection browser |
+| #36 | `290944ccc9b4` | `feature/image-collection-browser` | Backend + frontend: pass | Image version history |
+| #37 | `37afe376dd6f` | `feature/image-version-history` | Backend + frontend: pass | Generation-to-history link |
+| #38 | `6f4fcef0aa93` | `feature/image-generation-history-link` | Frontend syntax: pass | Saved image as reference |
+| #39 | `e4184c6025e9` | `feature/reuse-saved-image-as-reference` | Backend + frontend: pass | Character schema migration remains blocked by existing `user_id` shape |
+| #40 | `73d4452c2a06` | `feature/character-library-v1` | Frontend syntax: pass | Character references |
+| #41 | `ccec145ef4ce` | `feature/character-reference-to-image-video` | Frontend syntax: pass | Character prompt continuity |
+| #42 | `f99a991eed52` | `feature/character-prompt-continuity` | Frontend syntax: pass | Mini Cinema casting |
+| #43 | `a24774fef033` | `feature/movie-scene-character-casting` | Frontend syntax: pass | Scene production cards, not rendered video |
+| #44 | `5483aae32347` | `feature/mini-cinema-scene-production-cards` | Frontend syntax: pass | Scene-character links |
+| #45 | `81fd34e20013` | `feature/mini-cinema-scene-character-links` | Frontend syntax: pass | Generator handoff, not automatic generation |
+| #46 | `4f0dfe8e04a2` | `feature/mini-cinema-scene-generator-handoff` | Backend + frontend: pass | Private image reference proxy; real Storage round-trip still unverified |
+| #47 | `d0f093f0ef63` | `main` (base SHA is older than current main) | Kati checks: pass | Naming/docs change only; keep separate from generator integration |
+
+A passing unit/syntax workflow is not proof of live provider, live Supabase, Storage, queue, browser/mobile, billing or migration success. PR #32 had no PR-triggered run returned by the workflow-runs query; this is recorded as unknown, not as a failure or pass.
+
+## New clean-branch test baseline
+
+The current-main integration branch now contains:
+- `backend/tests/test_existing_api_contracts.py`: provider-free unit tests for existing Pydantic request contracts, field limits, CORS origin normalization, and the admin guard.
+- `.github/workflows/backend-contract-tests.yml`: Python 3.12 compile and unittest workflow for integration branches and PRs to main.
+
+The test baseline is deliberately limited to existing main-branch behavior. It does not test generation yet and makes no network, provider, database or Storage calls.
+
+Draft PR #52: https://github.com/Lina1209/pwa-studio-creative-ai/pull/52
+Latest observed head: `9b8a07cf9969c3dab7f90988ba62f732ffb1581a`.
+Latest observed base: current main `32a74906dcf02e7ee58c132481148c416cc8018c`.
+Latest compare: 4 commits ahead, 0 behind, exactly 3 files changed. PR metadata reported mergeable and draft. No workflow run or combined status was returned for this PR head at the time of this snapshot, so the new tests are not yet claimed as executed or passed.
+
+## Updated current status
+
+- The clean integration branch remains based on current main.
+- Only the baseline contract tests, their CI workflow and this documentation have been added.
+- No generator/provider code or migrations have been ported.
+- No production database, Storage, secrets, provider accounts, payments, user media or deployment were changed.
+- Next implementation gate remains migration inventory + canonical durable job/admission design; after that, begin a narrow image-only port with fake-provider tests.
