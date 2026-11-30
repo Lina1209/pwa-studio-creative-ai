@@ -136,7 +136,9 @@ create table public.outbox_events (
   available_at timestamptz not null default now(),
   published_at timestamptz,
   delivery_attempts integer not null default 0 check (delivery_attempts>=0),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint outbox_events_aggregate_event_type_key
+    unique (aggregate_id, event_type)
 );
 
 create index outbox_events_pending_idx
@@ -221,6 +223,11 @@ begin
     where e.aggregate_id=v_job_id
       and e.event_type='generation_job.created'
     order by e.id limit 1;
+
+    if v_event_id is null then
+      raise exception 'Generation job exists but its admission outbox event is missing; operator reconciliation required'
+        using errcode='55000';
+    end if;
 
     return query select v_job_id,v_event_id,false;
     return;
