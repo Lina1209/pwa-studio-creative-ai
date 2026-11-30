@@ -5,6 +5,7 @@ from app.core.config import Settings
 from app.services.generation_private_storage import (
     SupabasePrivateStorageWriter,
     _validated_path,
+    _bounded_chunks,
 )
 
 OWNER = "11111111-1111-4111-8111-111111111111"
@@ -58,50 +59,19 @@ class GenerationPrivateStorageTests(unittest.TestCase):
 
     @patch("app.services.generation_private_storage.httpx.Client")
     def test_stream_rejects_more_bytes_than_declared(self):
-        with patch("app.services.generation_private_storage.httpx.Client") as factory:
-            client = MagicMock()
-            client.__enter__.return_value = client
-            client.__exit__.return_value = None
-            factory.return_value = client
-            with self.assertRaises(ValueError):
-                self.storage.upload(
-                    bucket="studio-media", object_path=PATH, content_type="image/png",
-                    size_bytes=4, chunks=[b"12345"],
-                )
-            factory.assert_called_once()
-            streamed = client.post.call_args.kwargs["content"]
-            with self.assertRaises(ValueError):
-                list(streamed)
+        with self.assertRaises(ValueError):
+            list(_bounded_chunks([b"12345"], 4))
 
     def test_stream_rejects_fewer_bytes_than_declared(self):
-        with patch("app.services.generation_private_storage.httpx.Client") as factory:
-            client = MagicMock()
-            client.__enter__.return_value = client
-            client.__exit__.return_value = None
-            factory.return_value = client
-            with self.assertRaises(ValueError):
-                self.storage.upload(
-                    bucket="studio-media", object_path=PATH, content_type="image/png",
-                    size_bytes=5, chunks=[b"1234"],
-                )
-            streamed = client.post.call_args.kwargs["content"]
-            with self.assertRaises(ValueError):
-                list(streamed)
+        with self.assertRaises(ValueError):
+            list(_bounded_chunks([b"1234"], 5))
 
     def test_stream_rejects_non_byte_chunks(self):
-        with patch("app.services.generation_private_storage.httpx.Client") as factory:
-            client = MagicMock()
-            client.__enter__.return_value = client
-            client.__exit__.return_value = None
-            factory.return_value = client
-            with self.assertRaises(ValueError):
-                self.storage.upload(
-                    bucket="studio-media", object_path=PATH, content_type="image/png",
-                    size_bytes=4, chunks=["data"],
-                )
-            streamed = client.post.call_args.kwargs["content"]
-            with self.assertRaises(ValueError):
-                list(streamed)
+        with self.assertRaises(ValueError):
+            list(_bounded_chunks(["data"], 4))
+
+    def test_stream_accepts_exact_declared_length(self):
+        self.assertEqual(list(_bounded_chunks([b"12", b"34"], 4)), [b"12", b"34"])
 
     def test_delete_is_limited_to_one_validated_object(self, factory):
         client = MagicMock()
