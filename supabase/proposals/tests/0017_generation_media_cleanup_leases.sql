@@ -100,24 +100,25 @@ begin
     raise exception 'Expired cleanup lease was not safely reclaimed';
   end if;
 
-  -- A queued path that becomes referenced by a media row is completed without
-  -- being handed to a worker for Storage deletion.
+  -- An existing media reference must prevent enqueue altogether. A queued
+  -- path is a permanent tombstone, so a later direct insert is rejected by
+  -- the media_assets trigger rather than being raced against Storage deletion.
   v_path:=v_owner::text||'/generated/aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa.png';
-  v_id:=public.enqueue_generation_media_cleanup(v_owner,v_path,'media_record_failed');
   insert into public.media_assets(owner_id,file_name,file_type,storage_path,metadata)
   values(v_owner,'generated-reference-test.png','image/png',v_path,'{}'::jsonb);
-  if exists(
-    select 1 from public.claim_generation_media_cleanup_jobs('cleanup-reference-worker',20,120)
-    where cleanup_job_id=v_id
-  ) then
-    raise exception 'Cleanup claimed an object already referenced by media_assets';
+  v_rejected:=false;
+  begin
+    perform public.enqueue_generation_media_cleanup(v_owner,v_path,'media_record_failed');
+  exception when sqlstate '55000' then
+    v_rejected:=true;
+  end;
+  if not v_rejected then
+    raise exception 'Cleanup enqueue accepted a path already referenced by media_assets';
   end if;
-  if not exists(
-    select 1 from public.generation_media_cleanup_jobs
-    where id=v_id and status='completed' and completed_at is not null
-      and lease_token is null
+  if exists(
+    select 1 from public.generation_media_cleanup_jobs where object_path=v_path
   ) then
-    raise exception 'Referenced cleanup object was not safely marked complete';
+    raise exception 'A referenced media object was inserted into the cleanup queue';
   end if;
 
   if has_table_privilege('authenticated','public.generation_media_cleanup_jobs','SELECT')
