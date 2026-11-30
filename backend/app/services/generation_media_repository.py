@@ -284,6 +284,9 @@ class SupabaseGenerationIngestionRepository:
     ) -> None:
         if not isinstance(owner_id, UUID):
             raise ValueError("cleanup_owner_invalid")
+        validated_path = _validated_path(BUCKET, object_path)
+        if not validated_path.startswith(f"{owner_id}/generated/"):
+            raise ValueError("cleanup_owner_path_mismatch")
         allowed_reasons = {
             "worker_lease_lost", "media_record_failed",
             "duplicate_job_output", "asset_binding_mismatch",
