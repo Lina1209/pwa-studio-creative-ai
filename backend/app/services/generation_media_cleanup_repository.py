@@ -72,12 +72,15 @@ class SupabaseGenerationCleanupRepository:
             for row in rows:
                 if not isinstance(row, dict):
                     raise ValueError
+                raw_attempt = row["attempt_count"]
+                if not isinstance(raw_attempt, int) or isinstance(raw_attempt, bool):
+                    raise ValueError
                 claim = ClaimedGenerationCleanup(
                     cleanup_job_id=UUID(row["cleanup_job_id"]),
                     owner_id=UUID(row["owner_id"]),
                     object_path=row["object_path"],
                     reason_code=row["reason_code"],
-                    attempt_count=int(row["attempt_count"]),
+                    attempt_count=raw_attempt,
                     lease_token=UUID(row["lease_token"]),
                 )
                 if (
