@@ -2,6 +2,7 @@
 import concurrent.futures
 import os
 import unittest
+import uuid
 
 if not os.environ.get("GENERATION_JOBS_TEST_DATABASE_URL"):
     raise unittest.SkipTest("requires disposable PostgreSQL 17 workflow")
@@ -108,6 +109,67 @@ class GenerationJobsPostgresTests(unittest.TestCase):
                     """
                 ).fetchone()[0]
             )
+
+    def test_concurrent_cleanup_enqueue_and_legacy_asset_insert_are_serialized(self):
+        # Both paths use the same transaction-scoped advisory lock. Exactly
+        # one operation may win: either the asset exists and enqueue refuses,
+        # or the tombstone exists and the direct legacy insert is rejected.
+        path = f"{USER_A}/generated/{uuid.uuid4()}.png"
+        barrier = __import__('threading').Barrier(2)
+
+        def enqueue_cleanup():
+            try:
+                with psycopg.connect(DB_URL) as conn:
+                    barrier.wait(timeout=10)
+                    conn.execute(
+                        """
+                        select public.enqueue_generation_media_cleanup(
+                          %s::uuid, %s, 'media_record_failed'
+                        )
+                        """,
+                        (USER_A, path),
+                    )
+                return True
+            except psycopg.Error:
+                return False
+
+        def insert_legacy_asset():
+            try:
+                with psycopg.connect(DB_URL) as conn:
+                    barrier.wait(timeout=10)
+                    conn.execute(
+                        """
+                        insert into public.media_assets(
+                          owner_id,file_name,file_type,storage_path,metadata
+                        ) values (%s::uuid,'race-test.png','image/png',%s,'{}'::jsonb)
+                        """,
+                        (USER_A, path),
+                    )
+                return True
+            except psycopg.Error:
+                return False
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            cleanup_future = pool.submit(enqueue_cleanup)
+            insert_future = pool.submit(insert_legacy_asset)
+            cleanup_won = cleanup_future.result(timeout=20)
+            insert_won = insert_future.result(timeout=20)
+
+        self.assertNotEqual(cleanup_won, insert_won)
+        with psycopg.connect(DB_URL) as conn:
+            cleanup_count, asset_count = conn.execute(
+                """
+                select
+                  (select count(*) from public.generation_media_cleanup_jobs
+                   where object_path=%s),
+                  (select count(*) from public.media_assets
+                   where storage_path=%s)
+                """,
+                (path, path),
+            ).fetchone()
+        self.assertEqual(cleanup_count + asset_count, 1)
+        self.assertEqual(cleanup_count, int(cleanup_won))
+        self.assertEqual(asset_count, int(insert_won))
 
     def test_database_server_is_postgresql_17(self):
         with psycopg.connect(DB_URL) as conn:
