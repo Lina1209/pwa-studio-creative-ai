@@ -25,9 +25,11 @@ Base: current `main` at branch creation.
 - Service-role key remains server-only; explicit owner checks are applied because service-role requests bypass RLS.
 
 ## Validation
-- Dedicated CI: compile backend + 10 unit tests, all passed.
-- Kati workflow: passed on the same head.
-- CI validates mocked HTTPX behavior and code syntax; it does not prove a real Storage upload or PostgREST insert against staging.
+- Dedicated CI: compile backend + 13 unit tests, all passed on the latest tested code commit.
+- Route-level tests confirm missing bearer session is rejected, client-supplied owner IDs are ignored, and upload calls use the authenticated owner.
+- Service tests cover streaming, size/type checks, metadata persistence, private path construction, redaction and compensating delete.
+- Kati workflow: passed on the previous implementation head; the media workflow passed on the latest test commit.
+- CI validates mocked HTTPX behavior and route wiring; it does not prove a real Storage upload or PostgREST insert against staging.
 
 ## Still not delivered
 - Download/signed URLs, delete, update, quotas/rate limits, malware scanning, full image/audio/video moderation, resumable uploads, and frontend integration.
