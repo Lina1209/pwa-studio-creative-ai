@@ -1783,8 +1783,26 @@ const movieHistoryStyle = document.createElement("style");
         const item=mediaItems.find(entry=>entry.id===id)||project.mediaAssetSnapshots?.[id]||null;
         const row=document.createElement("div");row.style.cssText="display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(157,121,235,.12);";
         const name=document.createElement("span");name.textContent=item?.file_name||("Файл "+id.slice(0,8));name.style.cssText="min-width:0;overflow-wrap:anywhere;font-size:13px;";
-        const preview=document.createElement("button");preview.type="button";preview.className="secondary-button";preview.textContent="Просмотр";preview.disabled=!item||!["image","video","audio"].includes(mediaCategory(item));preview.title=preview.disabled?"Информация о файле недоступна до обновления медиатеки": "Открыть защищённый предпросмотр";
-        preview.addEventListener("click",()=>item&&previewMediaAsset(item,row,preview));
+        const preview=document.createElement("button");preview.type="button";preview.className="secondary-button";preview.textContent="Проверить / открыть";preview.title="Проверить, доступен ли файл в вашем аккаунте, и открыть предпросмотр";
+        preview.addEventListener("click",async()=>{
+          const version=authContextVersion,userId=authSession?.user?.id;
+          preview.disabled=true;preview.textContent="Проверяем…";
+          try{
+            let currentItem=mediaItems.find(entry=>entry.id===id)||null;
+            if(!currentItem){
+              if(!userId)throw new Error("Войдите в тот аккаунт, где был добавлен файл.");
+              const response=await mediaApiRequest("/api/media/"+encodeURIComponent(id),{method:"GET"});
+              currentItem=await response.json();
+              if(version!==authContextVersion||authSession?.user?.id!==userId)return;
+              mediaItems=[currentItem,...mediaItems.filter(entry=>entry.id!==currentItem.id)];
+            }
+            if(!["image","video","audio"].includes(mediaCategory(currentItem)))throw new Error("Этот формат нельзя просмотреть здесь.");
+            name.textContent=currentItem.file_name||name.textContent;
+            previewMediaAsset(currentItem,row,preview);
+          }catch(error){
+            if(version===authContextVersion){preview.textContent="Недоступен";name.textContent=(name.textContent||"Файл")+" · "+error.message;mediaStatus("Прикреплённый файл не найден или недоступен. Связь сохранена — можно убрать её вручную.");}
+          }finally{if(version===authContextVersion)preview.disabled=false;}
+        });
         const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Убрать";remove.addEventListener("click",()=>{const next=assigned().filter(value=>value!==id);project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:next};renderAssigned();});
         row.append(name,preview,remove);mediaList.append(row);
       });
