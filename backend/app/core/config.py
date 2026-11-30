@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     deepseek_api_key: str | None = None
     anthropic_api_key: str | None = None
+    # Server-only Google Gemini Developer API credentials for future image jobs.
+    gemini_api_key: str | None = None
+    gemini_image_model: str = "gemini-3.1-flash-image"
     ollama_api_base: str = "http://localhost:11434"
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
