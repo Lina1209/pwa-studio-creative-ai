@@ -119,6 +119,26 @@ begin
     raise exception 'Cross-owner project assignment was not rejected by the composite FK';
   end if;
 
+  -- A replay must fail closed if the durable event was removed; returning
+  -- a successful receipt with a NULL event would strand the job forever.
+  delete from public.outbox_events where aggregate_id=v_job
+    and event_type='generation_job.created';
+  v_rejected := false;
+  begin
+    perform * from public.create_generation_job_with_outbox(
+      v_user_a,v_project_a,'image_generation','test_provider','test_model',
+      'test-idempotency-key-0001',
+      repeat('a',64),
+      jsonb_build_object('prompt','disposable test')
+    );
+  exception when sqlstate '55000' then
+    v_rejected := true;
+  end;
+
+  if not v_rejected then
+    raise exception 'Replay silently accepted a job whose outbox event is missing';
+  end if;
+
   -- Deleting a project must detach the optional project reference without
   -- deleting the generation job or changing its owner.
   delete from public.projects where id=v_project_a;
