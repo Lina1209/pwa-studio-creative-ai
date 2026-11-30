@@ -50,6 +50,17 @@ class PrivateMediaRouteTests(unittest.TestCase):
         self.assertEqual(args[3], "photo.png")
         self.assertEqual(args[4], "image/png")
 
+
+    def test_download_route_uses_authenticated_owner(self):
+        with patch.object(main, "ensure_user_not_suspended"), patch.object(
+            main, "download_media", return_value={"stream": "mock"}
+        ) as download_mock:
+            response = self.client.post("/api/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/download")
+        self.assertEqual(response.status_code, 200)
+        download_mock.assert_called_once_with(
+            main.settings, OWNER, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        )
+
     def test_media_list_requires_a_bearer_session(self):
         main.app.dependency_overrides.clear()
         with patch("app.services.auth.get_settings", return_value=Settings(
