@@ -100,7 +100,18 @@ begin
   if not v_rejected then
     raise exception 'Cross-owner project assignment was not rejected by the composite FK';
   end if;
+
+  -- Deleting a project must detach the optional project reference without
+  -- deleting the generation job or changing its owner.
+  delete from public.projects where id=v_project_a;
+
+  if exists (
+    select 1 from public.generation_jobs
+    where id=v_job and (project_id is not null or user_id is distinct from v_user_a)
+  ) then
+    raise exception 'Deleting a project did not safely detach the generation job';
+  end if;
 end;
-$$;
+$;
 
 rollback;
