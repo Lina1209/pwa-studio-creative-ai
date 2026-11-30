@@ -137,15 +137,13 @@ begin
 
   if position('/generated/' in new.storage_path)>0 then
     if new.owner_id is null
-       or new.storage_path !~ (
-         '^'||new.owner_id::text||'/generated/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp|gif|mp3|m4a|wav|ogg|webm|mp4|mov)'||pg_catalog.chr(36)
-       ) then
+       or split_part(new.storage_path,'/',1) is distinct from new.owner_id::text then
       raise exception 'Generated media path does not match its owner'
         using errcode='23514';
     end if;
 
     perform pg_catalog.pg_advisory_xact_lock(
-      pg_catalog.hashtextextended(new.storage_path, 731942817)
+      731942817, pg_catalog.hashtext(new.storage_path)
     );
 
     if exists (
@@ -389,7 +387,7 @@ begin
   -- durable queue row becomes a permanent path tombstone, so no direct
   -- legacy client write can create a new reference after the worker's check.
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(p_object_path, 731942817)
+    731942817, pg_catalog.hashtext(p_object_path)
   );
 
   if exists (
