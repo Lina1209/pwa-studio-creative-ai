@@ -134,3 +134,37 @@ Latest compare after documentation refresh: 6 commits ahead, 0 behind, exactly 3
 - No generator/provider code or migrations have been ported.
 - No production database, Storage, secrets, provider accounts, payments, user media or deployment were changed.
 - Next implementation gate remains migration inventory + canonical durable job/admission design; after that, begin a narrow image-only port with fake-provider tests.
+
+
+## Image-provider adapter review — do not port the full service yet
+
+A fresh source review of the current PR #46 image adapter/service found that the small provider adapter is separable, but the surrounding service is not ready to port as a complete production flow.
+
+### Provider contract
+- The candidate adapter uses the Gemini Developer API models/{model}:generateContent endpoint and model id gemini-3.1-flash-image. Google's current pricing page lists that model and documents Standard paid image-output prices of $0.067 (1K), $0.101 (2K), and $0.151 (4K), plus separate input and text/thinking token prices.
+- The candidate quote currently includes only a fixed image-size price plus a small reference-image estimate. It does not reconcile actual usage metadata, prompt/input token charges, or text/thinking tokens. It must not label the quote as the actual provider invoice.
+- The candidate service writes actual_cost_usd equal to the estimate. That is not an actual-cost measurement. The future design must store estimate, provider-reported usage, and invoice reconciliation separately.
+- The candidate request asks for both TEXT and IMAGE although the service only consumes image bytes. Keep response modalities minimal and verify supported settings on the exact model/API before release.
+- Adapter tests mock the HTTP client; they do not validate model availability, account tier, quota, output dimensions, or actual billable usage.
+
+### Job and quota lifecycle blockers
+- Candidate image execution is synchronous in the API request path, not a durable worker. A Render restart, request timeout, or client disconnect can leave uncertain provider outcomes.
+- The current flow checks whether a quote was used, then reserves a daily quota, then creates a job in separate REST calls. This is not one atomic admission transaction. If job creation fails after quota reservation, the quota slot may remain consumed. Concurrent calls require a database-enforced idempotency/admission transaction, not a read-then-write check.
+- A provider timeout is an ambiguous outcome. Do not blindly retry a paid request unless the provider supports a stable idempotency mechanism and the exact request identity is persisted.
+- Failure cleanup attempts to delete uploaded objects and metadata. This is not a durable compensation journal and must not be allowed to erase the only record of a provider charge or an unresolved outcome.
+
+### Media and privacy blockers
+- Candidate storage accepts provider MIME claims and byte limits but does not establish file-signature validation or safe image decoding.
+- Private reference proxy checks ownership, object-path prefix, MIME and byte size, but still needs a real isolated Storage round-trip test and file-signature validation.
+- Candidate gallery returns owner-only prompt metadata and a one-hour signed URL. This is acceptable only for the private owner view; it must never be reused for a public serializer. Signed URLs are bearer-like until expiry.
+- The proxy avoids browser Storage CORS, but does not itself provide permission revocation, a public preview pipeline, or creator-controlled sharing.
+
+### Decision
+1. Do not port candidate image_service.py, generation routes, or migrations as a single unit.
+2. First define atomic job + quota/credit hold + provider exposure reservation + outbox admission.
+3. Build a durable worker/reconciliation path, and keep actual provider cost distinct from quote estimates.
+4. Port/test the provider adapter as an isolated component only after model/endpoint settings are confirmed; fake-provider tests first, paid sandbox only after an explicit spend ceiling.
+5. Port private Storage and image reference proxy only after disposable-schema tests and real isolated Storage round-trip.
+
+Official pricing reference: https://ai.google.dev/gemini-api/docs/pricing
+Official Gemini API getting-started reference (model id and Interactions example): https://ai.google.dev/gemini-api/docs/get-started
