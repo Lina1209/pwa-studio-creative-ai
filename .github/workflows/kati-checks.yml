@@ -24,6 +24,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Установить минимальные зависимости для тестов авторизации
+        run: python -m pip install "fastapi>=0.115,<1.0" "pydantic-settings>=2.5,<3.0" "PyJWT[crypto]>=2.10,<3.0"
+      - name: Проверить тесты авторизации
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest discover -s backend/tests -v
       - name: Проверить синтаксис JavaScript
         run: node --check app.js
       - name: Проверить синтаксис Python
