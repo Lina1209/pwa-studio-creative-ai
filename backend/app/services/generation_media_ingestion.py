@@ -251,6 +251,21 @@ def ingest_generated_output(
             sha256=digest,
         )
     except WorkerLeaseLost:
+        # A 55000 response can mean either that this lease is stale or that a
+        # previous request already committed and cleared the lease. Never
+        # delete the uploaded object until the canonical receipt is checked.
+        reconcile = getattr(repository, "get_committed_asset", None)
+        if callable(reconcile):
+            try:
+                existing = reconcile(output.job_id, output.attempt, output.lease_token)
+            except Exception as exc:
+                logger.error(
+                    "Generated media lease rejection could not be reconciled; object retained: error_type=%s",
+                    type(exc).__name__,
+                )
+                raise IngestionRejected("generation_media_receipt_unavailable") from exc
+            if existing is not None:
+                return existing
         _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "worker_lease_lost")
         raise
     except CommitRejected as exc:
