@@ -100,6 +100,26 @@ begin
     raise exception 'Expired cleanup lease was not safely reclaimed';
   end if;
 
+  -- A queued path that becomes referenced by a media row is completed without
+  -- being handed to a worker for Storage deletion.
+  v_path:=v_owner::text||'/generated/aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa.png';
+  v_id:=public.enqueue_generation_media_cleanup(v_owner,v_path,'media_record_failed');
+  insert into public.media_assets(owner_id,file_name,file_type,storage_path,metadata)
+  values(v_owner,'generated-reference-test.png','image/png',v_path,'{}'::jsonb);
+  if exists(
+    select 1 from public.claim_generation_media_cleanup_jobs('cleanup-reference-worker',20,120)
+    where cleanup_job_id=v_id
+  ) then
+    raise exception 'Cleanup claimed an object already referenced by media_assets';
+  end if;
+  if not exists(
+    select 1 from public.generation_media_cleanup_jobs
+    where id=v_id and status='completed' and completed_at is not null
+      and lease_token is null
+  ) then
+    raise exception 'Referenced cleanup object was not safely marked complete';
+  end if;
+
   if has_table_privilege('authenticated','public.generation_media_cleanup_jobs','SELECT')
      or has_function_privilege('authenticated',
        'public.claim_generation_media_cleanup_jobs(text,integer,integer)','EXECUTE')
