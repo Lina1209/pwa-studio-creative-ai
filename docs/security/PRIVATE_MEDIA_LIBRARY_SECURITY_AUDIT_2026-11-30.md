@@ -65,9 +65,9 @@ The download service streams the stored object in chunks but does not enforce an
 
 Risk: repeated downloads can amplify bandwidth and keep worker threads/connections occupied. Define a product-level maximum and enforce it against trusted stored metadata and/or upstream response size, with a deliberate policy for legacy assets. Add range/resume only as a separately reviewed feature.
 
-### M4 — Account-switch media reload can be delayed by an in-flight request
+### M4 — Account-switch media reload race (addressed in PR branch)
 
-The frontend safely rejects stale responses after the account context changes. However, the media loader uses one shared `mediaBusy` flag: a request from the previous account can remain in flight while the new account's automatic load attempt returns early. This appears to be a usability/recovery issue rather than a data-isolation leak. Add a request-generation token or abort controller so the new account can load immediately and the old request cannot hold the busy state.
+The initial review found that a previous account's in-flight list request could interfere with the new account's loader state. The PR branch now assigns each list request a generation ID and AbortController. Resetting the library invalidates and aborts the prior request; stale `finally` handlers cannot clear the busy state belonging to a newer request. Responses are accepted only when request ID, auth-context version, and user ID still match. This is a code-level fix; a browser-level account-switch regression test is still required.
 
 ### M5 — Client-side search/filter/sort only covers the loaded page
 
@@ -101,3 +101,25 @@ The current automated tests mock HTTPX/PostgREST/Storage boundaries. They prove 
 The owner-scoped API and proxy boundary have useful security controls, and the current CI unit/contract checks are valuable. Remaining blockers are shared abuse limits, full inspection/quarantine before public publication, bounded download admission, account-switch loader recovery, and a disposable Supabase/Storage integration test.
 
 The existing production database, private buckets, Storage policies, Render services, environment variables, deployments, and user files were not changed by this audit.
+
+
+## Follow-up implementation — 2026-11-30
+
+- Fixed the Media Library account-switch list race in `app.js` on this PR branch.
+- A reset now invalidates and aborts the previous list request.
+- Request-generation fencing prevents an older request's `finally` block from changing the state of a newer request.
+- A response is applied only when request generation, auth context version, and authenticated user ID all still match.
+- The change was read back from GitHub after commit. No automated workflow run was returned for this commit, so JavaScript CI/browser regression is **not yet verified**.
+
+### Shared rate limiting decision
+
+No shared Redis/Valkey/Upstash or equivalent atomic rate-limit store has been verified as configured for this project. An in-memory limiter would reset on restart and would not coordinate across instances, so it would create false confidence. Therefore no fake/process-local limiter was added.
+
+Before implementing API admission limits, select and provision an approved shared store or another atomic shared primitive, then add:
+- separate buckets for upload starts, upload bytes, downloads, and concurrent streams;
+- verified account keys plus carefully normalized network-risk keys;
+- global concurrency and backpressure;
+- explicit outage behavior and bounded `Retry-After`;
+- staging tests across independent API processes.
+
+This remains a release blocker. No paid service was enabled and no secret, Render environment variable, Supabase object, or production traffic rule was changed.
