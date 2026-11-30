@@ -50,6 +50,7 @@
       activeMessageThreadId = null;
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
+      window.PWAStudioResetMediaLibrary?.();
       authContextVersion += 1;
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
@@ -271,6 +272,20 @@ const movieHistoryStyle = document.createElement("style");
   let mediaBusy = false;
   const mediaPreviewUrls = new Set();
   const clearMediaPreviewUrls = () => { mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url)); mediaPreviewUrls.clear(); };
+  window.PWAStudioResetMediaLibrary = () => {
+    clearMediaPreviewUrls();
+    mediaItems = [];
+    mediaOffset = 0;
+    const grid = $("#mediaLibraryGrid");
+    if (grid) {
+      grid.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "media-library-empty";
+      empty.textContent = "Войдите в аккаунт, чтобы увидеть личные материалы.";
+      grid.appendChild(empty);
+    }
+    mediaStatus("Личная медиатека доступна после входа в аккаунт.");
+  };
   const mediaApiRequest = async (path, options = {}) => {
     if (!authSession?.user || !authSession.access_token) throw new Error("Войдите в аккаунт, чтобы работать с личными файлами.");
     const headers = { Authorization: "Bearer " + authSession.access_token, ...(options.headers || {}) };
