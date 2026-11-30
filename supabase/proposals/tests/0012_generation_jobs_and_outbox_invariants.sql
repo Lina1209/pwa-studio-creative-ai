@@ -112,6 +112,6 @@ begin
     raise exception 'Deleting a project did not safely detach the generation job';
   end if;
 end;
-$;
+$$;
 
 rollback;
