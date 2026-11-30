@@ -21,6 +21,7 @@ Status: isolated worker-cycle implementation; not wired to FastAPI or scheduled.
 - The worker ID is server configuration, not browser input.
 - Owner ID and object path must originate from the private cleanup queue.
 - Before network I/O, the worker verifies that the path belongs to the claim's owner and matches the strict generated-object format.
+- Before deletion, the repository checks `media_assets` using both the queued owner ID and exact storage path. If a canonical asset references the object, the worker completes the cleanup record without deleting it; malformed or unavailable reference checks fail closed.
 - The Storage adapter fixes the bucket; no prefix deletion, arbitrary URL, signed URL, or provider URL is accepted.
 - Error response bodies, credentials, and exception text are not persisted by the cycle.
 
@@ -28,7 +29,8 @@ Status: isolated worker-cycle implementation; not wired to FastAPI or scheduled.
 
 - Success, missing-object idempotency, transient HTTP statuses, permanent failures, 401/403 operator action, transport failures, cross-owner paths, malformed paths, stale completion/failure, and claim bounds.
 - Fixed-bucket Storage adapter tests, including status-only handling of upstream errors.
-- PostgREST repository tests for server-only credentials, RPC payloads, strict response validation, and upstream error redaction.
+- PostgREST repository tests for server-only credentials, RPC payloads, strict response validation, owner-scoped media-reference checks, and upstream error redaction.
+- Worker regression test proving referenced media is never sent to Storage deletion.
 - Tests are run in the isolated generation-media workflow.
 
 ## Not implemented / not enabled
