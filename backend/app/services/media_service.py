@@ -10,7 +10,10 @@ logger = logging.getLogger(__name__)
 
 # Only these legacy columns are known to exist in the live production schema.
 _MEDIA_SELECT = "id,project_id,file_name,file_type,created_at,metadata"
+VISIBLE_ASSET_OR_FILTER = "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)"
+
 _PRIVATE_METADATA_KEYS = {
+    "deletion_status", "deletion_requested_at", "deletion_error_code",
     "storage_path", "object_path", "bucket_id", "bucket", "signed_url",
     "download_url", "upload_url", "service_role_key", "access_token",
 }
@@ -60,6 +63,9 @@ def _request(settings: Settings, *, asset_id: UUID | None = None, owner_id: UUID
         "select": _MEDIA_SELECT,
         "owner_id": f"eq.{owner_id}",
         "order": "created_at.desc,id.desc",
+        # Legacy rows without a lifecycle marker stay visible; anything marked
+        # pending/completed/dead_letter is hidden from normal reads.
+        "or": VISIBLE_ASSET_OR_FILTER,
     }
     if asset_id is not None:
         params["id"] = f"eq.{asset_id}"
