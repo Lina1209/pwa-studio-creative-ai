@@ -3,7 +3,7 @@ from typing import Any
 
 ASGIApp = Callable[[dict[str, Any], Callable[..., Awaitable[dict[str, Any]]], Callable[..., Awaitable[None]]], Awaitable[None]]
 
-# 50 MiB file limit plus a bounded allowance for multipart boundaries and headers.
+# 50 MiB file limit plus bounded multipart overhead.
 MAX_UPLOAD_BODY_BYTES = 51 * 1024 * 1024
 UPLOAD_PATH = "/api/media/upload"
 _TOO_LARGE_BODY = b'{"detail":"Upload request is too large."}'
@@ -23,7 +23,7 @@ async def _reject(send: Callable[..., Awaitable[None]]) -> None:
 
 
 class UploadBodyLimitMiddleware:
-    """Reject oversized upload bodies before multipart parsing/spooling."""
+    """Bound upload request bodies before multipart parsing/spooling."""
 
     def __init__(self, app: ASGIApp, max_bytes: int = MAX_UPLOAD_BODY_BYTES):
         self.app = app
@@ -48,8 +48,7 @@ class UploadBodyLimitMiddleware:
 
         received = 0
         overflowed = False
-        response_started = False
-        replacement_body_sent = False
+        buffered_response: list[dict[str, Any]] = []
 
         async def guarded_receive() -> dict[str, Any]:
             nonlocal received, overflowed
@@ -60,43 +59,30 @@ class UploadBodyLimitMiddleware:
                 received += len(message.get("body", b""))
                 if received > self.max_bytes:
                     overflowed = True
-                    # Terminate the body stream cleanly. Some multipart parsers
-                    # translate arbitrary receive exceptions into HTTP 400;
-                    # tracked_send below normalizes this specific case to 413.
+                    # End the stream cleanly; response is replaced with 413 below.
                     return {"type": "http.request", "body": b"", "more_body": False}
             return message
 
-        async def tracked_send(message: dict[str, Any]) -> None:
-            nonlocal response_started, replacement_body_sent
-            if overflowed:
-                if message.get("type") == "http.response.start":
-                    response_started = True
-                    await send({
-                        "type": "http.response.start",
-                        "status": 413,
-                        "headers": [
-                            (b"content-type", b"application/json"),
-                            (b"content-length", str(len(_TOO_LARGE_BODY)).encode("ascii")),
-                            (b"cache-control", b"no-store"),
-                        ],
-                    })
-                    return
-                if message.get("type") == "http.response.body":
-                    if not replacement_body_sent:
-                        replacement_body_sent = True
-                        await send({
-                            "type": "http.response.body",
-                            "body": _TOO_LARGE_BODY,
-                            "more_body": False,
-                        })
-                    return
-            if message.get("type") == "http.response.start":
-                response_started = True
-            await send(message)
+        async def buffered_send(message: dict[str, Any]) -> None:
+            # The upload endpoint returns a small JSON response. Buffering its
+            # response lets us replace parser errors caused by truncation with
+            # a deterministic 413, without sending conflicting ASGI responses.
+            buffered_response.append(message)
 
-        await self.app(scope, guarded_receive, tracked_send)
+        try:
+            await self.app(scope, guarded_receive, buffered_send)
+        except Exception:
+            if not overflowed:
+                raise
+
+        if overflowed:
+            await _reject(send)
+            return
+
+        for message in buffered_response:
+            await send(message)
 
 
 class UploadBodyTooLarge(Exception):
-    """Backward-compatible exception name; overflow is now normalized to HTTP 413."""
+    """Compatibility exception retained for callers/tests."""
     pass
