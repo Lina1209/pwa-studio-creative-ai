@@ -79,8 +79,9 @@ begin
   -- Exercise retry scheduling, then force the due time forward in this
   -- disposable transaction and drive the event to the attempt limit.
   -- The second event is already leased by v_claim2. Use that live lease
-  -- directly for the retry path instead of incorrectly trying to claim it
-  -- a second time while its lease is still active.
+  -- directly for the retry path instead of claiming it again while its lease
+  -- is still active. This also ensures the retry test exercises the exact
+  -- token that the dispatcher currently owns.
   v_retry := v_claim2;
 
   v_result := public.retry_generation_outbox_event(
