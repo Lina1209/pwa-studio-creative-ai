@@ -248,6 +248,9 @@ class SupabaseGenerationIngestionRepository:
                 or isinstance(metadata.get("job_attempt"), bool)
                 or metadata.get("moderation_status") != "pending"
                 or metadata.get("category") != allowed[1]
+                or not isinstance(metadata.get("schema_version"), int)
+                or isinstance(metadata.get("schema_version"), bool)
+                or metadata.get("schema_version") != 1
                 or not isinstance(metadata.get("size_bytes"), int)
                 or isinstance(metadata.get("size_bytes"), bool)
                 or not 1 <= metadata["size_bytes"] <= 50 * 1024 * 1024
