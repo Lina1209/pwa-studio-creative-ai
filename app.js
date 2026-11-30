@@ -274,12 +274,19 @@ const movieHistoryStyle = document.createElement("style");
   let mediaSort = "newest";
   let mediaProjectFilter = "";
   let mediaBusy = false;
+  let mediaListRequestId = 0;
+  let mediaListAbortController = null;
   const mediaPreviewUrls = new Set();
   const clearMediaPreviewUrls = () => { mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url)); mediaPreviewUrls.clear(); };
   window.PWAStudioResetMediaLibrary = () => {
     clearMediaPreviewUrls();
     mediaItems = [];
     mediaOffset = 0;
+    // Invalidate and abort any request started for the previous account.
+    // Its finally block must not unlock a newer account's in-flight request.
+    mediaListRequestId += 1;
+    mediaListAbortController?.abort();
+    mediaListAbortController = null;
     mediaBusy = false;
     const grid = $("#mediaLibraryGrid");
     if (grid) {
@@ -425,12 +432,18 @@ const movieHistoryStyle = document.createElement("style");
     }
     if (mediaBusy) return false;
     mediaBusy = true;
+    const requestId = ++mediaListRequestId;
+    const controller = new AbortController();
+    mediaListAbortController = controller;
     const userId = authSession.user.id, version = authContextVersion;
     mediaStatus("Загружаем ваши материалы…");
     try {
-      const response = await mediaApiRequest("/api/media?limit=" + mediaPageSize + "&offset=" + (append ? mediaOffset : 0));
+      const response = await mediaApiRequest(
+        "/api/media?limit=" + mediaPageSize + "&offset=" + (append ? mediaOffset : 0),
+        { signal: controller.signal }
+      );
       const data = await response.json();
-      if (version !== authContextVersion || authSession?.user?.id !== userId) return;
+      if (requestId !== mediaListRequestId || version !== authContextVersion || authSession?.user?.id !== userId) return;
       const items = Array.isArray(data.items) ? data.items : [];
       mediaItems = append ? [...mediaItems, ...items] : items;
       mediaOffset = mediaItems.length;
@@ -440,12 +453,18 @@ const movieHistoryStyle = document.createElement("style");
       $("#mediaLoadMore") && ($("#mediaLoadMore").hidden = items.length < mediaPageSize);
       return true;
     } catch (error) {
+      if (error.name === "AbortError" || requestId !== mediaListRequestId) return false;
       if (version === authContextVersion && authSession?.user?.id === userId) {
         mediaStatus("Не удалось загрузить медиатеку: " + error.message);
         if (grid) { grid.replaceChildren(); const empty=document.createElement("div"); empty.className="media-library-empty"; empty.textContent="Проверьте подключение и попробуйте обновить список."; grid.appendChild(empty); }
       }
       return false;
-    } finally { mediaBusy = false; }
+    } finally {
+      if (requestId === mediaListRequestId) {
+        mediaBusy = false;
+        mediaListAbortController = null;
+      }
+    }
   };
   const previewMediaAsset = async (item, card, button) => {
     const existing = card.querySelector(".media-asset-preview");
