@@ -270,6 +270,8 @@ const movieHistoryStyle = document.createElement("style");
   let mediaOffset = 0;
   const mediaPageSize = 30;
   let mediaFilter = "all";
+  let mediaSearchQuery = "";
+  let mediaSort = "newest";
   let mediaBusy = false;
   const mediaPreviewUrls = new Set();
   const clearMediaPreviewUrls = () => { mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url)); mediaPreviewUrls.clear(); };
@@ -311,7 +313,17 @@ const movieHistoryStyle = document.createElement("style");
   const renderMediaLibrary = () => {
     const grid = $("#mediaLibraryGrid");
     if (!grid) return;
-    const visible = mediaItems.filter(item => mediaFilter === "all" || mediaCategory(item) === mediaFilter);
+    const query = mediaSearchQuery.trim().toLocaleLowerCase();
+    const visible = mediaItems.filter(item =>
+      (mediaFilter === "all" || mediaCategory(item) === mediaFilter) &&
+      (!query || String(item.file_name || "").toLocaleLowerCase().includes(query))
+    );
+    visible.sort((a, b) => {
+      if (mediaSort === "name") return String(a.file_name || "").localeCompare(String(b.file_name || ""), "ru");
+      if (mediaSort === "largest") return Number(b.metadata?.size_bytes || 0) - Number(a.metadata?.size_bytes || 0);
+      const aDate = Date.parse(a.created_at || "") || 0, bDate = Date.parse(b.created_at || "") || 0;
+      return mediaSort === "oldest" ? aDate - bDate : bDate - aDate;
+    });
     clearMediaPreviewUrls();
     grid.replaceChildren();
     if (!visible.length) {
@@ -468,6 +480,14 @@ const movieHistoryStyle = document.createElement("style");
     finally { input.disabled = false; input.value = ""; }
   });
   $("#mediaRefresh")?.addEventListener("click", () => loadMediaLibrary());
+  $("#mediaSearchInput")?.addEventListener("input", event => {
+    mediaSearchQuery = event.target.value || "";
+    renderMediaLibrary();
+  });
+  $("#mediaSortSelect")?.addEventListener("change", event => {
+    mediaSort = event.target.value || "newest";
+    renderMediaLibrary();
+  });
   $("#mediaLoadMore")?.addEventListener("click", () => loadMediaLibrary({ append: true }));
   $(".media-filter").forEach(button => button.addEventListener("click", () => {
     mediaFilter = button.dataset.mediaFilter || "all";
