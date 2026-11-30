@@ -60,6 +60,11 @@
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
     }
     authSession = session;
+    if ($("#view-generations") && nextUserId !== generationRows._ownerId) {
+      generationRows = []; generationOffset = 0; generationRequestVersion += 1; generationBusy = false;
+      const list = $("#generationList"); if (list) list.replaceChildren();
+      const status = $("#generationStatus"); if (status) status.textContent = nextUserId ? "Откройте раздел, чтобы загрузить историю." : "Войдите в аккаунт, чтобы открыть личную историю.";
+    }
     const user = session && session.user;
     authGate.hidden = true;
     $("#openLogin").hidden = !!user;
@@ -262,6 +267,106 @@ const movieHistoryStyle = document.createElement("style");
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
   };
+
+  // Private generation history UI. It reads status only; it never starts jobs or spends credits.
+  let generationOffset = 0;
+  let generationRows = [];
+  let generationBusy = false;
+  let generationRequestVersion = 0;
+  const generationStatusLabels = {
+    queued:"В очереди", running:"Выполняется", retry_wait:"Ожидает повторной попытки",
+    succeeded:"Готово", failed:"Не удалось выполнить", cancelled:"Отменено"
+  };
+  const generationTypeLabels = {
+    image_generation:"Изображение", video_generation:"Видео", audio_generation:"Аудио",
+    speech_generation:"Озвучка", ai_processing:"AI-обработка", media_export:"Экспорт"
+  };
+  const generationDate = value => {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("ru-RU", { dateStyle:"medium", timeStyle:"short" });
+  };
+  const renderGenerationRows = () => {
+    const list = $("#generationList");
+    if (!list) return;
+    list.replaceChildren();
+    if (!generationRows.length) {
+      const empty = document.createElement("div");
+      empty.className = "generation-empty";
+      empty.textContent = "Пока нет задач генерации. Когда очередь будет подключена, новые задачи появятся здесь.";
+      list.appendChild(empty);
+    }
+    generationRows.forEach(job => {
+      const card = document.createElement("article");
+      card.className = "generation-row";
+      const main = document.createElement("div");
+      main.className = "generation-row-main";
+      const title = document.createElement("h3");
+      title.textContent = generationTypeLabels[job.job_type] || "Творческая задача";
+      const meta = document.createElement("p");
+      meta.textContent = "Создано: " + generationDate(job.created_at);
+      const updated = document.createElement("small");
+      updated.textContent = "Обновлено: " + generationDate(job.updated_at);
+      main.append(title, meta, updated);
+      const side = document.createElement("div");
+      side.className = "generation-row-side";
+      const badge = document.createElement("span");
+      badge.className = "generation-status generation-status-" + job.status;
+      badge.textContent = generationStatusLabels[job.status] || "Состояние неизвестно";
+      const attempts = document.createElement("small");
+      attempts.textContent = "Попытки: " + job.attempt_count + " / " + job.max_attempts;
+      side.append(badge, attempts);
+      if (job.completed_at) {
+        const completed = document.createElement("small");
+        completed.textContent = "Завершено: " + generationDate(job.completed_at);
+        side.appendChild(completed);
+      }
+      card.append(main, side);
+      list.appendChild(card);
+    });
+    const more = $("#generationLoadMore");
+    if (more) more.hidden = generationRows.length < generationOffset + 20;
+  };
+  const loadGenerationHistory = async (append = false) => {
+    const status = $("#generationStatus");
+    const more = $("#generationLoadMore");
+    if (!authSession?.user) {
+      generationRows = []; generationOffset = 0; generationRequestVersion += 1;
+      renderGenerationRows();
+      if (status) status.textContent = "Войдите в аккаунт, чтобы открыть личную историю генераций.";
+      if (more) more.hidden = true;
+      return;
+    }
+    if (generationBusy) return;
+    const version = ++generationRequestVersion;
+    const owner = authSession.user.id;
+    generationBusy = true;
+    if (status) status.textContent = append ? "Загружаем следующие задачи…" : "Обновляем историю…";
+    if (more) more.disabled = true;
+    try {
+      const offset = append ? generationOffset : 0;
+      const rows = await apiRequest("/api/generation/jobs?limit=20&offset=" + offset);
+      if (version !== generationRequestVersion || authSession?.user?.id !== owner) return;
+      if (!Array.isArray(rows)) throw new Error("Сервер вернул неверный формат истории.");
+      generationRows = append ? generationRows.concat(rows) : rows;
+      generationOffset = offset + rows.length;
+      renderGenerationRows();
+      if (status) status.textContent = generationRows.length
+        ? "Показано задач: " + generationRows.length + ". История принадлежит только вашему аккаунту."
+        : "Пока задач нет. История появится после подключения очереди генераций.";
+    } catch (error) {
+      if (version !== generationRequestVersion || authSession?.user?.id !== owner) return;
+      if (status) status.textContent = error.message || "Не удалось загрузить историю.";
+      if (!append && !generationRows.length) renderGenerationRows();
+    } finally {
+      if (version === generationRequestVersion) {
+        generationBusy = false;
+        if (more) more.disabled = false;
+      }
+    }
+  };
+  $("#generationRefresh")?.addEventListener("click", () => loadGenerationHistory(false));
+  $("#generationLoadMore")?.addEventListener("click", () => loadGenerationHistory(true));
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
@@ -857,7 +962,7 @@ const movieHistoryStyle = document.createElement("style");
     finally{button.disabled=false;}
   });
   if (authSession?.user) setTimeout(loadAccountRole, 0);
-  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",voice:"Голос и музыка",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
+  const labels = {generations:"Мои генерации",guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",voice:"Голос и музыка",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
 
   function navigate(view) {
     if (!labels[view]) return;
@@ -867,6 +972,7 @@ const movieHistoryStyle = document.createElement("style");
     $("#sidebar").classList.remove("open");
     window.location.hash = view === "home" ? "" : view;
     if(view==="guestspace" && typeof renderGuestSpace==="function")renderGuestSpace();
+    if(view==="generations") loadGenerationHistory(false);
     window.scrollTo({top:0,behavior:"smooth"});
   }
 
