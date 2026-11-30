@@ -176,6 +176,24 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
         self.assertTrue(asset.reused_existing)
 
     @patch("app.services.generation_media_repository.httpx.Client")
+    def test_new_commit_receipt_must_match_uploaded_checksum_size_and_attempt(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        malformed = _asset_row()[0]
+        malformed["metadata"]["sha256"] = "b" * 64
+        client.request.return_value = _response([malformed])
+        factory.return_value = client
+
+        with self.assertRaises(GenerationMediaRepositoryError) as caught:
+            self.repo.commit_asset_if_lease_current(
+                self.binding, object_path=PATH,
+                file_name=f"generated-{str(JOB)[:8]}.png",
+                file_type="image/png", size_bytes=128, sha256=SHA,
+            )
+        self.assertEqual(str(caught.exception), "generation_media_commit_response_invalid")
+
+    @patch("app.services.generation_media_repository.httpx.Client")
     def test_stale_worker_rpc_code_maps_to_lease_lost(self, factory):
         client = MagicMock()
         client.__enter__.return_value = client
