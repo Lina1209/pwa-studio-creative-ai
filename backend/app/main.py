@@ -20,6 +20,7 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
+from app.services.character_service import list_characters, create_character, update_character, archive_character, add_character_reference, remove_character_reference
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -109,6 +110,44 @@ def create_music_request(payload: MusicGenerateRequest, user: StudioUser = Depen
     return generate_and_store_music(
         settings, user.user_id, prompt=payload.prompt, model=payload.model, quote_id=payload.quote_id,
     )
+
+
+
+@app.get(f"{settings.api_prefix}/characters")
+def get_studio_characters(include_archived: bool = False, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return list_characters(settings, user.user_id, include_archived)
+
+
+@app.post(f"{settings.api_prefix}/characters", status_code=201)
+def post_studio_character(payload: dict, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return create_character(settings, user.user_id, payload.get("name"), payload.get("description", ""),
+                            payload.get("appearance_notes", ""))
+
+
+@app.patch(f"{settings.api_prefix}/characters/{character_id}")
+def patch_studio_character(character_id: UUID, payload: dict, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return update_character(settings, user.user_id, str(character_id), payload)
+
+
+@app.post(f"{settings.api_prefix}/characters/{character_id}/archive")
+def post_archive_studio_character(character_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return archive_character(settings, user.user_id, str(character_id))
+
+
+@app.post(f"{settings.api_prefix}/characters/{character_id}/references/{{asset_id}}")
+def post_character_reference(character_id: UUID, asset_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return add_character_reference(settings, user.user_id, str(character_id), str(asset_id))
+
+
+@app.delete(f"{settings.api_prefix}/characters/{character_id}/references/{{asset_id}}")
+def delete_character_reference(character_id: UUID, asset_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return remove_character_reference(settings, user.user_id, str(character_id), str(asset_id))
 
 
 @app.get(f"{settings.api_prefix}/media/images")
