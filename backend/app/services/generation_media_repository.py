@@ -212,6 +212,56 @@ class SupabaseGenerationIngestionRepository:
         if asset_id is None:
             return None
 
+        # The legacy media_assets.metadata field is writable by an authenticated
+        # owner under existing RLS. Never treat matching metadata as proof that
+        # an asset is the canonical result for a generation job. Resolve the
+        # private server-only receipt mapping first.
+        try:
+            mappings = self._request(
+                "GET",
+                "/rest/v1/generation_media_asset_commits",
+                params={
+                    "select": "job_id,asset_id,owner_id,project_id,job_attempt,file_name,file_type,size_bytes,sha256,category,schema_version",
+                    "job_id": "eq." + str(job_id),
+                    "asset_id": "eq." + str(asset_id),
+                    "owner_id": "eq." + str(owner_id),
+                    "limit": "2",
+                },
+            )
+        except _RPCFailure as exc:
+            raise GenerationMediaRepositoryError(
+                "generation_media_receipt_lookup_failed"
+            ) from exc
+        if not isinstance(mappings, list) or len(mappings) != 1 or not isinstance(mappings[0], dict):
+            raise GenerationMediaRepositoryError("generation_media_canonical_mapping_missing")
+        mapping = mappings[0]
+        try:
+            mapping_project = self._parse_uuid(mapping["project_id"]) if mapping.get("project_id") else None
+            if (
+                self._parse_uuid(mapping["job_id"]) != job_id
+                or self._parse_uuid(mapping["asset_id"]) != asset_id
+                or self._parse_uuid(mapping["owner_id"]) != owner_id
+                or mapping_project != project_id
+                or mapping.get("job_attempt") != attempt
+                or isinstance(mapping.get("job_attempt"), bool)
+                or mapping.get("file_name") != f"generated-{str(job_id)[:8]}.{ALLOWED_TYPES.get(mapping.get('file_type'), ('',''))[0]}"
+                or mapping.get("file_type") not in ALLOWED_TYPES
+                or mapping.get("size_bytes") < 1
+                or mapping.get("size_bytes") > 50 * 1024 * 1024
+                or not isinstance(mapping.get("size_bytes"), int)
+                or isinstance(mapping.get("size_bytes"), bool)
+                or not isinstance(mapping.get("sha256"), str)
+                or len(mapping["sha256"]) != 64
+                or any(ch not in "0123456789abcdef" for ch in mapping["sha256"])
+                or mapping.get("category") != ALLOWED_TYPES[mapping["file_type"]][1]
+                or mapping.get("schema_version") != 1
+            ):
+                raise ValueError("canonical_mapping_invalid")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise GenerationMediaRepositoryError(
+                "generation_media_canonical_mapping_invalid"
+            ) from exc
+
         try:
             assets = self._request(
                 "GET",
@@ -253,6 +303,11 @@ class SupabaseGenerationIngestionRepository:
                 or not isinstance(metadata.get("schema_version"), int)
                 or isinstance(metadata.get("schema_version"), bool)
                 or metadata.get("schema_version") != 1
+                or file_type != mapping["file_type"]
+                or file_name != mapping["file_name"]
+                or metadata.get("sha256") != mapping["sha256"]
+                or metadata.get("size_bytes") != mapping["size_bytes"]
+                or metadata.get("category") != mapping["category"]
                 or not isinstance(metadata.get("size_bytes"), int)
                 or isinstance(metadata.get("size_bytes"), bool)
                 or not 1 <= metadata["size_bytes"] <= 50 * 1024 * 1024
