@@ -42,7 +42,7 @@ def _headers(settings: Settings, content_type: str | None = None) -> dict[str, s
 def _clean_filename(value: str) -> str:
     # The original name is display-only; object paths are generated independently.
     name = Path(value.replace("\\", "/")).name
-    name = re.sub(r"[\\x00-\\x1f\\x7f]", "", name).strip()
+    name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()
     name = name[:120]
     return name or "upload"
 
@@ -53,9 +53,9 @@ def _validate_signature(file_obj: BinaryIO, content_type: str) -> None:
     file_obj.seek(0)
     valid = False
     if content_type == "image/jpeg":
-        valid = head.startswith(b"\\xff\\xd8\\xff")
+        valid = head.startswith(b"\xff\xd8\xff")
     elif content_type == "image/png":
-        valid = head.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        valid = head.startswith(b"\x89PNG\\r\\n\x1a\\n")
     elif content_type == "image/webp":
         valid = len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP"
     elif content_type == "image/gif":
@@ -71,7 +71,7 @@ def _validate_signature(file_obj: BinaryIO, content_type: str) -> None:
         if content_type == "video/quicktime":
             valid = valid and head[8:12] == b"qt  "
     elif content_type in {"audio/webm", "video/webm"}:
-        valid = head.startswith(b"\\x1a\\x45\\xdf\\xa3")
+        valid = head.startswith(b"\x1a\x45\xdf\xa3")
     if not valid:
         raise HTTPException(status_code=415, detail="File content does not match the declared media type.")
 
