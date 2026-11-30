@@ -150,7 +150,20 @@ begin
       'size_bytes',1024,'category','image','moderation_status','pending',
       'schema_version',1
     )
+  )
+  returning * into v_asset;
+
+  -- Simulate a prior atomic commit whose HTTP response was lost: both the
+  -- media row and its private canonical receipt already exist.
+  insert into public.generation_media_asset_commits(
+    job_id,asset_id,owner_id,project_id,job_attempt,object_path,
+    file_name,file_type,size_bytes,sha256,category,schema_version
+  ) values (
+    v_job,v_asset.id,v_user_a,null,v_claim.attempt_count,v_path,
+    'generated-'||left(v_job::text,8)||'.png','image/png',1024,
+    repeat('1',64),'image',1
   );
+
   select * into v_asset
   from public.commit_generation_media_asset(
     v_job,v_claim.attempt_count,v_claim.lease_token,v_path,
