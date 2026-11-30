@@ -292,3 +292,114 @@ Do not choose a provider solely because its marketing page lists a country or wa
 - Payture public international and multi-currency capabilities: https://payture.com/en
 - Mastercard payment facilitator directory (useful for checking listed entities, not proof of our onboarding eligibility): https://www.mastercard.com/global/en/business/support/payment-facilitators.html
 - Visa tokenization overview: https://www.visa.com/en-us/products/visa-token-service
+
+
+## Creator appreciation, tips and voluntary financial support
+
+### Product decision
+
+Add creator support to the community/gallery, but keep it separate from Studio Credits, generation payments and subscriptions. A supporter is thanking a creator for work they liked; they are not buying AI credits, copyright, a commission, a guaranteed response or exclusive access.
+
+Use clear product language:
+- **Like / favourite** — free appreciation and discovery signal.
+- **Thank the creator** — a one-time voluntary tip with suggested amounts and an optional custom amount.
+- **Support this creator monthly** — a later, optional recurring membership only after creator payouts, mandates, cancellation and refund operations are proven.
+- **Paid work / exclusive content** — a separate purchase with an explicit deliverable and terms, never disguised as a donation.
+
+Prefer “чаевые автору”, “поддержать автора” or “поблагодарить автора”. Avoid calling it a charitable donation or tax-free gift by default: legal classification depends on the merchant/creator relationship, country, platform role and applicable tax law. LitRes describes its feature as a voluntary gratuitous donation and sets age and amount limits in its own terms; that is one platform's legal design, not a rule PWA Studio can copy without counsel.
+
+### User experience
+
+On each public creator profile and eligible published work:
+1. Keep Like and Save/Favourite as free actions.
+2. Show a discreet **“Поддержать автора”** button only if the creator has completed payout onboarding and enabled support.
+3. Explain before payment: “Это добровольная разовая поддержка автора. Она не покупает доступ, права на произведение или обязательство автора ответить.”
+4. Offer a few owner-configurable suggested amounts plus “Другая сумма”; minimum/maximum depend on market, PSP and legal review. Display exact currency, any platform fee charged to the supporter, and creator's estimated net amount where known.
+5. Optional short thank-you note, with anti-spam controls and creator ability to hide/disable notes.
+6. Explicit confirmation, hosted checkout, verified provider event, receipt and a clear “processing / paid / failed / refunded” state.
+7. After confirmed success, show an optional cosmetic “Поддержал автора” badge/thank-you animation. Donor identity and amount are private by default; supporter may explicitly opt into public display. Never reveal donor names or amounts merely because the creator sees a support notification.
+8. Creator receives a notification and private earnings entry. Show gross tip, platform fee, payment fee, taxes/withholding if applicable, net payable, payout status and expected payout timing. Do not label pending amounts as withdrawable cash.
+
+### Money model — do not use Studio Credits as tips
+
+Tips must be real-money transactions in the original payment currency. Do not allow purchased, subscription, promotional or free Studio Credits to be converted into cash or tipped to another user. This prevents credit arbitrage, confusing user-credit liabilities with creator cash, and accidental promises of cash redemption.
+
+Keep separate immutable records:
+- creator support orders: supporter, creator, work/profile target, amount/currency, purpose, terms/version, idempotency key and status.
+- creator support payments: PSP, payment attempt/provider transaction, captured amount/currency and verified events.
+- creator earnings entries: creator gross earning, platform commission, PSP fee, taxes/withholding, net payable, original currency, linked payment and reversal references.
+- creator payout accounts: provider-managed connected-account reference and onboarding/KYC state; never raw bank/card credentials.
+- creator payouts: payout request/batch, amount/currency, provider reference, status, fees, settlement evidence and reconciliation.
+- creator support refunds/disputes: full/partial refunds, chargebacks, reversals and related creator balance adjustments.
+- creator support preferences: enabled state, allowed markets/currencies, amount limits, public display consent and note settings.
+- append-only creator finance audit log for privileged actions.
+
+The creator earnings ledger is not the studio's available cash. Until the PSP confirms settlement and payout eligibility, amounts remain pending. Maintain reserves for refunds, disputes, negative balances and processor rolling reserves. Never pay out funds that have not settled or are under dispute. Never use one creator's earnings to cover another creator's refund.
+
+### Platform business and payout model
+
+The preferred long-term architecture is a marketplace-capable PSP with connected/managed creator accounts, KYC/AML onboarding, split settlement or controlled payouts, and clear refund/chargeback responsibility. Confirm support for our exact merchant legal entity, creator countries, currencies, business category, cross-border payouts, minimum payout thresholds and creator tax reporting.
+
+Do not assume an ordinary checkout gateway can legally collect money for the platform and then distribute it to thousands of creators. Kazakhstan counsel and an accountant must determine whether PWA Studio is seller, agent, marketplace operator or payment intermediary; who is the legal payee; whose income the tip is; how platform commission and tax are treated; and whether creator verification or payment-service licensing obligations arise.
+
+If the selected provider cannot support compliant creator payouts, launch only free appreciation (like/favourite) and keep tips disabled. Do not manually collect money into the owner's personal card and redistribute it.
+
+### Fees, commission and creator trust
+
+- Publish platform commission and all applicable payment/payout fees before confirmation.
+- Never advertise “100% goes to the creator” unless contractually and operationally true after all fees and taxes.
+- Show creator gross, each deduction and net amount separately.
+- Do not set a commission until provider quotes, tax treatment, support cost and creator-market economics are known.
+- Preserve supporter's charged currency, PSP settlement currency, creator payout currency and FX details as separate records.
+- If a creator cannot receive payout in their country/currency, do not accept a tip for them.
+- Set minimum payout threshold, payout cadence, identity checks, unclaimed-funds policy and account-closure process only after legal/provider confirmation.
+
+### Refunds, disputes and abuse
+
+- Tips are voluntary, but do not promise “non-refundable” as a blanket rule; statutory rights, duplicate/fraudulent charges, technical errors and PSP/card-network rules still apply.
+- A refund request creates a case; it does not instantly debit the creator. Verify payment, amount, remaining refundable balance, prior refunds and dispute state.
+- If the creator has not yet been paid, place the linked earning on hold and refund through the original PSP route after approval.
+- If the creator has already been paid, use a documented negative earnings adjustment/creator reserve and lawful recovery process; never silently create an arbitrary negative cash balance.
+- Duplicate webhooks, retries and repeated taps must create one tip and one creator earning only.
+- Rate-limit support actions; detect self-tipping, circular tipping, stolen-card patterns, refund abuse, harassment via notes and coordinated manipulation.
+- Blocked users cannot send tips or notes to the blocked creator. A creator can disable support, block a supporter, hide a note and report abuse without losing unrelated earned funds.
+- Keep support notes plain text with moderation, length limits and no links/attachments in the first release.
+- No tipping in private messages initially; this reduces coercion, scams and moderation burden.
+- Apply age gates and guardian/consumer safeguards based on counsel and PSP rules; do not copy another platform's age threshold without review.
+- Keep creator financial data private from other creators and ordinary moderators; only specifically authorized finance staff can access minimum necessary records, with audit.
+
+### Phased rollout
+
+**Phase 0 — free appreciation:** likes, favourites, creator attribution, notifications, transparent counters and anti-manipulation. No financial flows.
+
+**Phase 1 — one-time tips in one approved market:** one marketplace-capable PSP, verified creator onboarding, fixed approved amount bands, hosted checkout, immutable ledger, refund/dispute process, payout reconciliation and support playbook. Pilot with a small opt-in creator cohort.
+
+**Phase 2 — additional markets/currencies:** only after country-by-country legal, KYC, payout, FX and refund matrix is signed off. Add Google Pay/Apple Pay only if the PSP enables them for both supporter checkout and the relevant merchant route.
+
+**Phase 3 — recurring creator memberships:** separate mandate, renewal reminders, cancellation, failed-card retry/grace, benefits, tax and refund rules. Do not bundle this into one-time tips.
+
+### Acceptance tests
+
+- Like/favourite remains free and never triggers a payment sheet.
+- A creator without approved payout onboarding never sees an enabled support button.
+- Supporter sees purpose, exact amount/currency, fees, estimated creator net and refund terms before confirmation.
+- Browser redirect without a verified webhook never credits creator earnings.
+- Duplicate/out-of-order webhook and repeated taps produce exactly one tip.
+- Cross-currency support preserves charge, settlement, FX and payout records.
+- Creator cannot view supporter card data, another creator's earnings or private donor identity.
+- Supporter identity/amount remain private unless explicit opt-in is recorded.
+- Pending settlement, reserve and disputed amounts cannot be withdrawn.
+- Full/partial refund, chargeback and creator-already-paid cases reconcile without double debit or unexplained negative balance.
+- Account deletion, creator suspension, blocked-user rules and moderation preserve legally required financial evidence while limiting access.
+- Purchased/free Studio Credits cannot be transferred, tipped or redeemed for cash.
+- If payout route, KYC, webhook verification or refund path is unavailable, financial support is disabled and free likes/favourites continue.
+
+### Research examples reviewed 2026-11-30
+
+- VK Donut in VK Video describes recurring creator support levels and support for specific videos/channels: https://vk-video.production.vklanding.ru/
+- VK creator materials describe one-time tips and recurring support as distinct patterns: https://vk.com/donut
+- LitRes public offer includes a dedicated donor rules appendix, describing voluntary support, sender-selected amount, age requirement and platform-specific limits: https://www.litres.ru/pages/litres_oferta/
+- Patreon distinguishes one-time purchases from recurring memberships: https://support.patreon.com/hc/en-gb/articles/204606215-Can-I-make-a-one-time-payment
+- Boosty documents creator tips and subscriptions as separate monetization options: https://boosty.to/boosty
+
+These examples demonstrate product patterns only. Their legal terms, fees, payout countries, tax treatment and provider contracts are not transferable to PWA Studio.
