@@ -1,0 +1,115 @@
+# PWA Studio — technical audit and execution plan
+
+**Status:** working plan on the Owner Operations Office draft branch; not production implementation.  
+**Scope:** image generation and Kati, audio/music/speech, video/Mini Cinema, media and character libraries, finance/accounting, provider operations, security, reliability, bugs and integration conflicts.
+
+## 1. Operating rules
+
+- Audit the actual `main` branch separately from every open draft PR. A draft is not a shipped feature.
+- Start read-only. No production deploys, migrations, role changes, secrets, payments, provider top-ups, or destructive media actions.
+- Preserve user-created images, audio, video, prompts, projects and examples. Archive or hide only with explicit owner direction.
+- Every finding must state: evidence/ref, branch/commit, severity, user impact, reproduction or test, dependency, proposed fix, and whether it is safe to implement without production access.
+- Never label a mock test as a real provider integration or a scene card as a finished video.
+- Keep provider credentials server-side. Never expose raw secrets in UI, logs, reports or assistant context.
+
+## 2. Audit workstreams and exact checks
+
+### A. Image generator and image library
+1. Trace UI → request validation → quote/credit admission → provider adapter → job → private Storage → gallery/history.
+2. Verify supported models, resolutions, aspect ratios, output counts, prompt limits, safety checks, timeout/retry behavior, MIME/signature/size validation, ownership and signed URL expiry.
+3. Verify user sees provider/model, estimated price, output count, progress, failure reason, remaining credits and saved result.
+4. Test save-to-gallery, favorites, collections, version history, use-as-reference, reference proxy, character reference, restore/download and cross-device visibility.
+5. Preserve all existing artwork. Check duplicate writes, orphaned files, stale URLs, CORS, broken thumbnails, race conditions and non-atomic version numbering.
+6. Provider acceptance gate: a real low-cost staging generation, private Storage roundtrip, owner isolation, cost reconciliation and retry/idempotency evidence. No production generation during audit.
+
+### B. Kati assistant and visual identity
+1. Check canonical Russian name and all accepted affectionate variants in prompts, UI labels, system instructions and tests.
+2. Verify canonical avatar assets, responsive rendering, fallback image, alt text, loading/error states and no accidental identity drift.
+3. Separate Kati chat from Owner Operations Guardian permissions, data and history.
+4. Verify text chat, history persistence, guest recovery, rate/concurrency limits, safety filtering, provider timeout and graceful errors.
+5. Voice/presence audit: microphone permission, recording indicator, explicit consent, transcription, TTS voice/language, playback controls, interruption, mobile browser support, data retention and cost disclosure.
+6. Do not claim a speaking avatar or voice conversation works until tested end-to-end on a real supported device/browser.
+
+### C. Audio, music and speech
+1. Trace each path separately: music generation, instrumental generation, speech/TTS, ASR/transcription, upload/reference audio, playback and export.
+2. Verify accepted formats, duration/size limits, language, voice ID allowlist, pronunciation, style fields, lyrics/instrumental mode, variants, tempo, instruments, retries and provider model/API compatibility.
+3. Check local audio bridge and saved audio state: refresh, project binding, mobile playback, seek, pause/resume, download, metadata and persistence.
+4. Verify generated files are actually stored privately and can be reopened after browser restart and on another device.
+5. Record actual provider cost units (characters, tokens, seconds, track) and distinguish preview/free-tier from paid-tier terms.
+6. Add tests for malformed audio, unsupported codec, large files, silent/empty output, timeout, duplicate callback and interrupted upload.
+
+### D. Video and Mini Cinema
+1. Map script → scenes → character casting → scene cards → image/video generation → audio/voice → assembly/render → final export.
+2. Mark each step as implemented, draft-only, mock, manual, provider-dependent or missing.
+3. Verify scene duration totals, aspect ratio, frame rate, resolution, continuity references, prompt transfer, character consistency, soundtrack/narration alignment and project ownership.
+4. Test job persistence after closing the browser, progress polling, cancel/retry, provider callback reconciliation and final asset storage.
+5. Confirm whether a true stitching/render worker exists. Scene production cards alone are not a rendered film.
+6. Define a durable asynchronous queue/worker before long-running production video calls; Render Free sleep/spin-down is not a reliable worker.
+7. Add a staging smoke test that renders a short low-cost clip and assembles a complete playable output before calling the video studio ready.
+
+### E. Character library and creative project continuity
+1. Verify owner-scoped character CRUD/archive, reference assets, private URLs, prompt metadata and character reuse across image/video/Mini Cinema.
+2. Check that archived characters remain recoverable and that references cannot be read across accounts.
+3. Verify handoff from scene cards to generators preserves prompt, scene order, character references and user edits.
+4. Check project autosave, version restore, local/cloud conflict resolution and cross-device sync.
+5. Never delete original character artwork or project examples as part of cleanup.
+
+### F. Finance, credits, payments and bookkeeping
+1. Inventory canonical records and writers for payment orders, webhooks, subscription entitlements, credit lots, ledger entries, holds, generation jobs, provider cost events, refunds, provider invoices and accounting journal.
+2. Reconcile PR #3, #10, #23, #2, #17, #29 and all generator PRs. Identify overlaps and migration dependencies.
+3. Keep separate: platform cash, internal user-credit liability, provider prepaid balance, accrued provider invoice, free quota, rate limits, payment fees, tax, FX and profit.
+4. Trace payment webhook → idempotent payment order → confirmed settlement → entitlement/credits → journal; trace refunds and chargebacks in reverse with compensating entries.
+5. Trace generation quote → explicit confirmation → atomic reservation → durable job/outbox → provider usage → private output persistence → settlement/refund/reconciliation.
+6. Require quote expiry, pricing version, model/settings, max debit, explicit consent and idempotency. No silent extra debit.
+7. Verify purchased credits survive subscription cancellation according to policy; promo credits and expirations remain separately identified.
+8. Build management reporting only from traceable canonical records. No arbitrary markup, pack sizes, subscriptions or owner/development percentages become policy until actual unit economics and accountant review.
+9. Do not infer provider balances from usage. Show unavailable with source and last checked timestamp when provider API does not expose them.
+
+### G. Owner Operations Office and Guardian
+1. Confirm owner-only route and every API endpoint are denied server-side to non-owners; frontend hiding is not authorization.
+2. Review MFA/re-auth, audit logging, export access, CSRF, IDOR, rate limiting and privacy redaction.
+3. Provide read-only views first: finance, provider telemetry, health, errors, queue/jobs, demand and incident history.
+4. Every metric must carry source, currency/unit, period, last checked timestamp and completeness/coverage.
+5. Guardian can summarize, compare, forecast and prepare payment instructions; it cannot receive secrets, execute SQL/shell, deploy, change env, pay, refund or transfer funds.
+6. Provider billing links must be verified official URLs from a reviewed registry, never generated guesses.
+
+### H. Security, reliability, bugs and integration conflicts
+1. Inspect auth boundaries, owner/admin/user/guest roles, RLS, storage policies, CORS, secret handling, input validation, upload limits, rate limits and audit coverage.
+2. Review dependency and migration inventory, duplicate numeric prefixes, migration ordering, rollback, indexes, foreign keys and policy drift.
+3. Look for duplicate route names, duplicate event handlers, stale API paths, inconsistent request schemas, mismatched frontend/backend contracts and service-worker cache staleness.
+4. Test concurrent requests, duplicate webhook/provider callbacks, browser refresh, network loss, timeout after provider acceptance, retry and partial failure.
+5. Inspect logs for secret/PII leakage and make error messages useful but sanitized.
+6. Build a single integration map so each event has one canonical writer and each feature reuses shared auth, jobs, media, pricing and accounting services.
+
+## 3. Severity and release gates
+
+- **P0 Critical:** cross-account access, exposed secrets, unauthorized money/credit mutation, data loss, unsafe public storage, payment double-charge. Block release.
+- **P1 High:** incorrect charge/refund, lost generation output, broken auth, stuck paid jobs, provider calls without reservation, severe privacy leak. Block affected feature.
+- **P2 Medium:** broken workflow, mobile layout/playback, stale history, retry/observability gap, inaccurate non-financial analytics. Fix before broad release or document workaround.
+- **P3 Low:** cosmetic, copy, minor usability issues. Queue after correctness/security.
+- A feature is “ready” only after unit + integration tests, owner isolation, staging end-to-end test, cost reconciliation, mobile browser check and rollback plan.
+
+## 4. Execution sequence
+
+| Phase | Work | Output / gate |
+|---|---|---|
+| 0 | Branch/PR/migration inventory; confirm what is truly on main | Evidence-based baseline, no production writes |
+| 1 | Image generator, gallery, references, Kati identity/chat | Image/Kati gap matrix and prioritized defects |
+| 2 | Audio/music/speech and media persistence | Audio capability matrix and real-provider test plan |
+| 3 | Video/Mini Cinema and durable job pipeline | Scene-to-final-film map; worker/render blockers |
+| 4 | Auth, RLS, storage, CORS, secrets, logs, migration drift | Security/reliability findings and release blockers |
+| 5 | Finance and credit lifecycle; provider balances and accounting | Canonical ledger map, reconciliation matrix, unit economics gaps |
+| 6 | Owner Operations Office UI and Guardian | Read-only implementation plan, authorization and telemetry contract |
+| 7 | Integration and regression | Cross-studio test suite, staging acceptance checklist and release plan |
+
+## 5. First deliverables
+
+1. A main-vs-draft PR register with current head SHA and CI state.
+2. A feature matrix for image, Kati, audio, video, character library and Mini Cinema.
+3. A finance source-of-truth matrix, with no duplicate ledger proposal.
+4. A P0–P3 defect and conflict register, each item tied to a file/route/test.
+5. A staged implementation backlog with dependencies and acceptance tests.
+
+## 6. Explicit non-goals during this audit
+
+No production deploy, Supabase migration, live payment, provider top-up, refund, credit adjustment, role/secret change, destructive cleanup or user-media deletion. These require separate review and approval.
