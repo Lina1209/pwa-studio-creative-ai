@@ -7,6 +7,8 @@ import httpx
 
 from app.core.config import Settings
 from app.services.generation_media_ingestion import (
+    CommitOutcomeUnknown,
+    CommitRejected,
     GenerationJobBinding,
     IngestedAsset,
     WorkerLeaseLost,
@@ -208,6 +210,42 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
         factory.return_value = client
 
         with self.assertRaises(WorkerLeaseLost):
+            self.repo.commit_asset_if_lease_current(
+                self.binding, object_path=PATH,
+                file_name=f"generated-{str(JOB)[:8]}.png",
+                file_type="image/png", size_bytes=128, sha256=SHA,
+            )
+
+    @patch("app.services.generation_media_repository.httpx.Client")
+    def test_transport_failure_after_commit_call_is_marked_outcome_unknown(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        client.request.side_effect = httpx.ReadTimeout("network timeout")
+        factory.return_value = client
+
+        with self.assertRaises(CommitOutcomeUnknown):
+            self.repo.commit_asset_if_lease_current(
+                self.binding, object_path=PATH,
+                file_name=f"generated-{str(JOB)[:8]}.png",
+                file_type="image/png", size_bytes=128, sha256=SHA,
+            )
+
+    @patch("app.services.generation_media_repository.httpx.Client")
+    def test_definitive_client_error_is_marked_commit_rejected(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        request = httpx.Request("POST", "https://pwa-test.supabase.co/rest/v1/rpc/commit_generation_media_asset")
+        response = httpx.Response(400, request=request, json={"code": "22023"})
+        client.request.return_value = MagicMock(
+            status_code=400,
+            json=MagicMock(return_value={"code": "22023"}),
+            raise_for_status=MagicMock(side_effect=httpx.HTTPStatusError("rejected", request=request, response=response)),
+        )
+        factory.return_value = client
+
+        with self.assertRaises(CommitRejected):
             self.repo.commit_asset_if_lease_current(
                 self.binding, object_path=PATH,
                 file_name=f"generated-{str(JOB)[:8]}.png",
