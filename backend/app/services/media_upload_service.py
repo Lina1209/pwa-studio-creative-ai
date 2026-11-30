@@ -1,5 +1,6 @@
 import logging
 import re
+import tempfile
 from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import quote
@@ -34,7 +35,36 @@ def _chunks(file_obj: BinaryIO, chunk_size: int = 1024 * 1024):
         chunk = file_obj.read(chunk_size)
         if not chunk:
             break
+        if not isinstance(chunk, bytes):
+            raise ValueError("Upload stream returned a non-byte chunk")
         yield chunk
+
+
+def _snapshot_and_validate(file_obj: BinaryIO, content_type: str):
+    """Copy the upload once, then validate and upload that exact immutable snapshot."""
+    snapshot = tempfile.SpooledTemporaryFile(max_size=2 * 1024 * 1024, mode="w+b")
+    size = 0
+    try:
+        file_obj.seek(0)
+        while True:
+            chunk = file_obj.read(1024 * 1024)
+            if not chunk:
+                break
+            if not isinstance(chunk, bytes):
+                raise HTTPException(status_code=400, detail="The uploaded file stream is invalid.")
+            size += len(chunk)
+            if size > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="The file exceeds the 50 MB upload limit.")
+            snapshot.write(chunk)
+        if size < 1:
+            raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+        snapshot.seek(0)
+        _validate_signature(snapshot, content_type)
+        snapshot.seek(0)
+        return snapshot, size
+    except Exception:
+        snapshot.close()
+        raise
 
 
 def _headers(settings: Settings, content_type: str | None = None) -> dict[str, str]:
@@ -111,14 +141,17 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
         raise HTTPException(status_code=401, detail="A valid user identity is required.") from exc
     if content_type not in ALLOWED_TYPES:
         raise HTTPException(status_code=415, detail="This media type is not supported.")
-    file_obj.seek(0, 2)
-    size = file_obj.tell()
-    file_obj.seek(0)
-    if size < 1:
-        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
-    if size > MAX_UPLOAD_BYTES:
+    # Fast preflight for ordinary seekable uploads; the bounded snapshot below
+    # remains authoritative and protects against changing or misleading streams.
+    try:
+        file_obj.seek(0, 2)
+        declared_size = file_obj.tell()
+        file_obj.seek(0)
+    except (AttributeError, OSError):
+        declared_size = None
+    if declared_size is not None and declared_size > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="The file exceeds the 50 MB upload limit.")
-    _validate_signature(file_obj, content_type)
+    snapshot, size = _snapshot_and_validate(file_obj, content_type)
 
     verified_project = None
     if project_id:
@@ -137,10 +170,10 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
     storage_url = f"{base}/storage/v1/object/{BUCKET}/{encoded_path}"
     try:
         with httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
-            file_obj.seek(0)
+            snapshot.seek(0)
             stored = client.post(
                 storage_url,
-                content=_chunks(file_obj),
+                content=_chunks(snapshot),
                 headers={**_headers(settings, content_type), "x-upsert": "false", "Content-Length": str(size)},
             )
             stored.raise_for_status()
@@ -188,3 +221,5 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
     except Exception as exc:
         logger.warning("Media upload failed: error_type=%s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="The media upload could not be completed.") from exc
+    finally:
+        snapshot.close()
