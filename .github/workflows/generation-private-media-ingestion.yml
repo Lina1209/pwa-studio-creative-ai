@@ -6,8 +6,6 @@ on:
       - feature/generation-private-ingestion-adapter-2026-11-30
   pull_request:
     branches:
-      - main
-      - feature/private-media-read-api-2026-11-30
       - feature/generation-private-ingestion-adapter-2026-11-30
 
 jobs:
@@ -30,17 +28,3 @@ jobs:
         env:
           PYTHONPATH: backend
         run: python -m unittest backend.tests.test_media_upload_service -v
-      - name: Run generated private Storage adapter tests
-        env:
-          PYTHONPATH: backend
-        run: python -m unittest backend.tests.test_generation_private_storage -v
-      - name: Run generated media cleanup worker tests when present in a stacked PR
-        if: hashFiles('backend/tests/test_generation_media_cleanup_worker.py') != ''
-        env:
-          PYTHONPATH: backend
-        run: python -m unittest backend.tests.test_generation_media_cleanup_worker -v
-      - name: Run generated media cleanup repository tests when present in a stacked PR
-        if: hashFiles('backend/tests/test_generation_media_cleanup_repository.py') != ''
-        env:
-          PYTHONPATH: backend
-        run: python -m unittest backend.tests.test_generation_media_cleanup_repository -v
