@@ -156,7 +156,7 @@ def saved_image_assets(user: StudioUser = Depends(get_current_user)):
     return list_saved_images(settings, user.user_id)
 
 
-@app.get(f"{settings.api_prefix}/media/images/{asset_id}/reference")
+@app.get(f"{settings.api_prefix}/media/images/{{asset_id}}/reference")
 def get_private_image_reference(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     content, mime_type = get_owned_image_reference(settings, user.user_id, str(asset_id))
