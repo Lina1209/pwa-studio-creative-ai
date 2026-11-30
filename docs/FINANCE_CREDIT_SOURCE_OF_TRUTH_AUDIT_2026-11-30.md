@@ -172,3 +172,10 @@ Run tests against both an empty disposable PostgreSQL database and a populated s
 - Exact production data volume and backup/restore RPO/RTO.
 
 **Bottom line:** the candidate architecture contains many of the right safeguards, especially lot-aware credits, idempotent payment fulfillment and read-only integrity checks. But it is not yet a production finance system. The safe next step is schema reconciliation and isolated testing, not enabling billing.
+
+
+### FIN-13 — PR #10 is a narrower, separate synchronous admission branch
+
+The exact PR #10 metadata shows it is based on `fix/supabase-secret-key-headers-2026-11-29` (PR #9), with head `feat/atomic-ai-budget-admission-2026-11-29`. It gates only `/api/chat` and `/api/prompts`, uses a timestamped migration to avoid the older numeric migration prefix, and its PR description explicitly states that the reservation is **not a guaranteed hard spend cap**: actual provider charge may exceed the reserved amount. It retains ambiguous outcomes and failed settlements for operator reconciliation and fails closed if the budget store is unavailable.
+
+This is materially different from the broader candidate PR #2 provider-cost admission chain. Do not treat PR #10 as the universal budget controller for image/video/audio/speech jobs. Before selecting one implementation, compare exact endpoint coverage, request IDs/idempotency, per-user/global daily limits, in-flight limits, provider identity, reservation size, settlement evidence, and reconciliation authority. If PR #10 is selected for synchronous chat/prompts, its timestamped migration still requires an applied-history check and a staged cost-overrun test. Its passing unit workflow does not establish live SQL execution or provider billing accuracy.
