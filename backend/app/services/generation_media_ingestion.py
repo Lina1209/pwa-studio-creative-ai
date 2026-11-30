@@ -33,6 +33,14 @@ class WorkerLeaseLost(IngestionRejected):
     """The worker no longer owns the current job lease."""
 
 
+class CommitRejected(IngestionRejected):
+    """The database definitively rejected the media commit before committing."""
+
+
+class CommitOutcomeUnknown(IngestionRejected):
+    """The commit may have succeeded; never delete its uploaded object blindly."""
+
+
 @dataclass(frozen=True)
 class GenerationJobBinding:
     job_id: UUID
@@ -245,9 +253,13 @@ def ingest_generated_output(
     except WorkerLeaseLost:
         _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "worker_lease_lost")
         raise
+    except CommitRejected as exc:
+        _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "media_record_failed")
+        logger.warning("Generated media metadata commit was rejected: error_type=%s", type(exc).__name__)
+        raise IngestionRejected("media_record_failed") from exc
     except Exception as exc:
-        # A transport timeout can happen after the database committed. Never
-        # delete an object until a reconciliation read proves no canonical row exists.
+        # Network/5xx/malformed-success outcomes may have committed. Reconcile
+        # if possible, but retain the object if the outcome cannot be proven.
         reconcile = getattr(repository, "get_committed_asset", None)
         if callable(reconcile):
             try:
@@ -260,9 +272,11 @@ def ingest_generated_output(
                 raise IngestionRejected("media_commit_outcome_unknown") from exc
             if existing is not None:
                 return existing
-        _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "media_record_failed")
-        logger.warning("Generated media metadata commit failed: error_type=%s", type(exc).__name__)
-        raise IngestionRejected("media_record_failed") from exc
+        logger.error(
+            "Generated media commit outcome could not be proven; object retained: error_type=%s",
+            type(exc).__name__,
+        )
+        raise IngestionRejected("media_commit_outcome_unknown") from exc
 
     if asset.owner_id != binding.owner_id or asset.project_id != binding.project_id:
         # Never return a receipt that crosses the trusted job ownership boundary.
