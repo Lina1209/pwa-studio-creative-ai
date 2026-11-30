@@ -57,6 +57,44 @@ class GenerationCleanupRepositoryTests(unittest.TestCase):
         self.assertNotIn("server-only-test-secret", repr(claims))
 
     @patch("app.services.generation_media_cleanup_repository.httpx.Client")
+    def test_reference_check_is_owner_scoped_and_selects_no_storage_path(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        client.get.return_value = MagicMock(
+            json=MagicMock(return_value=[{"id": "55555555-5555-4555-8555-555555555555", "owner_id": OWNER}])
+        )
+        factory.return_value = client
+        claim = ClaimedGenerationCleanup(
+            cleanup_job_id=uuid4(), owner_id=UUID(OWNER), object_path=PATH,
+            reason_code="media_record_failed", attempt_count=1, lease_token=uuid4(),
+        )
+
+        self.assertTrue(self.repository.is_referenced(claim))
+        call = client.get.call_args
+        self.assertEqual(call.args[0], "https://example.supabase.co/rest/v1/media_assets")
+        self.assertEqual(call.kwargs["params"]["owner_id"], "eq." + OWNER)
+        self.assertEqual(call.kwargs["params"]["storage_path"], "eq." + PATH)
+        self.assertEqual(call.kwargs["params"]["select"], "id,owner_id")
+        self.assertFalse(factory.call_args.kwargs["follow_redirects"])
+
+    @patch("app.services.generation_media_cleanup_repository.httpx.Client")
+    def test_reference_check_fails_closed_on_malformed_response(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        client.get.return_value = MagicMock(json=MagicMock(return_value=[{"id": "bad", "owner_id": OWNER}]))
+        factory.return_value = client
+        claim = ClaimedGenerationCleanup(
+            cleanup_job_id=uuid4(), owner_id=UUID(OWNER), object_path=PATH,
+            reason_code="media_record_failed", attempt_count=1, lease_token=uuid4(),
+        )
+
+        with self.assertRaises(RuntimeError) as caught:
+            self.repository.is_referenced(claim)
+        self.assertEqual(str(caught.exception), "generation_cleanup_reference_response_invalid")
+
+    @patch("app.services.generation_media_cleanup_repository.httpx.Client")
     def test_complete_and_fail_send_only_claim_identity_and_safe_outcome(self, factory):
         client = MagicMock()
         client.__enter__.return_value = client
