@@ -37,6 +37,20 @@ begin
     raise exception 'Invalid generated media cleanup claim limits' using errcode='22023';
   end if;
 
+  -- A queued orphan may have become referenced before this claim cycle.
+  -- Mark it complete without touching Storage; the worker also checks again
+  -- immediately before issuing the exact-object delete.
+  update public.generation_media_cleanup_jobs q
+     set status='completed',
+         completed_at=pg_catalog.clock_timestamp(),
+         worker_id=null,lease_token=null,lease_expires_at=null,
+         last_error_code=null,updated_at=pg_catalog.clock_timestamp()
+   where q.status in ('pending','retry')
+     and exists (
+       select 1 from public.media_assets m
+       where m.owner_id=q.owner_id and m.storage_path=q.object_path
+     );
+
   update public.generation_media_cleanup_jobs q
      set status=case when q.attempt_count>=8 then 'dead_letter' else 'retry' end,
          next_attempt_at=case when q.attempt_count>=8 then q.next_attempt_at
