@@ -48,6 +48,23 @@ class MediaUploadTests(unittest.TestCase):
             upload_media(self.settings, OWNER, OversizedFile(), "large.png", "image/png")
         self.assertEqual(caught.exception.status_code, 413)
 
+    def test_empty_file_is_rejected_before_storage(self):
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(self.settings, OWNER, io.BytesIO(b""), "empty.png", "image/png")
+        self.assertEqual(caught.exception.status_code, 400)
+
+    def test_non_byte_upload_stream_is_rejected(self):
+        class InvalidStream:
+            def seek(self, offset, whence=0):
+                return 0
+
+            def read(self, size=-1):
+                return "not-bytes"
+
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(self.settings, OWNER, InvalidStream(), "invalid.png", "image/png")
+        self.assertEqual(caught.exception.status_code, 400)
+
     @patch("app.services.media_upload_service._project_is_owned", return_value=False)
     def test_upload_rejects_project_not_owned_before_storage(self, project_check):
         with self.assertRaises(HTTPException) as caught:
