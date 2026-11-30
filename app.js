@@ -320,7 +320,7 @@ const movieHistoryStyle = document.createElement("style");
         download.type = "button";
         download.className = "secondary-button media-download-button";
         download.textContent = "Скачать";
-        download.addEventListener("click", () => downloadMediaAsset(item));
+        download.addEventListener("click", () => downloadMediaAsset(item, download));
         card.append(icon, info, download);
         grid.appendChild(card);
       });
