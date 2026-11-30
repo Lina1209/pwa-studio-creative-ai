@@ -117,7 +117,7 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
     if size < 1:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
     if size > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="The file exceeds the 100 MB upload limit.")
+        raise HTTPException(status_code=413, detail="The file exceeds the 50 MB upload limit.")
     _validate_signature(file_obj, content_type)
 
     verified_project = None
