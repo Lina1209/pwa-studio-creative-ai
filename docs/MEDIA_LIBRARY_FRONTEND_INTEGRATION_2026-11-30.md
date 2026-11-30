@@ -13,6 +13,7 @@ The former empty Media Library placeholder has been replaced with an authenticat
 - attach existing library asset IDs to individual film workflow stages (visual references, characters, voices, editing) without duplicating the underlying file;
 - persist lightweight filename/type snapshots alongside stage references so an assignment remains understandable if it is not in the currently loaded 30-item page;
 - when opening an assigned item, fetch its owner-scoped metadata by ID if it is not already loaded, then use the protected download route for preview; inaccessible or deleted files are reported without silently removing the project reference;
+- refresh the media list directly from a film stage; the refresh action reports whether the request actually succeeded rather than falsely showing success when a load is already in progress or the request failed;
 - allow users to remove a stage reference without deleting the original media asset.
 - filter visible assets by image, video and audio MIME category;
 - search loaded items by filename and sort the loaded page by newest, oldest, name or size;
