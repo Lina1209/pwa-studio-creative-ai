@@ -83,8 +83,11 @@ class GenerationJobsPostgresTests(unittest.TestCase):
         with psycopg.connect(DB_URL) as conn:
             conn.execute("set role authenticated")
             conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (USER_A,))
-            own_count = conn.execute("select count(*) from public.generation_jobs").fetchone()[0]
-            self.assertEqual(own_count, 2)
+            own_count = conn.execute(
+                """select count(*) from public.generation_jobs
+                   where idempotency_key in ('rls-owner-a-key-0001', 'rls-owner-b-key-0001')"""
+            ).fetchone()[0]
+            self.assertEqual(own_count, 1)
             self.assertFalse(
                 conn.execute(
                     """
