@@ -68,6 +68,9 @@ class AuthVerificationTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 401)
 
     def test_oversized_token_is_rejected_before_jwks_lookup(self):
+        self.key_client.get_signing_key_from_jwt = lambda token: self.fail(
+            "JWKS lookup must not run for oversized tokens"
+        )
         oversized = HTTPAuthorizationCredentials(
             scheme="Bearer",
             credentials="x" * (auth.MAX_BEARER_TOKEN_LENGTH + 1),
@@ -75,9 +78,6 @@ class AuthVerificationTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             auth.get_current_user(oversized)
         self.assertEqual(error.exception.status_code, 401)
-        self.key_client.get_signing_key_from_jwt = lambda token: self.fail(
-            "JWKS lookup must not run for oversized tokens"
-        )
 
     def test_legacy_email_admin_fallback_remains_when_uuid_not_configured(self):
         self.settings.owner_user_id = None
