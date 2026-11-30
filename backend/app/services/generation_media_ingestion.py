@@ -234,6 +234,13 @@ def ingest_generated_output(
         logger.warning("Generated media metadata commit failed: error_type=%s", type(exc).__name__)
         raise IngestionRejected("media_record_failed") from exc
 
+    if asset.owner_id != binding.owner_id or (
+        asset.project_id is not None and asset.project_id != binding.project_id
+    ):
+        # Never return a receipt that crosses the trusted job ownership boundary.
+        _compensate_or_enqueue(repository, storage, binding.owner_id, object_path, "asset_binding_mismatch")
+        raise IngestionRejected("asset_binding_mismatch")
+
     if not created:
         # A previous attempt already committed this job's asset. Remove this
         # redundant object and return the canonical existing asset receipt.
