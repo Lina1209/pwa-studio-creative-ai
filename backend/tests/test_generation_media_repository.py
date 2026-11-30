@@ -222,6 +222,7 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
             "status": "succeeded", "attempt_count": 2, "result_asset_id": str(ASSET),
         }
         media = _asset_row()[0]
+        media["id"] = media.pop("asset_id")
         client.request.side_effect = [_response([job]), _response([media])]
         factory.return_value = client
 
@@ -264,6 +265,7 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
             "status": "succeeded", "attempt_count": 2, "result_asset_id": str(ASSET),
         }
         foreign = _asset_row(owner=UUID("77777777-7777-4777-8777-777777777777"))[0]
+        foreign["id"] = foreign.pop("asset_id")
         client.request.side_effect = [_response([job]), _response([foreign])]
         factory.return_value = client
 
