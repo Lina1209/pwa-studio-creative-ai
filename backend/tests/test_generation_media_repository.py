@@ -243,6 +243,11 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
                 self.repo.record_orphan_cleanup(
                     owner_id=OWNER, object_path=PATH, reason="untrusted-reason"
                 )
+            with self.assertRaises(ValueError):
+                self.repo.record_orphan_cleanup(
+                    owner_id=OWNER, object_path=f"{PROJECT}/generated/{OBJECT}.png",
+                    reason="media_record_failed"
+                )
             factory.assert_not_called()
 
     @patch("app.services.generation_media_repository.httpx.Client")
