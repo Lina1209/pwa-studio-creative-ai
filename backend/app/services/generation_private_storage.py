@@ -17,6 +17,22 @@ _OBJECT_PATH = re.compile(
 )
 
 
+def _bounded_chunks(chunks: Iterable[bytes], expected_size: int):
+    """Enforce the declared byte count while streaming the request body."""
+    sent = 0
+    for chunk in chunks:
+        if not isinstance(chunk, bytes):
+            raise ValueError("private_media_chunk_type_rejected")
+        if not chunk:
+            continue
+        sent += len(chunk)
+        if sent > expected_size or sent > MAX_UPLOAD_BYTES:
+            raise ValueError("private_media_stream_too_large")
+        yield chunk
+    if sent != expected_size:
+        raise ValueError("private_media_stream_size_mismatch")
+
+
 def _validated_path(bucket: str, object_path: str, content_type: str | None = None) -> str:
     if bucket != BUCKET or not isinstance(object_path, str):
         raise ValueError("private_media_path_rejected")
@@ -61,7 +77,7 @@ class SupabasePrivateStorageWriter:
             "Content-Length": str(size_bytes),
         }
         with httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0), follow_redirects=False) as client:
-            response = client.post(url, content=chunks, headers=headers)
+            response = client.post(url, content=_bounded_chunks(chunks, size_bytes), headers=headers)
             response.raise_for_status()
 
     def delete(self, *, bucket: str, object_path: str) -> None:
