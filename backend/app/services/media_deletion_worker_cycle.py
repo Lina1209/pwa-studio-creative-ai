@@ -108,7 +108,7 @@ def run_deletion_batch(
             delay = retry_delay_factory(event.attempt_count)
             if delay < 0:
                 raise ValueError("retry delay factory returned a negative value")
-            next_attempt_at = now + timedelta(seconds=delay)
+            next_attempt_at = now + timedelta(seconds=max(1, delay))
 
         updated_event, updated_lifecycle = finalize_deletion_event(
             event,
