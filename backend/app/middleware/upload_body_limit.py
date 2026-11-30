@@ -6,20 +6,20 @@ ASGIApp = Callable[[dict[str, Any], Callable[..., Awaitable[dict[str, Any]]], Ca
 # 50 MiB file limit plus a bounded allowance for multipart boundaries and headers.
 MAX_UPLOAD_BODY_BYTES = 51 * 1024 * 1024
 UPLOAD_PATH = "/api/media/upload"
+_TOO_LARGE_BODY = b'{"detail":"Upload request is too large."}'
 
 
 async def _reject(send: Callable[..., Awaitable[None]]) -> None:
-    body = b'{"detail":"Upload request is too large."}'
     await send({
         "type": "http.response.start",
         "status": 413,
         "headers": [
             (b"content-type", b"application/json"),
-            (b"content-length", str(len(body)).encode("ascii")),
+            (b"content-length", str(len(_TOO_LARGE_BODY)).encode("ascii")),
             (b"cache-control", b"no-store"),
         ],
     })
-    await send({"type": "http.response.body", "body": body})
+    await send({"type": "http.response.body", "body": _TOO_LARGE_BODY})
 
 
 class UploadBodyLimitMiddleware:
@@ -47,29 +47,56 @@ class UploadBodyLimitMiddleware:
                 return
 
         received = 0
+        overflowed = False
         response_started = False
+        replacement_body_sent = False
 
         async def guarded_receive() -> dict[str, Any]:
-            nonlocal received
+            nonlocal received, overflowed
+            if overflowed:
+                return {"type": "http.request", "body": b"", "more_body": False}
             message = await receive()
             if message.get("type") == "http.request":
                 received += len(message.get("body", b""))
                 if received > self.max_bytes:
-                    raise UploadBodyTooLarge()
+                    overflowed = True
+                    # Terminate the body stream cleanly. Some multipart parsers
+                    # translate arbitrary receive exceptions into HTTP 400;
+                    # tracked_send below normalizes this specific case to 413.
+                    return {"type": "http.request", "body": b"", "more_body": False}
             return message
 
         async def tracked_send(message: dict[str, Any]) -> None:
-            nonlocal response_started
+            nonlocal response_started, replacement_body_sent
+            if overflowed:
+                if message.get("type") == "http.response.start":
+                    response_started = True
+                    await send({
+                        "type": "http.response.start",
+                        "status": 413,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(_TOO_LARGE_BODY)).encode("ascii")),
+                            (b"cache-control", b"no-store"),
+                        ],
+                    })
+                    return
+                if message.get("type") == "http.response.body":
+                    if not replacement_body_sent:
+                        replacement_body_sent = True
+                        await send({
+                            "type": "http.response.body",
+                            "body": _TOO_LARGE_BODY,
+                            "more_body": False,
+                        })
+                    return
             if message.get("type") == "http.response.start":
                 response_started = True
             await send(message)
 
-        try:
-            await self.app(scope, guarded_receive, tracked_send)
-        except UploadBodyTooLarge:
-            if not response_started:
-                await _reject(send)
+        await self.app(scope, guarded_receive, tracked_send)
 
 
 class UploadBodyTooLarge(Exception):
+    """Backward-compatible exception name; overflow is now normalized to HTTP 413."""
     pass
