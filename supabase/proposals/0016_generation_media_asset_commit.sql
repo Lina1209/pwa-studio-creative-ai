@@ -129,7 +129,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path=pg_catalog,public
-as $
+as $guard$
 begin
   if new.storage_path is null then
     return new;
@@ -138,7 +138,35 @@ begin
   if position('/generated/' in new.storage_path)>0 then
     if new.owner_id is null
        or new.storage_path !~ (
-         '^'||new.owner_id::text||'/generated/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(jpg|png|webp|gif|mp3|m4a|wav|ogg|webm|mp4|mov)
+         '^'||new.owner_id::text||'/generated/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.] (jpg|png|webp|gif|mp3|m4a|wav|ogg|webm|mp4|mov)'
+       ) then
+      raise exception 'Generated media path does not match its owner'
+        using errcode='23514';
+    end if;
+
+    perform pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(new.storage_path, 731942817)
+    );
+
+    if exists (
+      select 1 from public.generation_media_cleanup_jobs q
+      where q.object_path=new.storage_path
+    ) then
+      raise exception 'Generated media path is permanently reserved for cleanup'
+        using errcode='55000';
+    end if;
+  end if;
+
+  return new;
+end;
+$guard$;
+
+revoke all on function public.guard_generated_media_cleanup_path()
+  from public,anon,authenticated;
+
+create trigger media_assets_guard_generated_cleanup_path
+before insert or update of owner_id,storage_path on public.media_assets
+for each row execute function public.guard_generated_media_cleanup_path();
 create function public.commit_generation_media_asset(
   p_job_id uuid,
   p_attempt integer,
