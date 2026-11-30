@@ -160,6 +160,10 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         asset_id = str(uuid4())
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
+            # Preserve the live legacy media_assets contract while storing the
+            # normalized private-storage fields used by the generator pipeline.
+            "file_name": object_path.rsplit("/", 1)[-1],
+            "file_type": image.mime_type, "storage_path": object_path,
             "kind": "image", "bucket_id": "studio-media", "object_path": object_path,
             "mime_type": image.mime_type, "file_size_bytes": len(image.content),
             "metadata": {"source": "gemini_nano_banana", "model": image.model, "prompt": prompt.strip(),
