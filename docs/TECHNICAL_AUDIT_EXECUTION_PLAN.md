@@ -286,3 +286,73 @@ The inspected music, speech and video tests use mocked HTTP clients and mocked `
 6. Upgrade audio-lab UX honestly: local preview/mix now; transcription, generated effects and timeline editing as separate clearly-labelled future capabilities.
 
 No provider request, payment, production Storage operation, database migration, deployment or user-media deletion was performed in this audit.
+
+
+## Image generator, gallery, versions and character library — focused audit (2026-11-30)
+
+### Verified branch and mainline state
+
+The current default-branch main does not contain the image-generation routes/service, gallery routes, character routes or their UI. The relevant implementation is distributed across open draft branches/PRs and is not live merely because the code exists in GitHub.
+
+Reviewed implementation branches:
+- feature/persistent-image-gallery (PR #30): first private gallery and image-generation service.
+- feature/image-version-history (PR #36): version groups and version entries.
+- feature/image-generation-history-link (PR #37): selected history target on new generation.
+- feature/reuse-saved-image-as-reference (PR #38): select a saved image as reference.
+- feature/character-library-v1 (PR #39): owner-scoped characters and image references.
+- feature/character-reference-to-image-video (PR #40), feature/character-prompt-continuity (PR #41), scene-casting/handoff PRs #42–45.
+- feature/private-image-reference-proxy (PR #46): authenticated server-side image-reference retrieval.
+
+### What the code already provides on draft branches
+
+- Quote-first Gemini image generation, accepted aspect ratios (1:1, 3:4, 4:3, 9:16, 16:9), 1K/2K options, PNG/JPEG/WebP reference validation, a 5 MB reference cap and an 18 MB generated-image cap.
+- Private Storage object paths scoped by owner; gallery queries filter by owner, image kind and bucket; gallery creates short-lived signed URLs.
+- Favorites and personal collections, plus image version groups and version labels.
+- Saved image reference selection and an authenticated API proxy to avoid browser Storage CORS. The proxy checks ownership, expected object path prefix, allowed MIME types and size while streaming with a hard 5 MB cap.
+- Character records with owner-scoped create/update/archive and owner-scoped reference attachment. Archiving is soft (sets is_archived), not media deletion.
+
+### Newly confirmed risks and remediation
+
+| ID | Severity | Finding | Required remediation |
+|---|---|---|---|
+| IMG-02 | P1 | Image provider execution is synchronous in the request path; a slow image response can outlive browser/API request limits and can fail on Render sleep/restart. | Move provider call, validation, upload and settlement into the shared durable worker/outbox lifecycle; keep request path to quote + atomic admission + job creation. |
+| IMG-03 | P1 | Image service checks whether a quote was used with a GET, then separately reserves a daily attempt. A simultaneous replay can pass the GET twice; the daily reservation does not itself establish unique quote idempotency. | Enforce unique owner+quote/idempotency in one Postgres transaction/RPC that atomically reserves quota and creates the job/outbox row. Add a concurrent replay test. |
+| IMG-04 | P1 | Provider success followed by Storage or metadata failure is a multi-system partial-failure case; cleanup cannot prove that the provider did not charge. | Persist provider operation ID/usage before storage; use explicit reconciliation_required state; retry idempotent storage/metadata steps; never refund on ambiguous provider outcome. |
+| IMG-05 | P1 | Gallery/reference code uses private signed URLs with 30-minute expiry. The proxy is a safer server path for references, but UI paths must handle expired URLs and refresh rather than showing broken thumbnails. | Refresh signed URLs on demand; prefer authenticated proxy for internal reference transfer; do not expose service-role credentials or permanent public URLs. |
+| IMG-06 | P1 | The image proxy is a good security improvement but current tests are mocked; no verified real private-bucket roundtrip or cross-user denial test exists. | In isolated staging, upload a synthetic image, read it through the authenticated proxy as owner, assert another account gets 404, and test MIME/size/path rejection. |
+| IMG-07 | P2 | Gallery listing is capped at 60 assets; character-library assembly also maps references against at most 60 recent images. Older referenced assets can disappear from the character response even though the reference row remains. | Add cursor pagination and fetch only referenced asset IDs for character views; don't silently omit valid old references. |
+| IMG-08 | P2 | Version creation computes max(version_number)+1 through separate REST reads/writes. Concurrent additions can race; conflict resolution may not preserve the intended sequential version number. | Move version numbering to a database transaction/RPC with unique (owner, group, version_number); test concurrent additions. |
+| IMG-09 | P2 | Creating a version group and inserting its original version are two separate writes. A failure between them leaves an empty group. | Create group and first version atomically in one RPC/transaction; add repair/cleanup for legacy empty groups. |
+| IMG-10 | P2 | Character library list is capped at 100 characters and 500 references; archive is implemented but a visible restore/unarchive workflow was not confirmed. | Paginate; add explicit restore action and archived-items view; preserve all references when archiving. |
+| IMG-11 | P2 | Generation pricing is hard-coded and date-stamped; a configured key + a manually-set paid-tier flag is not proof of current model availability, quota or a successful Storage roundtrip. | Before enablement, verify current official model/rates and run isolated live smoke tests; expose configured/reachable/quota/storage-tested as separate states. |
+| IMG-12 | P2 | Browser-to-provider handoff and character prompt continuity are spread across several draft PRs. Mergeable status alone does not prove the combined UI works against one compatible API contract. | Integrate on one staging branch, establish a typed request/response contract, then test gallery→reference→character→image/video→scene handoff end-to-end. |
+
+### Image-library test coverage gap
+
+Existing unit tests and PR CI can validate service logic with mocked HTTP/REST responses. They do not prove:
+- real Gemini image generation with the configured project/tier;
+- actual generated file signatures, dimensions, MIME and output-size handling;
+- upload/download through the real private Supabase bucket and storage policies;
+- owner isolation across two authenticated users;
+- signed URL expiry/refresh behavior;
+- concurrent quote replay, quota reservation or version numbering;
+- cross-device persistence and pagination;
+- full browser flow on a phone.
+
+### Product status (do not overstate)
+
+- The draft branches contain substantial image/gallery/character implementation; the current main branch does not expose it as a finished production feature.
+- A saved-image reference proxy exists in draft code and has mocked tests; live private Storage verification is outstanding.
+- Character records and soft archive exist in draft code; recovery UX and pagination are not yet confirmed.
+- The gallery/history features must preserve all existing user media. Audit and migration work must never delete images or clean up creative examples.
+
+### Next safe engineering sequence
+
+1. Reconcile the image feature branches against the unified generation foundation and one canonical API schema; do not merge PRs independently in arbitrary order.
+2. Implement durable job/outbox execution and a single atomic quote/quota/idempotency admission.
+3. Make image version numbering and group initialization transactional.
+4. Add cursor pagination and robust character reference resolution; add restore-from-archive UI.
+5. Run isolated live staging tests against a dedicated provider project and private test bucket, including two-user isolation and expiry.
+6. Only after evidence is recorded, propose a reviewed PR sequence for merge; production migration/deployment remains a separate approval gate.
+
+No image, character, collection, version, Storage object or user creative asset was deleted or modified during this audit.
