@@ -5,15 +5,23 @@
 begin;
 
 -- Keep authenticated owner-scoped reads; all writes move to trusted backend code.
-drop policy if exists media_assets_owner on public.media_assets;
-drop policy if exists "Users manage own media assets" on public.media_assets;
-drop policy if exists "Users read own media assets" on public.media_assets;
+-- Replace the entire current policy set rather than assuming the live policy name.
+do $
+declare policy_record record;
+begin
+  for policy_record in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'media_assets'
+  loop
+    execute format('drop policy %I on public.media_assets', policy_record.policyname);
+  end loop;
+end $;
 
 create policy "Users read own media assets" on public.media_assets
   for select to authenticated
   using (owner_id = auth.uid());
 
-revoke insert, update, delete on table public.media_assets from authenticated;
+revoke insert, update, delete on table public.media_assets from public, anon, authenticated;
 grant select on table public.media_assets to authenticated;
 grant select, insert, update, delete on table public.media_assets to service_role;
 
