@@ -272,6 +272,7 @@ const movieHistoryStyle = document.createElement("style");
   let mediaFilter = "all";
   let mediaSearchQuery = "";
   let mediaSort = "newest";
+  let mediaProjectFilter = "";
   let mediaBusy = false;
   const mediaPreviewUrls = new Set();
   const clearMediaPreviewUrls = () => { mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url)); mediaPreviewUrls.clear(); };
@@ -310,13 +311,47 @@ const movieHistoryStyle = document.createElement("style");
     return "other";
   };
   const mediaStatus = message => { const node = $("#mediaLibraryStatus"); if (node) node.textContent = message; };
+  const mediaProjectOptions = () => {
+    try {
+      if (typeof movieRead !== "function") return [];
+      return movieRead().filter(project => project && isUuid(project.id)).map(project => ({
+        id: project.id, title: String(project.name || "Без названия")
+      }));
+    } catch { return []; }
+  };
+  const refreshMediaProjectControls = () => {
+    const projects = mediaProjectOptions();
+    const uploadSelect = $("#mediaProjectSelect");
+    const filterSelect = $("#mediaProjectFilter");
+    const update = (select, firstLabel, selected) => {
+      if (!select) return;
+      const fragment = document.createDocumentFragment();
+      const first = document.createElement("option");
+      first.value = ""; first.textContent = firstLabel; fragment.appendChild(first);
+      if (select === filterSelect) {
+        const unassigned = document.createElement("option");
+        unassigned.value = "__unassigned"; unassigned.textContent = "Без проекта"; fragment.appendChild(unassigned);
+      }
+      projects.forEach(project => {
+        const option = document.createElement("option");
+        option.value = project.id; option.textContent = project.title;
+        fragment.appendChild(option);
+      });
+      select.replaceChildren(fragment);
+      if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    };
+    update(uploadSelect, "Без привязки к проекту", uploadSelect?.value || "");
+    update(filterSelect, "Все проекты", mediaProjectFilter);
+  };
   const renderMediaLibrary = () => {
     const grid = $("#mediaLibraryGrid");
     if (!grid) return;
+    refreshMediaProjectControls();
     const query = mediaSearchQuery.trim().toLocaleLowerCase();
     const visible = mediaItems.filter(item =>
       (mediaFilter === "all" || mediaCategory(item) === mediaFilter) &&
-      (!query || String(item.file_name || "").toLocaleLowerCase().includes(query))
+      (!query || String(item.file_name || "").toLocaleLowerCase().includes(query)) &&
+      (!mediaProjectFilter || (mediaProjectFilter === "__unassigned" ? !item.project_id : item.project_id === mediaProjectFilter))
     );
     visible.sort((a, b) => {
       if (mediaSort === "name") return String(a.file_name || "").localeCompare(String(b.file_name || ""), "ru");
@@ -346,7 +381,8 @@ const movieHistoryStyle = document.createElement("style");
         const date = item.created_at ? new Date(item.created_at).toLocaleDateString() : "";
         const size = Number(item.metadata?.size_bytes || 0);
         const sizeLabel = size ? (size >= 1048576 ? (size / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(size / 1024)) + " КБ") : "";
-        meta.textContent = [item.file_type || "Файл", sizeLabel, date].filter(Boolean).join(" · ");
+        const linkedProject = item.project_id ? mediaProjectOptions().find(project => project.id === item.project_id) : null;
+        meta.textContent = [item.file_type || "Файл", sizeLabel, date, item.project_id ? ("Проект: " + (linkedProject?.title || "привязан")) : "Без проекта"].filter(Boolean).join(" · ");
         info.append(title, meta);
         const actions = document.createElement("div");
         actions.className = "media-asset-actions";
@@ -473,7 +509,9 @@ const movieHistoryStyle = document.createElement("style");
     const uploadUserId = authSession?.user?.id, uploadVersion = authContextVersion;
     mediaStatus("Загружаем «" + file.name + "»…");
     try {
-      const response = await mediaApiRequest("/api/media/upload", { method: "POST", body: form });
+      const selectedProject = $("#mediaProjectSelect")?.value || "";
+      const uploadPath = "/api/media/upload" + (selectedProject ? "?project_id=" + encodeURIComponent(selectedProject) : "");
+      const response = await mediaApiRequest(uploadPath, { method: "POST", body: form });
       const saved = await response.json();
       if (uploadVersion !== authContextVersion || authSession?.user?.id !== uploadUserId) return;
       mediaItems = [saved, ...mediaItems.filter(item => item.id !== saved.id)];
@@ -490,6 +528,10 @@ const movieHistoryStyle = document.createElement("style");
   });
   $("#mediaSortSelect")?.addEventListener("change", event => {
     mediaSort = event.target.value || "newest";
+    renderMediaLibrary();
+  });
+  $("#mediaProjectFilter")?.addEventListener("change", event => {
+    mediaProjectFilter = event.target.value || "";
     renderMediaLibrary();
   });
   $("#mediaLoadMore")?.addEventListener("click", () => loadMediaLibrary({ append: true }));
