@@ -213,6 +213,65 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), "generation_media_commit_binding_mismatch")
 
     @patch("app.services.generation_media_repository.httpx.Client")
+    @patch("app.services.generation_media_repository.httpx.Client")
+    def test_lost_response_reconciliation_reads_job_then_owner_scoped_media_row(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        job = {
+            "id": str(JOB), "user_id": str(OWNER), "project_id": str(PROJECT),
+            "status": "succeeded", "attempt_count": 2, "result_asset_id": str(ASSET),
+        }
+        media = _asset_row()[0]
+        client.request.side_effect = [_response([job]), _response([media])]
+        factory.return_value = client
+
+        asset = self.repo.get_committed_asset(JOB, 2, LEASE)
+
+        self.assertIsNotNone(asset)
+        self.assertEqual(asset.asset_id, ASSET)
+        self.assertEqual(asset.owner_id, OWNER)
+        self.assertEqual(asset.project_id, PROJECT)
+        self.assertTrue(asset.reused_existing)
+        self.assertEqual(client.request.call_count, 2)
+        self.assertEqual(
+            client.request.call_args_list[1].kwargs["params"]["owner_id"],
+            f"eq.{OWNER}",
+        )
+        self.assertNotIn("storage_path", client.request.call_args_list[1].kwargs["params"]["select"])
+
+    @patch("app.services.generation_media_repository.httpx.Client")
+    def test_lost_response_reconciliation_returns_none_for_nonmatching_attempt(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        job = {
+            "id": str(JOB), "user_id": str(OWNER), "project_id": str(PROJECT),
+            "status": "succeeded", "attempt_count": 3, "result_asset_id": str(ASSET),
+        }
+        client.request.return_value = _response([job])
+        factory.return_value = client
+
+        self.assertIsNone(self.repo.get_committed_asset(JOB, 2, LEASE))
+        self.assertEqual(client.request.call_count, 1)
+
+    @patch("app.services.generation_media_repository.httpx.Client")
+    def test_lost_response_reconciliation_rejects_cross_owner_asset(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        job = {
+            "id": str(JOB), "user_id": str(OWNER), "project_id": str(PROJECT),
+            "status": "succeeded", "attempt_count": 2, "result_asset_id": str(ASSET),
+        }
+        foreign = _asset_row(owner=UUID("77777777-7777-4777-8777-777777777777"))[0]
+        client.request.side_effect = [_response([job]), _response([foreign])]
+        factory.return_value = client
+
+        with self.assertRaises(GenerationMediaRepositoryError):
+            self.repo.get_committed_asset(JOB, 2, LEASE)
+
+    @patch("app.services.generation_media_repository.httpx.Client")
     def test_orphan_cleanup_is_enqueued_with_exact_owner_path_and_safe_reason(self, factory):
         client = MagicMock()
         client.__enter__.return_value = client
