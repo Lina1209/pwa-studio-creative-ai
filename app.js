@@ -1780,11 +1780,13 @@ const movieHistoryStyle = document.createElement("style");
       const ids=assigned();
       if(!ids.length){const empty=document.createElement("small");empty.textContent="Пока ничего не прикреплено.";mediaList.append(empty);return;}
       ids.forEach(id=>{
-        const item=mediaItems.find(entry=>entry.id===id);
-        const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(157,121,235,.12);";
+        const item=mediaItems.find(entry=>entry.id===id)||project.mediaAssetSnapshots?.[id]||null;
+        const row=document.createElement("div");row.style.cssText="display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(157,121,235,.12);";
         const name=document.createElement("span");name.textContent=item?.file_name||("Файл "+id.slice(0,8));name.style.cssText="min-width:0;overflow-wrap:anywhere;font-size:13px;";
+        const preview=document.createElement("button");preview.type="button";preview.className="secondary-button";preview.textContent="Просмотр";preview.disabled=!item||!["image","video","audio"].includes(mediaCategory(item));preview.title=preview.disabled?"Информация о файле недоступна до обновления медиатеки": "Открыть защищённый предпросмотр";
+        preview.addEventListener("click",()=>item&&previewMediaAsset(item,row,preview));
         const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Убрать";remove.addEventListener("click",()=>{const next=assigned().filter(value=>value!==id);project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:next};renderAssigned();});
-        row.append(name,remove);mediaList.append(row);
+        row.append(name,preview,remove);mediaList.append(row);
       });
     };
     const fillMediaChoices=()=>{
@@ -1796,7 +1798,12 @@ const movieHistoryStyle = document.createElement("style");
     };
     mediaAdd.addEventListener("click",()=>{
       const id=mediaSelect.value;if(!id)return;
-      const ids=assigned();if(!ids.includes(id))project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:[...ids,id]};
+      const ids=assigned();
+      const selected=mediaItems.find(item=>item.id===id);
+      if(!ids.includes(id)){
+        project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:[...ids,id]};
+        if(selected)project.mediaAssetSnapshots={...(project.mediaAssetSnapshots||{}),[id]:{id:selected.id,file_name:selected.file_name,file_type:selected.file_type,project_id:selected.project_id}};
+      }
       renderAssigned();
     });
     mediaBox.append(mediaHeading,mediaHelp,mediaSelect,mediaAdd,mediaList);form.append(mediaBox);
@@ -1926,8 +1933,8 @@ const movieHistoryStyle = document.createElement("style");
         if(index<0){draftStatus.textContent="Не удалось найти этот фильм. Вернитесь к проекту и откройте этап снова.";return;}
         const current=latest[index]; addMovieVersion(current);
         stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
-      current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()};
-        current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()};
+      current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()}; current.mediaAssetSnapshots={...(current.mediaAssetSnapshots||{}),...(project.mediaAssetSnapshots||{})};
+        current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()}; current.mediaAssetSnapshots={...(current.mediaAssetSnapshots||{}),...(project.mediaAssetSnapshots||{})};
         if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
         if(stage.key==="story" && current.story) current.idea=current.story;
         current.updatedAt=new Date().toISOString();
