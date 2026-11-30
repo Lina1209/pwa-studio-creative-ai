@@ -272,5 +272,51 @@ class ImageServiceTests(unittest.TestCase):
         client.assert_not_called()
 
 
+    @patch("app.services.image_service._rest", return_value=[{
+        "object_path": "owner-1/images/streamed.png",
+        "mime_type": "image/png",
+        "file_size_bytes": 1024,
+    }])
+    @patch("app.services.image_service.httpx.Client")
+    def test_private_reference_stops_stream_when_actual_body_exceeds_five_mb(self, client_class, rest):
+        from unittest.mock import MagicMock
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        client = MagicMock()
+        response = MagicMock()
+        response.headers = {}
+        response.iter_bytes.return_value = iter([b"x" * (5 * 1024 * 1024), b"y"])
+        client_class.return_value.__enter__.return_value = client
+        client.stream.return_value.__enter__.return_value = response
+
+        with self.assertRaises(HTTPException) as raised:
+            get_owned_image_reference(settings, "owner-1", "asset-1")
+
+        self.assertEqual(raised.exception.status_code, 413)
+        response.iter_bytes.assert_called_once()
+        self.assertEqual(rest.call_args.kwargs["params"]["owner_id"], "eq.owner-1")
+
+    @patch("app.services.image_service._rest", return_value=[{
+        "object_path": "owner-1/images/small.png",
+        "mime_type": "image/png",
+        "file_size_bytes": 8,
+    }])
+    @patch("app.services.image_service.httpx.Client")
+    def test_private_reference_returns_small_streamed_image(self, client_class, rest):
+        from unittest.mock import MagicMock
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        client = MagicMock()
+        response = MagicMock()
+        response.headers = {}
+        response.iter_bytes.return_value = iter([b"PNG", b"DATA"])
+        client_class.return_value.__enter__.return_value = client
+        client.stream.return_value.__enter__.return_value = response
+
+        content, mime_type = get_owned_image_reference(settings, "owner-1", "asset-1")
+
+        self.assertEqual(content, b"PNGDATA")
+        self.assertEqual(mime_type, "image/png")
+        client.stream.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
