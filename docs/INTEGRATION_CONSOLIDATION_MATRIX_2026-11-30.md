@@ -1,0 +1,101 @@
+# Integration Consolidation Matrix — 2026-11-30
+
+Status: read-only repository review plus this documentation artifact. No PR merged, no production change, no database migration, no secret or Render setting changed.
+
+## Executive decision
+
+Use **PR #2 (`integration/clean-review`) as the provisional integration candidate**, not as a release-ready branch. It is the cleanest documented single-history candidate and carries the broad backend/security/generation/finance foundation. It is not yet validated on its exact current head: the GitHub commit-status lookup returned no status entries and the PR-triggered workflow lookup returned no runs for head `11abb23ae53fcd70c3e039d43c7e213453125b58`.
+
+Do not merge PR #1 or PR #4 wholesale. PR #1 is a very large 1,037-commit / 162-file review branch with no current-head CI evidence returned; PR #4 is a separate 441-commit / 130-file implementation line with extensive overlapping backend/frontend and SQL work. Treat PR #4 as a source of selectively portable fixes and tests after comparison against PR #2, not as a second foundation.
+
+PR #3 is a **dependent finance-audit extension** based on PR #2's exact integration head. Its current head has a successful workflow run (run 3360, conclusion success). Preserve that dependency; do not retarget it to main or merge it independently of its base.
+
+PR #9 is the shared Supabase secret-key header helper. PR #10 is based on PR #9 and its latest recorded backend-unit workflow succeeded (run 21). It is a provider-spend admission layer, not a replacement for the shared customer credit wallet or the full finance ledger. Before integrating, compare its RPC reservation path against PR #2's existing provider-cost reservation/admission code and choose one canonical reservation writer to avoid double-reserving the same provider call.
+
+## Candidate matrix
+
+| PR | Current branch / base | Current head | Evidence returned | Decision |
+|---|---|---|---|---|
+| #1 | `audit/full-project-review` → main | `b7676dc00251be4ee249fb381d52d7e169549b46` | 1,037 commits, 162 files; no status entries or PR-triggered runs returned for this head | Do not merge wholesale. Use only targeted audited patches/tests. |
+| #2 | `integration/clean-review` → main | `11abb23ae53fcd70c3e039d43c7e213453125b58` | 717 commits, 273 files; source branch reportedly passed earlier, but no current-head status or PR-triggered run returned | Provisional canonical integration candidate; fresh CI on this exact SHA is a hard gate. |
+| #3 | `audit/finance-integrity-foundation` → PR #2 branch | `82e44319d57051f2bee6d784c6b29f4793670add` | Workflow run 3360 completed successfully; draft; 15 files; migrations 0099–0103 | Keep stacked on #2. Re-run after any base/head change. Read-only audit only; not production accounting activation. |
+| #4 | `fix/supabase-key-compat-2026-11-23` → main | `b72a240134e36e9b09aaa5f1594127ee918c61ae` | 441 commits, 130 files; no status entries or PR-triggered runs returned for this head | Do not merge wholesale. Selectively compare Supabase header compatibility, credit, privacy, UI and tests with #2. |
+| #9 | `fix/supabase-secret-key-headers-2026-11-29` → main | `51a72cd89b8a44113ba94fe19d610e087f3ea68d` | 9 commits, 8 files; PR description says automated test execution pending | Review and test the common Supabase header helper; do not assume verified live Supabase compatibility. |
+| #10 | `feat/atomic-ai-budget-admission-2026-11-29` → PR #9 branch | `53ff9687f83904647895fddf72ac9aa1ac85dd48` | Backend unit workflow run 21 completed successfully; SQL not run against live project | Keep dependent on #9. Reconcile with #2 provider-cost reservations before adoption; do not create a second charge/reservation path. |
+
+Related generation line (not a candidate to merge as one block):
+- PR #24 `feature/unified-generation-foundation` is an earlier generation foundation branch from main. Its own description explicitly says provider generation is not connected and no real image is produced yet.
+- PR #26 `feature/studio-generators-foundation` is stacked on PR #25 and describes Gemini image/video/music/speech adapters. Provider tests are mocked and no real paid provider call or real Storage roundtrip was performed. Its migration range 0015–0017 must be compared with the selected integration branch before any port.
+- PR #17 storage-write lockdown is stacked on PR #16. It is a security gate, not an independent standalone migration; verify live Storage policies and upload dependencies before rollout.
+- PR #48 remains the owner-office/audit documentation branch. This matrix is documentation only.
+
+## Confirmed migration namespace collision
+
+PR #2 and PR #4 cannot be combined by copying their migration directories as-is.
+
+PR #2 contains the generation/finance migration line beginning with:
+- `0009_generation_jobs_and_outbox.sql`
+- `0010_create_generation_job_rpc.sql`
+- `0011_link_generation_jobs_to_movie_scenes.sql`
+- subsequent numbered generation, wallet, budget, finance, payment, privacy, messaging and creator-profile migrations through `0098_direct_message_edit_delete.sql`.
+
+PR #4 contains a different migration line using the same version namespace:
+- `0010_direct_message_notifications.sql`
+- `0011_atomic_message_rate_limit.sql`
+- `0012_atomic_ai_rate_limit.sql`
+- `0013_unified_credit_wallet.sql`
+- `0014_admin_analytics_summary.sql`
+- `0015_credit_provider_outcome_resolution.sql`
+- `0016_credit_grant_source_allowlist.sql`
+- `0017_preserve_credit_history_on_user_delete.sql`
+- `0018_durable_ai_usage_outbox.sql`
+- `0019_assistant_history_trusted_writes.sql`.
+
+These are distinct SQL files with overlapping version identifiers. This is a **hard stop for combined migration rollout**. Do not rename or reorder migrations that may already have been applied. Do not apply either branch's migration folder to the live project by guesswork. First obtain the exact target Supabase project identity and inspect its migration ledger/schema read-only; then construct a forward-only reconciliation manifest with unique new versions for genuinely new work and explicit handling for already-applied SQL. The live migration history was not inspected in this pass.
+
+PR #3's 0099–0103 range is numerically later than PR #2's 0098 endpoint and is based on PR #2, so it is structurally consistent only if the selected canonical base is exactly the reviewed #2 lineage and all earlier migrations are reconciled. It is not proof that those migrations are safe to apply to production.
+
+PR #10 uses a timestamped migration (`20261129000300_ai_budget_admission.sql`) to avoid a simple numeric-prefix collision, but timestamping alone does not prove dependency or schema compatibility.
+
+## CI evidence — exact heads checked
+
+- PR #1: no combined status entries; no PR-triggered workflow runs returned.
+- PR #2: no combined status entries; no PR-triggered workflow runs returned. The earlier source-branch run mentioned in its description is not a substitute for a run on the exact clean integration head.
+- PR #3: workflow run 3360 completed successfully on the inspected head.
+- PR #4: no combined status entries; no PR-triggered workflow runs returned.
+- PR #9: no current-head run evidence was returned in the metadata reviewed; PR description says tests were not yet automatically executed.
+- PR #10: backend unit workflow run 21 completed successfully on the inspected head.
+
+A missing status/run response is recorded as **no evidence returned**, not as proof that CI never ran. Re-run required workflows against exact selected SHAs after integration/rebase. For #2 this is the first blocking action.
+
+## Canonical responsibility map (provisional)
+
+| Domain | Canonical owner candidate | Must not duplicate |
+|---|---|---|
+| Authentication and Supabase REST headers | One shared helper from reviewed #9/#4 work, selected after exact code comparison | Per-service ad hoc header construction |
+| Customer credits / lots / holds / settlement | PR #2 wallet and generation lifecycle, reconciled with #4's alternative wallet implementation | A second wallet, ledger, or credit deduction writer |
+| Provider AI budget admission | One provider-exposure reservation path selected between #2 and #10 | Double reservation for one provider request |
+| Durable generation jobs | PR #2 job/outbox/worker lineage as baseline | Parallel job tables/workers from #24/#26 without explicit modality integration |
+| Payment order / fulfillment | PR #2 payment foundation; PR #3 read-only reconciliation extension | Separate competing order/fulfillment state machines |
+| Finance integrity audit | PR #3 read-only snapshot RPCs, stacked on #2 | Dashboard totals that cannot trace to canonical source rows |
+| Creative UI and privacy controls | Selectively port tested PR #4 changes into the canonical tree | Wholesale replacement of the integration frontend |
+| Image/video/music/speech provider adapters | PR #26 as an adapter proposal, only after provider/API, quote, job, storage, safety and real staging tests | Treating mocked adapters as production-ready generators |
+| Private media Storage writes | Reviewed server-mediated storage design plus PR #17 gate | Browser-side service-role access or bypass of quota checks |
+| Owner Operations Office | PR #48 specification | Any owner UI before backend owner-only authorization and step-up verification |
+
+## Ordered safe integration plan
+
+1. Freeze production and schema changes. Confirm the exact PWA Studio Supabase project before any schema inspection.
+2. Re-run CI on exact PR #2 head. Inspect workflow definitions and logs; add missing disposable-Postgres tests if the workflow is incomplete.
+3. Review PR #2 migration tree end-to-end and produce a numbered manifest including main's historical duplicate 0005 issue. Confirm no duplicate versions and explicit dependency order within the branch.
+4. Compare PR #4 against PR #2 by responsibility and exact files. Port only fixes that are demonstrably absent and non-conflicting; create a fresh isolated PR for each coherent set.
+5. Review PR #9 helper and run unit tests; integrate one helper only after checking all Supabase REST call sites.
+6. Reconcile PR #10 with PR #2's provider budget reservation and generation cost ledger. Select one idempotent reservation/settlement writer; test known, unknown and ambiguous outcomes in disposable PostgreSQL.
+7. Keep PR #3 stacked on the chosen #2 lineage and rerun all tests after any rebase.
+8. Only then review PR #24/#26 adapters against the canonical job/credit/storage architecture. Require real isolated staging provider and Storage tests before calling any modality ready.
+9. Verify PR #17's Storage policy effect and upload dependencies before proposing any migration.
+10. Produce a release candidate with two-account RLS/Storage tests, cross-modality smoke tests, finance reconciliation, mobile/offline tests, rollback plan and owner approval.
+
+## Explicitly not done
+
+No branch was merged or force-updated. No PR was closed. No SQL was applied. No production or staging secrets were read or changed. No Render settings or deployment were changed. No provider request, payment, refund, credit deduction, upload deletion, or media cleanup was performed.
