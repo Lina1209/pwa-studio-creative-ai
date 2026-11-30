@@ -604,3 +604,165 @@ Before launch, counsel in Kazakhstan and target markets must review:
 - Remix/download/commercial reuse are off unless explicitly enabled and legally permitted.
 - A complaint preserves evidence, supports counter-notice and human review, and does not promise guaranteed takedown.
 - A licence certificate is never described as copyright registration or a guarantee of enforceable copyright.
+
+
+## Creator privacy, controlled sharing, downloads and external-source protection
+
+### Product principle
+
+A creator's work is private until the creator deliberately publishes or shares it. PWA Studio must make the privacy choice understandable at creation time and editable later. Do not treat upload, generation, saving to a personal gallery, or sharing a URL with PWA Studio as consent to public distribution.
+
+Pinterest and Shedevrum are useful references, but their defaults are not a policy to copy blindly:
+- Pinterest supports secret boards and private profiles, but says that people invited to a private board may still download its contents; ordinary image Pins cannot be made non-downloadable. Pinterest does offer a separate download control for eligible full-screen video Pins.
+- Shedevrum offers save-to-device, likes, comments, follows, sharing, hiding/blocking/reporting and creator donations. Its published FAQ says posts can be saved to a device and describes its own content-use terms.
+- These examples show that visibility, social interaction, downloading and licensing are separate controls. PWA Studio should separate them too.
+
+### Visibility states — per work, not only per account
+
+Every project, generated asset, collection and community post needs an explicit access state:
+
+1. **Private (default):** only the owner and specifically authorized collaborators can view or retrieve the original. It is not indexed, recommended, publicly previewed or visible to guests.
+2. **Unlisted / link-only:** not searchable or shown in public feeds. Anyone with the secret link may view only the preview permitted by the creator. The creator can revoke or rotate the link, set an expiry, and optionally require sign-in or a passcode. A secret link is a bearer credential: warn users not to post it publicly.
+3. **Followers:** only approved followers can view. Support private-account follow requests and the ability to remove a follower.
+4. **Selected people / collaborators:** owner grants view, comment or edit permissions separately, with revocation and an access log.
+5. **Public:** eligible for profile, search, feeds and discovery according to creator settings and moderation rules.
+
+Account-level private profile and work-level visibility are separate. A public creator may keep individual works private; a private creator may selectively share one work through an explicit link. Collection privacy must not accidentally expose contained private works. Guests see only public works and explicitly shareable previews; they never gain access to private assets by guessing IDs or URLs.
+
+### Publication controls shown before the creator presses Publish
+
+Present a short, readable panel with separate switches:
+- audience: private / link-only / followers / selected people / public;
+- allow comments;
+- allow likes/reactions;
+- allow saves to another user's private collection (save a reference, not a copy);
+- allow repost/share with a link and attribution;
+- allow embedding on external sites;
+- allow original-file download;
+- allow high-resolution download;
+- allow remix/derivative use;
+- allow commercial reuse under a clearly specified licence;
+- show creator name, pseudonym or no public name.
+
+Recommended defaults for a new work: Private; comments/likes/saves/reposts/embeds/download/remix/commercial reuse OFF until the creator publishes and chooses. Public sharing must not silently switch on original downloads or remix. Make the consequences visible and provide a preview of the public page before confirmation.
+
+Changing a work from public to private blocks future platform access and revokes active download links, but cannot recall files already downloaded, screenshots, recordings, cached copies or reposts outside PWA Studio. State this honestly. Keep a record of visibility changes for the creator and security audit.
+
+### Download and copying controls — honest technical limits
+
+A browser must receive pixels/audio/video to display or play them. Therefore no website can guarantee that a person who can view a work cannot capture it using screenshots, screen recording, browser tools or another device. Do not advertise “copy-proof” or “download impossible”.
+
+Implement layered deterrence and access control:
+- Store originals in private buckets; never expose permanent public object URLs or raw storage paths.
+- Deliver viewable assets through authenticated owner/ACL checks or short-lived signed delivery URLs; use very short lifetimes for original downloads, no-store where appropriate, and revoke/reissue on permission changes.
+- Separate low-resolution preview/stream renditions from original/high-resolution files. Do not send original bytes to a guest if only a preview is authorized.
+- For public previews, optionally apply a visible creator watermark/attribution overlay and use appropriately sized renditions. Preserve the unwatermarked original privately for its owner.
+- Keep original-download, high-resolution-download, embed and remix permissions distinct. A disabled download button is not a security boundary: the server endpoint must enforce the same rule.
+- Use authenticated, rate-limited media endpoints; verify owner/work permission on every request; prevent IDOR, hotlinking and path guessing; log access decisions without logging private media contents.
+- Do not rely on CSS, right-click blocking, JavaScript obfuscation or hiding a button as protection.
+- Use C2PA/provenance and visible attribution where supported as evidence/deterrence, not as anti-copy technology.
+- If a creator revokes public access, invalidate CDN/cache objects where possible and expire signed URLs; document residual cache and third-party copies.
+
+### Fair, small-credit access — optional and creator-controlled
+
+Do not charge people merely to view a public preview, like, follow, save a link or share the original post. Those are community actions and should remain free.
+
+Offer the creator three clear download choices:
+1. **Free download allowed** — the creator deliberately permits the selected file/quality to be downloaded.
+2. **Download disabled** — streaming/preview only, with the limitations above explained.
+3. **Optional small-credit unlock** — only when the creator explicitly enables it and sets the price for a defined deliverable (for example, original-resolution image, downloadable audio file, project template or licensed asset). Show the exact credit cost, file/quality, licence scope and whether the unlock is personal or commercial before confirmation. Do not hide a recurring charge or automatically subscribe the buyer.
+
+Important wallet distinction: Studio Credits are platform utility units, not cash, are not transferable and cannot be cashed out. A credit unlock must not be described as creator cash earnings or a royalty. If PWA Studio later wants to pay creators real money for downloads, that is a separate marketplace/payout product requiring approved PSP connected accounts, creator KYC where required, legal/tax review, refunds, chargebacks, settlement and an auditable earnings ledger. Until those conditions are met, do not promise cash payout from credit unlocks.
+
+Creators may also choose to share a private work with a named person for free, issue a time-limited preview link, or grant a one-time free download. No credit payment is required for a creator's own voluntary sharing. A buyer never receives broader rights than the creator actually holds or the underlying provider licence permits.
+
+### Pinterest-style social actions — separate from download rights
+
+A work card/detail page should support:
+- Like / reaction (signals appreciation; does not copy the file).
+- Save to my private collection/board (stores a reference to the original post, not a duplicate media file; the owner can see aggregate saves only if privacy settings allow).
+- Follow creator / request to follow a private creator.
+- Comment, reply and creator-pinned comment, subject to creator controls and moderation.
+- Share link to other apps/social networks using the operating-system share sheet; link previews must respect the work's current visibility.
+- Repost to own profile only if creator enabled reposting; preserve original creator attribution and link, and allow creator to disable/revoke future reposts.
+- Remix / use as a reference only if the creator enabled it and provider/licence rules permit it; preserve lineage to the source work.
+- Hide from my feed, mute, block creator, report content/copyright/privacy abuse.
+- Optional direct share to a named PWA Studio user, with sender and recipient permissions checked.
+
+Like, save, follow, repost, download and remix are distinct actions with separate counters and permissions. Saving a post to a private board must not notify the author or expose the board contents unless the saver opts in. Do not reveal private followers, private collections, hidden saves or recipient lists.
+
+### External URLs and third-party media import
+
+A URL pasted into a post or project is not proof that the user owns or may redistribute the linked content. Separate these workflows:
+
+**A. Share a link (safe default):**
+- Store and display the URL as a link with the source/domain and creator-supplied description.
+- Do not automatically download, mirror, transcode or re-host the remote file.
+- Open external links only after the user chooses to follow them; use safe link handling and clear external-site indication.
+- Do not fetch remote content merely to render a preview unless the preview system is separately secured and permissioned.
+
+**B. Import a file into PWA Studio (explicit action):**
+- Ask the user to confirm they have rights or permission to upload/import it and select the intended use (private reference, project input, or public redistribution).
+- Prefer a user-selected local upload or an official provider/API integration that authorizes the import.
+- Do not bypass login walls, paywalls, DRM, hotlink restrictions, robots controls, rate limits or platform download restrictions. Do not scrape social networks or extract protected streaming media.
+- Before accepting, validate actual file type by signature, size, duration, codecs and malware risk; quarantine and scan where available; retain source URL, uploader, timestamp, declared licence and attribution.
+- Never publish an imported third-party file as the user's original work. Show “external source / rights not verified” until documentation is reviewed.
+- If redistribution rights are not demonstrated, allow only a private reference or link where lawful; disable public mirroring, resale, public download and remix.
+- Respect takedown requests and keep a provenance record.
+
+**Server-side URL-fetch protection (SSRF):** any future server-side fetcher must be isolated and deny by default. Allow only HTTP(S); reject localhost, private, link-local, multicast, reserved and metadata-service IP ranges; resolve DNS and revalidate every redirect and connection destination; defend against DNS rebinding; cap redirects, response bytes, time, decompressed size and content duration; block non-web protocols and unusual ports; do not forward user cookies, Authorization headers or internal credentials; use outbound network restrictions and a dedicated fetch service. Validate content after download. A user-controlled URL must never be able to reach Render, Supabase, cloud metadata, internal admin endpoints or private network services.
+
+### Creator controls, moderation and abuse response
+
+- Creator can change visibility, disable comments, remove comments on their own works, block/mute users, report abuse, revoke collaborators and disable future downloads/reposts/remixes.
+- Provide report categories: unauthorized copy/repost, impersonation/false attribution, privacy exposure, stolen third-party content, harassment, malware/suspicious link and other policy violation.
+- Preserve relevant evidence privately and provide human review, appeal and counter-notice for copyright claims. Do not automatically decide ownership based only on who uploaded first.
+- Rate-limit follows, saves, comments, reposts and link previews; detect scraping, bulk download, bot accounts and repeated permission probing.
+- Avoid exposing private work titles, prompts, filenames, media thumbnails or collection membership in public APIs, search, notifications, analytics or Open Graph metadata.
+- Admin access to private content must be limited to documented safety/support purposes, permissioned, audited and not used for casual browsing.
+
+### Minimum data and API contract
+
+For each work/asset store an explicit, versioned policy snapshot:
+- visibility enum and owner;
+- allowed viewer identities/roles or share-token hash, token expiry and revocation time;
+- allow_comments, allow_likes, allow_saves, allow_reposts, allow_embed;
+- allow_preview, allow_original_download, allow_high_resolution_download;
+- allow_remix, allow_commercial_reuse and licence reference/version;
+- optional credit_unlock SKU/price in integer credit units and exact deliverable;
+- source_type (creator_original, AI_generated, user_uploaded, external_link, licensed_import), source URL and rights-verification state;
+- created/updated/published/revoked timestamps and policy version.
+
+All authorization must be enforced server-side and preferably through canonical owner-scoped RLS/policies or a single audited access service. Public APIs return only fields permitted for the caller. Private assets must never be made public by a client-side flag alone. Do not introduce parallel tables or migrations until the live Supabase schema and canonical community/media contracts have been reconciled.
+
+### Release gates and acceptance tests
+
+- A new generated work is private by default and cannot be found by guests, search, feeds, guessed UUID or direct Storage URL.
+- Private works remain inaccessible to a second account; selected collaborators receive only their granted permission.
+- Link-only works do not appear in search/feed and revoked/expired links stop working.
+- Making a public work private revokes future platform access and active signed URLs as far as technically possible; already downloaded copies are explicitly outside the guarantee.
+- Original/high-resolution endpoints reject unauthorized viewers even if they call the endpoint directly or alter client state.
+- Free preview, free download, paid-credit unlock, repost, embed and remix each enforce their own independent permission.
+- A credit unlock is idempotent, quotes exact cost before confirmation, grants only the purchased deliverable and never silently converts into cash or a subscription.
+- Creator's voluntary named share bypasses payment only for the selected recipient and selected scope.
+- Saving to a private collection stores a reference, not a second public copy; private saves and boards remain private.
+- Reposts preserve source attribution and can be disabled for future use.
+- Third-party URLs are not fetched automatically; unauthorized or unsupported external downloads are blocked.
+- SSRF tests cover loopback, private IPv4/IPv6, link-local, cloud metadata IPs, DNS rebinding, redirects to private IPs, oversized responses and non-HTTP schemes.
+- MIME spoofing, polyglot files, decompression bombs, malware and oversized audio/video are rejected or quarantined.
+- Private prompts, filenames, account identity and share tokens never leak into public metadata, logs or social previews.
+- Two-account, guest, expired-token, revoked-token, blocked-user and suspended-user tests pass.
+- The creator can export a proof-of-origin record and report an unauthorized repost without exposing private inputs.
+
+### Official product references reviewed 2026-11-30
+
+- Pinterest secret/private boards: https://help.pinterest.com/en/article/secret-boards
+- Pinterest private profiles and privacy: https://help.pinterest.com/en/article/your-privacy-and-data-settings
+- Pinterest image downloads and explicit limitation that image download cannot be prevented: https://help.pinterest.com/en-gb/article/download-an-image
+- Pinterest full-screen video download setting: https://help.pinterest.com/en/article/create-a-pin-from-an-image-or-video
+- Pinterest social interactions on Pins: https://help.pinterest.com/en/article/interact-with-pins
+- Shedevrum FAQ (save posts, share, hide/block/report): https://www.yandex.ru/support/shedevrum/ru/faq
+- Shedevrum post actions (comments, share, save, donate, follow, hide/report): https://yandex.ru/support/shedevrum/ru/actions
+- Shedevrum terms: https://yandex.ru/legal/shedevrum_termsofuse/ru/
+
+These references describe other platforms' current published product behavior; they do not establish legal rights or technical guarantees for PWA Studio.
