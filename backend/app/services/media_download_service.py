@@ -1,4 +1,5 @@
 import logging
+import re
 from pathlib import PurePosixPath
 from urllib.parse import quote
 from typing import Iterator
@@ -62,6 +63,8 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
     object_path = _storage_path_for_owner(row.get("storage_path"), verified_owner)
     file_name = str(row.get("file_name") or "download")[:120]
     media_type = str(row.get("file_type") or "application/octet-stream")
+    if not re.fullmatch(r"[A-Za-z0-9!#media_type = str(row.get("file_type") or "application/octet-stream")^_.+-]+/[A-Za-z0-9!#media_type = str(row.get("file_type") or "application/octet-stream")^_.+-]+", media_type):
+        media_type = "application/octet-stream"
     encoded_path = quote(object_path, safe="/")
     storage_url = (
         f"{settings.supabase_url.rstrip('/')}/storage/v1/object/authenticated/"
@@ -98,12 +101,13 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
             client.close()
 
     # Proxy bytes through our API; no signed bearer URL reaches the browser.
-    safe_name = file_name.replace('"', "").replace("\\r", "").replace("\\n", "")
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", file_name)[:100] or "download"
+    encoded_name = quote(file_name, safe="")
     return StreamingResponse(
         stream(),
         media_type=media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Disposition": f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{encoded_name}',
             "Cache-Control": "private, no-store, max-age=0",
             "Pragma": "no-cache",
             "X-Content-Type-Options": "nosniff",
