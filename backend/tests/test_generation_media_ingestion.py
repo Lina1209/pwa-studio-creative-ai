@@ -4,6 +4,8 @@ from uuid import UUID
 
 from app.core.config import Settings
 from app.services.generation_media_ingestion import (
+    CommitOutcomeUnknown,
+    CommitRejected,
     GeneratedOutput,
     GenerationJobBinding,
     IngestedAsset,
@@ -24,6 +26,7 @@ class FakeRepository:
         self.stale = stale
         self.existing = existing
         self.commit_error = commit_error
+        self.commit_unknown = False
         self.cleanup_error = cleanup_error
         self.reconcile_error = False
         self.cleanup_requests = []
@@ -46,7 +49,9 @@ class FakeRepository:
     def commit_asset_if_lease_current(self, binding, **kwargs):
         self.commit_calls.append((binding, kwargs))
         if self.commit_error:
-            raise RuntimeError("database unavailable")
+            raise CommitRejected("database rejected commit")
+        if self.commit_unknown:
+            raise CommitOutcomeUnknown("database response lost")
         return self.asset, not self.existing
 
     def record_orphan_cleanup(self, **kwargs):
@@ -179,7 +184,8 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertEqual(storage.deletes, [])
 
     def test_commit_response_loss_reconciles_before_any_compensating_delete(self):
-        repo, storage = FakeRepository(commit_error=True), FakeStorage()
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.commit_unknown = True
         repo.committed_asset = repo.asset
         asset = ingest_generated_output(self.settings, repo, storage, self.output)
         self.assertEqual(asset.asset_id, ASSET)
@@ -188,7 +194,8 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertEqual(repo.cleanup_requests, [])
 
     def test_unknown_commit_outcome_retains_object_instead_of_deleting_possible_asset(self):
-        repo, storage = FakeRepository(commit_error=True), FakeStorage()
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.commit_unknown = True
         repo.reconcile_error = True
         with self.assertRaises(IngestionRejected) as caught:
             ingest_generated_output(self.settings, repo, storage, self.output)
