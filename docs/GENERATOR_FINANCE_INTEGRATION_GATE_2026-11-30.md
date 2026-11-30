@@ -128,3 +128,9 @@ The generator candidate stack was re-read at the exact PR #54 head (`6bd3f65532e
 - Only after the above, connect each provider adapter behind the worker and run contract tests with mocked providers before any separately approved paid live test.
 
 This review is static repository analysis plus existing CI evidence. It does not call providers, alter production, or incur charges.
+
+
+## Follow-up: PR #54 compatibility helper CI completed
+The corrected PR #54 head `aa3c9208fd04e81c7f5b2252569cbdb0a8cac7e8` completed GitHub Actions run `46393958526` successfully (Backend unit tests). The run reports the exact head SHA and completed with `conclusion=success`.
+
+This confirms the focused backend unit-test workflow passes after the draft SQL delimiter correction. It does **not** validate the draft SQL against PostgreSQL, prove compatibility with the live `media_assets` schema, test RLS/grants, run Storage roundtrips, or make PR #54 safe to merge. PR #54 remains a partial compatibility adapter on the generator candidate branch, not a production-ready integration. The normalized-column and trusted-write-boundary blockers above remain open. No production system was changed.
