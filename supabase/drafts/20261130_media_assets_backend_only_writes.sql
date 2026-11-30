@@ -6,7 +6,7 @@ begin;
 
 -- Keep authenticated owner-scoped reads; all writes move to trusted backend code.
 -- Replace the entire current policy set rather than assuming the live policy name.
-do $
+do $$
 declare policy_record record;
 begin
   for policy_record in
@@ -15,7 +15,7 @@ begin
   loop
     execute format('drop policy %I on public.media_assets', policy_record.policyname);
   end loop;
-end $;
+end $$;
 
 create policy "Users read own media assets" on public.media_assets
   for select to authenticated
