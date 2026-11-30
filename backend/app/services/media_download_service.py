@@ -17,7 +17,7 @@ BUCKET = "studio-media"
 
 
 def _storage_path_for_owner(value: object, owner_id: UUID) -> str:
-    if not isinstance(value, str) or not value or "\\\\" in value:
+    if not isinstance(value, str) or not value or "\\" in value:
         raise HTTPException(status_code=404, detail="Media asset not found.")
     path = PurePosixPath(value)
     parts = path.parts
@@ -63,7 +63,7 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
     object_path = _storage_path_for_owner(row.get("storage_path"), verified_owner)
     file_name = str(row.get("file_name") or "download")[:120]
     media_type = str(row.get("file_type") or "application/octet-stream")
-    if not re.fullmatch(r"[A-Za-z0-9!#media_type = str(row.get("file_type") or "application/octet-stream")^_.+-]+/[A-Za-z0-9!#media_type = str(row.get("file_type") or "application/octet-stream")^_.+-]+", media_type):
+    if not re.fullmatch(r"^[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+$", media_type):
         media_type = "application/octet-stream"
     encoded_path = quote(object_path, safe="/")
     storage_url = (
