@@ -98,6 +98,46 @@ class MediaUploadTests(unittest.TestCase):
         self.assertEqual(metadata_payload["file_name"], "holiday.png")
 
     @patch("app.services.media_upload_service.httpx.Client")
+    def test_upload_uses_the_exact_snapshot_that_was_signature_checked(self, client_factory):
+        source = io.BytesIO(self.png)
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        storage_response = MagicMock()
+        storage_response.raise_for_status.return_value = None
+        metadata_response = MagicMock()
+        metadata_response.raise_for_status.return_value = None
+        metadata_response.json.return_value = [{
+            "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "project_id": None,
+            "file_name": "mutable.png",
+            "file_type": "image/png",
+            "created_at": "2026-11-30T00:00:00+00:00",
+            "metadata": {"size_bytes": len(self.png), "category": "image", "moderation_status": "pending"},
+        }]
+
+        def post_side_effect(url, **kwargs):
+            if "/storage/v1/object/" in url:
+                # Simulate the original upload stream changing after validation,
+                # but before the HTTP client consumes the request body.
+                source.seek(0)
+                source.write(b"X" * len(self.png))
+                source.truncate()
+                self.assertEqual(b"".join(kwargs["content"]), self.png)
+                return storage_response
+            return metadata_response
+
+        client.post.side_effect = post_side_effect
+        client_factory.return_value = client
+
+        result = upload_media(
+            self.settings, OWNER, source, "mutable.png", "image/png"
+        )
+
+        self.assertEqual(result["metadata"]["size_bytes"], len(self.png))
+        self.assertEqual(client.post.call_count, 2)
+
+    @patch("app.services.media_upload_service.httpx.Client")
     def test_failed_metadata_insert_triggers_storage_compensation(self, client_factory):
         client = MagicMock()
         client.__enter__.return_value = client
