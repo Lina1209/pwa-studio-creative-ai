@@ -1763,6 +1763,44 @@ const movieHistoryStyle = document.createElement("style");
       titlesWrap.append(showTitlesControl,titlesLabel);
       form.append(titlesWrap);
     }
+    // Attach existing private library assets to this stage by ID; files are never copied.
+    const mediaBox=document.createElement("section");
+    mediaBox.className="movie-stage-media";
+    mediaBox.style.cssText="display:grid;gap:10px;padding:15px;border:1px solid rgba(166,154,187,.28);border-radius:14px;background:rgba(17,16,32,.62);";
+    const mediaHeading=document.createElement("strong"); mediaHeading.textContent="Материалы из личной медиатеки";
+    const mediaHelp=document.createElement("p"); mediaHelp.textContent=stage.key==="characters"?"Выберите изображения для визуальных референсов персонажей.":stage.key==="voices"?"Добавьте аудио для голосов, музыки и звуков сцен.":stage.key==="edit"?"Подберите видео, изображения и аудио для будущего монтажа.":"Добавьте изображения-референсы для сценария и раскадровки.";
+    mediaHelp.style.cssText="margin:0;font-size:13px;opacity:.8;";
+    const mediaSelect=document.createElement("select"); mediaSelect.style.cssText="width:100%;min-height:44px;padding:10px;border-radius:9px;";
+    const mediaAdd=document.createElement("button"); mediaAdd.type="button"; mediaAdd.className="secondary-button"; mediaAdd.textContent="＋ Добавить выбранный файл";
+    const mediaList=document.createElement("div"); mediaList.style.cssText="display:grid;gap:7px;";
+    const allowed=stage.key==="characters"?["image"]:stage.key==="voices"?["audio"]:stage.key==="edit"?["image","video","audio"]:["image"];
+    const assigned=()=>{const map=project.mediaAssignments&&typeof project.mediaAssignments==="object"?project.mediaAssignments:{};return Array.isArray(map[stage.key])?map[stage.key]:[];};
+    const renderAssigned=()=>{
+      mediaList.replaceChildren();
+      const ids=assigned();
+      if(!ids.length){const empty=document.createElement("small");empty.textContent="Пока ничего не прикреплено.";mediaList.append(empty);return;}
+      ids.forEach(id=>{
+        const item=mediaItems.find(entry=>entry.id===id);
+        const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(157,121,235,.12);";
+        const name=document.createElement("span");name.textContent=item?.file_name||("Файл "+id.slice(0,8));name.style.cssText="min-width:0;overflow-wrap:anywhere;font-size:13px;";
+        const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Убрать";remove.addEventListener("click",()=>{const next=assigned().filter(value=>value!==id);project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:next};renderAssigned();});
+        row.append(name,remove);mediaList.append(row);
+      });
+    };
+    const fillMediaChoices=()=>{
+      mediaSelect.replaceChildren();
+      const candidates=mediaItems.filter(item=>allowed.includes(mediaCategory(item))&&(!item.project_id||item.project_id===projectId));
+      const first=document.createElement("option");first.value="";first.textContent=candidates.length?"Выберите файл…":"Подходящих файлов пока нет";mediaSelect.append(first);
+      candidates.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=(item.file_name||"Без названия")+" · "+mediaCategory(item);mediaSelect.append(option);});
+      renderAssigned();
+    };
+    mediaAdd.addEventListener("click",()=>{
+      const id=mediaSelect.value;if(!id)return;
+      const ids=assigned();if(!ids.includes(id))project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:[...ids,id]};
+      renderAssigned();
+    });
+    mediaBox.append(mediaHeading,mediaHelp,mediaSelect,mediaAdd,mediaList);form.append(mediaBox);
+    if(!mediaItems.length&&authSession?.user)loadMediaLibrary().then(fillMediaChoices).catch(()=>fillMediaChoices());else fillMediaChoices();
     const aiTools=document.createElement("div"); aiTools.className="movie-stage-ai-tools";
     aiTools.style.cssText="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;width:100%;";
     let aiStatus=null;
@@ -1888,6 +1926,8 @@ const movieHistoryStyle = document.createElement("style");
         if(index<0){draftStatus.textContent="Не удалось найти этот фильм. Вернитесь к проекту и откройте этап снова.";return;}
         const current=latest[index]; addMovieVersion(current);
         stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
+      current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()};
+        current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()};
         if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
         if(stage.key==="story" && current.story) current.idea=current.story;
         current.updatedAt=new Date().toISOString();
