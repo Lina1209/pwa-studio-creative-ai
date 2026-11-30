@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -19,7 +18,8 @@ from app.services.generation_media_ingestion import (
     IngestedAsset,
     WorkerLeaseLost,
 )
-from app.services.media_upload_service import ALLOWED_TYPES
+from app.services.media_upload_service import ALLOWED_TYPES, BUCKET
+from app.services.generation_private_storage import _validated_path
 
 
 class GenerationMediaRepositoryError(RuntimeError):
@@ -184,6 +184,9 @@ class SupabaseGenerationIngestionRepository:
         extension, category = allowed
         if file_name != f"generated-{str(binding.job_id)[:8]}.{extension}":
             raise ValueError("generated_media_filename_invalid")
+        validated_path = _validated_path(BUCKET, object_path, file_type)
+        if not validated_path.startswith(f"{binding.owner_id}/generated/"):
+            raise ValueError("generated_media_owner_path_mismatch")
         if (
             not isinstance(size_bytes, int) or isinstance(size_bytes, bool)
             or not 1 <= size_bytes <= 50 * 1024 * 1024
@@ -241,6 +244,11 @@ class SupabaseGenerationIngestionRepository:
                 or not isinstance(metadata.get("sha256"), str)
                 or len(metadata["sha256"]) != 64
                 or any(ch not in "0123456789abcdef" for ch in metadata["sha256"])
+                or not isinstance(metadata.get("job_attempt"), int)
+                or isinstance(metadata.get("job_attempt"), bool)
+                or not 1 <= metadata["job_attempt"] <= 8
+                or not isinstance(metadata.get("schema_version"), int)
+                or isinstance(metadata.get("schema_version"), bool)
                 or metadata.get("schema_version") != 1
             ):
                 raise ValueError("asset_receipt_invalid")
