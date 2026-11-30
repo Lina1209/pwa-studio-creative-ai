@@ -180,3 +180,48 @@ Wait for backend run `46365761775` to finish on the exact final head. If it fail
 The backend workflow `46365761775` completed with conclusion **success** on the exact final PR head `3c070f6988d7cc9ca43e27c5e76c930b40f9a96f`. Its dependency installation, Python compile and full backend pytest steps all completed successfully. The existing Kati workflow `46365761786` also completed successfully on the same head. This is the first verified fresh CI pass on the current-main-based reconciliation branch.
 
 PR #49 remains draft and unmerged. CI does not validate a real Supabase connection or secret key against the user's live project; that remains a separate isolated staging test.
+
+
+## Critical regression found in the PR #2 migration/API tree comparison (2026-11-30)
+
+A direct file-by-file comparison of the current `main` tree with `integration/clean-review` shows that the older integration tree is not simply missing later commits; it omits specific current-main moderation and notification functionality.
+
+### Database migration differences
+
+Current main contains:
+- `0005_moderation_admin.sql`: creates `user_reports`, `user_suspensions`, and append-only `admin_audit_log`, with RLS and server-only moderation state.
+- `0010_unique_profile_display_names.sql`: adds the serialized unique display-name trigger.
+- `0011_allow_direct_message_notifications.sql`: allows the `direct_message` notification type.
+
+The PR #2 integration tree does not contain those files. Its `0002_storage_and_moderation.sql` explicitly states that it is storage-only and does **not** create moderation reports, bans, appeals or audit-log tables. It instead uses:
+- `0010_create_generation_job_rpc.sql`;
+- `0011_link_generation_jobs_to_movie_scenes.sql`.
+
+These are not equivalent migrations and cannot replace the current-main functionality. The PR #2 branch's numbered sequence is internally contiguous 0001–0098, but it is not a safe superset of current main. Its earlier base predates current main's later moderation/profile/notification additions. The migration manifest must preserve these current-main objects and account for already-applied migration history without editing old migration files.
+
+### API route differences
+
+Current main's `backend/app/main.py` includes:
+- user report submission `/api/reports`;
+- admin report listing/review `/api/admin/reports`;
+- notifications list/read/read-all `/api/notifications`;
+- admin suspension create/list/revoke `/api/admin/suspensions`.
+
+The PR #2 integration branch's `backend/app/main.py` does not contain the corresponding user-report or suspension route set. It has a different support-inbox notification flow. Therefore a wholesale merge of PR #2 would risk removing existing moderation/report/suspension functionality and its UI/API contracts.
+
+### Revised architecture decision — stronger preservation rule
+
+Do **not** treat PR #2 as a merge target or canonical base to which current main should be rebased wholesale. Treat it only as a reviewed source tree for selective porting into the fresh branch based on current main. The reconciliation branch must preserve every current-main feature and migration unless an explicit, tested replacement is approved.
+
+Required preservation checklist before any PR #2 feature is ported:
+1. Preserve report submission and admin review endpoints, schemas, UI and database tables.
+2. Preserve suspension create/list/revoke and enforcement gates.
+3. Preserve append-only moderation audit history and permissions.
+4. Preserve unique public display-name enforcement.
+5. Preserve direct-message notification type and notification read endpoints.
+6. Preserve all current-main migration effects and their actual applied history.
+7. Add regression tests that assert these endpoints/tables still exist and remain owner/admin scoped.
+
+This finding supersedes any earlier wording that could be read as PR #2 being the selected canonical integration branch. **Current main is the preservation baseline; the new reconciliation branch is the only safe place for selective integration.**
+
+No production migrations, live database inspection, merge, or deployment was performed.
