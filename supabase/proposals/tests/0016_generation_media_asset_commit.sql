@@ -131,6 +131,75 @@ begin
     raise exception 'Untrusted generated display filename was accepted';
   end if;
 
+  -- An exact pre-existing canonical row may be reconciled idempotently.
+  select job_id into v_job
+  from public.create_generation_job_with_outbox(
+    v_user_a,null,'image_generation','test_provider','test_model',
+    'media-commit-test-key-0003',repeat('f',64),'{}'::jsonb
+  );
+  select * into v_claim
+  from public.claim_generation_jobs('media-ingestion-test-worker',1,120)
+  where job_id=v_job;
+  v_path:=v_user_a::text||'/generated/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png';
+  insert into public.media_assets(owner_id,project_id,file_name,file_type,storage_path,metadata)
+  values(
+    v_user_a,null,'generated-'||left(v_job::text,8)||'.png','image/png',v_path,
+    jsonb_build_object(
+      'source','generation','generation_job_id',v_job::text,
+      'job_attempt',v_claim.attempt_count,'sha256',repeat('1',64),
+      'size_bytes',1024,'category','image','moderation_status','pending',
+      'schema_version',1
+    )
+  );
+  select * into v_asset
+  from public.commit_generation_media_asset(
+    v_job,v_claim.attempt_count,v_claim.lease_token,v_path,
+    'generated-'||left(v_job::text,8)||'.png','image/png',1024,repeat('1',64)
+  );
+  if v_asset.created is distinct from false
+     or not exists(select 1 from public.generation_jobs
+                   where id=v_job and status='succeeded'
+                     and result_asset_id=v_asset.asset_id) then
+    raise exception 'Exact canonical media receipt was not reconciled idempotently';
+  end if;
+
+  -- A conflicting pre-existing row must not consume the lease or complete the job.
+  select job_id into v_job
+  from public.create_generation_job_with_outbox(
+    v_user_a,null,'image_generation','test_provider','test_model',
+    'media-commit-test-key-0004',repeat('2',64),'{}'::jsonb
+  );
+  select * into v_claim
+  from public.claim_generation_jobs('media-ingestion-test-worker',1,120)
+  where job_id=v_job;
+  v_path:=v_user_a::text||'/generated/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png';
+  insert into public.media_assets(owner_id,project_id,file_name,file_type,storage_path,metadata)
+  values(
+    v_user_a,null,'generated-'||left(v_job::text,8)||'.png','image/png',v_path,
+    jsonb_build_object(
+      'source','generation','generation_job_id',v_job::text,
+      'job_attempt',v_claim.attempt_count,'sha256',repeat('3',64),
+      'size_bytes',1024,'category','image','moderation_status','pending',
+      'schema_version',1
+    )
+  );
+  v_rejected:=false;
+  begin
+    perform * from public.commit_generation_media_asset(
+      v_job,v_claim.attempt_count,v_claim.lease_token,v_path,
+      'generated-'||left(v_job::text,8)||'.png','image/png',1024,repeat('4',64)
+    );
+  exception when sqlstate '55000' then
+    v_rejected:=true;
+  end;
+  if not v_rejected or not exists(
+    select 1 from public.generation_jobs
+    where id=v_job and status='running' and lease_token=v_claim.lease_token
+      and result_asset_id is null
+  ) then
+    raise exception 'Conflicting pre-existing media receipt was incorrectly accepted';
+  end if;
+
   -- The cleanup RPC is exact-path, owner-bound and idempotent.
   v_path:=v_user_a::text||'/generated/66666666-6666-4666-8666-666666666666.png';
   v_cleanup_id:=public.enqueue_generation_media_cleanup(v_user_a,v_path,'media_record_failed');
