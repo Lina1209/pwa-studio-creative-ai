@@ -14,6 +14,8 @@ import httpx
 
 from app.core.config import Settings
 from app.services.generation_media_ingestion import (
+    CommitOutcomeUnknown,
+    CommitRejected,
     GenerationJobBinding,
     IngestedAsset,
     WorkerLeaseLost,
@@ -329,12 +331,14 @@ class SupabaseGenerationIngestionRepository:
         except _RPCFailure as exc:
             if exc.error_code == "55000":
                 raise WorkerLeaseLost("worker_lease_lost") from exc
-            raise GenerationMediaRepositoryError(
-                "generation_media_commit_failed"
-            ) from exc
+            if 400 <= exc.status_code < 500:
+                raise CommitRejected("generation_media_commit_rejected") from exc
+            raise CommitOutcomeUnknown("generation_media_commit_outcome_unknown") from exc
+        except GenerationMediaRepositoryError as exc:
+            raise CommitOutcomeUnknown("generation_media_commit_outcome_unknown") from exc
 
         if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
-            raise GenerationMediaRepositoryError("generation_media_commit_response_invalid")
+            raise CommitOutcomeUnknown("generation_media_commit_response_invalid")
         row = rows[0]
         try:
             asset_id = self._parse_uuid(row["asset_id"])
@@ -376,7 +380,7 @@ class SupabaseGenerationIngestionRepository:
             if created_at is not None and not isinstance(created_at, str):
                 raise ValueError("asset_created_at_invalid")
         except (KeyError, TypeError, ValueError) as exc:
-            raise GenerationMediaRepositoryError(
+            raise CommitOutcomeUnknown(
                 "generation_media_commit_response_invalid"
             ) from exc
 
@@ -396,7 +400,7 @@ class SupabaseGenerationIngestionRepository:
             or project_id != binding.project_id
             or returned_name != f"generated-{str(binding.job_id)[:8]}.{ALLOWED_TYPES[returned_type][0]}"
         ):
-            raise GenerationMediaRepositoryError("generation_media_commit_binding_mismatch")
+            raise CommitOutcomeUnknown("generation_media_commit_binding_mismatch")
         return asset, created
 
     def record_orphan_cleanup(
