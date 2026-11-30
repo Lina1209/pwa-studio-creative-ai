@@ -25,10 +25,10 @@ Base: current `main` at branch creation.
 - Service-role key remains server-only; explicit owner checks are applied because service-role requests bypass RLS.
 
 ## Validation
-- Dedicated CI: compile backend + 13 unit tests, all passed on the latest tested code commit.
+- Dedicated CI: compile backend + 18 unit tests, all passed on the latest tested code commit.
 - Route-level tests confirm missing bearer session is rejected, client-supplied owner IDs are ignored, and upload/download calls use the authenticated owner.
 - Service tests cover streaming, size/type checks, metadata persistence, private path construction, redaction and compensating delete.
-- Kati workflow: passed on the previous implementation head; the media workflow passed on the latest test commit.
+- Kati syntax workflow and media API workflow both passed on the same implementation head.
 - CI validates mocked HTTPX behavior and route wiring; it does not prove a real Storage upload or PostgREST insert against staging.
 
 ### Private download
@@ -49,4 +49,4 @@ Base: current `main` at branch creation.
 - Supabase signed upload URLs are intentionally not used here: they are bearer credentials valid for two hours and cannot be revoked individually. Uploads pass through the backend so size and content checks run before Storage writes.
 - Free-plan global file size ceiling is 50 MiB according to current Supabase documentation. If plan/global limits change later, adjust only after checking the actual project settings.
 - Signature checks are a first validation layer, not antivirus or deep media moderation. Do not make these assets public until moderation and publishing controls exist.
-- Before release: add route-level auth tests, staging Storage roundtrip, verify rollback/orphan cleanup, add per-user quotas/rate limiting, and confirm no other client path bypasses the backend.
+- Before release: run a real Storage roundtrip in isolated staging, verify rollback/orphan cleanup, add per-user quotas/rate limiting, and confirm no other client path bypasses the backend.
