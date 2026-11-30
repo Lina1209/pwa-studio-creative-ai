@@ -151,6 +151,19 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertEqual(repo.cleanup_requests[0]["owner_id"], OWNER)
         self.assertTrue(repo.cleanup_requests[0]["object_path"].startswith(f"{OWNER}/generated/"))
 
+    def test_repository_cannot_return_an_asset_owned_by_another_user(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        foreign = IngestedAsset(
+            ASSET, UUID("22222222-2222-4222-8222-222222222222"), None,
+            "generated-aaaaaaaa.png", "image/png", len(self.png),
+            "a" * 64, "2026-11-30T00:00:00+00:00",
+        )
+        repo.commit_asset_if_lease_current = lambda binding, **kwargs: (foreign, False)
+        with self.assertRaises(IngestionRejected) as caught:
+            ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(str(caught.exception), "asset_binding_mismatch")
+        self.assertEqual(len(storage.deletes), 1)
+
     def test_storage_upload_failure_never_inserts_metadata(self):
         repo, storage = FakeRepository(), FakeStorage(upload_error=True)
         with self.assertRaises(IngestionRejected) as caught:
