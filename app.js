@@ -343,6 +343,10 @@ const movieHistoryStyle = document.createElement("style");
     update(uploadSelect, "Без привязки к проекту", uploadSelect?.value || "");
     update(filterSelect, "Все проекты", mediaProjectFilter);
   };
+  window.PWAStudioRefreshMediaProjectControls = () => {
+    if ($("#view-library")?.classList.contains("active")) renderMediaLibrary();
+    else refreshMediaProjectControls();
+  };
   const renderMediaLibrary = () => {
     const grid = $("#mediaLibraryGrid");
     if (!grid) return;
@@ -1610,6 +1614,7 @@ const movieHistoryStyle = document.createElement("style");
     try {
       localStorage.setItem(movieStorageKey(), JSON.stringify(projects));
       scheduleMovieCloudSync();
+      window.PWAStudioRefreshMediaProjectControls?.();
       return true;
     } catch (error) {
       console.error("Movie project storage failed:", error);
