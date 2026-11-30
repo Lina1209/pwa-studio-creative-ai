@@ -248,18 +248,28 @@ def get_owned_image_reference(settings: Settings, owner_id: str, asset_id: str) 
         raise HTTPException(status_code=413, detail="Эталонное изображение превышает 5 МБ.")
     url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
     try:
+        chunks: list[bytes] = []
+        total_bytes = 0
         with httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
-            response = client.get(url, headers=_headers(settings, mime_type))
-            response.raise_for_status()
-            content = response.content
+            with client.stream("GET", url, headers=_headers(settings, mime_type)) as response:
+                response.raise_for_status()
+                content_length = response.headers.get("Content-Length")
+                if content_length and content_length.isdigit() and int(content_length) > REFERENCE_IMAGE_MAX_BYTES:
+                    raise HTTPException(status_code=413, detail="Эталонное изображение должно быть не больше 5 МБ.")
+                for chunk in response.iter_bytes():
+                    total_bytes += len(chunk)
+                    if total_bytes > REFERENCE_IMAGE_MAX_BYTES:
+                        raise HTTPException(status_code=413, detail="Эталонное изображение должно быть не больше 5 МБ.")
+                    chunks.append(chunk)
+        content = b"".join(chunks)
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
             raise HTTPException(status_code=404, detail="Файл эталона не найден в хранилище.") from exc
         raise HTTPException(status_code=502, detail="Не удалось получить эталон из личного хранилища.") from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Личное хранилище временно недоступно.") from exc
-    if not content or len(content) > REFERENCE_IMAGE_MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Эталонное изображение должно быть не больше 5 МБ.")
+    if not content:
+        raise HTTPException(status_code=404, detail="Файл эталона пуст или недоступен.")
     return content, mime_type
 
 
