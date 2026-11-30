@@ -96,6 +96,51 @@ class SupabaseGenerationCleanupRepository:
             raise RuntimeError("generation_cleanup_claim_response_invalid") from exc
         return claims
 
+    def is_referenced(self, claim: ClaimedGenerationCleanup) -> bool:
+        """Read only the owner-bound media reference before deleting an orphan."""
+        base_url = self._settings.supabase_url
+        service_key = self._settings.supabase_service_role_key
+        if not base_url or not service_key:
+            raise RuntimeError("generation_cleanup_repository_not_configured")
+        url = f"{base_url.rstrip('/')}/rest/v1/media_assets"
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Accept": "application/json",
+        }
+        try:
+            with httpx.Client(
+                timeout=httpx.Timeout(10.0, connect=3.0),
+                follow_redirects=False,
+            ) as client:
+                response = client.get(
+                    url,
+                    params={
+                        "select": "id,owner_id",
+                        "owner_id": "eq." + str(claim.owner_id),
+                        "storage_path": "eq." + claim.object_path,
+                        "limit": "2",
+                    },
+                    headers=headers,
+                )
+                response.raise_for_status()
+                rows = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise RuntimeError("generation_cleanup_reference_check_unavailable") from exc
+
+        if not isinstance(rows, list) or len(rows) > 1:
+            raise RuntimeError("generation_cleanup_reference_response_invalid")
+        if not rows:
+            return False
+        row = rows[0]
+        try:
+            if not isinstance(row, dict) or UUID(row["owner_id"]) != claim.owner_id:
+                raise ValueError
+            UUID(row["id"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RuntimeError("generation_cleanup_reference_response_invalid") from exc
+        return True
+
     def complete(self, claim: ClaimedGenerationCleanup) -> bool:
         result = self._rpc(
             "complete_generation_media_cleanup",
