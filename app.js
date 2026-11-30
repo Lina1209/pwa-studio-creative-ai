@@ -2112,6 +2112,21 @@ const movieHistoryStyle = document.createElement("style");
   }
 
   // Quote-first Nano Banana image and avatar generation. The browser never receives the Gemini API key.
+  const applyCharacterPromptDetails = (input, character) => {
+    if (!input || !character) return;
+    const previousBlock = input.dataset.pwaCharacterPromptBlock || "";
+    if (previousBlock && input.value.endsWith(previousBlock)) input.value = input.value.slice(0, -previousBlock.length).trimEnd();
+    const details = [
+      "Выбранный персонаж: " + String(character.name || "Персонаж").slice(0, 80) + ".",
+      character.description ? "Характер и роль: " + String(character.description).slice(0, 1000) : "",
+      character.appearance_notes ? "Постоянные особенности внешности: " + String(character.appearance_notes).slice(0, 1000) : "",
+      "Сохраняй узнаваемые черты этого персонажа и не меняй его внешность без прямой просьбы пользователя."
+    ].filter(Boolean).join("\n");
+    const block = "\n\n--- PWA STUDIO · ДЕТАЛИ ВЫБРАННОГО ПЕРСОНАЖА ---\n" + details;
+    input.value = input.value.trimEnd() + block;
+    input.dataset.pwaCharacterPromptBlock = block;
+    input.dispatchEvent(new Event("input", {bubbles:true}));
+  };
   const imageGenerationForm = $("#imageGenerationForm");
   const generationFeedback = $("#imageGenerationFeedback");
   const generationJobsList = $("#generationJobsList");
@@ -2480,7 +2495,7 @@ const movieHistoryStyle = document.createElement("style");
       "anime illustration": "аниме-иллюстрация"
     };
     const imageVersionTarget = $("#imageVersionTarget");
-    window.useSavedImageAsReference = async (asset) => {
+    window.useSavedImageAsReference = async (asset, character = null) => {
       resetImageQuote("Эталон изменён. Рассчитайте стоимость заново.");
       if (referenceStatus) referenceStatus.textContent = "Загружаем выбранное изображение из вашей медиатеки…";
       try {
@@ -2501,7 +2516,10 @@ const movieHistoryStyle = document.createElement("style");
         referenceImageMime = mime;
         if (!referenceImageBase64) throw new Error("Не удалось подготовить эталон.");
         if (referenceFileInput) referenceFileInput.value = "";
-        if (referenceStatus) referenceStatus.textContent = "Эталон выбран из вашей медиатеки. Внешность и ключевые детали попросим сохранить в следующей генерации.";
+        if (character) applyCharacterPromptDetails(imagePromptInput, character);
+        if (referenceStatus) referenceStatus.textContent = character
+          ? "Эталон и описание персонажа «" + character.name + "» выбраны. Пересчитайте стоимость."
+          : "Эталон выбран из вашей медиатеки. Внешность и ключевые детали попросим сохранить в следующей генерации.";
         imageGenerationForm.scrollIntoView({behavior:"smooth", block:"start"});
       } catch (error) {
         referenceImageBase64 = null;
@@ -3095,7 +3113,7 @@ const movieHistoryStyle = document.createElement("style");
             useForImage.addEventListener("click", async () => {
               try {
                 if (typeof window.useSavedImageAsReference !== "function") throw new Error("Генератор изображений пока недоступен.");
-                await window.useSavedImageAsReference({image_url:reference.image_url, mime_type:reference.mime_type});
+                await window.useSavedImageAsReference({image_url:reference.image_url, mime_type:reference.mime_type}, character);
                 if (characterLibraryStatus) characterLibraryStatus.textContent = "Эталон «" + character.name + "» выбран для генерации изображения. Проверьте описание сцены и пересчитайте стоимость.";
               } catch (error) {
                 if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось передать эталон в генератор изображений.";
@@ -3108,7 +3126,7 @@ const movieHistoryStyle = document.createElement("style");
             useForVideo.addEventListener("click", async () => {
               try {
                 if (typeof window.useCharacterReferenceInVideo !== "function") throw new Error("Видеогенератор пока недоступен.");
-                await window.useCharacterReferenceInVideo(reference, character.name);
+                await window.useCharacterReferenceInVideo(reference, character);
                 if (characterLibraryStatus) characterLibraryStatus.textContent = "Эталон «" + character.name + "» выбран для видео. Для каждого нового ролика нужно заново рассчитать стоимость.";
               } catch (error) {
                 if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось передать эталон в видеогенератор.";
@@ -3162,8 +3180,9 @@ const movieHistoryStyle = document.createElement("style");
     let videoReferenceImageMime = null;
     const videoReferenceFileInput = $("#videoReferenceFile");
     const videoReferenceStatus = $("#videoReferenceStatus");
-    window.useCharacterReferenceInVideo = async (reference, characterName) => {
+    window.useCharacterReferenceInVideo = async (reference, character) => {
       resetVideoQuote();
+      const characterName = character?.name || "Персонаж";
       if (videoReferenceStatus) videoReferenceStatus.textContent = "Загружаем эталон персонажа «" + characterName + "»…";
       try {
         const response = await fetch(reference.image_url, {credentials:"omit"});
@@ -3183,7 +3202,8 @@ const movieHistoryStyle = document.createElement("style");
         videoReferenceImageMime = mime;
         if (!videoReferenceImageBase64) throw new Error("Не удалось подготовить эталон.");
         if (videoReferenceFileInput) videoReferenceFileInput.value = "";
-        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталон персонажа «" + characterName + "» выбран для видео. Рассчитайте стоимость заново.";
+        if (character) applyCharacterPromptDetails(videoPromptInput, character);
+        if (videoReferenceStatus) videoReferenceStatus.textContent = "Эталон и описание персонажа «" + characterName + "» выбраны для видео. Рассчитайте стоимость заново.";
         videoGenerationForm.scrollIntoView({behavior:"smooth", block:"start"});
       } catch (error) {
         videoReferenceImageBase64 = null;
