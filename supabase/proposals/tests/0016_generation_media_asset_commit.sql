@@ -267,6 +267,19 @@ begin
     raise exception 'Cleanup enqueue is not idempotent';
   end if;
 
+  -- A queued path is a permanent tombstone. Legacy direct media_assets writes
+  -- must not create a new reference after the worker's final reference check.
+  v_rejected:=false;
+  begin
+    insert into public.media_assets(owner_id,file_name,file_type,storage_path,metadata)
+    values(v_user_a,'generated-tombstone-test.png','image/png',v_path,'{}'::jsonb);
+  exception when sqlstate '55000' then
+    v_rejected:=true;
+  end;
+  if not v_rejected then
+    raise exception 'A queued cleanup path was reusable by a direct media_assets insert';
+  end if;
+
   v_rejected:=false;
   begin
     perform public.enqueue_generation_media_cleanup(v_user_a,'../other-user/file.png','media_record_failed');
