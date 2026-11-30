@@ -39,7 +39,7 @@ def _canonical_user_id(value: object) -> str | None:
     except (ValueError, TypeError, AttributeError):
         return None
     canonical = str(parsed)
-    return canonical if value.lower() == canonical else None
+    return canonical if value == canonical else None
 
 
 def get_current_user(
