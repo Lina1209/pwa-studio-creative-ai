@@ -1,54 +1,50 @@
-# Atomic quote and credit reservation — design review
+# Generation quote and credit integration — reconciliation note
 
 Date: 2026-11-30
-Branch: `design/atomic-generation-credit-reserve-2026-11-30`
-Base: `fix/generator-media-legacy-compat-2026-11-30`
+Status: investigation / integration plan only.
 
-## Current generator quote flaw
+## Important correction
 
-The image, video, music and speech quote functions currently derive `quote_id` as a SHA-256 hash of prompt/settings. Generation services then perform a read-before-create query against `generation_jobs` to see whether that deterministic hash was used.
+A preliminary schema sketch was created in this branch before the existing finance implementation in PR #2 had been fully inspected. That sketch proposed parallel `generation_quotes`, `credit_wallets` and `credit_ledger` objects. It is now explicitly superseded and its SQL file contains no executable SQL.
 
-This has three problems:
-- identical prompts/settings always produce the same quote identifier;
-- a read-before-write check is race-prone under concurrent requests;
-- quote identity is not independently expiring or revocable.
+**Do not create a second wallet, quote store, hold system or ledger.**
 
-A database uniqueness constraint can stop duplicate writes, but cannot by itself create a safe wallet reservation flow.
+## Existing finance foundation found in PR #2
 
-## Draft added
+PR #2 (`integration/clean-review`) already contains a more complete architecture, including:
 
-`supabase/drafts/20261130_atomic_generation_credit_reservation.sql` proposes:
-- random UUID quote records with immutable quote snapshot, expiry, provider estimate, pricing version and credit reserve amount;
-- wallet balances split into available and reserved credits;
-- append-only credit ledger events;
-- a service-role-only `reserve_generation_quote` RPC;
-- row locks on quote and wallet rows;
-- single-use quote consumption and an idempotency key;
-- retry replay only when the same operation ID is bound to the same quote;
-- rejection of expired, consumed, insufficient-balance or mismatched requests.
+- server-owned signed pricing quotes, with UUID quote IDs, expiry, price version, request hash and owner binding;
+- persistent quote snapshots and owner/idempotency-key uniqueness (`generation_pricing_quotes`);
+- atomic generation job + outbox + credit-hold admission (`create_credited_generation_job_with_outbox`);
+- append-only `credit_ledger`, `credit_wallets`, `credit_holds`;
+- credit release on terminal worker failure and lease expiry;
+- generation worker lifecycle and durable outbox;
+- provider cost events and budget admission;
+- lot-aware credit lifecycle and plan quota reservations;
+- payment-order, provider-event and fulfillment idempotency foundations.
 
-The SQL is intentionally under `supabase/drafts/`, not `supabase/migrations/`. It is not approved or safe to apply to production yet.
+This is the preferred candidate source of truth, subject to full review and production schema reconciliation. It is not proof that any of those migrations or endpoints are live in the user's production Supabase project.
 
-## Not implemented by this draft
+## Generator-specific gaps still to reconcile
 
-This is a design foundation, not a complete payment or billing system. Before any paid generation:
-1. Quote estimate endpoints must create and persist random quote rows, and return the UUID instead of a deterministic hash.
-2. Each generation service must call the reservation RPC before any provider request.
-3. Job creation and credit reservation should be one atomic transaction/RPC; the current draft reserves first and does not yet create the job in that same transaction.
-4. Provider success must settle reserved credits exactly once; provider failure/cancellation must release or refund them exactly once.
-5. Provider actual cost in USD must be stored separately from estimate and customer credit debit.
-6. Payment top-ups, webhook idempotency, chargebacks, refunds, exchange-rate snapshots and user-visible ledger reads remain to be designed.
-7. Add concurrency/integration tests on a disposable database, including duplicate operation IDs, two concurrent reservations, expired quotes, insufficient funds, retry after timeout, and mismatched quote IDs.
-8. Review security-definer ownership, grants, service-role execution and all balance invariants.
+The generator candidate branch (`feature/studio-generators-foundation` plus PR #54) still uses a different, simpler `generation_jobs` model and deterministic SHA-256 quote IDs. Its image/video/music/speech endpoints call providers directly in request handlers and perform a read-before-write check for quote reuse. These flows are not yet wired to the canonical PR #2 pricing and atomic job/hold/outbox RPCs.
 
-## Product accounting model
+PR #29 already contains a narrower image-only improvement: per-quote nonce and atomic rolling image-attempt quota reservation. It does not solve the full multi-studio pricing/credit lifecycle, and its migration must be reconciled with the migration history before use.
 
-- USD is the internal reference for provider cost and platform accounting.
-- User credits are a separate unit with an explicit conversion/pricing policy.
-- KZT, RUB, EUR and other currencies are presentation/payment currencies, stored with a dated exchange-rate snapshot.
-- Estimate, provider actual cost, user credit reservation, final user debit, refund, payment top-up and creator payout are separate ledger facts.
-- Never overwrite ledger history; corrections are compensating events.
+## Required next integration sequence
+
+1. Treat PR #2 as the canonical finance/generation lifecycle candidate; inspect its SQL functions, constraints, grants, worker states, recovery and payment flows end-to-end.
+2. Compare every object and migration in PR #2 against the live Supabase schema, migration history, RLS, grants and Storage. Production is the source of truth; do not replay or infer migrations.
+3. Compare the current generator endpoints against the canonical signed quote contract and the atomic `create_credited_generation_job_with_outbox` / plan-aware admission RPCs.
+4. Replace deterministic client quote IDs with server-issued signed, expiring quote snapshots persisted by the canonical quote store.
+5. Bind one client idempotency key to one immutable request + quote. A retry with the same key returns the same job; a changed request/quote is rejected.
+6. Make job creation, outbox event, credit hold and applicable plan quota reservations one database transaction before any provider call.
+7. Move provider submission to the durable worker. The browser request must not hold the provider operation open.
+8. Settle or release credit holds only through the canonical terminal lifecycle. Ambiguous provider outcomes must enter reconciliation, not automatic refund or duplicate submit.
+9. Record provider actual cost separately from the user's approved credit debit; enforce the approved maximum and request fresh consent for any additional customer charge.
+10. Add disposable-database concurrency, retry, failure, cancellation, provider-timeout and worker-recovery tests.
+11. Keep public publishing and downloads private/disabled until separate creator permission gates pass.
 
 ## Safety boundary
 
-No production Supabase table, function, wallet, payment method, Storage object, Render secret, deployment or paid provider was touched. No provider generation was called. The draft has not been executed against even a disposable database, and no successful database test is claimed.
+No production Supabase table, function, wallet, payment, Storage object, Render secret, deployment or paid provider was touched. No live schema change or generation request was performed. The preliminary SQL sketch is non-executable and superseded. PR #2, PR #29, PR #54 and this branch remain separate review candidates; none is merged by this work.
