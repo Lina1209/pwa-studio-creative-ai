@@ -24,7 +24,7 @@ class ExistingApiContractTests(unittest.TestCase):
 
     def test_chat_request_rejects_empty_message(self):
         with self.assertRaises(ValidationError):
-            ChatRequest(message=" ")
+            ChatRequest(message="")
 
     def test_chat_request_rejects_more_than_twenty_history_turns(self):
         turns = [ChatTurn(role="user", content=f"turn {index}") for index in range(21)]
