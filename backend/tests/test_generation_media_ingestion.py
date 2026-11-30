@@ -25,6 +25,7 @@ class FakeRepository:
         self.existing = existing
         self.commit_error = commit_error
         self.cleanup_error = cleanup_error
+        self.reconcile_error = False
         self.cleanup_requests = []
         self.commit_calls = []
         self.asset = IngestedAsset(
@@ -38,6 +39,8 @@ class FakeRepository:
         return self.binding
 
     def get_committed_asset(self, job_id, attempt, lease_token):
+        if self.reconcile_error:
+            raise RuntimeError("database unavailable")
         return getattr(self, "committed_asset", None)
 
     def commit_asset_if_lease_current(self, binding, **kwargs):
@@ -174,6 +177,25 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertEqual(asset.asset_id, ASSET)
         self.assertEqual(storage.uploads, [])
         self.assertEqual(storage.deletes, [])
+
+    def test_commit_response_loss_reconciles_before_any_compensating_delete(self):
+        repo, storage = FakeRepository(commit_error=True), FakeStorage()
+        repo.committed_asset = repo.asset
+        asset = ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(asset.asset_id, ASSET)
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
+    def test_unknown_commit_outcome_retains_object_instead_of_deleting_possible_asset(self):
+        repo, storage = FakeRepository(commit_error=True), FakeStorage()
+        repo.reconcile_error = True
+        with self.assertRaises(IngestionRejected) as caught:
+            ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(str(caught.exception), "media_commit_outcome_unknown")
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
 
     def test_storage_upload_failure_never_inserts_metadata(self):
         repo, storage = FakeRepository(), FakeStorage(upload_error=True)
