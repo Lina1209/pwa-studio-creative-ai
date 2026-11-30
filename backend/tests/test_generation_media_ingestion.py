@@ -50,15 +50,18 @@ class FakeRepository:
 
 
 class FakeStorage:
-    def __init__(self, *, upload_error=False, delete_error=False):
+    def __init__(self, *, upload_error=False, delete_error=False, before_read=None):
         self.upload_error = upload_error
         self.delete_error = delete_error
+        self.before_read = before_read
         self.uploads = []
         self.deletes = []
 
     def upload(self, **kwargs):
         if self.upload_error:
             raise RuntimeError("storage upload failed")
+        if self.before_read:
+            self.before_read()
         payload = b"".join(kwargs["chunks"])
         self.uploads.append({**kwargs, "payload": payload})
 
@@ -97,6 +100,22 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertNotIn("storage_path", receipt)
         self.assertNotIn("bucket", receipt)
         self.assertEqual(receipt["metadata"]["moderation_status"], "pending")
+
+    def test_upload_uses_the_exact_bytes_that_were_hashed_even_if_source_changes(self):
+        repo = FakeRepository()
+        original = self.png
+
+        def mutate_source():
+            self.output.file_obj.seek(0)
+            self.output.file_obj.write(b"X" * len(original))
+            self.output.file_obj.seek(0)
+
+        storage = FakeStorage(before_read=mutate_source)
+        asset = ingest_generated_output(self.settings, repo, storage, self.output)
+
+        self.assertEqual(storage.uploads[0]["payload"], original)
+        self.assertEqual(repo.commit_calls[0][1]["sha256"], __import__("hashlib").sha256(original).hexdigest())
+        self.assertEqual(repo.commit_calls[0][1]["size_bytes"], len(original))
 
     def test_provider_filename_is_not_accepted_or_used(self):
         # The worker handoff has no filename field; display names are server generated.
