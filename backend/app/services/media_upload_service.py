@@ -12,7 +12,7 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 BUCKET = "studio-media"
-MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 ALLOWED_TYPES = {
     "image/jpeg": ("jpg", "image"),
     "image/png": ("png", "image"),
