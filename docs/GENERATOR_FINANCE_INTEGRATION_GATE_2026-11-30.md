@@ -65,3 +65,11 @@ A narrow patch was committed to the PR #2 branch:
 - It preserves the existing soft-delete redaction behavior and service-role-only mutation RPC grants.
 
 **Verification status:** the patch is committed and PR #2 now points to this commit, but GitHub Actions has not yet reported a run for the new SHA at the time of this audit update. Therefore the fix is plausible and narrowly scoped, but is not yet marked CI-passing. Do not merge until the full PostgreSQL integration job passes and all later skipped checks complete.
+
+
+## Follow-up: PostgreSQL 17 CI gate passed
+The CI workflow on PR #2 was updated to use PostgreSQL 17, matching the live production major version. The new head is `5fed507113b953574bab7e2d53c39dacc8791c4c`; Actions run `46392447491` completed successfully. Both the syntax/backend-unit/manifest job and the PostgreSQL migration integration job passed, including the direct-message edit/delete test and the later payment/concurrency checks that had previously been skipped after the original failure.
+
+This establishes that the candidate migration/test suite passes on a clean PostgreSQL 17 CI database. It does **not** establish compatibility with a clone of the live Supabase schema, nor does it validate provider adapters, worker deployment, Storage roundtrips, or payment activation.
+
+GitHub reports PR #2 `mergeable_state=dirty` at this head. This is a separate merge-conflict gate. Do not merge or retarget branches until the exact conflicting paths are identified and reconciled. Production remains unchanged.
