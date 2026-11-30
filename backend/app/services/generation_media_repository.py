@@ -365,6 +365,11 @@ class SupabaseGenerationIngestionRepository:
                 or not isinstance(metadata.get("schema_version"), int)
                 or isinstance(metadata.get("schema_version"), bool)
                 or metadata.get("schema_version") != 1
+                or (created and (
+                    metadata.get("sha256") != sha256
+                    or metadata.get("size_bytes") != size_bytes
+                    or metadata.get("job_attempt") != binding.attempt
+                ))
             ):
                 raise ValueError("asset_receipt_invalid")
             created_at = row.get("created_at")
