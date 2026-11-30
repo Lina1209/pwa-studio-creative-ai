@@ -78,11 +78,10 @@ begin
 
   -- Exercise retry scheduling, then force the due time forward in this
   -- disposable transaction and drive the event to the attempt limit.
-  select * into v_retry
-  from public.claim_generation_outbox_events(1,30);
-  if v_retry.event_id is distinct from v_claim2.event_id then
-    raise exception 'Expected the second event to remain available for retry tests';
-  end if;
+  -- The second event is already leased by v_claim2. Use that live lease
+  -- directly for the retry path instead of incorrectly trying to claim it
+  -- a second time while its lease is still active.
+  v_retry := v_claim2;
 
   v_result := public.retry_generation_outbox_event(
     v_retry.outbox_id,v_retry.lease_token,'temporary_provider_error',10
