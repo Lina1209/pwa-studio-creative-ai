@@ -64,11 +64,16 @@ class SupabasePrivateStorageWriter:
             response = client.post(url, content=chunks, headers=headers)
             response.raise_for_status()
 
-    def delete(self, *, bucket: str, object_path: str) -> None:
+    def delete_status(self, *, bucket: str, object_path: str) -> int:
+        """Delete exactly one validated object and return status without response body."""
         path = _validated_path(bucket, object_path)
         from urllib.parse import quote
         url = f"{self._base_url()}/storage/v1/object/{BUCKET}/{quote(path, safe='/')}"
         with httpx.Client(timeout=httpx.Timeout(20.0, connect=5.0), follow_redirects=False) as client:
             response = client.delete(url, headers=_headers(self._settings))
-            if response.status_code not in (200, 204, 404):
-                response.raise_for_status()
+            return response.status_code
+
+    def delete(self, *, bucket: str, object_path: str) -> None:
+        status = self.delete_status(bucket=bucket, object_path=object_path)
+        if status not in (200, 204, 404):
+            raise RuntimeError("private_media_delete_failed")
