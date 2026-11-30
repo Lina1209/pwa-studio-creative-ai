@@ -15,7 +15,7 @@ CREATE TABLE media_delete_test.lifecycle (
     asset_id uuid PRIMARY KEY,
     owner_id uuid NOT NULL,
     state text NOT NULL CHECK (state IN ('pending_storage_delete','completed','dead_letter')),
-    requested_at timestamptz NOT NULL DEFAULT now(),
+    requested_at timestamptz NOT NULL DEFAULT now(),\n    UNIQUE (asset_id, owner_id),
     FOREIGN KEY (asset_id, owner_id)
       REFERENCES media_delete_test.assets(id, owner_id)
 );
