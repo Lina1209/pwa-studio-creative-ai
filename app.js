@@ -60,6 +60,7 @@
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
     }
     authSession = session;
+    if (nextUserId && $("#view-generations")?.classList.contains("active")) setTimeout(() => loadGenerationHistory(false), 0);
     if (nextUserId !== generationOwnerId) {
       generationOwnerId = nextUserId;
       generationRows = []; generationOffset = 0; generationRequestVersion += 1; generationBusy = false;
