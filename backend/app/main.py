@@ -212,6 +212,7 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
         settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
         image_size=payload.image_size, quote_id=payload.quote_id, quote_nonce=payload.quote_nonce,
         reference_image_base64=payload.reference_image_base64, reference_image_mime=payload.reference_image_mime,
+        version_group_id=payload.version_group_id,
     )
 
 
