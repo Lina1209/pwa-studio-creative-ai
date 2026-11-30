@@ -164,8 +164,12 @@ $guard$;
 revoke all on function public.guard_generated_media_cleanup_path()
   from public,anon,authenticated;
 
-create trigger media_assets_guard_generated_cleanup_path
-before insert or update of owner_id,storage_path on public.media_assets
+create trigger media_assets_guard_generated_cleanup_path_insert
+before insert on public.media_assets
+for each row execute function public.guard_generated_media_cleanup_path();
+
+create trigger media_assets_guard_generated_cleanup_path_update
+before update of owner_id,storage_path on public.media_assets
 for each row execute function public.guard_generated_media_cleanup_path();
 create function public.commit_generation_media_asset(
   p_job_id uuid,
