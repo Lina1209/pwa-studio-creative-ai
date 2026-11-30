@@ -3,6 +3,7 @@ import logging
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
@@ -26,6 +27,8 @@ app = FastAPI(
     description="Private API for PWA Studio — Creative AI.",
     version="0.3.0",
 )
+
+app.add_middleware(UploadBodyLimitMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
