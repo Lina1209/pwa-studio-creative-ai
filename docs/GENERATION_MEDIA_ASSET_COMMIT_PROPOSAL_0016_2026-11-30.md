@@ -19,7 +19,7 @@ The migration preflight requires the confirmed legacy `media_assets` columns and
 - `storage_path text NULL`
 - `metadata jsonb NOT NULL`
 
-It does not add assumed generator-specific columns to `media_assets`. The association is stored in allowlisted metadata and protected by a partial unique index on `metadata->>'generation_job_id'` for generation-sourced rows. Existing duplicate generation associations fail preflight instead of being silently reconciled.
+It does not add assumed generator-specific columns to `media_assets`. The descriptive association is stored in allowlisted metadata, but metadata is not trusted as the canonical job receipt because authenticated owners can write their own legacy `media_assets` rows. The canonical association is stored separately in `public.generation_media_asset_commits`, a private RLS-enabled table with no `anon`/`authenticated` grants and service-role-only access. Its primary key on `job_id`, unique `asset_id`, and unique object path enforce one canonical receipt per job. The commit RPC locks the job and atomically inserts both the media row and private mapping.
 
 ## Atomic commit RPC
 
@@ -31,7 +31,8 @@ It does not add assumed generator-specific columns to `media_assets`. The associ
 4. Enforces the supported MIME-to-extension mapping, exact server-generated display filename, owner-prefixed random object path, SHA-256 format, and 50 MiB size cap.
 5. Inserts only legacy media columns and a small allowlisted metadata object.
 6. Sets `result_asset_id`, transitions the job to `succeeded`, stamps completion, and clears the worker lease in the same transaction.
-7. Returns the safe asset row and whether it was newly created.
+7. Inserts a private canonical mapping containing the job, asset, owner/project, attempt, exact object path, MIME, size and checksum; this is the authoritative idempotency record.
+8. Returns the safe asset row and whether it was newly created.
 
 If the response is lost after commit, the job row already contains the canonical result asset ID and is terminal. A stale worker cannot repeat the commit because its lease was consumed. The backend must expose a separately owner-scoped job receipt/status read before production activation; it must not retry the Storage upload blindly.
 
