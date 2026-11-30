@@ -146,3 +146,7 @@ A focused read of the candidate finance service, API routes, database RPCs, and 
 5. Therefore the first implementation milestone must remain **image-only**, after the canonical media contract, real provider adapter, private Storage adapter, separately deployed worker, and mocked-provider/recovery tests are complete. Video, music and speech must remain visibly unavailable until each has its own worker implementation and end-to-end acceptance tests.
 
 This is a static code review of the candidate branch. It does not authorize enabling flags, configuring a paid provider, making a provider call, or deploying a worker. Production remains unchanged.
+
+
+## Unified media-library design follow-up
+A new docs-only design artifact has been added: `docs/UNIFIED_PRIVATE_MEDIA_LIBRARY_DESIGN_2026-11-30.md` (commit `1e1c3248c809650d7bacee9e33f6658f41d1e0d6`). It defines one canonical asset identity, legacy-field dual-write/backfill strategy, private Storage rules, same-owner relationship invariants, per-asset capability grants, safe public serializers, API contracts, deletion/retention states, and staged rollout/acceptance tests. It explicitly does not add or execute SQL, change live grants, expose public sharing, or alter production. The key immediate gate remains schema reconciliation against the actual live `media_assets` shape before any candidate media route can be integrated.
