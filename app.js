@@ -276,6 +276,7 @@ const movieHistoryStyle = document.createElement("style");
     clearMediaPreviewUrls();
     mediaItems = [];
     mediaOffset = 0;
+    mediaBusy = false;
     const grid = $("#mediaLibraryGrid");
     if (grid) {
       grid.replaceChildren();
@@ -451,10 +452,12 @@ const movieHistoryStyle = document.createElement("style");
     if (file.size > 50 * 1024 * 1024) { mediaStatus("Файл больше 50 МБ. Выберите файл меньшего размера."); event.target.value = ""; return; }
     const form = new FormData(); form.append("file", file, file.name);
     const input = event.target; input.disabled = true;
+    const uploadUserId = authSession?.user?.id, uploadVersion = authContextVersion;
     mediaStatus("Загружаем «" + file.name + "»…");
     try {
       const response = await mediaApiRequest("/api/media/upload", { method: "POST", body: form });
       const saved = await response.json();
+      if (uploadVersion !== authContextVersion || authSession?.user?.id !== uploadUserId) return;
       mediaItems = [saved, ...mediaItems.filter(item => item.id !== saved.id)];
       mediaOffset = Math.max(mediaOffset, mediaItems.length);
       renderMediaLibrary();
