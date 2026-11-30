@@ -123,8 +123,19 @@ begin
      and event_type = 'reservation';
 
   if found then
+    -- An operation ID may only replay the exact same quote. Reusing it with a
+    -- different quote must never silently return a different quote snapshot.
+    if existing.metadata->>'quote_id' is distinct from p_quote_id::text then
+      raise exception 'operation id already belongs to a different quote'
+        using errcode = '23505';
+    end if;
+
     select * into q from public.generation_quotes
      where id = p_quote_id and owner_id = p_owner_id;
+    if not found then
+      raise exception 'reserved quote record not found' using errcode = 'P0002';
+    end if;
+
     return jsonb_build_object(
       'reserved', true,
       'idempotent_replay', true,
