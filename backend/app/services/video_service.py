@@ -12,6 +12,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.media_asset_compat import legacy_media_asset_fields
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.video_provider import (
@@ -237,9 +238,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         asset_id = str(uuid4())
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": str(job_id),
-            # Keep compatibility with the existing required legacy columns.
-            "file_name": object_path.rsplit("/", 1)[-1],
-            "file_type": video.mime_type, "storage_path": object_path,
+            **legacy_media_asset_fields(object_path, video.mime_type),
             "kind": "video", "bucket_id": "studio-media", "object_path": object_path,
             "mime_type": video.mime_type, "file_size_bytes": len(video.content),
             "duration_seconds": settings_data.get("duration_seconds"),
