@@ -275,9 +275,18 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
             "id": str(JOB), "user_id": str(OWNER), "project_id": str(PROJECT),
             "status": "succeeded", "attempt_count": 2, "result_asset_id": str(ASSET),
         }
+        mapping = {
+            "job_id": str(JOB), "asset_id": str(ASSET),
+            "owner_id": str(OWNER), "project_id": str(PROJECT),
+            "job_attempt": 2, "file_name": f"generated-{str(JOB)[:8]}.png",
+            "file_type": "image/png", "size_bytes": 128,
+            "sha256": SHA, "category": "image", "schema_version": 1,
+        }
         media = _asset_row()[0]
         media["id"] = media.pop("asset_id")
-        client.request.side_effect = [_response([job]), _response([media])]
+        client.request.side_effect = [
+            _response([job]), _response([mapping]), _response([media])
+        ]
         factory.return_value = client
 
         asset = self.repo.get_committed_asset(JOB, 2, LEASE)
@@ -287,12 +296,12 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
         self.assertEqual(asset.owner_id, OWNER)
         self.assertEqual(asset.project_id, PROJECT)
         self.assertTrue(asset.reused_existing)
-        self.assertEqual(client.request.call_count, 2)
-        self.assertEqual(
-            client.request.call_args_list[1].kwargs["params"]["owner_id"],
-            f"eq.{OWNER}",
-        )
-        self.assertNotIn("storage_path", client.request.call_args_list[1].kwargs["params"]["select"])
+        self.assertEqual(client.request.call_count, 3)
+        self.assertTrue(client.request.call_args_list[1].args[1].endswith("/rest/v1/generation_media_asset_commits"))
+        self.assertEqual(client.request.call_args_list[1].kwargs["params"]["job_id"], f"eq.{JOB}")
+        self.assertEqual(client.request.call_args_list[1].kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(client.request.call_args_list[2].kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertNotIn("storage_path", client.request.call_args_list[2].kwargs["params"]["select"])
 
     @patch("app.services.generation_media_repository.httpx.Client")
     def test_lost_response_reconciliation_returns_none_for_nonmatching_attempt(self, factory):
@@ -318,13 +327,40 @@ class GenerationMediaRepositoryTests(unittest.TestCase):
             "id": str(JOB), "user_id": str(OWNER), "project_id": str(PROJECT),
             "status": "succeeded", "attempt_count": 2, "result_asset_id": str(ASSET),
         }
+        mapping = {
+            "job_id": str(JOB), "asset_id": str(ASSET),
+            "owner_id": str(OWNER), "project_id": str(PROJECT),
+            "job_attempt": 2, "file_name": f"generated-{str(JOB)[:8]}.png",
+            "file_type": "image/png", "size_bytes": 128,
+            "sha256": SHA, "category": "image", "schema_version": 1,
+        }
         foreign = _asset_row(owner=UUID("77777777-7777-4777-8777-777777777777"))[0]
         foreign["id"] = foreign.pop("asset_id")
-        client.request.side_effect = [_response([job]), _response([foreign])]
+        client.request.side_effect = [_response([job]), _response([mapping]), _response([foreign])]
         factory.return_value = client
 
         with self.assertRaises(GenerationMediaRepositoryError):
             self.repo.get_committed_asset(JOB, 2, LEASE)
+
+    @patch("app.services.generation_media_repository.httpx.Client")
+    def test_lost_response_reconciliation_rejects_missing_private_mapping_even_if_metadata_looks_canonical(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        job = {
+            "id": str(JOB), "user_id": str(OWNER), "project_id": str(PROJECT),
+            "status": "succeeded", "attempt_count": 2, "result_asset_id": str(ASSET),
+        }
+        # A user-writable media row can carry convincing generation metadata,
+        # but without the private server-only mapping it is not a valid receipt.
+        client.request.side_effect = [_response([job]), _response([])]
+        factory.return_value = client
+
+        with self.assertRaises(GenerationMediaRepositoryError) as caught:
+            self.repo.get_committed_asset(JOB, 2, LEASE)
+        self.assertEqual(str(caught.exception), "generation_media_canonical_mapping_missing")
+        self.assertEqual(client.request.call_count, 2)
+        self.assertTrue(client.request.call_args_list[1].args[1].endswith("/rest/v1/generation_media_asset_commits"))
 
     @patch("app.services.generation_media_repository.httpx.Client")
     def test_orphan_cleanup_is_enqueued_with_exact_owner_path_and_safe_reason(self, factory):
