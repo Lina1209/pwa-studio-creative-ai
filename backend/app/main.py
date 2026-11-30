@@ -1,7 +1,7 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -15,6 +15,7 @@ from app.services.notification_service import list_notifications, mark_notificat
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.generation_job_status_service import get_generation_job_status
+from app.services.generation_job_history_service import list_generation_jobs
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -68,6 +69,16 @@ def auth_me(user: StudioUser = Depends(get_current_user)):
 @app.get(f"{settings.api_prefix}/admin/me")
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
+
+
+@app.get(f"{settings.api_prefix}/generation/jobs")
+def generation_job_history(
+    limit: int = Query(20, ge=1, le=50),
+    offset: int = Query(0, ge=0, le=10000),
+    user: StudioUser = Depends(get_current_user),
+):
+    """Return a bounded history page for the verified caller only."""
+    return list_generation_jobs(settings, user.user_id, limit, offset)
 
 
 @app.get(f"{settings.api_prefix}/generation/jobs/{'{'}job_id{'}'}")
