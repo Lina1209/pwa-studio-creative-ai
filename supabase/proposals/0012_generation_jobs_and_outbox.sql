@@ -14,6 +14,7 @@ do $$
 declare
   v_projects regclass := to_regclass('public.projects');
   v_id_type text;
+  v_id_nullable text;
   v_owner_type text;
   v_owner_nullable text;
 begin
@@ -22,20 +23,31 @@ begin
   end if;
 
   select data_type, is_nullable
-    into v_id_type, v_owner_nullable
+    into v_id_type, v_id_nullable
   from information_schema.columns
   where table_schema='public' and table_name='projects' and column_name='id';
 
-  select data_type
-    into v_owner_type
+  select data_type, is_nullable
+    into v_owner_type, v_owner_nullable
   from information_schema.columns
   where table_schema='public' and table_name='projects' and column_name='owner_id';
 
   if v_id_type is distinct from 'uuid'
+     or v_id_nullable is distinct from 'NO'
      or v_owner_type is distinct from 'uuid'
-     or v_owner_nullable is distinct from 'NO' then
-    raise exception 'Expected public.projects(id uuid primary key, owner_id uuid NOT NULL); found id %, owner_id %, nullable %',
-      v_id_type, v_owner_type, v_owner_nullable;
+     or v_owner_nullable is distinct from 'NO'
+     or not exists (
+       select 1
+       from pg_constraint
+       where conrelid=v_projects
+         and contype='p'
+         and conkey=array[
+           (select attnum from pg_attribute
+            where attrelid=v_projects and attname='id' and not attisdropped)
+         ]::smallint[]
+     ) then
+    raise exception 'Expected public.projects(id uuid PRIMARY KEY, owner_id uuid NOT NULL); found id type %, id nullable %, owner_id type %, owner_id nullable %',
+      v_id_type, v_id_nullable, v_owner_type, v_owner_nullable;
   end if;
 
   if to_regclass('public.generation_jobs') is not null
