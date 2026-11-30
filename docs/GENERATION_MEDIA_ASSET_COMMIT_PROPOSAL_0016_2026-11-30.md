@@ -42,6 +42,27 @@ The unique media metadata index and unique job result reference add database-lev
 
 `generation_media_cleanup_jobs` stores exact owner-prefixed object paths when immediate Storage compensation fails. `enqueue_generation_media_cleanup` validates the fixed generated-path format, owner binding and safe reason code, and is idempotent per object path. It refuses to enqueue a path already referenced by a canonical media row. The table and function are service-role-only.
 
+### Cleanup path tombstone and race fence
+
+A queued cleanup path is now a permanent tombstone: it is never reusable, even
+after the Storage delete completes. Proposal 0016 installs a narrowly scoped
+`BEFORE INSERT OR UPDATE OF owner_id, storage_path` trigger on the legacy
+`media_assets` table. For generated object paths, the trigger validates that
+the path is bound to the row owner, acquires the same transaction-scoped
+advisory lock used by the cleanup enqueue RPC, and rejects any path already
+present in the private cleanup queue (regardless of queue status).
+
+The enqueue RPC acquires that advisory lock before checking `media_assets`
+and inserting the tombstone. Therefore concurrent enqueue versus legacy
+direct insert/update is serialized: either the media reference wins and
+enqueue refuses, or the tombstone wins and the media write refuses. The
+worker's final owner-scoped reference check remains defense in depth; the
+tombstone closes the gap while external Storage deletion is in flight.
+
+This deliberately prevents object-key reuse rather than trying to hold a
+database transaction open across an external Storage request. Advisory hash
+collisions can only serialize unrelated paths; they cannot weaken the fence.
+
 This proposal intentionally does not add the cleanup worker/claim lease protocol. Until that worker is implemented, the queue records orphans durably but does not delete them automatically.
 
 ## Tests
