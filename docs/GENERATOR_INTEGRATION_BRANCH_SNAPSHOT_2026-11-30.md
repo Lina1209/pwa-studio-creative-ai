@@ -123,9 +123,9 @@ The current-main integration branch now contains:
 The test baseline is deliberately limited to existing main-branch behavior. It does not test generation yet and makes no network, provider, database or Storage calls.
 
 Draft PR #52: https://github.com/Lina1209/pwa-studio-creative-ai/pull/52
-Latest observed head: `fa9a03253bb3d16d2fbc47e5bcab0b5559c57761`.
+Latest branch head after a documentation-only refresh: `57782c71a55605d02c34339c6bddc3ae47b2be0c`.
 Latest observed base: current main `32a74906dcf02e7ee58c132481148c416cc8018c`.
-Latest compare after documentation refresh: 6 commits ahead, 0 behind, exactly 3 files changed. PR remains draft and GitHub currently reports it mergeable. GitHub Actions completed successfully on this exact head: `Backend contract tests` run `46374160954` and `Проверка Кати` run `46374160986`. Backend job completed dependency installation, `compileall`, and all `unittest` contract tests successfully. This verifies only the added baseline tests and current backend syntax; it does not verify any generation provider, live database, Storage, billing or migrations.
+Latest compare after documentation refresh: 6 commits ahead, 0 behind, exactly 3 files changed. PR remains draft and GitHub currently reports it mergeable. GitHub Actions completed successfully on the immediately preceding code head `fa9a03253bb3d16d2fbc47e5bcab0b5559c57761`; the subsequent `57782c71a55605d02c34339c6bddc3ae47b2be0c` commit changed only this documentation file. Passing runs: `Backend contract tests` `46374160954` and `Проверка Кати` `46374160986`. Backend job completed dependency installation, `compileall`, and all `unittest` contract tests successfully. This verifies only the added baseline tests and current backend syntax; it does not verify any generation provider, live database, Storage, billing or migrations.
 
 ## Updated current status
 
