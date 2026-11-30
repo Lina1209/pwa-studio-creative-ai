@@ -6,7 +6,7 @@ The database implementation must preserve these transitions transactionally.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 
 from app.services.media_deletion_policy import (
@@ -116,7 +116,7 @@ def claim_deletion_event(
         state=DeletionEventState.PROCESSING,
         attempt_count=event.attempt_count + 1,
         lease_token=lease_token,
-        lease_expires_at=now.replace() + __import__("datetime").timedelta(seconds=lease_seconds),
+        lease_expires_at=now + timedelta(seconds=lease_seconds),
         lease_generation=event.lease_generation + 1,
     )
 
