@@ -159,3 +159,14 @@ A new docs-only design artifact has been added: `docs/UNIFIED_PRIVATE_MEDIA_LIBR
 - Candidate route registration has generation/job endpoints but no general media-asset CRUD/list, favorites, collections, versions, sharing, or per-asset permissions.
 - Next safe slice: owner-scoped, read-only, cursor-paginated asset listing and preview contract against the verified legacy live schema; defer upload, sharing, browser Storage writes, and generator-to-gallery integration until the schema and worker/storage lifecycle are verified.
 - Read-only inspection and documentation only; no app code, DB, Storage, grants, provider settings, or deployment changed.
+
+
+## Generator storage persistence and recovery audit (2026-11-30)
+- Added `docs/GENERATOR_STORAGE_PERSISTENCE_AND_RECOVERY_AUDIT_2026-11-30.md` (commit `b516519880794e416996ea56f61107941e95a1d4`).
+- The candidate image/video/music/speech services write normalized `media_assets` fields absent from the verified live table and call `generation_jobs`, which has not been found in the live schema.
+- PR #54's compatibility helper populates legacy `file_name`, `file_type`, and `storage_path`, but its call sites still send missing normalized columns; it is partial, not complete compatibility.
+- Video completion is driven by the user's status-poll request; no separate durable worker/reconciler is wired. Image/music/speech provider calls run synchronously in HTTP requests.
+- Quote IDs are deterministic prompt/settings hashes with read-before-create replay checks, not expiring atomic one-time reservations. Concurrent requests can race; repeated identical prompts can be blocked indefinitely.
+- Private bucket, server-side service-role use, owner-derived object paths, and one-hour signed URLs are positive foundations, but lifecycle cleanup is best-effort and file signatures/metadata stripping/cost settlement remain incomplete.
+- Recommendation: do not merge generator routes or apply their migrations to production. First reconcile schema, then implement atomic signed quote/credit admission and a durable image-only worker with recovery and mocked-provider tests.
+- Documentation-only; no provider calls, Storage writes, database changes, grants, secrets, or deployments.
