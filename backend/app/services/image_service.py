@@ -227,6 +227,42 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             raise HTTPException(status_code=502, detail="Не удалось загрузить или зарегистрировать изображение.") from exc
         raise HTTPException(status_code=502, detail="Не удалось завершить генерацию изображения.") from exc
 
+
+def get_owned_image_reference(settings: Settings, owner_id: str, asset_id: str) -> tuple[bytes, str]:
+    """Stream one private image through the authenticated API, avoiding browser Storage CORS."""
+    rows = _rest(settings, "GET", "media_assets", params={
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "bucket_id": "eq.studio-media",
+        "select": "object_path,mime_type,file_size_bytes", "limit": "1",
+    }) or []
+    if not rows:
+        raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
+    row = rows[0]
+    object_path = row.get("object_path")
+    mime_type = row.get("mime_type")
+    if (not isinstance(object_path, str) or not object_path.startswith(f"{owner_id}/images/")
+            or mime_type not in REFERENCE_IMAGE_MIME_TYPES):
+        raise HTTPException(status_code=404, detail="Эталонное изображение недоступно.")
+    expected_size = row.get("file_size_bytes")
+    if isinstance(expected_size, int) and expected_size > REFERENCE_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Эталонное изображение превышает 5 МБ.")
+    url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
+    try:
+        with httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            response = client.get(url, headers=_headers(settings, mime_type))
+            response.raise_for_status()
+            content = response.content
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise HTTPException(status_code=404, detail="Файл эталона не найден в хранилище.") from exc
+        raise HTTPException(status_code=502, detail="Не удалось получить эталон из личного хранилища.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Личное хранилище временно недоступно.") from exc
+    if not content or len(content) > REFERENCE_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Эталонное изображение должно быть не больше 5 МБ.")
+    return content, mime_type
+
+
 def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> list[dict]:
     """Return only the caller's image metadata with short-lived private playback URLs."""
     rows = _rest(settings, "GET", "media_assets", params={
