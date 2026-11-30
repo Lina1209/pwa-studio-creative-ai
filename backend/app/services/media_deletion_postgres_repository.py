@@ -48,8 +48,8 @@ class PostgresMediaDeletionRepository:
                         state = 'processing' AND lease_expires_at <= %s
                     )
                     ORDER BY available_at, id
-                    FOR UPDATE SKIP LOCKED
                     LIMIT %s
+                    FOR UPDATE SKIP LOCKED
                     """,
                     (now, now, batch_size),
                 ).fetchall()
