@@ -42,6 +42,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <button class="nav-item" data-view="editor"><span>▤</span> Видеоредактор</button>
         <button class="nav-item" data-view="prompts"><span>⌘</span> Prompt Studio <i>NEW</i></button>
         <button class="nav-item" data-view="library"><span>▧</span> Медиатека</button>
+        <button class="nav-item" data-view="generations"><span>◷</span> Мои генерации</button>
         <button class="nav-item" data-view="account"><span>♙</span> Личный кабинет</button>
         <button class="nav-item guest-space-nav" data-view="guestspace" id="guestSpaceNav" hidden><span>✧</span> Гостевое пространство</button>
       </nav>
@@ -261,6 +262,20 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <div class="guest-projects-head"><div><div class="eyebrow">YOUR TEMPORARY PROJECTS</div><h2>Мои гостевые фильмы</h2></div><span class="guest-project-count" id="guestProjectCount">0 проектов</span></div>
         <div class="guest-project-list" id="guestProjectList"><div class="movie-empty"><span>✧</span><b>Пока здесь пусто</b><small>Создайте фильм в Миникиностудии — он появится в этом пространстве.</small></div></div>
         <div class="guest-space-footnote">Важно: сейчас гостевое хранение работает локально в браузере. Серверное временное хранилище и гарантированная очистка на сервере будут подключены отдельным этапом.</div>
+      </section>
+
+      <section class="view" id="view-generations">
+        <div class="page-heading"><div class="eyebrow">YOUR CREATION QUEUE · PRIVATE</div><h1>Мои <span class="gradient-text">генерации</span></h1><p>История ваших задач, состояние обработки и доступ к результатам, когда они будут готовы.</p></div>
+        <section class="generation-summary panel">
+          <div><span class="eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</span><h2>Все ваши задачи — в одном месте</h2><p>Список виден только после входа в ваш аккаунт.</p></div>
+          <button class="secondary-button" id="generationRefresh" type="button">↻ Обновить</button>
+        </section>
+        <section class="generation-history-panel panel">
+          <div class="generation-toolbar"><div><h2>История задач</h2><p id="generationStatus" role="status" aria-live="polite">Войдите в аккаунт, чтобы открыть историю.</p></div><span class="generation-private-badge">🔒 Только вы</span></div>
+          <div id="generationList" class="generation-list" aria-live="polite"><div class="generation-empty">После подключения очереди здесь появятся ваши задачи.</div></div>
+          <div class="generation-pagination"><button class="secondary-button" id="generationLoadMore" type="button" hidden>Показать ещё</button></div>
+        </section>
+        <p class="generation-note">Пока отображается история и состояние задач. Создание генераций, списание кредитов и запуск провайдеров здесь не включены.</p>
       </section>
 
       <section class="view" id="view-account">
