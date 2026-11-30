@@ -1,0 +1,51 @@
+# Generator + Finance Integration Gate — 2026-11-30
+
+## Scope
+Read-only review of PR #2 (finance/reliability foundation), PR #26 (shared generator foundation), PR #31 (Gemini TTS correction), PR #39 (character library), PR #54 (legacy media compatibility), and PR #55 (audit). No production database, Render deployment, provider spend, payment, or merge action was performed.
+
+## Executive decision
+**Do not merge or deploy the generator stack yet.** PR #2 contains the strongest durable-generation and finance architecture, but its latest reviewed head has failing PostgreSQL integration CI. Generator PRs are stacked on unmerged branches and carry overlapping migration version numbers with PR #2 and with the existing main migration history. Live Supabase schema is not a clean target for either migration chain.
+
+## Current PR state observed
+| PR | Branch -> base | State | CI evidence | Gate |
+|---|---|---|---|---|
+| #2 | integration/clean-review -> main | open, draft; 273 changed files | Head 11abb23: two workflow runs failed; syntax/unit job passed, PostgreSQL integration failed | Blocked |
+| #26 | feature/studio-generators-foundation -> feature/kati-guest-chat-foundation | open, draft | No workflow run found for exact head bd608e0 in inspected Actions history | Blocked; parent dependency |
+| #31 | fix/gemini-tts-interactions-api -> feature/studio-generators-foundation | open, draft | No exact-head CI run found | Blocked; child of #26 |
+| #39 | feature/character-library-v1 -> feature/reuse-saved-image-as-reference | open, draft | No exact-head CI run found | Blocked; separate character schema |
+| #54 | fix/generator-media-legacy-compat -> feature/studio-generators-foundation | open, draft | Backend unit test run 46388539549 passed on exact head 6bd3f65 | Partial only; no live schema/Storage test |
+| #55 | design/atomic-generation-credit-reserve -> PR #54 branch | open, draft | No exact-head CI run found | Documentation/audit only |
+
+PR #2's changed-file count is 273 (not 161 as its description says); correct the description before review/merge. Its head has no successful status checks. Two Actions runs for the same SHA failed at the PostgreSQL integration step named "Verify private direct messaging isolation and idempotency". Earlier steps in that job passed; later migration/concurrency/payment tests were skipped after the failure. The syntax, Python compile, backend unit tests and manifest job passed. This means the finance branch is not validated end-to-end even though its unit suite passed.
+
+## Migration collisions and lineage hazards
+1. PR #2 brings a large migration sequence from 0002 through 0098. Its sequence includes 0005_cloud_projects_and_storage.sql, while live main already has a migration with that same name/number. The two trees must not be treated as a single linear migration history.
+2. PR #26 separately adds migrations 0015, 0016 and 0017 for quote idempotency. PR #2 uses those same numeric slots for terminal failure, hardened job idempotency and provider-operation journal work. Applying both chains by filename order would collide and may silently skip or misapply schema changes.
+3. Live production has no verified migration ledger and has schema objects whose origin is not proven. PR #2's migration assumptions therefore cannot be inferred from the fact that a few table names already exist.
+4. PR #39 creates studio_characters and studio_character_references; live uses characters. Its media service expects normalized media_assets fields absent from live. Do not create a second character model or apply this migration unchanged.
+5. PR #26 migration 0013 uses CREATE TABLE IF NOT EXISTS media_assets; because live already has a legacy table, that clause will not add the missing normalized columns. PR #54 adds the legacy required fields file_name, file_type, and storage_path, but it does not resolve the other absent normalized fields kind, bucket_id, object_path, and generation_job_id. PR #54 is a useful partial adapter, not a complete live-schema compatibility fix.
+6. PR #26's dependency on the Kati guest foundation and the #31/#54 children must be resolved as a deliberate stack, not by merging a child branch directly to main.
+
+## Recommended integration order
+**Phase 0 — Freeze and map.** Keep production on main. No migrations or provider calls. Export a schema-only snapshot from a disposable clone of the live PostgreSQL 17 schema and record every table, column, constraint, policy, grant, trigger, bucket and migration file hash.
+
+**Phase 1 — Stabilize finance foundation.** Fix the direct-messaging PostgreSQL integration failure in PR #2, rerun the complete CI suite on the exact new head, reconcile the 273-vs-161 file count, and replay the entire migration set from a clean PostgreSQL 17 database. Then replay against a sanitized clone of the live schema, checking for every existing-object conflict and RLS/grant regression. Review migrations in small thematic slices rather than one 273-file merge.
+
+**Phase 2 — Define one canonical media/character model.** Decide whether to extend live characters and media_assets or perform a controlled migration to a normalized model. Keep one character table and one media asset table. Include database-level owner-bound relations between project, scene, character and media. Ensure upload validation, private bucket, signed URL expiry and server-side authorization are covered by integration tests.
+
+**Phase 3 — Integrate image generation first.** Route image quote creation through the PR #2 signed, owner-bound pricing quote and atomic job/outbox/credit-hold path. A quote confirmation must be bound to owner, request hash, price version, expiry and maximum debit/provider cost. Worker must persist its provider-operation journal before submission, use stable idempotency, validate bytes/MIME/size, store privately and settle or release the hold exactly once. Do not allow browser writes to financial job state.
+
+**Phase 4 — Add video, then music and speech.** Each modality gets a provider adapter, durable worker lifecycle, quota and provider-cost reservation, cancellation/recovery, idempotency and private result storage. Speech/TTS fix (#31) is included only after exact-head tests and provider contract verification. Do not make paid live calls without a separately approved small test budget.
+
+**Phase 5 — Acceptance and controlled release.** Test two authenticated users and an unauthenticated guest; verify cross-owner project/scene/character/media access is denied; repeat identical requests and simulate timeouts, worker crashes, provider ambiguity, cancellation and Storage failure; prove no duplicate provider charge, duplicate credit debit or public media exposure. Only then consider a reviewed migration and a separate deployment approval.
+
+## Required CI and acceptance gates
+- PR #2: all 99 migration files in its candidate chain apply from a clean database; all integration tests complete; concurrency tests pass; PostgreSQL version matches production (17), not only CI's PostgreSQL 16 service.
+- PR #26/#31/#39/#54: exact-head CI, frontend syntax, backend tests, migration tests, RLS/ownership tests and contract tests.
+- Live-schema clone: zero destructive changes; no accidental parallel tables; no IF NOT EXISTS false-positive where columns are still missing.
+- Generator flow: quote -> explicit confirmation -> atomic reservation -> durable worker -> provider journal -> private Storage -> final settlement.
+- Privacy: private-by-default media; explicit per-asset sharing; prompt hidden by default; no signed URLs in logs, analytics, public metadata or long-lived browser storage.
+- Finance: customer credits and provider USD cost are separate; no charge above consented maximum; idempotent settlement/refund; no client-side mutation of wallet, hold, ledger or provider cost.
+
+## Status of this audit
+This document records repository and CI evidence only. It does not certify a real provider request, deployed worker, live Storage roundtrip, payment checkout, or production migration. Production remains unchanged.
