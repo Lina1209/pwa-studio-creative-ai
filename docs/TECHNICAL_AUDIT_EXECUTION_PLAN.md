@@ -224,3 +224,65 @@ Additional overlap in functionality:
 8. Run full backend/frontend CI, then staging-only tests for real provider calls, real private Storage roundtrip, cross-user isolation and accounting reconciliation.
 
 No production migration, deployment, billing, secret change or media deletion was performed during this review.
+
+
+## 9. Audio, music, speech and video deep audit — 2026-11-30
+
+Scope: read-only inspection of the generator branch `feature/studio-generators-foundation` (PR #26), including frontend wiring, provider adapters, service lifecycle and unit tests. This is not evidence that the branch is deployed or that real Google/Supabase calls succeeded.
+
+### What exists in code
+
+- **Music:** UI in `index.html` + handlers in `app.js`; Lyria adapter in `music_provider.py`; quote/storage service in `music_service.py`. Two model choices are represented: a full composition (~2 minutes) and a short clip (30 seconds). User confirms provider charge before the request. Output is intended to be stored in private `studio-media` and registered in `media_assets`.
+- **Speech/TTS:** UI in `index.html` + handlers in `app.js`; Gemini TTS adapter and WAV persistence service. Voice, language and delivery style are selectable; quote returns a range; user confirms before generation.
+- **Video:** UI in `index.html` + handlers in `app.js`; Gemini background interaction adapter; image-to-video accepts an inline reference image; status is polled from the browser; completed MP4 is stored in private media and registered.
+- **Local audio tools:** `audio-lab.js` records microphone audio for local preview, previews selected audio files, offers browser speech dictation for text, transforms supplied transcript through `PWAStudioAudioBridge`, and mixes up to three local tracks (voice/music/effects) into a WAV export. The mixer does not upload source tracks.
+- **Not implemented in the inspected audio-lab path:** upload-to-server transcription, analysis of the uploaded audio itself, sound-effects generation/library playback, persistent multitrack project/timeline, cloud mix save, or direct provider-backed processing of a selected recording. The Audio → Story panel explicitly warns that file transcription and audio analysis are not connected.
+
+### Confirmed risks and required fixes
+
+| ID | Severity | Finding | Evidence | Required remediation |
+|---|---|---|---|---|
+| AUD-01 | P1 | Music and speech provider calls execute synchronously inside API request handlers; Lyria client timeout is 300 seconds and TTS is also request-bound | `music_service.py`, `speech_service.py`, provider adapters, route handlers in `main.py` | Move provider execution and media collection to durable worker/outbox jobs; return job ID quickly; survive Render sleep/restarts and browser closure |
+| AUD-02 | P1 | Quote replay and per-user rate-limit checks are read-then-write sequences, not atomic reservations | Music/speech/video services query `generation_jobs` for used quote and recent count before inserting a job | Replace with one database RPC/transaction: unique owner+quote/idempotency constraint, atomic quota reservation, job/outbox insertion; concurrency test two simultaneous requests |
+| AUD-03 | P1 | Music records the estimated flat price as `actual_cost_usd`; speech does not persist a verified actual cost; provider usage/billing reconciliation is absent | Music service writes quote price to actual cost; speech sets only estimated max; tests mock provider | Store provider usage when available; distinguish estimated, observed and invoiced cost; do not label an estimate as actual; reconcile provider invoice later |
+| AUD-04 | P1 | If provider generation succeeds but media persistence fails, music/speech/video generally mark job failed and attempt cleanup; this can hide a provider charge or ambiguous outcome | Exception handlers in three services | Add `reconciliation_required` state and preserve provider operation/usage evidence; never auto-refund or tell user “not charged” when provider outcome is ambiguous |
+| VID-01 | P1 | Video completion/persistence is driven by user polling; there is no independent worker to finish the job if the user closes the page | `check_video_generation` fetches provider status and stores MP4 when the status endpoint is called | Worker must poll provider, collect, validate, store and settle independently; browser polling should only read normalized job status |
+| VID-02 | P1 | Video estimate uses a fixed per-second amount and an approximate reference-image add-on; final cost is computed from usage only if the provider returns video token usage | `estimate_video`, `check_video_generation` | Confirm model-specific current pricing and usage schema against official billing; preserve a cost-unknown flag when usage is missing; don't silently treat quote as invoice |
+| AUD-05 | P2 | TTS estimate is approximate (words/sec and chars/4) and has a hard-coded price validity date; only English/Russian are offered in UI although the service accepts a language code | `speech_service.py`, `index.html` | Mark quote as range/estimate; verify model names and current rates; expose only tested languages/voices; keep pricing version and source timestamp |
+| AUD-06 | P2 | Music model pricing is hard-coded at $0.08/$0.04 and date-stamped; no live price/usage check is present | `music_service.py` | Verify exact model availability and pricing from official Google docs/billing before enabling; version pricing and disable on expiry |
+| AUD-07 | P2 | UI says “server configuration ready” when boolean configuration checks pass; it does not mean provider is reachable, has quota, or Storage upload works | `generation_service.py` capability flags and generator quote responses | Separate configured, authenticated, reachable, quota-available, storage-tested and enabled states; show last-check timestamp and explicit unknown state |
+| AUD-08 | P2 | Local audio mixer starts all tracks at time zero and exports a flat 16-bit PCM WAV; no track offsets, project save, cloud asset registration or editing timeline | `audio-lab.js` OfflineAudioContext mixer | Keep it as a useful local quick mixer, but label it accurately; later add timeline/offset/fades/trim/normalization and optional project save |
+| AUD-09 | P2 | Uploaded audio preview is local-only; browser dictation is not transcription of the selected file and may depend on browser/network support | `audio-lab.js` Audio → Story panel | Clarify labels and keep local privacy promise; add explicit opt-in server transcription only after file validation, quote, consent, secure upload and deletion/retention rules |
+| AUD-10 | P2 | Music UI currently exposes a small set of styles and two output lengths; no separate lyric editor, vocal/instrumental switch, vocal type, tempo, instrument controls or two-variant workflow | `index.html` music form and `app.js` payload | Expand product controls only after confirming provider API supports them; preserve free-form prompt as primary control; don't imply unsupported controls |
+| VID-03 | P2 | Browser polls at most 36 times and then stops automatic polling; user must return and manually check | `app.js` `pollVideoJob` | Replace with durable server worker and a refreshable job list; do not rely on a foreground tab |
+| AUD-11 | P2 | Media records store prompts/transcripts in metadata; retention, user deletion/export and sensitive voice consent policy need explicit product treatment | Music/speech `media_assets.metadata` payloads | Define privacy notice, retention and deletion semantics; do not retain raw recordings unless necessary and disclosed |
+
+### Test quality assessment
+
+The inspected music, speech and video tests use mocked HTTP clients and mocked `_rest` calls. They verify request shape, parsing, basic quote changes, paid-tier gating, quote replay rejection in a sequential case and rate-limit behavior in a sequential case. They do **not** prove:
+- real Google model access or billing tier;
+- real audio/video output compatibility, duration, codec or media signatures;
+- real Supabase private bucket upload, signed URL, RLS or cross-user isolation;
+- concurrent quote replay/rate-limit protection;
+- worker restart/retry/reconciliation;
+- Render request duration or background execution reliability;
+- actual provider invoice reconciliation.
+
+### Practical product status
+
+- Local recording/preview and local WAV mix: implemented on the generator branch, not proven deployed.
+- Browser dictation: implemented where browser supports SpeechRecognition; it is not audio-file transcription.
+- Text-to-speech and Lyria music: provider adapters and UI exist on the generator branch, but require real paid-tier/model/storage smoke tests before public enablement.
+- Video generation: asynchronous provider interaction and user-triggered polling exist on the branch; autonomous background completion and full film rendering do not.
+- Mini Cinema: scene cards/handoff remain prompts/work orders; no verified end-to-end multi-scene render, audio sync, stitching, final MP4 export or resumable render queue was found in this pass.
+
+### Next engineering actions
+
+1. Introduce a single durable worker lifecycle shared by music, speech and video; keep provider adapters pure and separate.
+2. Implement atomic quote/idempotency/quota admission and a canonical ledger before any public paid launch.
+3. Add `reconciliation_required` and provider-usage evidence; distinguish estimates from actual/invoiced cost.
+4. Add real staging tests using a dedicated test provider project and isolated private Storage bucket; never use production user media for tests.
+5. Verify official current model names, API availability, pricing, usage payloads, allowed voices/languages and output codecs before marking each capability enabled.
+6. Upgrade audio-lab UX honestly: local preview/mix now; transcription, generated effects and timeline editing as separate clearly-labelled future capabilities.
+
+No provider request, payment, production Storage operation, database migration, deployment or user-media deletion was performed in this audit.
