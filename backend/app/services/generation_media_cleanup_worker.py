@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from typing import Callable, Protocol, Sequence
 from uuid import UUID
+
+import httpx
 
 from app.services.generation_private_storage import BUCKET, _validated_path
 
@@ -143,7 +144,7 @@ def run_generation_cleanup_batch(
                 "cleanup_owner_path_mismatch",
             } else "cleanup_validation_failed"
             retryable = False
-        except (TimeoutError, ConnectionError, OSError):
+        except (TimeoutError, ConnectionError, OSError, httpx.TimeoutException, httpx.NetworkError):
             error_code = "storage_transport_failure"
             retryable = True
             delay = retry_delay_factory(claim.attempt_count)
