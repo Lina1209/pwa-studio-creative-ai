@@ -146,7 +146,7 @@ declare
   v_created boolean := false;
 begin
   if p_job_id is null or p_attempt is null or p_attempt not between 1 and 8
-     or p_lease_token is null
+     or p_lease_token is null or p_object_path is null or p_file_name is null or p_file_type is null
      or p_size_bytes is null or p_size_bytes not between 1 and 52428800
      or p_sha256 is null or p_sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'Invalid generated media commit parameters' using errcode='22023';
@@ -258,7 +258,7 @@ as $$
 declare
   v_id uuid;
 begin
-  if p_owner_id is null
+  if p_owner_id is null or p_object_path is null or p_reason_code is null
      or p_reason_code not in (
        'worker_lease_lost','media_record_failed','duplicate_job_output',
        'asset_binding_mismatch'
