@@ -193,6 +193,16 @@ class GenerationMediaIngestionTests(unittest.TestCase):
         self.assertEqual(storage.deletes, [])
         self.assertEqual(repo.cleanup_requests, [])
 
+    def test_unknown_commit_outcome_with_no_receipt_still_retains_object(self):
+        repo, storage = FakeRepository(), FakeStorage()
+        repo.commit_unknown = True
+        with self.assertRaises(IngestionRejected) as caught:
+            ingest_generated_output(self.settings, repo, storage, self.output)
+        self.assertEqual(str(caught.exception), "media_commit_outcome_unknown")
+        self.assertEqual(len(storage.uploads), 1)
+        self.assertEqual(storage.deletes, [])
+        self.assertEqual(repo.cleanup_requests, [])
+
     def test_unknown_commit_outcome_retains_object_instead_of_deleting_possible_asset(self):
         repo, storage = FakeRepository(), FakeStorage()
         repo.commit_unknown = True
