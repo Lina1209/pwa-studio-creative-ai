@@ -113,3 +113,43 @@
 ## 6. Explicit non-goals during this audit
 
 No production deploy, Supabase migration, live payment, provider top-up, refund, credit adjustment, role/secret change, destructive cleanup or user-media deletion. These require separate review and approval.
+
+
+## 7. Preliminary evidence-based findings (2026-11-30)
+
+These findings come from read-only GitHub inspection. They describe repository state and draft proposals, not live production behavior.
+
+### Confirmed baseline
+- The inspected `main` snapshot of `backend/app/main.py` does not expose the image/video/music/speech generation routes or media/character routes expected by the later generator drafts. The inspected `index.html` and `app.js` also lack the full generator/gallery/character features described in those drafts. Therefore these capabilities must not be presented as already shipped on main.
+- PRs #22, #24, #26, #28–#47 and #48 are open drafts in the inventory inspected on 2026-11-30. Their existence is not proof of deployment. PR #27 is not in the returned open-PR list and must be checked separately as merged/closed history.
+- PR #24 and PR #26 both change `backend/app/main.py`, `backend/app/services/generation_service.py`, frontend `app.js`, `index.html`, and generation-related documentation. They are overlapping foundations and require a deliberate integration/rebase review, not independent blind merges.
+- PR #24 introduces migration files with prefixes `0012`, `0013`, `0014`; PR #26 adds `0015`, `0016`, `0017`; later image work adds `0018`, and character library adds `0022`. This is a coherent-looking sequence in those branches, but it is not evidence that these migrations are applied or that no other branch has conflicting prefixes. Compare against the complete repository migration inventory before any rollout.
+- PR #26 contains service/provider modules for image, music, speech and video, but its unit tests do not prove a live provider call, real Storage roundtrip, queue worker, or complete user journey.
+- PR #43–#45 add Mini Cinema scene production cards, character linking and handoff. The handoff transfers production instructions to generator UI; it is not proof of automatic scene generation, video stitching or finished-film export.
+- PR #46 adds an authenticated owner-scoped private image reference proxy to avoid browser Storage CORS. Its tests are mocked; a real Supabase Storage read remains a staging acceptance test.
+- PR #47 is the canonical Kati naming change, but remains a draft. Keep name variants accepted in Russian UI and prompts.
+- PR #48 and this audit plan are documentation only. The latest plan commit is `9b4d18aee86e789968fa0f9acfdd7676e1ea8094`; combined status returned no status records, which is not equivalent to a passing CI run.
+
+### Initial risk register
+
+| ID | Severity | Finding | Evidence | Next safe action |
+|---|---|---|---|---|
+| INT-01 | P1 | Overlapping generation foundations may conflict in routes, service contracts and frontend wiring | PR #24 and #26 both touch main.py, generation_service.py, app.js and index.html | Build a file-by-file merge map and compare exact hunks before integration |
+| DB-01 | P1 | Migration sequence is distributed across multiple unmerged PRs; applying one branch's migration subset could leave missing dependencies | PR #24 migrations 0012–0014; PR #26 0015–0017; PR #29 0018; PR #39 0022 | Build full migration ledger, inspect actual main history and live migration history read-only before any rollout |
+| GEN-01 | P1 | Provider adapters and quote estimates are not equivalent to a durable, reconciled production job lifecycle | PR #26 provider services; PR #23 explicitly remains a lifecycle contract | Verify worker/outbox, callback recovery, idempotency, private persistence and settlement as one end-to-end chain |
+| VID-01 | P1 | Mini Cinema scene cards/handoff do not establish a complete rendered-film pipeline | PR #43–#45 | Locate renderer/worker and prove short staging clip → assembly → playable export |
+| IMG-01 | P1 | Image reference proxy has mocked tests but no confirmed real private Storage roundtrip | PR #46 | Stage-only test with two owners, private bucket, MIME/size checks and signed/authenticated access |
+| FIN-01 | P1 | No verified production-wide wallet/payment/provider-cost reconciliation | PR #3, #10, #23 are separate drafts/contracts | Map canonical writer and idempotency key for each financial event; no duplicate ledger |
+| SEC-01 | P1 | Storage write lockdown PR #17 is still a draft security gate; uploads must not bypass quota enforcement | PR #17 | Review actual live Storage policies and upload paths before any media upload rollout |
+| KATI-01 | P2 | Canonical identity update is still draft and voice/presence is a separate roadmap, not a verified feature | PR #28 and #47 | Integrate naming first; separately test mic/TTS/voice/avatar on supported mobile browser |
+| CI-01 | P2 | GitHub combined-status responses for the inspected draft heads returned no status records | PR #22–#48 sampled | Fetch workflow runs/jobs for each relevant head; do not interpret empty status as success |
+
+### Immediate next actions
+1. Retrieve workflow runs and job conclusions for PR #24, #26, #29, #35–#47 and #48; distinguish no-run, pending, success and failure.
+2. Compare PR #24/#26/#29 and later generator PRs file-by-file to identify exact merge conflicts and dependency order.
+3. Inventory every migration filename on main and all relevant branches; separately verify the real Supabase target project and applied migration history before touching the database.
+4. Inspect the exact current audio-lab.js and app.js audio bridge paths, then create an audio capability/test matrix.
+5. Inspect the full Kati prompt/avatar and TTS code paths; separate text chat, guest chat, TTS playback and realtime voice as distinct capabilities.
+6. Inspect finance PR #3/#10/#23/#2 and security PR #17/#14–#19 in full, then write a canonical event/ledger mapping.
+
+No production mutation is authorized by these findings.
