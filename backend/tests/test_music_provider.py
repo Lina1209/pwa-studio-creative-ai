@@ -1,0 +1,58 @@
+import base64
+import unittest
+from unittest.mock import patch
+
+from app.core.config import Settings
+from app.services.music_provider import MusicProviderError, _extract_music, generate_lyria_music
+
+
+class MusicProviderTests(unittest.TestCase):
+    def test_extracts_documented_output_audio_and_lyrics(self):
+        payload = {
+            "output_audio": {"data": base64.b64encode(b"ID3music").decode("ascii")},
+            "output_text": "Generated lyrics",
+        }
+        audio, lyrics = _extract_music(payload)
+        self.assertEqual(audio, b"ID3music")
+        self.assertEqual(lyrics, "Generated lyrics")
+
+    def test_extracts_audio_from_model_output_steps(self):
+        payload = {"steps": [{"type": "model_output", "content": [
+            {"type": "text", "text": "Verse one"},
+            {"type": "audio", "data": base64.b64encode(b"ID3track").decode("ascii")},
+        ]}]}
+        audio, lyrics = _extract_music(payload)
+        self.assertEqual(audio, b"ID3track")
+        self.assertEqual(lyrics, "Verse one")
+
+    def test_rejects_missing_audio(self):
+        with self.assertRaises(MusicProviderError):
+            _extract_music({"steps": []})
+
+    def test_requires_server_key(self):
+        with self.assertRaises(MusicProviderError):
+            generate_lyria_music(Settings(), "A gentle piano melody.", "lyria-3.5")
+
+    @patch("app.services.music_provider.httpx.Client")
+    def test_posts_to_documented_interactions_endpoint(self, client_class):
+        response = client_class.return_value.__enter__.return_value.post.return_value
+        response.json.return_value = {
+            "output_audio": {"data": base64.b64encode(b"ID3music").decode("ascii")},
+            "output_text": "Generated lyrics",
+        }
+        settings = Settings(gemini_api_key="test-only")
+        result = generate_lyria_music(settings, "A warm cinematic piano theme for a hopeful ending.", "lyria-3.5")
+        args, kwargs = client_class.return_value.__enter__.return_value.post.call_args
+        self.assertEqual(args[0], "https://generativelanguage.googleapis.com/v1beta/interactions")
+        self.assertEqual(kwargs["headers"]["Api-Revision"], "2026-05-20")
+        self.assertEqual(kwargs["json"]["model"], "lyria-3.5")
+        self.assertEqual(result.content, b"ID3music")
+        self.assertEqual(result.lyrics, "Generated lyrics")
+
+    def test_rejects_unknown_model(self):
+        with self.assertRaises(ValueError):
+            generate_lyria_music(Settings(gemini_api_key="test"), "A gentle piano melody.", "unknown")
+
+
+if __name__ == "__main__":
+    unittest.main()
