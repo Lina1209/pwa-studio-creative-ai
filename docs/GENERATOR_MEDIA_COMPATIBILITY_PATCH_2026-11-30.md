@@ -20,7 +20,7 @@ Base: `feature/studio-generators-foundation`
 - The SQL file is a review artifact and is deliberately excluded from automatic migration discovery.
 - No live Supabase schema, RLS policy, Storage object, Render environment variable, deployment, payment, or provider call was changed.
 - No code has been merged into the candidate branch or production.
-- No successful CI run or disposable-database integration test is claimed here.
+- Backend unit-test workflow run `46388539549` passed on the original helper/service patch head `6bd3f65532ec23be7f9db8635cf556e91a47eba9`. This validates the Python unit suite only; it does not execute the draft SQL against PostgreSQL or a clone of the live Supabase schema.
 
 ## Remaining release blockers
 
@@ -32,3 +32,9 @@ Base: `feature/studio-generators-foundation`
 - Confirm actual provider billing evidence before populating `actual_cost_usd`.
 
 This PR is a partial compatibility fix for review only. It must not be merged into `main` or deployed as a complete generation release.
+
+
+## Follow-up: draft SQL syntax correction
+A static review found a malformed dollar-quote delimiter in the second PL/pgSQL `DO` block in `supabase/drafts/20261130_generation_pipeline_compatibility.sql`. The opening `DO $` / closing `END $` pair has been corrected to `DO $$` / `END $$;` in commit `aa3c9208fd04e81c7f5b2252569cbdb0a8cac7e8`.
+
+This corrects the obvious block delimiter typo only. The draft still requires disposable PostgreSQL integration tests and full schema/RLS review; it remains outside automatic migrations and must not be applied to production.
