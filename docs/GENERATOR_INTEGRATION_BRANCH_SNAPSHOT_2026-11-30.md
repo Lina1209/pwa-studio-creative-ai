@@ -183,6 +183,6 @@ The isolated branch now also contains:
 
 GitHub Actions:
 - Previously verified on code head `332c0e27bed130220de31a4f1149a1d744c0f891`: `Backend contract tests` run `46374418235` passed; `Проверка Кати` run `46374418136` passed.
-- New run `46374724790` was triggered for head `ea4574c013559e5cf21fba526583c13d6b09ed1c`. At the time of this snapshot update, checkout and Python setup had passed, dependency installation was still in progress, and compile/tests had not yet run. Do not treat the new admission/provider tests as passed until that run is terminal and successful.
+- New run `46374724790` was triggered for head `ea4574c013559e5cf21fba526583c13d6b09ed1c` and completed successfully. Checkout, Python setup, dependency installation, backend `compileall`, and the full `unittest` discovery suite all passed. This verifies the provider-free admission tests and mocked Gemini adapter tests on that exact code head. The subsequent commit `1a77ed5761277c8c427b2f38d9c32cdb9dbeb002` only updated this snapshot documentation. This still does not verify live Gemini, database atomicity, PostgreSQL concurrency, Storage, billing, or real generator execution.
 
 No Gemini API call, provider spend, key configuration, Supabase query/migration, Storage write, payment, production deployment, or user-media change was made.
