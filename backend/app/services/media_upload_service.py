@@ -29,6 +29,14 @@ ALLOWED_TYPES = {
 }
 
 
+def _chunks(file_obj: BinaryIO, chunk_size: int = 1024 * 1024):
+    while True:
+        chunk = file_obj.read(chunk_size)
+        if not chunk:
+            break
+        yield chunk
+
+
 def _headers(settings: Settings, content_type: str | None = None) -> dict[str, str]:
     key = settings.supabase_service_role_key or ""
     headers = {"apikey": key}
@@ -132,8 +140,8 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
             file_obj.seek(0)
             stored = client.post(
                 storage_url,
-                content=file_obj,
-                headers={**_headers(settings, content_type), "x-upsert": "false"},
+                content=_chunks(file_obj),
+                headers={**_headers(settings, content_type), "x-upsert": "false", "Content-Length": str(size)},
             )
             stored.raise_for_status()
             try:
