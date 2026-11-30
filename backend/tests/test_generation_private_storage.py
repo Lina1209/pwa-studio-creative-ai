@@ -68,6 +68,19 @@ class GenerationPrivateStorageTests(unittest.TestCase):
         self.assertEqual(client.delete.call_count, 1)
         self.assertIn("/storage/v1/object/studio-media/", client.delete.call_args.args[0])
 
+    @patch("app.services.generation_private_storage.httpx.Client")
+    def test_delete_status_returns_status_without_exposing_response_body(self, factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        client.delete.return_value.status_code = 503
+        client.delete.return_value.text = "sensitive upstream response"
+        factory.return_value = client
+
+        status = self.storage.delete_status(bucket="studio-media", object_path=PATH)
+        self.assertEqual(status, 503)
+        self.assertNotIn("sensitive", repr(status))
+
     def test_invalid_path_is_rejected_before_network(self):
         with patch("app.services.generation_private_storage.httpx.Client") as factory:
             with self.assertRaises(ValueError):
