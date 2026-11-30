@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.media_asset_compat import legacy_media_asset_fields
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.speech_provider import generate_gemini_speech
@@ -161,6 +162,7 @@ def generate_and_store_speech(
         asset_id = str(uuid4())
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
+            **legacy_media_asset_fields(object_path, audio.mime_type),
             "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
             "mime_type": audio.mime_type, "file_size_bytes": len(audio.content),
             "metadata": {"source": "gemini_tts", "model": audio.model, "voice": voice,

@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.media_asset_compat import legacy_media_asset_fields
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.music_provider import generate_lyria_music
@@ -105,7 +106,7 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         billed_at = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"actual_cost_usd": quote["estimated_cost_usd"], "updated_at": billed_at})
+              json_body={"updated_at": billed_at})
         if music.mime_type != "audio/mpeg" or not music.content or len(music.content) > MAX_AUDIO_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустой или слишком большой аудиофайл.")
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
@@ -127,6 +128,7 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         asset_id = str(uuid4())
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
+            **legacy_media_asset_fields(object_path, music.mime_type),
             "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
             "mime_type": music.mime_type, "file_size_bytes": len(music.content),
             "metadata": {"source": "google_lyria", "model": model, "prompt": prompt.strip(),
@@ -138,7 +140,7 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"status": "succeeded", "actual_cost_usd": quote["estimated_cost_usd"],
+              json_body={"status": "succeeded",
                          "completed_at": completed, "updated_at": completed})
         return {"asset_id": asset_id, "job_id": job_id, "audio_url": audio_url,
                 "mime_type": music.mime_type, "file_size_bytes": len(music.content),
