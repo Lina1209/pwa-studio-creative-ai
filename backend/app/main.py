@@ -16,6 +16,7 @@ from app.services.messaging_service import list_conversations, send_message, lis
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.media_service import list_media, get_media
 from app.services.media_upload_service import upload_media
+from app.services.media_download_service import download_media
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -254,6 +255,13 @@ def media_library(
     """List safe metadata for the authenticated user's private media assets."""
     ensure_user_not_suspended(settings, user.user_id, "media")
     return list_media(settings, user.user_id, limit=limit, offset=offset)
+
+
+@app.post(f"{settings.api_prefix}/media/{{asset_id}}/download")
+def download_private_media(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    """Stream an owned private object; never expose a signed Storage URL."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return download_media(settings, user.user_id, asset_id)
 
 
 @app.get(f"{settings.api_prefix}/media/{{asset_id}}")
