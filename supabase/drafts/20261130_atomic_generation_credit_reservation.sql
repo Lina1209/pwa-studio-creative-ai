@@ -1,0 +1,26 @@
+-- SUPERSEDED DESIGN NOTE — DO NOT APPLY.
+--
+-- This initial sketch was created before the existing finance foundation in
+-- PR #2 (branch integration/clean-review) was fully inspected.
+--
+-- PR #2 already contains a substantially richer, coordinated design:
+-- - signed, expiring, owner-bound pricing quotes;
+-- - durable quote persistence and idempotency;
+-- - atomic job + outbox + credit-hold creation;
+-- - append-only credit ledger and wallet projections;
+-- - lot-aware credit lifecycle;
+-- - worker completion/failure/cancellation settlement;
+-- - provider cost events and budget reservations;
+-- - payment orders and fulfillment idempotency.
+--
+-- This sketch defines parallel tables (generation_quotes, credit_wallets,
+-- credit_ledger) that conflict conceptually with the canonical objects in
+-- PR #2 (generation_pricing_quotes, credit_wallets, credit_holds,
+-- credit_ledger, generation_jobs, outbox_events). Do not run or merge this SQL.
+--
+-- Next work must reconcile PR #2's schema and lifecycle against the live
+-- production schema and the current generator branch, then integrate the
+-- generator endpoints with the canonical RPCs. Do not create a second wallet,
+-- quote store, hold system or ledger.
+--
+-- No executable SQL is intentionally left in this file.

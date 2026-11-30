@@ -1,0 +1,74 @@
+name: Generator migration live-schema preflight
+
+on:
+  push:
+    branches:
+      - "design/**"
+    paths:
+      - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "supabase/drafts/20261130_generation_pipeline_compatibility.sql"
+      - "supabase/drafts/20261130_media_assets_backend_only_writes.sql"
+      - "tests/postgres/**"
+      - "tests/scripts/test_generator_migration_legacy_schema.sh"
+      - "tests/scripts/test_generator_compatibility_draft.sh"
+      - "tests/scripts/test_media_assets_backend_only_writes.sh"
+      - ".github/workflows/generator-migration-preflight.yml"
+  pull_request:
+    paths:
+      - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "supabase/drafts/20261130_generation_pipeline_compatibility.sql"
+      - "supabase/drafts/20261130_media_assets_backend_only_writes.sql"
+      - "tests/postgres/**"
+      - "tests/scripts/test_generator_migration_legacy_schema.sh"
+      - "tests/scripts/test_generator_compatibility_draft.sh"
+      - "tests/scripts/test_media_assets_backend_only_writes.sh"
+      - ".github/workflows/generator-migration-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  legacy-schema-preflight:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: pwa_preflight
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_preflight"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_preflight
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Reproduce legacy-schema migration failure safely
+        run: bash tests/scripts/test_generator_migration_legacy_schema.sh
+      - name: Create isolated database for additive-draft test
+        run: createdb -h localhost -U postgres pwa_compatibility
+        env:
+          PGPASSWORD: postgres
+      - name: Validate additive compatibility draft twice
+        run: bash tests/scripts/test_generator_compatibility_draft.sh
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_compatibility
+      - name: Create isolated database for media write-boundary test
+        run: createdb -h localhost -U postgres pwa_media_boundary
+        env:
+          PGPASSWORD: postgres
+      - name: Verify owner-read and backend-only write boundary
+        run: bash tests/scripts/test_media_assets_backend_only_writes.sh
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_media_boundary

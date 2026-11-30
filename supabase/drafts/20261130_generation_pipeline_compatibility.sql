@@ -119,6 +119,33 @@ begin
   end if;
 end $$;
 
+-- Close direct browser write access to media metadata. Current main has no
+-- direct browser CRUD path for media_assets; uploads and metadata mutations must
+-- go through trusted server code. Preserve owner-scoped reads for the library.
+do $
+declare
+  policy_row record;
+begin
+  for policy_row in
+    select policyname
+    from pg_policies
+    where schemaname = 'public'
+      and tablename = 'media_assets'
+      and 'authenticated' = any(roles)
+      and cmd in ('ALL','INSERT','UPDATE','DELETE')
+  loop
+    execute format('drop policy %I on public.media_assets', policy_row.policyname);
+  end loop;
+end $;
+
+drop policy if exists "Users read own media assets" on public.media_assets;
+create policy "Users read own media assets" on public.media_assets
+  for select to authenticated using (auth.uid() = owner_id);
+
+revoke insert, update, delete on public.media_assets from authenticated;
+grant select on public.media_assets to authenticated;
+grant all on public.media_assets to service_role;
+
 alter table public.generation_jobs enable row level security;
 drop policy if exists "Users manage own generation jobs" on public.generation_jobs;
 drop policy if exists "Users read own generation jobs" on public.generation_jobs;
