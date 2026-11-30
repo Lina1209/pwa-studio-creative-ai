@@ -9,7 +9,6 @@ from app.services.media_deletion_lifecycle import (
     DeletionLifecycle,
 )
 from app.services.media_deletion_policy import PRIVATE_MEDIA_BUCKET
-from app.services.media_deletion_storage_adapter import StorageDeleteResult
 from app.services.media_deletion_worker_cycle import (
     ClaimedDeletion,
     run_deletion_batch,
@@ -103,6 +102,32 @@ class MediaDeletionWorkerCycleTests(unittest.TestCase):
         self.assertEqual(
             repo.commits[0]["event"].available_at,
             self.now.replace(second=45),
+        )
+
+    def test_zero_jitter_still_schedules_a_future_retry(self):
+        item = make_claim()
+        repo, storage = FakeRepository([item]), FakeStorage(503)
+        result = run_deletion_batch(
+            repo, storage, now=self.now, retry_delay_factory=lambda attempt: 0,
+        )
+        self.assertEqual(result.retry_scheduled, 1)
+        self.assertEqual(
+            repo.commits[0]["event"].available_at,
+            self.now.replace(second=1),
+        )
+
+    def test_retry_exhaustion_moves_asset_to_dead_letter(self):
+        item = make_claim(attempt=8)
+        repo, storage = FakeRepository([item]), FakeStorage(503)
+        result = run_deletion_batch(repo, storage, now=self.now)
+        self.assertEqual(result.dead_lettered, 1)
+        self.assertEqual(
+            repo.commits[0]["event"].state,
+            DeletionEventState.DEAD_LETTER,
+        )
+        self.assertEqual(
+            repo.commits[0]["lifecycle"].state,
+            AssetDeletionState.DEAD_LETTER,
         )
 
     def test_lost_lease_does_not_count_as_success(self):
