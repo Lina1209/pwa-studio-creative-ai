@@ -1586,6 +1586,42 @@ const movieHistoryStyle = document.createElement("style");
         castingStatus.textContent="Отметьте героев фильма и распределите их по сценам ниже. Выбрано: "+movieCharacterSelection.size+". Изменения сохранятся вместе с этапом.";
       }).catch(error=>{castingStatus.textContent="Не удалось загрузить библиотеку персонажей: "+(error.message||"ошибка");});
     }
+    let sceneProductionCards=[];
+    let sceneCardsContainer=null;
+    const renderSceneProductionCards=()=>{
+      if(!sceneCardsContainer)return;
+      sceneCardsContainer.replaceChildren();
+      sceneProductionCards.forEach((scene,index)=>{
+        const card=document.createElement("section"); card.style.cssText="display:grid;gap:9px;padding:14px;border:1px solid rgba(166,154,187,.3);border-radius:12px;background:rgba(17,16,32,.8);";
+        const heading=document.createElement("h4"); heading.textContent="🎬 Сцена "+(index+1); heading.style.margin="0"; card.append(heading);
+        [["title","Название сцены","Например: Встреча у маяка"],["description","Действие и кадры","Действие, планы камеры, свет, атмосфера и переход."],["characters","Персонажи в сцене","Имена героев из библиотеки персонажей."],["imagePrompt","Промт для изображения","Самостоятельный промт для ключевого кадра."],["videoPrompt","Промт для видео","Движение, действие, камера и визуальная непрерывность."]].forEach(([key,labelText,placeholder])=>{
+          const label=document.createElement("label"); label.style.cssText="display:grid;gap:5px;font-size:13px;color:#e5def5;";
+          const caption=document.createElement("span"); caption.textContent=labelText;
+          const input=document.createElement("textarea"); input.rows=key==="description"||key==="videoPrompt"?3:2; input.maxLength=key==="description"?7000:5000; input.placeholder=placeholder; input.value=String(scene[key]||""); input.style.cssText="width:100%;box-sizing:border-box;padding:10px;border:1px solid rgba(166,154,187,.35);border-radius:8px;background:#0f0e1d;color:#eee9fa;font:inherit;line-height:1.45;";
+          input.addEventListener("input",()=>{scene[key]=input.value;}); label.append(caption,input); card.append(label);
+        });
+        const row=document.createElement("div"); row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;";
+        const statusLabel=document.createElement("label"); statusLabel.textContent="Статус: "; statusLabel.style.color="#e5def5;";
+        const status=document.createElement("select"); [["planned","Подготовлена"],["ready","Готова к генерации"],["generated","Материал создан"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;status.append(option);});
+        status.value=scene.status||"planned"; status.addEventListener("change",()=>{scene.status=status.value;});
+        const remove=document.createElement("button"); remove.type="button"; remove.className="secondary-button"; remove.textContent="Убрать карточку"; remove.addEventListener("click",()=>{sceneProductionCards.splice(index,1);renderSceneProductionCards();});
+        statusLabel.append(status); row.append(statusLabel,remove); card.append(row); sceneCardsContainer.append(card);
+      });
+    };
+    if(stage.key==="story"){
+      const sceneSection=document.createElement("section"); sceneSection.style.cssText="display:grid;gap:12px;padding:16px;border:1px solid rgba(166,154,187,.28);border-radius:14px;background:rgba(17,16,32,.72);";
+      const sceneHeading=document.createElement("h3"); sceneHeading.textContent="🎞 Карточки производства сцен";
+      const sceneHelp=document.createElement("p"); sceneHelp.className="helper-text"; sceneHelp.textContent="Разбейте фильм на отдельные сцены. Для каждой сохраните действие, героев и самостоятельные промты для ключевого изображения и видеокадра. Это производственные задания, а не уже созданное видео.";
+      sceneCardsContainer=document.createElement("div"); sceneCardsContainer.style.cssText="display:grid;gap:12px;";
+      const addScene=document.createElement("button"); addScene.type="button"; addScene.className="secondary-button"; addScene.textContent="+ Добавить сцену";
+      sceneProductionCards=Array.isArray(project.sceneProductionCards)?project.sceneProductionCards.map(item=>({...item})):[];
+      if(!sceneProductionCards.length){
+        const headings=String(project.storyboard||"").split(/\r?\n/).map(line=>line.trim()).filter(line=>/^(?:сцена\s+\d+|\d+[.)]\s*(?:сцена|экст\.|инт\.))/i.test(line));
+        sceneProductionCards=headings.slice(0,40).map((line,index)=>({id:"scene-"+(index+1),title:line.replace(/^[-#*\d.)\s]+/,"").slice(0,160)||"Сцена "+(index+1),description:"",characters:"",imagePrompt:"",videoPrompt:"",status:"planned"}));
+      }
+      addScene.addEventListener("click",()=>{sceneProductionCards.push({id:"scene-"+Date.now(),title:"Сцена "+(sceneProductionCards.length+1),description:"",characters:"",imagePrompt:"",videoPrompt:"",status:"planned"});renderSceneProductionCards();});
+      sceneSection.append(sceneHeading,sceneHelp,sceneCardsContainer,addScene); form.append(sceneSection); renderSceneProductionCards();
+    }
     let showTitlesControl=null;
     if(stage.key==="edit"){
       const titlesWrap=document.createElement("label");
@@ -1727,7 +1763,8 @@ const movieHistoryStyle = document.createElement("style");
         if(index<0){draftStatus.textContent="Не удалось найти этот фильм. Вернитесь к проекту и откройте этап снова.";return;}
         const current=latest[index]; addMovieVersion(current);
         stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
-        if(stage.key==="characters"){
+        if(stage.key==="story"){current.sceneProductionCards=sceneProductionCards.map(item=>({...item}));}
+                if(stage.key==="characters"){
           current.characterLibraryIds=[...(movieCharacterSelection||[])];
           current.sceneCharacterAssignments=sceneCharacterAssignmentsInput?.value.trim()||"";
         }
@@ -1752,7 +1789,8 @@ const movieHistoryStyle = document.createElement("style");
       const latest=movieRead(); const index=latest.findIndex(item=>item.id===projectId); if(index<0)return;
       const current=latest[index]; addMovieVersion(current);
       stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
-      if(stage.key==="characters"){
+      if(stage.key==="story"){current.sceneProductionCards=sceneProductionCards.map(item=>({...item}));}
+            if(stage.key==="characters"){
         current.characterLibraryIds=[...(movieCharacterSelection||[])];
         current.sceneCharacterAssignments=sceneCharacterAssignmentsInput?.value.trim()||"";
       }
