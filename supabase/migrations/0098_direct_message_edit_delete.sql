@@ -5,6 +5,17 @@ alter table public.direct_messages
   add column if not exists edited_at timestamptz,
   add column if not exists deleted_at timestamptz;
 
+-- A redacted soft-deleted message may have an empty body. Live messages
+-- must still contain 1..5000 non-whitespace characters.
+alter table public.direct_messages
+  drop constraint if exists direct_messages_body_length;
+alter table public.direct_messages
+  add constraint direct_messages_body_length
+  check (
+    (deleted_at is not null and body = '')
+    or char_length(btrim(body)) between 1 and 5000
+  );
+
 create or replace function public.edit_direct_message(
   p_conversation_id uuid,
   p_message_id uuid,
