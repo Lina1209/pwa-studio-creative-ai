@@ -85,6 +85,24 @@ begin
     raise exception 'Changed request reused an idempotency key without rejection';
   end if;
 
+  -- Even if a caller accidentally reuses the original hash, a different
+  -- canonical snapshot must not be accepted under the same idempotency key.
+  v_rejected := false;
+  begin
+    perform * from public.create_generation_job_with_outbox(
+      v_user_a,v_project_a,'image_generation','test_provider','test_model',
+      'test-idempotency-key-0001',
+      repeat('a',64),
+      jsonb_build_object('prompt','different snapshot, same hash')
+    );
+  exception when sqlstate '22023' then
+    v_rejected := true;
+  end;
+
+  if not v_rejected then
+    raise exception 'Changed request snapshot reused an idempotency key without rejection';
+  end if;
+
   v_rejected := false;
   begin
     perform * from public.create_generation_job_with_outbox(
