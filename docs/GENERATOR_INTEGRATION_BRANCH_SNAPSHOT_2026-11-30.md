@@ -186,3 +186,31 @@ GitHub Actions:
 - New run `46374724790` was triggered for head `ea4574c013559e5cf21fba526583c13d6b09ed1c` and completed successfully. Checkout, Python setup, dependency installation, backend `compileall`, and the full `unittest` discovery suite all passed. This verifies the provider-free admission tests and mocked Gemini adapter tests on that exact code head. The subsequent commit `1a77ed5761277c8c427b2f38d9c32cdb9dbeb002` only updated this snapshot documentation. This still does not verify live Gemini, database atomicity, PostgreSQL concurrency, Storage, billing, or real generator execution.
 
 No Gemini API call, provider spend, key configuration, Supabase query/migration, Storage write, payment, production deployment, or user-media change was made.
+
+
+## Current-main migration source audit
+
+A focused read-only source inspection was completed for these exact current-main files:
+- `supabase/migrations/0001_initial_schema.sql` — blob `b6af66802c1d`
+- `supabase/migrations/0002_storage_and_moderation.sql` — blob `c863ca86d98c`
+- `supabase/migrations/0003_ai_usage_metering.sql` — blob `c987c72a220b`
+- `supabase/migrations/0004_assistant_chat_history.sql` — blob `8e80b754bafe`
+- `supabase/migrations/0005_cloud_projects_and_storage.sql` — blob `5e627c595aaf`
+- `supabase/migrations/0005_moderation_admin.sql` — blob `7ad38332c188`
+
+Confirmed source findings:
+1. The two distinct `0005_*.sql` files collide on a numeric migration prefix.
+2. `0001` defines `studio_projects` and `studio_characters` with `user_id`; `0005_cloud_projects_and_storage` creates a separate `projects` table with `owner_id`.
+3. `0002` creates owner-folder Storage policies for both `studio-media` and `studio-exports`. `0005_cloud_projects_and_storage` drops/recreates the same policy names but limits them to `studio-media`; if applied after `0002`, those policy definitions no longer cover `studio-exports`.
+4. `0002` configures `studio-media` at 250 MiB, while `0005_cloud_projects_and_storage` upserts it at 100 MiB with a different MIME allowlist. This is a source-level conflict; live settings are unknown.
+5. `0003_ai_usage` is provider usage telemetry, not a customer credit ledger.
+
+Added:
+- `docs/CURRENT_MAIN_MIGRATION_INVENTORY_2026-11-30.md`
+- `backend/tests/test_migration_inventory_guard.py`, which asserts that the known duplicate prefix is exactly the two `0005` files and flags any additional numbered-prefix collision.
+
+The inventory is intentionally labelled partial: it is not a full directory listing and does not establish which migrations were applied. The exact target Supabase project and applied migration history remain unconfirmed. No SQL, live database, Storage, or production setting was touched.
+
+Latest CI after adding the migration guard:
+- Backend contract run `46375547533` on head `6898cd4f88ef2986be350478b7dfc492d0d849f0` was still installing dependencies when last checked; compile/tests had not yet run.
+- Kati checks run `46375547538` on the same head completed successfully.
