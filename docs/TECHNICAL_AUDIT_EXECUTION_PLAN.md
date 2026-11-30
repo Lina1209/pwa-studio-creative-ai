@@ -153,3 +153,74 @@ These findings come from read-only GitHub inspection. They describe repository s
 6. Inspect finance PR #3/#10/#23/#2 and security PR #17/#14–#19 in full, then write a canonical event/ledger mapping.
 
 No production mutation is authorized by these findings.
+
+
+## 8. Detailed integration findings — generation foundations (2026-11-30)
+
+This section records a second read-only pass over PR metadata, file lists, commit comparisons and workflow runs.
+
+### Exact branch topology and CI evidence
+
+| PR | Head branch / SHA | Base branch | Current state | Workflow evidence |
+|---|---|---|---|---|
+| #24 | `feature/unified-generation-foundation` / `c3c3a72688c84a6d34df43b60ac57446e3f528eb` | `main` | Open draft, unmerged | “Проверка Кати” completed successfully |
+| #26 | `feature/studio-generators-foundation` / `bd608e01040af06fc95cdfd6a3fd8c12ef0bc992` | `feature/kati-guest-chat-foundation` | Open draft, unmerged | “Frontend syntax check” and “Backend unit tests” completed successfully |
+| #23 | `docs/generation-jobs-lifecycle-2026-11-29` / `0e1557cf2c0da9af76a80ca1a62e0c554e1f47ec` | `docs/generator-studios-architecture-2026-11-29` | Open draft, unmerged | Design contract only |
+| #17 | `feat/lockdown-direct-storage-writes-2026-11-29` / `66acfc1370729a251e3c69516de051c878b63d4b` | `feat/storage-quota-ledger-foundation-2026-11-29` | Open draft, unmerged | Migration + rollout specification |
+| #48 | `docs/owner-operations-office` / `ea3efc14d0a7b5f79a8c5af84bac83041bc76bf5` | `main` | Open draft, unmerged | “Проверка Кати” completed successfully |
+
+CI success above means only the named workflow(s) completed successfully on those commits; it does not establish production readiness or prove live provider/Storage flows. In particular, PR #24's sampled run is not a full backend integration suite.
+
+### Critical branch and migration integration issue
+
+- PR #26 is **not based on PR #24**. Its base is `feature/kati-guest-chat-foundation`, whereas PR #24 is based directly on `main`.
+- Comparing PR #26's head with `main` reports a diverged history, 207 commits ahead and 1 behind, with a merge base at `aeb7c4047ab6b9cf1d1f1a67b3222069ab304333`. This is a large ancestry difference, not a simple small feature branch. Do not merge/rebase it mechanically.
+- The two branches reuse migration prefix `0014` for different migrations:
+  - PR #24: `0014_kati_realtime_voice_quotas.sql`
+  - PR #26: `0014_guest_chat_rate_limits.sql`
+  These cannot safely coexist under the current numbered migration convention without a reviewed renumber/reconciliation and a verified applied-migration ledger.
+- PR #26's branch also reports `0005_moderation_admin.sql` renamed to `0012_moderation_admin.sql`; on `main`, `0005_cloud_projects_and_storage.sql` and `0005_moderation_admin.sql` coexist. Renaming an already-applied migration is unsafe in many migration systems because the database records the old version/name. Preserve historical identity and add a forward migration rather than silently rewriting history, after confirming the project's migration mechanism.
+- Main migration inventory currently includes duplicate numeric prefix `0005`; PR #24's branch has a normalized `0012_moderation_admin.sql` instead. This confirms DB-01 is a release blocker until the migration ledger and migration runner behavior are established.
+
+### Shared-file integration map: PR #24 vs PR #26
+
+Both PRs change:
+- `app.js`
+- `index.html`
+- `styles.css`
+- `backend/.env.example`
+- `backend/README.md`
+- `backend/app/core/config.py`
+- `backend/app/main.py`
+- `backend/app/schemas.py`
+- `backend/app/services/generation_service.py`
+- `docs/IMPLEMENTATION_ROADMAP.md`
+
+Additional overlap in functionality:
+- PR #24 adds Kati Realtime voice/session and browser-local audio/video preview behavior, plus a generic generation-job foundation.
+- PR #26 adds separate image/music/speech/video provider and service modules, generation UI, audio-lab controls, provider tests and quote/idempotency migrations.
+- PR #24 changes the assistant navigation label from “Кати” to “AI Companion”; PR #47 later proposes canonical name restoration. Preserve the agreed Russian name “Кати” and allow natural variants (Катя, Катюша, Катерина, Рина, etc.).
+- Treat the generic job layer and studio-specific provider adapters as one integration design. There must be one canonical job state machine, one pricing/quote contract, one persistence path and one set of idempotency rules. Do not retain parallel competing endpoints for the same operation.
+
+### Newly identified implementation risks
+
+| ID | Severity | Finding | Evidence | Required remediation |
+|---|---|---|---|---|
+| INT-02 | P1 | PR #24/#26 cannot be stacked as-is; they have different bases and overlapping core files | PR metadata and changed-file lists | Build a clean integration branch from current main; selectively port/reconcile commits and re-run full CI |
+| DB-02 | P0/P1 | Migration prefix 0014 collision and historical 0005 rename risk | Branch migration directory inventories | Freeze migration rollout; retain applied migration identities; create unique forward-only migration sequence after ledger review |
+| GEN-02 | P1 | Generic job foundation and studio-specific services may duplicate lifecycle responsibility | Overlapping main.py, schemas.py and generation_service.py | Define a single API/state machine and adapt image/music/speech/video services behind it |
+| KATI-02 | P2 | PR #24 voice feature is distinct from browser-local preview and from TTS; a successful Kati workflow does not prove mobile microphone/TTS reliability | PR #24 changed app.js and voice routes | Test consent, mic start/stop, permission denial, disconnect cleanup, mobile playback, quotas and provider billing separately |
+| CAP-01 | P1 | “configured/ready” capability flags may overstate provider readiness if they only check environment variables | PR #26 generation service capability contract | Expose separate states: credentials_configured, provider_reachable, quota_ready, storage_ready, execution_enabled; enable only after real health/staging checks |
+
+### Required integration order (revised)
+
+1. Freeze production migration changes; read the actual Supabase migration history and effective Storage policies first.
+2. Establish a clean integration branch from current `main`; preserve PR #24 and #26 as source drafts.
+3. Reconcile migration names and dependencies before combining code; do not rename/rewrite applied migrations.
+4. Define one canonical durable job/outbox/state machine and quote/reserve/settle interface using PR #23 as the lifecycle contract.
+5. Port generic generation routes once; attach image/music/speech/video adapters from PR #26 behind the shared contract.
+6. Port Kati voice as a separate capability with explicit provider/quota checks; keep the assistant identity “Кати”.
+7. Integrate gallery, saved references and character library after the shared private-media path is verified.
+8. Run full backend/frontend CI, then staging-only tests for real provider calls, real private Storage roundtrip, cross-user isolation and accounting reconciliation.
+
+No production migration, deployment, billing, secret change or media deletion was performed during this review.
