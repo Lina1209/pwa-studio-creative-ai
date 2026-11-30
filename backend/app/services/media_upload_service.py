@@ -151,8 +151,6 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
         declared_size = None
     if declared_size is not None and declared_size > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="The file exceeds the 50 MB upload limit.")
-    snapshot, size = _snapshot_and_validate(file_obj, content_type)
-
     verified_project = None
     if project_id:
         try:
@@ -162,6 +160,7 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
         if not _project_is_owned(settings, verified_owner, verified_project):
             raise HTTPException(status_code=404, detail="Project not found.")
 
+    snapshot, size = _snapshot_and_validate(file_obj, content_type)
     extension, category = ALLOWED_TYPES[content_type]
     safe_name = _clean_filename(file_name)
     object_path = f"{verified_owner}/uploads/{uuid4()}.{extension}"
