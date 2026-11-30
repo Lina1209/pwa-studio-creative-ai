@@ -403,3 +403,68 @@ If the selected provider cannot support compliant creator payouts, launch only f
 - Boosty documents creator tips and subscriptions as separate monetization options: https://boosty.to/boosty
 
 These examples demonstrate product patterns only. Their legal terms, fees, payout countries, tax treatment and provider contracts are not transferable to PWA Studio.
+
+
+## Fair, accessible creator economy — small value, repeat support, steady opportunity
+
+### Product principle
+
+PWA Studio should not push creators toward luxury pricing or make popularity depend on charging large sums. The goal is an accessible creative economy: a creator may earn a modest amount from many people who genuinely value the work, with the possibility of repeat support over time. A low price must remain a real choice, not a signal that the work is low quality.
+
+Do not promise guaranteed or stable income. Design for the possibility of more predictable small earnings while making clear that audience demand, fees, refunds, taxes and payout eligibility affect the result.
+
+### Three distinct ways to participate
+
+1. **Free sharing and appreciation:** publish free works, receive likes, favourites, follows and comments. No payment is required to be discovered or respected.
+2. **Small one-time purchases and tips:** creators may choose accessible prices for a digital work, preset, prompt pack, sound, template or other clearly described deliverable; supporters may send a modest voluntary tip. The price and what the buyer receives must be explicit.
+3. **Optional recurring support:** later, supporters may choose a low-cost monthly creator membership. It must be opt-in, cancellable, transparent about renewal and separate from a one-time tip or purchase.
+
+A creator may use any one path, combine them, or keep everything free.
+
+### Affordable pricing without a race to the bottom
+
+- Offer suggested low, standard and premium price bands, with creator freedom inside legally and operationally approved limits. Do not force every creator into premium pricing.
+- Allow free samples/previews and clear descriptions so a buyer knows what is included before paying.
+- For digital sales, show the creator's chosen price, currency, platform fee, payment fee where applicable, taxes where applicable and estimated net proceeds before publication and purchase.
+- Avoid fixed minimums that make small purchases impossible, but do not accept a micro-payment if processor fees, FX, fraud risk or payout costs consume most of it. Use market-specific minimums based on real provider quotes.
+- Where per-transaction fees make tiny payments uneconomic, aggregate a supporter's recurring contribution or creator's pending earnings for settlement where the PSP contract and law allow it. Never combine separate customer charges without clear consent or misrepresent a pending balance as paid.
+- Let creators offer occasional discounts or bundles, with the original price and final price clear. No fake countdowns, fabricated scarcity or pressure tactics.
+- Do not rank creators only by revenue, sale price or paid promotion. Keep meaningful discovery routes for new, free and low-priced creators.
+
+### Small earnings and payout design
+
+- Show a creator a transparent running statement: gross sales/tips, platform commission, processor fees, taxes/withholding, refunds/disputes, pending amount, available-to-payout amount and paid-out amount.
+- Distinguish **pending**, **available**, and **paid**. A small balance below the provider's minimum payout threshold remains pending; explain the threshold and cadence clearly.
+- Use scheduled payout batches (for example, monthly) only if supported by the contracted PSP and local law. A predictable schedule can reduce per-transfer fees, but must never delay funds beyond the published and lawful terms.
+- Do not charge creators hidden withdrawal fees or silently convert currencies. Show payout currency, FX rate/source/time, conversion fee and estimated net before confirmation where applicable.
+- Do not promise that a creator will earn a fixed amount or receive a payout every month. If no payout route is available in the creator's country, disable paid support/sales for that creator while preserving free publishing.
+- Keep an auditable reserve for refunds and chargebacks; do not use one creator's balance to cover another creator's obligations.
+
+### Studio Credits as a separate, optional creator reward
+
+A future reward programme may grant Studio Credits for eligible creator activity, community challenges or platform-funded recognition. These credits can help a creator make more images, audio or video inside PWA Studio, but they are not money, cannot be transferred, tipped, sold or cashed out, and must be shown separately from financial earnings.
+
+Never convert customer-purchased credits into creator cash or present a credit reward as a monetary payout. Clearly label who funded a reward, why it was granted, its expiry (if any), and what products it can be used for. Avoid rewarding spam, copied content or engagement manipulation.
+
+### Fairness and sustainability guardrails
+
+- No pay-to-win discovery: paid creators do not automatically outrank free creators.
+- Explain recommendation signals and provide meaningful organic discovery for new authors.
+- Make creator attribution, licence/usage terms and ownership visible on every sale and repost.
+- Protect creators from forced discounts, harassment, fake engagement, self-tipping rings and pressure to publish paid work.
+- Give buyers a clear receipt, delivery record, refund route and support contact.
+- Measure creator success using more than gross sales: repeat supporters, saves, completion/engagement quality, audience retention and creator satisfaction, with privacy-conscious aggregation.
+- Review whether fees leave a meaningful net amount at low price points. If they do not, change the provider, bundle/settlement design or market availability rather than hiding the deductions.
+- Pilot with a small group of creators and real, consented transactions in one approved market before expanding.
+
+### Acceptance tests for the accessible creator economy
+
+- A creator can publish and be discovered without setting a price or enabling tips.
+- A creator can set a modest price and see the estimated net before publishing.
+- A supporter can make a small one-time contribution with clear purpose and no forced subscription.
+- A recurring membership is opt-in, separately consented and easy to cancel.
+- Payout minimums, timing, fees and FX are visible before the creator enables monetization.
+- Small pending earnings are not presented as cash already available.
+- Creator rewards in Studio Credits are visibly separate from cash earnings and cannot be transferred or redeemed.
+- Organic discovery does not rank creators solely by revenue or price.
+- If fees or payout restrictions make a transaction uneconomic or unavailable, the system explains this and leaves free publishing intact.
