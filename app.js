@@ -1588,18 +1588,50 @@ const movieHistoryStyle = document.createElement("style");
     }
     let sceneProductionCards=[];
     let sceneCardsContainer=null;
+    let sceneCharacterLibraryLoaded=false;
     const renderSceneProductionCards=()=>{
       if(!sceneCardsContainer)return;
       sceneCardsContainer.replaceChildren();
       sceneProductionCards.forEach((scene,index)=>{
         const card=document.createElement("section"); card.style.cssText="display:grid;gap:9px;padding:14px;border:1px solid rgba(166,154,187,.3);border-radius:12px;background:rgba(17,16,32,.8);";
         const heading=document.createElement("h4"); heading.textContent="🎬 Сцена "+(index+1); heading.style.margin="0"; card.append(heading);
-        [["title","Название сцены","Например: Встреча у маяка"],["description","Действие и кадры","Действие, планы камеры, свет, атмосфера и переход."],["characters","Персонажи в сцене","Имена героев из библиотеки персонажей."],["imagePrompt","Промт для изображения","Самостоятельный промт для ключевого кадра."],["videoPrompt","Промт для видео","Движение, действие, камера и визуальная непрерывность."]].forEach(([key,labelText,placeholder])=>{
+        [["title","Название сцены","Например: Встреча у маяка"],["description","Действие и кадры","Действие, планы камеры, свет, атмосфера и переход."],["characters","Персонажи в сцене","Можно указать дополнительных героев вручную."],["imagePrompt","Промт для изображения","Самостоятельный промт для ключевого кадра."],["videoPrompt","Промт для видео","Движение, действие, камера и визуальная непрерывность."]].forEach(([key,labelText,placeholder])=>{
           const label=document.createElement("label"); label.style.cssText="display:grid;gap:5px;font-size:13px;color:#e5def5;";
           const caption=document.createElement("span"); caption.textContent=labelText;
           const input=document.createElement("textarea"); input.rows=key==="description"||key==="videoPrompt"?3:2; input.maxLength=key==="description"?7000:5000; input.placeholder=placeholder; input.value=String(scene[key]||""); input.style.cssText="width:100%;box-sizing:border-box;padding:10px;border:1px solid rgba(166,154,187,.35);border-radius:8px;background:#0f0e1d;color:#eee9fa;font:inherit;line-height:1.45;";
           input.addEventListener("input",()=>{scene[key]=input.value;}); label.append(caption,input); card.append(label);
         });
+        const cast=document.createElement("fieldset"); cast.style.cssText="display:grid;gap:8px;margin:0;padding:10px;border:1px solid rgba(166,154,187,.25);border-radius:9px;";
+        const castLegend=document.createElement("legend"); castLegend.textContent="✦ Герои из вашей библиотеки"; castLegend.style.cssText="padding:0 5px;color:#e5def5;font-size:13px;font-weight:700;"; cast.append(castLegend);
+        const selectedIds=new Set(Array.isArray(scene.characterIds)?scene.characterIds:[]);
+        if(movieLibraryCharacters.length){
+          movieLibraryCharacters.forEach(character=>{
+            const label=document.createElement("label"); label.style.cssText="display:flex;gap:9px;align-items:flex-start;font-size:13px;color:#e5def5;";
+            const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.checked=selectedIds.has(character.id); checkbox.style.cssText="margin-top:3px;accent-color:#a98aff;";
+            checkbox.addEventListener("change",()=>{
+              if(checkbox.checked)selectedIds.add(character.id);else selectedIds.delete(character.id);
+              scene.characterIds=[...selectedIds];
+              scene.characters=movieLibraryCharacters.filter(item=>selectedIds.has(item.id)).map(item=>item.name).join(", ");
+              renderSceneProductionCards();
+            });
+            const details=document.createElement("span"); details.style.cssText="display:grid;gap:2px;";
+            const name=document.createElement("b"); name.textContent=character.name;
+            const notes=document.createElement("small"); notes.textContent=[character.description,character.appearance_notes].filter(Boolean).join(" · ")||"Описание не добавлено.";
+            const refs=document.createElement("small"); refs.textContent="Эталонных изображений: "+(Array.isArray(character.references)?character.references.length:0);
+            details.append(name,notes,refs); label.append(checkbox,details); cast.append(label);
+          });
+        }else{
+          const empty=document.createElement("p"); empty.textContent=sceneCharacterLibraryLoaded?"Библиотека пока пуста. Добавьте персонажей в Медиатеке, чтобы назначать их сценам.":"Загрузка библиотеки персонажей…"; empty.style.cssText="margin:0;font-size:12px;color:#b9b2ca;"; cast.append(empty);
+        }
+        const continuity=document.createElement("button"); continuity.type="button"; continuity.className="secondary-button"; continuity.textContent="Добавить описание выбранных героев в оба промта"; continuity.disabled=!selectedIds.size;
+        continuity.addEventListener("click",()=>{
+          const chosen=movieLibraryCharacters.filter(item=>selectedIds.has(item.id));
+          if(!chosen.length)return;
+          const block="СОХРАНЕНИЕ ВНЕШНОСТИ ПЕРСОНАЖЕЙ:\n"+chosen.map(item=>"- "+item.name+": "+[item.description,item.appearance_notes].filter(Boolean).join(". ")+" Сохранять узнаваемые черты, лицо, причёску, одежду и пропорции во всех кадрах; не менять внешность без прямого указания.").join("\n");
+          ["imagePrompt","videoPrompt"].forEach(key=>{if(!String(scene[key]||"").includes("СОХРАНЕНИЕ ВНЕШНОСТИ ПЕРСОНАЖЕЙ"))scene[key]=[String(scene[key]||"").trim(),block].filter(Boolean).join("\n\n").slice(0,5000);});
+          renderSceneProductionCards();
+        });
+        cast.append(continuity); card.append(cast);
         const row=document.createElement("div"); row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;";
         const statusLabel=document.createElement("label"); statusLabel.textContent="Статус: "; statusLabel.style.color="#e5def5;";
         const status=document.createElement("select"); [["planned","Подготовлена"],["ready","Готова к генерации"],["generated","Материал создан"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;status.append(option);});
@@ -1614,7 +1646,16 @@ const movieHistoryStyle = document.createElement("style");
       const sceneHelp=document.createElement("p"); sceneHelp.className="helper-text"; sceneHelp.textContent="Разбейте фильм на отдельные сцены. Для каждой сохраните действие, героев и самостоятельные промты для ключевого изображения и видеокадра. Это производственные задания, а не уже созданное видео.";
       sceneCardsContainer=document.createElement("div"); sceneCardsContainer.style.cssText="display:grid;gap:12px;";
       const addScene=document.createElement("button"); addScene.type="button"; addScene.className="secondary-button"; addScene.textContent="+ Добавить сцену";
-      sceneProductionCards=Array.isArray(project.sceneProductionCards)?project.sceneProductionCards.map(item=>({...item})):[];
+      sceneProductionCards=Array.isArray(project.sceneProductionCards)?project.sceneProductionCards.map(item=>({...item,characterIds:Array.isArray(item.characterIds)?[...item.characterIds]:[]})):[];
+      apiRequest("/api/characters").then(characters=>{
+        movieLibraryCharacters=Array.isArray(characters)?characters:[];
+        sceneCharacterLibraryLoaded=true;
+        renderSceneProductionCards();
+      }).catch(error=>{
+        sceneCharacterLibraryLoaded=true;
+        renderSceneProductionCards();
+        if(sceneCardsContainer){const note=document.createElement("p");note.textContent="Не удалось загрузить библиотеку персонажей: "+(error.message||"ошибка")+". Карточки сцен и введённые данные сохранены.";note.style.cssText="color:#e5c98d;font-size:12px;";sceneCardsContainer.prepend(note);}
+      });
       if(!sceneProductionCards.length){
         const headings=String(project.storyboard||"").split(/\r?\n/).map(line=>line.trim()).filter(line=>/^(?:сцена\s+\d+|\d+[.)]\s*(?:сцена|экст\.|инт\.))/i.test(line));
         sceneProductionCards=headings.slice(0,40).map((line,index)=>({id:"scene-"+(index+1),title:line.replace(/^[-#*\d.)\s]+/,"").slice(0,160)||"Сцена "+(index+1),description:"",characters:"",imagePrompt:"",videoPrompt:"",status:"planned"}));
