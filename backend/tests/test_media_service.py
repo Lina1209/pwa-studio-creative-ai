@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.media_service import get_media, list_media
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER, get_media, list_media
 
 OWNER = "11111111-1111-4111-8111-111111111111"
 ASSET = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -53,11 +53,13 @@ class MediaServiceTests(unittest.TestCase):
         self.assertEqual(item["file_name"], "private.png")
         self.assertEqual(item["metadata"]["width"], 512)
         self.assertNotIn("storage_path", item["metadata"])
+        self.assertNotIn("deletion_status", item["metadata"])
         self.assertNotIn("signed_url", item["metadata"]["nested"])
         self.assertNotIn("storage_path", item)
         params = client.get.call_args.kwargs["params"]
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertNotIn("storage_path", params["select"])
+        self.assertEqual(params["or"], VISIBLE_ASSET_OR_FILTER)
 
     @patch("app.services.media_service.httpx.Client")
     def test_get_uses_owner_filter_and_returns_safe_asset(self, client_factory):
@@ -71,6 +73,7 @@ class MediaServiceTests(unittest.TestCase):
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["id"], f"eq.{ASSET}")
         self.assertEqual(params["limit"], "1")
+        self.assertEqual(params["or"], VISIBLE_ASSET_OR_FILTER)
 
     @patch("app.services.media_service.httpx.Client")
     def test_asset_not_owned_or_missing_is_not_found(self, client_factory):
