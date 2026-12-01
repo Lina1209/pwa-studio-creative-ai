@@ -1016,10 +1016,13 @@ const movieHistoryStyle = document.createElement("style");
   };
   const loadKatiMemoryNotes = async () => {
     if(!authSession?.user||!supabaseClient||!katiMemoryEnabled){katiMemoryNotes=[];renderKatiMemoryList([]);return [];}
-    const userId=authSession.user.id,version=authContextVersion;
+    const userId=authSession.user.id,version=authContextVersion,memoryVersion=katiMemoryVersion;
     const {data,error}=await supabaseClient.from("assistant_memories").select("id,category,content,updated_at").eq("user_id",userId).order("updated_at",{ascending:false});
     if(error)throw error;
-    if(authSession?.user?.id!==userId||authContextVersion!==version)return [];
+    // A request started before memory was switched off (or toggled again)
+    // must never repopulate client state after that consent change.
+    if(authSession?.user?.id!==userId||authContextVersion!==version||
+       !katiMemoryEnabled||katiMemoryVersion!==memoryVersion)return [];
     katiMemoryNotes=data||[];renderKatiMemoryList(katiMemoryNotes);
     return katiMemoryNotes;
   };
