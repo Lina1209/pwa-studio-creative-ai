@@ -1064,8 +1064,16 @@ const movieHistoryStyle = document.createElement("style");
   });
   $("#katiMemoryManage")?.addEventListener("click",async()=>{
     if(!katiMemoryEnabled){katiMemoryStatus("Сначала включите «Использовать память». Пока переключатель выключен, заметки не загружаются.");return;}
+    const userId=authSession?.user?.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
     const manager=$("#katiMemoryManager");manager.hidden=!manager.hidden;
-    if(!manager.hidden){try{await loadKatiMemoryNotes();}catch(error){katiMemoryStatus("Не удалось открыть заметки: "+error.message);}}
+    if(!manager.hidden){
+      try{
+        await loadKatiMemoryNotes();
+      }catch(error){
+        if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+          katiMemoryStatus("Не удалось открыть заметки: "+error.message);
+      }
+    }
   });
   $("#katiMemoryCancel")?.addEventListener("click",()=>{katiMemoryEditingId=null;$("#katiMemoryForm").reset();$("#katiMemorySave").textContent="Сохранить заметку";$("#katiMemoryCancel").hidden=true;});
   $("#katiMemoryForm")?.addEventListener("submit",async event=>{
@@ -1073,7 +1081,11 @@ const movieHistoryStyle = document.createElement("style");
     const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion,editingId=katiMemoryEditingId;
     const content=$("#katiMemoryContent").value.trim(),category=$("#katiMemoryCategory").value;
     if(!content||content.length>300){katiMemoryStatus("Заметка должна содержать от 1 до 300 символов.");return;}
-    const button=$("#katiMemorySave");button.disabled=true;
+    if(/(?:парол|password|api[\\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[\\ея])/i.test(content)){
+      katiMemoryStatus("Эти данные нельзя сохранять в памяти. Удалите их из текста заметки.");return;
+    }
+    const button=$("#katiMemorySave"),toggle=$("#katiMemoryEnabled");button.disabled=true;
+    if(toggle)toggle.disabled=true;
     try{
       let query=supabaseClient.from("assistant_memories");
       const result=editingId
@@ -1085,7 +1097,7 @@ const movieHistoryStyle = document.createElement("style");
       await loadKatiMemoryNotes();
       if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Заметка сохранена. Она будет использоваться в следующих сообщениях.");
     }catch(error){if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
-    finally{button.disabled=false;}
+    finally{button.disabled=false;if(toggle)toggle.disabled=false;}
   });
   $("#katiMemoryClear")?.addEventListener("click",async()=>{
     if(!authSession?.user||!confirm("Удалить ВСЕ сохранённые заметки Кати? История диалогов останется отдельно."))return;
