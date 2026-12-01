@@ -44,6 +44,7 @@ Record the database/project environment, test account labels (A/B only), operati
 - [ ] Confirm saves exactly the edited draft; “Не сохранять” creates no row.
 - [ ] Ambiguous “запомни это” does not guess a note.
 - [ ] Memory off hides/discards a pending suggestion and prevents fetch/send.
+- [ ] If a note fetch is still in flight when memory is switched off (including off→on quickly), its stale response must not repopulate client memory state.
 - [ ] Sign-out and A→B account switch clear visible notes, edit state, and pending suggestion.
 - [ ] A slow in-flight load from A completing after switching to B must not repopulate A's notes in B's UI.
 - [ ] Test on a narrow Android viewport and verify all controls remain reachable and readable.
