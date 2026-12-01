@@ -11,7 +11,9 @@
 - [ ] Review the migration in a disposable Supabase/Postgres project first.
 - [ ] Confirm `authenticated` has only the required table privileges and RLS is enabled.
 - [ ] Confirm the policy's `USING` and `WITH CHECK` both enforce `auth.uid() = user_id`.
-- [ ] Confirm the quota trigger rejects the 31st note and aggregate content above 6,000 characters, including concurrent inserts.
+- [ ] Confirm the database trigger rejects every attempt to change an existing row's `user_id`, including privileged test sessions.
+- [ ] Confirm the quota trigger rejects the 31st note and aggregate content above 6,000 characters, including concurrent inserts and updates.
+- [ ] Confirm trigger execution still works after direct `EXECUTE` privileges are revoked from `PUBLIC`, `anon`, and `authenticated` (the trigger was created before the revoke).
 - [ ] Confirm a user cannot change a row's `user_id` to another account, even by issuing a direct REST update.
 - [ ] Confirm no anon policy or browser service-role credential exists.
 
