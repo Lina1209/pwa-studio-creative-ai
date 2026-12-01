@@ -985,7 +985,8 @@ const movieHistoryStyle = document.createElement("style");
       const body=document.createElement("div");
       const label=document.createElement("small");label.textContent=({project:"Проект",workflow:"Рабочий процесс",preference:"Предпочтение",other:"Другое"})[note.category]||"Заметка";
       const content=document.createElement("p");content.textContent=note.content;
-      body.append(label,content);
+      const updated=document.createElement("small");updated.textContent="Обновлено: "+(note.updated_at?new Date(note.updated_at).toLocaleDateString("ru-RU"):"недавно");
+      body.append(label,content,updated);
       const actions=document.createElement("div");actions.className="kati-memory-note-actions";
       const edit=document.createElement("button");edit.type="button";edit.className="secondary-button";edit.textContent="Изменить";
       edit.addEventListener("click",()=>{katiMemoryEditingId=note.id;$("#katiMemoryContent").value=note.content;$("#katiMemoryCategory").value=note.category;$("#katiMemorySave").textContent="Сохранить изменения";$("#katiMemoryCancel").hidden=false;$("#katiMemoryContent").focus();});
@@ -1234,6 +1235,7 @@ const movieHistoryStyle = document.createElement("style");
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply);
+      if (katiMemoryEnabled) katiMemoryStatus(memory.length ? "В этом ответе Кати получила " + memory.length + " сохранённых заметок." : "Память включена, но сохранённых заметок пока нет.");
       setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
