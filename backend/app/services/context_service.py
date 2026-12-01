@@ -47,7 +47,7 @@ def build_memory_context_message(memory: Sequence[dict[str, str]]) -> dict[str, 
         [{"category": note["category"], "content": note["content"]} for note in memory],
         ensure_ascii=False,
         separators=(",", ":"),
-    )
+    ).replace("<", "\\u003c").replace(">", "\\u003e")
     return {
         "role": "user",
         "content": (
