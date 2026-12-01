@@ -1374,7 +1374,8 @@ const movieHistoryStyle = document.createElement("style");
         : [];
       if (!contextIsCurrent()) return;
       const chatPayload = { message: value, history: chatHistory };
-      if (katiMemoryEnabled) chatPayload.memory = memory;
+      // Consent is captured at submit time: enabling memory mid-request affects only later messages.
+      if (requestMemoryEnabled) chatPayload.memory = memory;
       const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify(chatPayload) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
@@ -1382,7 +1383,8 @@ const movieHistoryStyle = document.createElement("style");
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply);
-      if (katiMemoryEnabled) katiMemoryStatus(memory.length ? "В этом ответе Кати получила " + memory.length + " сохранённых заметок." : "Память включена, но сохранённых заметок пока нет.");
+      if (requestMemoryEnabled && katiMemoryContextIsCurrent(requestUserId, requestVersion, requestMemoryVersion))
+        katiMemoryStatus(memory.length ? "В этом ответе Кати получила " + memory.length + " сохранённых заметок." : "Память включена, но сохранённых заметок пока нет.");
       setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
