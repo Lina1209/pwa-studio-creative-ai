@@ -14,6 +14,11 @@
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
+  let katiMemoryEnabled = false;
+  let katiMemoryNotes = [];
+  let katiMemoryEditingId = null;
+  let katiMemorySuggestionPending = false;
+  let katiMemoryVersion = 0;
   let activeMessageThreadId = null;
   let activeMessagePartnerId = null;
   let conversationsCache = [];
@@ -58,6 +63,19 @@
       if (history) history.replaceChildren();
       if (messages) messages.replaceChildren();
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
+      katiMemoryVersion += 1;
+      katiMemoryEnabled = false; katiMemoryNotes = []; katiMemoryEditingId = null; hideKatiMemorySuggestion();
+      // Release controls locked by any request belonging to the previous account.
+      // Its finally-handler is context-guarded and must not unlock controls for the new account.
+      const memoryToggle = $("#katiMemoryEnabled");
+      if (memoryToggle) { memoryToggle.checked = false; memoryToggle.disabled = !nextUserId; }
+      const memorySave = $("#katiMemorySave"); if (memorySave) memorySave.disabled = false;
+      const memoryConfirm = $("#katiMemorySuggestionConfirm"); if (memoryConfirm) memoryConfirm.disabled = false;
+      const memoryManager = $("#katiMemoryManager"); if (memoryManager) memoryManager.hidden = true;
+      const memoryList = $("#katiMemoryList"); if (memoryList) memoryList.replaceChildren();
+      const memoryClear = $("#katiMemoryClear");
+      if (memoryClear) { memoryClear.hidden = !nextUserId; memoryClear.disabled = false; }
+      const memoryStatus = $("#katiMemoryStatus"); if (memoryStatus) memoryStatus.textContent = nextUserId ? "Проверяем настройки памяти…" : "Войдите в аккаунт, чтобы управлять памятью.";
     }
     authSession = session;
     const user = session && session.user;
@@ -108,9 +126,9 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0);
+      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadKatiMemorySettings === "function") loadKatiMemorySettings(); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadKatiMemorySettings === "function") loadKatiMemorySettings(); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -965,6 +983,221 @@ const movieHistoryStyle = document.createElement("style");
   const assistantMessages = $("#assistantMessages");
   const assistantStatus = $("#assistantHistoryStatus");
   const setAssistantStatus = message => { if (assistantStatus) assistantStatus.textContent = message || ""; };
+  const katiMemoryStatus = message => { const el=$("#katiMemoryStatus"); if(el)el.textContent=message||""; };
+  const katiMemoryContextIsCurrent = (userId, authVersion, memoryVersion = katiMemoryVersion) =>
+    !!authSession?.user && authSession.user.id === userId &&
+    authContextVersion === authVersion && katiMemoryVersion === memoryVersion && katiMemoryEnabled;
+  const katiMemoryKey = () => "pwa-kati-memory-enabled:" + (authSession?.user?.id || "signed-out");
+  const renderKatiMemoryList = notes => {
+    const list=$("#katiMemoryList"); if(!list)return;
+    list.replaceChildren();
+    if(!notes.length){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Сохранённых заметок пока нет.";list.append(empty);return;}
+    notes.forEach(note=>{
+      const row=document.createElement("article");row.className="kati-memory-note";
+      const body=document.createElement("div");
+      const label=document.createElement("small");label.textContent=({project:"Проект",workflow:"Рабочий процесс",preference:"Предпочтение",other:"Другое"})[note.category]||"Заметка";
+      const content=document.createElement("p");content.textContent=note.content;
+      const updated=document.createElement("small");updated.textContent="Обновлено: "+(note.updated_at?new Date(note.updated_at).toLocaleDateString("ru-RU"):"недавно");
+      body.append(label,content,updated);
+      const actions=document.createElement("div");actions.className="kati-memory-note-actions";
+      const edit=document.createElement("button");edit.type="button";edit.className="secondary-button";edit.textContent="Изменить";
+      edit.addEventListener("click",()=>{katiMemoryEditingId=note.id;$("#katiMemoryContent").value=note.content;$("#katiMemoryCategory").value=note.category;$("#katiMemorySave").textContent="Сохранить изменения";$("#katiMemoryCancel").hidden=false;$("#katiMemoryContent").focus();});
+      const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Удалить";
+      remove.addEventListener("click",async()=>{
+        if(!confirm("Удалить эту заметку из памяти Кати? Исходный диалог останется в истории."))return;
+        const userId=authSession?.user?.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
+        if(!userId||!katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))return;
+        remove.disabled=true;
+        try{
+          const {error}=await supabaseClient.from("assistant_memories").delete().eq("id",note.id).eq("user_id",userId);
+          if(error)throw error;
+          if(!katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))return;
+          await loadKatiMemoryNotes();
+          if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Заметка удалена. История диалогов не затронута.");
+        }catch(error){if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Не удалось удалить заметку: "+error.message);}
+        finally{remove.disabled=false;}
+      });
+      actions.append(edit,remove);row.append(body,actions);list.append(row);
+    });
+  };
+  const loadKatiMemoryNotes = async () => {
+    if(!authSession?.user||!supabaseClient||!katiMemoryEnabled){katiMemoryNotes=[];renderKatiMemoryList([]);return [];}
+    const userId=authSession.user.id,version=authContextVersion,memoryVersion=katiMemoryVersion;
+    const {data,error}=await supabaseClient.from("assistant_memories").select("id,category,content,updated_at").eq("user_id",userId).order("updated_at",{ascending:false});
+    if(error)throw error;
+    // A request started before memory was switched off (or toggled again)
+    // must never repopulate client state after that consent change.
+    if(authSession?.user?.id!==userId||authContextVersion!==version||
+       !katiMemoryEnabled||katiMemoryVersion!==memoryVersion)return [];
+    katiMemoryNotes=data||[];renderKatiMemoryList(katiMemoryNotes);
+    return katiMemoryNotes;
+  };
+  const loadKatiMemorySettings = async () => {
+    const toggle=$("#katiMemoryEnabled"),manager=$("#katiMemoryManager"),clear=$("#katiMemoryClear");
+    if(!authSession?.user||!supabaseClient){katiMemoryEnabled=false;katiMemoryNotes=[];if(toggle){toggle.checked=false;toggle.disabled=true;}if(manager)manager.hidden=true;if(clear)clear.hidden=true;katiMemoryStatus("Войдите в аккаунт, чтобы управлять памятью.");return;}
+    if(toggle)toggle.disabled=false;
+    if(clear)clear.hidden=false;
+    katiMemoryEnabled=localStorage.getItem(katiMemoryKey())==="true";
+    if(toggle)toggle.checked=katiMemoryEnabled;
+    if(!katiMemoryEnabled){katiMemoryNotes=[];if(manager)manager.hidden=true;renderKatiMemoryList([]);katiMemoryStatus("Память выключена. Никакие заметки не загружаются и не отправляются Кати.");return;}
+    const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
+    try{
+      await loadKatiMemoryNotes();
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Память включена. Кати использует только ваши сохранённые заметки.");
+    }
+    catch(error){
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Не удалось загрузить память. Проверьте, применена ли миграция Supabase: "+error.message);
+    }
+  };
+  $("#katiMemoryEnabled")?.addEventListener("change",async event=>{
+    if(!authSession?.user){event.currentTarget.checked=false;return;}
+    katiMemoryVersion += 1;
+    const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
+    katiMemoryEnabled=!!event.currentTarget.checked;
+    localStorage.setItem(katiMemoryKey(),String(katiMemoryEnabled));
+    if(!katiMemoryEnabled){hideKatiMemorySuggestion();katiMemoryNotes=[];katiMemoryEditingId=null;$("#katiMemoryManager").hidden=true;renderKatiMemoryList([]);katiMemoryStatus("Память выключена. Заметки не загружаются и не отправляются Кати.");return;}
+    try{
+      await loadKatiMemoryNotes();
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Память включена. Вы управляете каждой заметкой.");
+    }
+    catch(error){
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Не удалось загрузить память. Возможно, миграция ещё не применена: "+error.message);
+    }
+  });
+  $("#katiMemoryManage")?.addEventListener("click",async()=>{
+    if(!katiMemoryEnabled){katiMemoryStatus("Сначала включите «Использовать память». Пока переключатель выключен, заметки не загружаются.");return;}
+    const userId=authSession?.user?.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
+    const manager=$("#katiMemoryManager");manager.hidden=!manager.hidden;
+    if(!manager.hidden){
+      try{
+        await loadKatiMemoryNotes();
+      }catch(error){
+        if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+          katiMemoryStatus("Не удалось открыть заметки: "+error.message);
+      }
+    }
+  });
+  $("#katiMemoryCancel")?.addEventListener("click",()=>{katiMemoryEditingId=null;$("#katiMemoryForm").reset();$("#katiMemorySave").textContent="Сохранить заметку";$("#katiMemoryCancel").hidden=true;});
+  $("#katiMemoryForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();if(!authSession?.user||!katiMemoryEnabled)return;
+    const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion,editingId=katiMemoryEditingId;
+    const content=$("#katiMemoryContent").value.trim(),category=$("#katiMemoryCategory").value;
+    if(!content||content.length>300){katiMemoryStatus("Заметка должна содержать от 1 до 300 символов.");return;}
+    if(/(?:парол|password|api[\\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(content)){
+      katiMemoryStatus("Эти данные нельзя сохранять в памяти. Удалите их из текста заметки.");return;
+    }
+    const button=$("#katiMemorySave"),toggle=$("#katiMemoryEnabled");button.disabled=true;
+    if(toggle)toggle.disabled=true;
+    try{
+      let query=supabaseClient.from("assistant_memories");
+      const result=editingId
+        ? await query.update({content,category}).eq("id",editingId).eq("user_id",userId)
+        : await query.insert({user_id:userId,content,category});
+      if(result.error)throw result.error;
+      if(!katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))return;
+      katiMemoryEditingId=null;$("#katiMemoryForm").reset();$("#katiMemorySave").textContent="Сохранить заметку";$("#katiMemoryCancel").hidden=true;
+      await loadKatiMemoryNotes();
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Заметка сохранена. Она будет использоваться в следующих сообщениях.");
+    }catch(error){if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
+    finally{button.disabled=false;if(toggle&&katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))toggle.disabled=false;}
+  });
+  $("#katiMemoryClear")?.addEventListener("click",async()=>{
+    if(!authSession?.user||!confirm("Удалить ВСЕ сохранённые заметки Кати? История диалогов останется отдельно."))return;
+    const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
+    const button=$("#katiMemoryClear");button.disabled=true;
+    try{
+      const {error}=await supabaseClient.from("assistant_memories").delete().eq("user_id",userId);
+      if(error)throw error;
+      if(!katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))return;
+      katiMemoryNotes=[];katiMemoryEditingId=null;renderKatiMemoryList([]);$("#katiMemoryForm")?.reset();katiMemoryStatus("Все заметки памяти удалены. История диалогов сохранена.");
+    }
+    catch(error){if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Не удалось очистить память: "+error.message);}
+    finally{button.disabled=false;}
+  });
+  const katiMemorySuggestionSection = $("#katiMemorySuggestion");
+  const hideKatiMemorySuggestion = () => {
+    katiMemorySuggestionPending = false;
+    if (katiMemorySuggestionSection) katiMemorySuggestionSection.hidden = true;
+    const field=$("#katiMemorySuggestionContent"); if(field)field.value="";
+  };
+  const prepareKatiMemorySuggestion = message => {
+    const match=String(message||"").trim().match(/^(?:кати[,!]?\s*)?(?:пожалуйста[,!]?\s*)?запомни(?:те)?(?:\s*,?\s*что)?\s*[:—-]?\s*(.+)$/i);
+    if(!match)return false;
+    const candidate=match[1].trim().replace(/[.!?]+$/,"").trim();
+    if(!candidate||/^(это|пожалуйста|на будущее|всё)$/i.test(candidate)){
+      katiMemoryStatus("Я готова предложить заметку. Напишите конкретно: «Кати, запомни: …» — и я покажу её перед сохранением.");
+      return true;
+    }
+    if(!katiMemoryEnabled){
+      katiMemoryStatus("Вы попросили меня запомнить это. Включите «Использовать память», затем повторите просьбу. Без включения я ничего не сохраню.");
+      return true;
+    }
+    if(/(?:парол|password|api[\s_-]?key|secret|секретн(?:ый|ого) ключ|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(candidate)){
+      katiMemoryStatus("Я не предлагаю сохранять пароли, ключи, токены, платёжные и идентификационные данные. Такую информацию лучше не помещать в память.");
+      return true;
+    }
+    if(candidate.length>300){
+      katiMemoryStatus("Текст для заметки длиннее 300 символов. Сформулируйте короткую версию после слов «Кати, запомни: …».");
+      return true;
+    }
+    const category=/(проект|студия|приложени|сайт|репозитор|pwa)/i.test(candidate)?"project"
+      :/(предпочитаю|мне нравится|люблю|не люблю|предпочтение)/i.test(candidate)?"preference"
+      :/(всегда|обычно|сначала|порядок|рабочий процесс|делай так)/i.test(candidate)?"workflow":"other";
+    $("#katiMemorySuggestionContent").value=candidate;
+    $("#katiMemorySuggestionCategory").value=category;
+    katiMemorySuggestionPending=true;
+    if(katiMemorySuggestionSection)katiMemorySuggestionSection.hidden=false;
+    katiMemoryStatus("Я подготовила черновик заметки. Проверьте его и подтвердите сохранение — без подтверждения заметка не попадёт в память.");
+    $("#katiMemorySuggestionContent")?.focus();
+    return true;
+  };
+  $("#katiMemorySuggestionCancel")?.addEventListener("click",()=>{
+    hideKatiMemorySuggestion();
+    katiMemoryStatus("Заметка не сохранена.");
+  });
+  $("#katiMemorySuggestionConfirm")?.addEventListener("click",async()=>{
+    if(!katiMemorySuggestionPending||!katiMemoryEnabled||!authSession?.user||!supabaseClient){
+      hideKatiMemorySuggestion();katiMemoryStatus("Сохранение отменено: войдите в аккаунт и включите память.");return;
+    }
+    const userId=authSession.user.id,version=authContextVersion,memoryVersion=katiMemoryVersion;
+    const content=$("#katiMemorySuggestionContent").value.trim(),category=$("#katiMemorySuggestionCategory").value;
+    if(!content||content.length>300){katiMemoryStatus("Проверьте заметку: нужно от 1 до 300 символов.");return;}
+    if(/(?:парол|password|api[\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(content)){
+      katiMemoryStatus("Эти данные нельзя сохранять в памяти. Удалите их из текста заметки.");return;
+    }
+    const button=$("#katiMemorySuggestionConfirm"),toggle=$("#katiMemoryEnabled");
+    const contextIsCurrent=()=>katiMemoryContextIsCurrent(userId,version,memoryVersion)&&katiMemorySuggestionPending;
+    if(!contextIsCurrent()){katiMemoryStatus("Сохранение отменено: аккаунт или настройка памяти изменились.");return;}
+    button.disabled=true;
+    if(toggle)toggle.disabled=true;
+    try{
+      const {error}=await supabaseClient.from("assistant_memories").insert({user_id:userId,content,category});
+      if(error)throw error;
+      if(!contextIsCurrent())return;
+      hideKatiMemorySuggestion();
+      await loadKatiMemoryNotes();
+      if(katiMemoryContextIsCurrent(userId,version,memoryVersion))katiMemoryStatus("Заметка сохранена по вашему подтверждению.");
+    }catch(error){if(katiMemoryContextIsCurrent(userId,version,memoryVersion))katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
+    finally{button.disabled=false;if(toggle&&katiMemoryContextIsCurrent(userId,version,memoryVersion))toggle.disabled=false;}
+  });
+  const getKatiMemoryForRequest = async (expectedUserId, expectedAuthVersion, expectedMemoryVersion) => {
+    if (!katiMemoryEnabled) return [];
+    if (!authSession?.user || !supabaseClient || authSession.user.id !== expectedUserId ||
+        authContextVersion !== expectedAuthVersion || katiMemoryVersion !== expectedMemoryVersion) {
+      throw new Error("Контекст аккаунта или настройки памяти изменились. Повторите отправку сообщения.");
+    }
+    const notes = await loadKatiMemoryNotes();
+    if (!authSession?.user || authSession.user.id !== expectedUserId ||
+        authContextVersion !== expectedAuthVersion || katiMemoryVersion !== expectedMemoryVersion ||
+        !katiMemoryEnabled) {
+      throw new Error("Настройки памяти или аккаунт изменились во время загрузки. Сообщение не отправлено.");
+    }
+    return notes.map(({category,content})=>({category,content}));
+  };
   const copyAssistantText = async (content, button) => {
     try {
       if (navigator.clipboard?.writeText && window.isSecureContext) {
@@ -1101,10 +1334,15 @@ const movieHistoryStyle = document.createElement("style");
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы общаться с Кати."); return; }
+    prepareKatiMemorySuggestion(value);
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
-    const contextIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    const requestMemoryVersion = katiMemoryVersion;
+    const requestMemoryEnabled = katiMemoryEnabled;
+    const contextIsCurrent = () => authSession?.user?.id === requestUserId &&
+      authContextVersion === requestVersion &&
+      (!requestMemoryEnabled || (katiMemoryEnabled && katiMemoryVersion === requestMemoryVersion));
     try {
       if (!activeAssistantConversationId) await startAssistantConversation();
       if (!contextIsCurrent()) return;
@@ -1131,13 +1369,22 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory }) });
+      const memory = requestMemoryEnabled
+        ? await getKatiMemoryForRequest(requestUserId, requestVersion, requestMemoryVersion)
+        : [];
+      if (!contextIsCurrent()) return;
+      const chatPayload = { message: value, history: chatHistory };
+      // Consent is captured at submit time: enabling memory mid-request affects only later messages.
+      if (requestMemoryEnabled) chatPayload.memory = memory;
+      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify(chatPayload) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply);
+      if (requestMemoryEnabled && katiMemoryContextIsCurrent(requestUserId, requestVersion, requestMemoryVersion))
+        katiMemoryStatus(memory.length ? "В этом ответе Кати получила " + memory.length + " сохранённых заметок." : "Память включена, но сохранённых заметок пока нет.");
       setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }

@@ -310,3 +310,34 @@ body.light .kati-stage{background:radial-gradient(ellipse at 50% 80%,#9b7bff24,t
 @keyframes kati-think{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-8px) rotate(1.5deg)}}
 @keyframes kati-answer{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-7px) scale(1.025)}}
 body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0ff}
+
+/* Kati explicit, user-controlled memory */
+.kati-memory-box{margin:16px 0;padding:16px;border:1px solid #a68aff30;border-radius:14px;background:linear-gradient(145deg,#1b1930,#151426)}
+.kati-memory-top{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.kati-memory-top>b,.kati-memory-top>div>b{font-size:13px;color:#eee9ff}
+.kati-memory-top p{margin:5px 0 0;color:#9690aa;font-size:11px;line-height:1.55;max-width:520px}
+.kati-memory-toggle{display:flex;align-items:center;gap:8px;white-space:nowrap;color:#c9baff;font-size:11px}
+.kati-memory-toggle input{accent-color:#9b7aff;width:16px;height:16px}
+.kati-memory-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.kati-memory-manager{margin-top:14px;padding-top:14px;border-top:1px solid #ffffff12}
+.kati-memory-list{display:grid;gap:8px;margin-bottom:14px}
+.kati-memory-note{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px;border:1px solid #ffffff12;border-radius:10px;background:#100f1d}
+.kati-memory-note small{color:#a99be0;font-size:9px;letter-spacing:.4px}
+.kati-memory-note p{margin:5px 0 0;color:#d7d1e8;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.kati-memory-note-actions{display:flex;gap:6px;flex-shrink:0}
+.kati-memory-note-actions button{padding:7px 9px;font-size:10px}
+.kati-memory-form{display:grid;gap:8px;padding:12px;border:1px solid #ffffff12;border-radius:10px}
+.kati-memory-form>label{font-size:11px;color:#d8d1ed}
+.kati-memory-form textarea{width:100%;min-height:72px;resize:vertical;background:#100f1d;border:1px solid #ffffff20;border-radius:8px;padding:10px;color:#fff;font-size:11px}
+.kati-memory-form-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kati-memory-form-row label{font-size:10px;color:#aaa3bd}
+.kati-memory-form-row select{background:#100f1d;border:1px solid #ffffff20;border-radius:8px;padding:9px;color:#eee;font-size:10px}
+.kati-memory-form small{font-size:9px;line-height:1.5;color:#827c96}
+@media(max-width:600px){.kati-memory-top{display:grid}.kati-memory-note{display:grid}.kati-memory-note-actions button{flex:1}.kati-memory-form-row>*{max-width:100%}.kati-memory-form-row .primary-button{min-height:38px}}
+
+.kati-memory-suggestion{margin:12px 0;padding:13px;border:1px solid #a68aff70;border-radius:12px;background:#211b38}
+.kati-memory-suggestion>b{font-size:12px;color:#e8ddff}
+.kati-memory-suggestion>p{font-size:10px;line-height:1.5;color:#b7adc9;margin:6px 0 10px}
+.kati-memory-suggestion>label{display:block;font-size:10px;color:#d8d1ed;margin-bottom:6px}
+.kati-memory-suggestion textarea{width:100%;min-height:68px;resize:vertical;background:#100f1d;border:1px solid #ffffff25;border-radius:8px;padding:10px;color:#fff;font-size:11px}
+.kati-memory-suggestion .kati-memory-form-row{margin-top:9px}
