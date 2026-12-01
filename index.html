@@ -143,6 +143,13 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <div class="kati-memory-top"><div><b id="katiMemoryHeading">Память Кати</b><p>Кати будет использовать только заметки, которые вы сами сохранили. По умолчанию память выключена.</p></div><label class="kati-memory-toggle"><input type="checkbox" id="katiMemoryEnabled"><span>Использовать память</span></label></div>
           <div class="kati-memory-actions"><button type="button" id="katiMemoryManage" class="secondary-button">Управлять заметками</button><button type="button" id="katiMemoryClear" class="secondary-button" hidden>Очистить все</button></div>
           <div id="katiMemoryStatus" class="assistant-history-status" role="status" aria-live="polite">Память выключена. Никакие заметки не загружаются и не отправляются Кати.</div>
+          <section id="katiMemorySuggestion" class="kati-memory-suggestion" hidden aria-labelledby="katiMemorySuggestionTitle">
+            <b id="katiMemorySuggestionTitle">Кати предлагает сохранить заметку</b>
+            <p>Проверьте текст. Ничего не сохранится, пока вы сами не нажмёте кнопку подтверждения.</p>
+            <label for="katiMemorySuggestionContent">Предлагаемая заметка</label>
+            <textarea id="katiMemorySuggestionContent" rows="3" maxlength="300"></textarea>
+            <div class="kati-memory-form-row"><label for="katiMemorySuggestionCategory">Категория</label><select id="katiMemorySuggestionCategory"><option value="project">Проект</option><option value="workflow">Рабочий процесс</option><option value="preference">Предпочтение</option><option value="other">Другое</option></select><button type="button" class="primary-button" id="katiMemorySuggestionConfirm">Подтвердить и сохранить</button><button type="button" class="secondary-button" id="katiMemorySuggestionCancel">Не сохранять</button></div>
+          </section>
           <div id="katiMemoryManager" class="kati-memory-manager" hidden>
             <div id="katiMemoryList" class="kati-memory-list"></div>
             <form id="katiMemoryForm" class="kati-memory-form">
