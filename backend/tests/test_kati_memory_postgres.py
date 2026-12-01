@@ -103,6 +103,12 @@ class KatiMemoryPostgresTests(unittest.TestCase):
                 conn.rollback()
                 return False
 
+    def concurrent_delete(self, user_id, note_id, barrier):
+        with self.user_connection(user_id) as conn:
+            barrier.wait()
+            conn.execute("DELETE FROM public.assistant_memories WHERE id=%s", (note_id,))
+            return True
+
     def test_concurrent_inserts_never_exceed_thirty_notes(self):
         user_id = self.create_user()
         barrier = threading.Barrier(40)
@@ -145,6 +151,61 @@ class KatiMemoryPostgresTests(unittest.TestCase):
             ))
         self.assertEqual(sum(results), 10)
         self.assertEqual(self.ledger(user_id), (22, 6000))
+
+    def test_concurrent_delete_and_insert_keep_ledger_consistent(self):
+        user_id = self.create_user()
+        note_ids = [self.insert_note(user_id, "x") for _ in range(30)]
+        barrier = threading.Barrier(20)
+
+        def insert_worker(_):
+            return self.concurrent_insert(user_id, "y", barrier)
+
+        def delete_worker(note_id):
+            return self.concurrent_delete(user_id, note_id, barrier)
+
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            futures = [pool.submit(insert_worker, i) for i in range(10)]
+            futures += [pool.submit(delete_worker, note_id) for note_id in note_ids[:10]]
+            results = [future.result() for future in futures]
+
+        actual_count, actual_chars = self.admin.execute(
+            "SELECT count(*)::integer, coalesce(sum(char_length(content)),0)::integer "
+            "FROM public.assistant_memories WHERE user_id=%s",
+            (user_id,),
+        ).fetchone()
+        self.assertLessEqual(actual_count, 30)
+        self.assertLessEqual(actual_chars, 6000)
+        self.assertEqual(self.ledger(user_id), (actual_count, actual_chars))
+
+    def test_two_users_can_write_concurrently_with_independent_quotas(self):
+        users = [self.create_user(), self.create_user()]
+        barrier = threading.Barrier(60)
+        work = [(user_id, index) for user_id in users for index in range(30)]
+        with ThreadPoolExecutor(max_workers=60) as pool:
+            results = list(pool.map(
+                lambda item: self.concurrent_insert(item[0], "z", barrier),
+                work,
+            ))
+        self.assertEqual(sum(results), 60)
+        for user_id in users:
+            self.assertEqual(self.ledger(user_id), (30, 30))
+
+    def test_migration_rerun_reconciles_ledger_and_is_idempotent(self):
+        user_id = self.create_user()
+        self.insert_note(user_id, "first")
+        self.insert_note(user_id, "second note")
+        self.admin.execute(
+            "UPDATE private.assistant_memory_quotas SET note_count=1,total_chars=1 WHERE user_id=%s",
+            (user_id,),
+        )
+        migration = (
+            Path(__file__).resolve().parents[2]
+            / "supabase" / "migrations" / "0012_assistant_memories.sql"
+        ).read_text(encoding="utf-8")
+        self.admin.execute(migration)
+        self.assertEqual(self.ledger(user_id), (2, 15))
+        self.admin.execute(migration)
+        self.assertEqual(self.ledger(user_id), (2, 15))
 
     def test_update_delete_and_rollback_keep_ledger_consistent(self):
         user_id = self.create_user()
