@@ -334,3 +334,10 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 .kati-memory-form-row select{background:#100f1d;border:1px solid #ffffff20;border-radius:8px;padding:9px;color:#eee;font-size:10px}
 .kati-memory-form small{font-size:9px;line-height:1.5;color:#827c96}
 @media(max-width:600px){.kati-memory-top{display:grid}.kati-memory-note{display:grid}.kati-memory-note-actions button{flex:1}.kati-memory-form-row>*{max-width:100%}.kati-memory-form-row .primary-button{min-height:38px}}
+
+.kati-memory-suggestion{margin:12px 0;padding:13px;border:1px solid #a68aff70;border-radius:12px;background:#211b38}
+.kati-memory-suggestion>b{font-size:12px;color:#e8ddff}
+.kati-memory-suggestion>p{font-size:10px;line-height:1.5;color:#b7adc9;margin:6px 0 10px}
+.kati-memory-suggestion>label{display:block;font-size:10px;color:#d8d1ed;margin-bottom:6px}
+.kati-memory-suggestion textarea{width:100%;min-height:68px;resize:vertical;background:#100f1d;border:1px solid #ffffff25;border-radius:8px;padding:10px;color:#fff;font-size:11px}
+.kati-memory-suggestion .kati-memory-form-row{margin-top:9px}
