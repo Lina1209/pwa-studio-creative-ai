@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/kati-bounded-context-clean-2026-12-01
       - feature/kati-explicit-memory-stacked-2026-12-01
 
 jobs:
