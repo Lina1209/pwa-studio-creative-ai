@@ -28,6 +28,8 @@ jobs:
         run: node --check app.js
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
+      - name: Проверить ограничение контекста Кати
+        run: PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_*.py'
       - name: Проверить наличие элементов Кати
         run: |
           python - <<'PY'
