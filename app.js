@@ -1034,8 +1034,16 @@ const movieHistoryStyle = document.createElement("style");
     katiMemoryEnabled=localStorage.getItem(katiMemoryKey())==="true";
     if(toggle)toggle.checked=katiMemoryEnabled;
     if(!katiMemoryEnabled){katiMemoryNotes=[];if(manager)manager.hidden=true;renderKatiMemoryList([]);katiMemoryStatus("Память выключена. Никакие заметки не загружаются и не отправляются Кати.");return;}
-    try{await loadKatiMemoryNotes();katiMemoryStatus("Память включена. Кати использует только ваши сохранённые заметки.");}
-    catch(error){katiMemoryStatus("Не удалось загрузить память. Проверьте, применена ли миграция Supabase: "+error.message);}
+    const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
+    try{
+      await loadKatiMemoryNotes();
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Память включена. Кати использует только ваши сохранённые заметки.");
+    }
+    catch(error){
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Не удалось загрузить память. Проверьте, применена ли миграция Supabase: "+error.message);
+    }
   };
   $("#katiMemoryEnabled")?.addEventListener("change",async event=>{
     if(!authSession?.user){event.currentTarget.checked=false;return;}
