@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ChatTurn(BaseModel):
@@ -9,8 +9,10 @@ class ChatTurn(BaseModel):
 
 
 class AssistantMemoryNote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     category: Literal["project", "workflow", "preference", "other"]
-    content: str = Field(min_length=1, max_length=300)
+    content: str = Field(min_length=1, max_length=300, strip_whitespace=True)
 
 
 class ChatRequest(BaseModel):
