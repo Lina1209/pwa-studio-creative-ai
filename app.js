@@ -1126,22 +1126,26 @@ const movieHistoryStyle = document.createElement("style");
     if(!katiMemorySuggestionPending||!katiMemoryEnabled||!authSession?.user||!supabaseClient){
       hideKatiMemorySuggestion();katiMemoryStatus("Сохранение отменено: войдите в аккаунт и включите память.");return;
     }
-    const userId=authSession.user.id,version=authContextVersion;
+    const userId=authSession.user.id,version=authContextVersion,memoryVersion=katiMemoryVersion;
     const content=$("#katiMemorySuggestionContent").value.trim(),category=$("#katiMemorySuggestionCategory").value;
     if(!content||content.length>300){katiMemoryStatus("Проверьте заметку: нужно от 1 до 300 символов.");return;}
     if(/(?:парол|password|api[\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(content)){
       katiMemoryStatus("Эти данные нельзя сохранять в памяти. Удалите их из текста заметки.");return;
     }
-    const button=$("#katiMemorySuggestionConfirm");button.disabled=true;
+    const button=$("#katiMemorySuggestionConfirm"),toggle=$("#katiMemoryEnabled");
+    const contextIsCurrent=()=>katiMemoryContextIsCurrent(userId,version,memoryVersion)&&katiMemorySuggestionPending;
+    if(!contextIsCurrent()){katiMemoryStatus("Сохранение отменено: аккаунт или настройка памяти изменились.");return;}
+    button.disabled=true;
+    if(toggle)toggle.disabled=true;
     try{
       const {error}=await supabaseClient.from("assistant_memories").insert({user_id:userId,content,category});
       if(error)throw error;
-      if(authSession?.user?.id!==userId||authContextVersion!==version)return;
+      if(!contextIsCurrent())return;
       hideKatiMemorySuggestion();
       await loadKatiMemoryNotes();
-      katiMemoryStatus("Заметка сохранена по вашему подтверждению.");
-    }catch(error){katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
-    finally{button.disabled=false;}
+      if(katiMemoryContextIsCurrent(userId,version,memoryVersion))katiMemoryStatus("Заметка сохранена по вашему подтверждению.");
+    }catch(error){if(katiMemoryContextIsCurrent(userId,version,memoryVersion))katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
+    finally{button.disabled=false;if(toggle)toggle.disabled=false;}
   });
   const getKatiMemoryForRequest = async (expectedUserId, expectedAuthVersion, expectedMemoryVersion) => {
     if (!katiMemoryEnabled) return [];
