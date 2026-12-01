@@ -46,10 +46,10 @@ A worker must not overwrite a terminal provider attempt with another state.
 ## 3. Stable provider idempotency
 
 1. The client never supplies the provider idempotency key.
-2. The backend/database derives it from canonical immutable identity: provider namespace + job UUID + job attempt number. Use a deterministic, documented encoding and SHA-256 (or a provider-specific safe deterministic mapping) within provider key length/character constraints.
-3. The unique database key remains `(provider, provider_idempotency_key)`; the attempt remains unique by `(job_id, job_attempt)`.
-4. Repeated prepare calls for the same job attempt return the same attempt and same key. Any mismatch in provider, model, request hash, or derived key fails closed.
-5. A new provider key is only possible for a new job attempt after the prior attempt is definitively terminal and safe to retry.
+2. The backend/database derives the key from the immutable logical provider operation: provider namespace + generation job UUID (or another stable operation UUID created once at admission). Do not include the worker lease number or job claim/retry counter. Worker crashes/reclaims are not new logical provider operations.
+3. Separate worker_claim_attempt from provider_submission_attempt. A worker may be reclaimed many times while recovering the same provider operation. The provider key must remain identical across those claims. A genuinely new paid provider submission is allowed only after the previous provider operation is definitively terminal and a separately authorized new operation/attempt is created.
+4. Repeated prepare/recovery calls for the same logical operation return the same durable operation and same key. Any mismatch in provider, model, canonical request hash, account namespace, or key fails closed.
+5. Do not use (job_id, worker_attempt) as the provider operation identity. If the schema stores multiple provider attempts, it must explicitly distinguish recovery/claim attempts from new billable submissions and prevent a new key while an earlier operation is unresolved.
 6. Provider idempotency guarantees differ. The adapter must declare whether a provider supports idempotency, its key scope, and retention period. For providers without reliable idempotency or query-by-request support, ambiguous outcomes remain blocked for manual reconciliation; do not auto-retry.
 
 The key and provider request ID are internal secrets/operational identifiers: never return them to the browser, logs visible to users, or analytics.
@@ -177,3 +177,7 @@ This design does not enable a provider worker, change production schema, create 
 
 ## Repository reuse note
 A legacy integration branch (`integration/clean-review`, PR #2) already contains substantial implementations for provider-operation recovery, credit holds/ledger, provider cost evidence and budget reservations (migrations 0018–0026 and 0030–0034, plus `generation_worker.py` and `provider_operation_recovery.py`). This protocol is the target safety contract, not an instruction to duplicate those systems. Before implementation, compare and selectively extract the strongest tested mechanisms from PR #2 into the newer 0012–0017 queue contract. PR #2 is currently a 273-file draft with migration collisions and divergent history; do not merge or copy it wholesale. The audit triage document records the detailed reuse/review checklist.
+
+
+## Correction: provider key scope is logical-job scope, not worker-attempt scope
+The legacy implementation in PR #2 derives provider_idempotency_key = str(job.job_id) and stores one generation_provider_operations row per job. Its begin_generation_provider_operation RPC enforces that exact job-derived key. This is a useful safety property: a worker lease expiry does not create a fresh provider key. The newer proposal 0015 instead creates a row unique by (job_id, job_attempt) and accepts a caller-provided key, while proposal 0014 increments attempt_count on lease reclaim. Unless the meaning of job_attempt is redesigned, this can turn a worker reclaim into a new provider key and duplicate paid work. Do not implement the earlier draft suggestion to derive the key from job_attempt. The canonical design should use one durable logical provider operation per job (or a separate stable operation UUID), and only create a new billable operation after a definitive terminal outcome plus a fresh authorized budget reservation.
