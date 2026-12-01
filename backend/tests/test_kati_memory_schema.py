@@ -52,6 +52,31 @@ class KatiMemorySchemaTests(unittest.TestCase):
                 {"category": "secret", "content": "Неизвестная категория"}
             ])
 
+    def test_accepts_exact_account_character_limit(self):
+        notes = [
+            {"category": "other", "content": "x" * 300}
+            for _ in range(20)
+        ]
+        payload = ChatRequest(message="Привет", memory=notes)
+        self.assertEqual(sum(len(note.content) for note in payload.memory), 6000)
+
+    def test_accepts_exact_note_count_limit(self):
+        notes = [{"category": "other", "content": "Заметка"} for _ in range(30)]
+        payload = ChatRequest(message="Привет", memory=notes)
+        self.assertEqual(len(payload.memory), 30)
+
+    def test_trims_surrounding_whitespace(self):
+        payload = ChatRequest(message="Привет", memory=[
+            {"category": "other", "content": "  Важная заметка  "}
+        ])
+        self.assertEqual(payload.memory[0].content, "Важная заметка")
+
+    def test_rejects_whitespace_only_note(self):
+        with self.assertRaises(ValidationError):
+            ChatRequest(message="Привет", memory=[
+                {"category": "other", "content": "   "}
+            ])
+
 
 if __name__ == "__main__":
     unittest.main()
