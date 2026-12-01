@@ -154,7 +154,7 @@ class KatiMemoryPostgresTests(unittest.TestCase):
                 (user_a,),
             ).fetchone()[0]
             self.assertEqual(visible, 0)
-            with self.assertRaises(CheckViolation):
+            with self.assertRaises(InsufficientPrivilege):
                 conn.execute(
                     "INSERT INTO public.assistant_memories(user_id,content,category) VALUES (%s,'spoof','other')",
                     (user_a,),
