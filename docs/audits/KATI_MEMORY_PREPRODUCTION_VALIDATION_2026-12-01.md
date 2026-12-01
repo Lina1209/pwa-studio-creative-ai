@@ -112,17 +112,17 @@ review; it is not yet approved for production.
   visible through the Data API.
 - [ ] Test migration execution and safe recovery from a failed/partial setup.
 
-**Automated verification passed:** GitHub Actions run `46679186062` on
-commit `e8a06a201d2cf6adb05926de3c498992e0a80dc2` executed the migration on a
-fresh PostgreSQL 15 service and passed tests for concurrent INSERT limits
-(both note count and total characters), concurrent content-growth UPDATEs,
-transaction rollback, ordinary DELETE, auth-user cascade cleanup, cross-account
-SELECT/INSERT/DELETE isolation, immutable ownership, and private ledger/function
-access.
+**Automated verification passed:** GitHub Actions run `46679654771` on
+commit `dde62effabb4b7247ab5ff27cc45139686011f43` executed the migration on a
+fresh PostgreSQL 15 service. It passed concurrent INSERT tests for both quota
+limits, concurrent content-growth UPDATEs, concurrent DELETE+INSERT stress,
+simultaneous writes by two users with independent counters, rollback, ordinary
+DELETE, auth-user cascade cleanup, cross-account SELECT/INSERT/DELETE isolation,
+immutable ownership, private ledger/function access, and migration rerun with
+ledger reconciliation.
 
-**Still pending:** concurrent DELETE+INSERT stress, simultaneous activity by
-two distinct users, explicit ledger corruption/reconciliation and migration
-idempotency/recovery tests, Android browser testing, and prompt-injection
-resistance. The CI database is disposable PostgreSQL, not the user's Supabase
+**Still pending:** Android browser testing, prompt-injection resistance, and
+final human review of the privileged trigger function in the actual Supabase
+environment. The CI database is disposable PostgreSQL, not the user's Supabase
 project. Do not apply the migration to production or deploy this feature until
 the remaining checklist and privileged-function review are complete.
