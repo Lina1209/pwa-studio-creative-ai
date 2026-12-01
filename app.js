@@ -1097,7 +1097,7 @@ const movieHistoryStyle = document.createElement("style");
       await loadKatiMemoryNotes();
       if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Заметка сохранена. Она будет использоваться в следующих сообщениях.");
     }catch(error){if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
-    finally{button.disabled=false;if(toggle)toggle.disabled=false;}
+    finally{button.disabled=false;if(toggle&&katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))toggle.disabled=false;}
   });
   $("#katiMemoryClear")?.addEventListener("click",async()=>{
     if(!authSession?.user||!confirm("Удалить ВСЕ сохранённые заметки Кати? История диалогов останется отдельно."))return;
@@ -1176,7 +1176,7 @@ const movieHistoryStyle = document.createElement("style");
       await loadKatiMemoryNotes();
       if(katiMemoryContextIsCurrent(userId,version,memoryVersion))katiMemoryStatus("Заметка сохранена по вашему подтверждению.");
     }catch(error){if(katiMemoryContextIsCurrent(userId,version,memoryVersion))katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
-    finally{button.disabled=false;if(toggle)toggle.disabled=false;}
+    finally{button.disabled=false;if(toggle&&katiMemoryContextIsCurrent(userId,version,memoryVersion))toggle.disabled=false;}
   });
   const getKatiMemoryForRequest = async (expectedUserId, expectedAuthVersion, expectedMemoryVersion) => {
     if (!katiMemoryEnabled) return [];
