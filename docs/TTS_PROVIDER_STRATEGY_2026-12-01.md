@@ -19,6 +19,8 @@ This is an evaluation recommendation, not a claim that any provider has passed a
 - QwenCloud speech synthesis documentation lists Russian among Qwen3-TTS Flash supported languages and documents CosyVoice model/language differences. The available model IDs and regions vary; verify the account's region and exact model before coding.
 - QwenCloud voice cloning documentation describes supported audio formats and limits, and states voice creation is free for the listed workflows while synthesis is billed by the target model. Do not interpret free voice creation as free speech generation.
 - TTS.ai Russian catalogue currently shows a small set of Russian system voices (including Russian Female, Denis, Dylan and Vivian) and many more English catalogue entries. It does not match the remembered Zara/Svetlana/Evgeniya list based on the current visible page.
+- Narakeet's current Russian voice list includes Svetlana and multiple Russian male/female voices, but its current 28-voice list does not show Zara or Evgeniya. Narakeet's own 2025 announcement identifies Zara as Singaporean English, not Russian. Therefore Narakeet is not yet the recovered catalogue.
+- BytePlus Seed TTS 3.0's official voice list includes Russian voices named Irina, Ben, Tamer, Svetlana, Amelia, Grigori, Vadim and Vera (among others). This is a stronger studio-narration candidate to audition, but it does not match the full remembered trio. Its docs list Russian among supported languages; account/API access, regional availability, price and commercial terms still require verification.
 - TTS.ai's own catalogue marks some Piper voices as personal/non-commercial only. Do not use a restricted voice for paid customer content unless a suitable commercial license is explicitly confirmed.
 
 ## Product requirements
@@ -87,7 +89,7 @@ Never persist raw provider credentials in browser storage, HTML, JavaScript bund
 
 ## Remembered catalogue search: Zara / Svetlana / Evgeniya
 
-The current TTS.ai Russian catalogue page does not display those three names in its visible Russian voice list. Therefore TTS.ai must not be presented as the recovered catalogue. Continue searching voice libraries and aggregators for the exact trio and the remembered two-list language layout. Keep this as an open research item.
+The current TTS.ai Russian catalogue page does not display those three names in its visible Russian voice list. Narakeet currently lists Svetlana, but not Evgeniya or Zara in Russian; its published Zara voice is Singaporean English. BytePlus Seed TTS 3.0 lists Svetlana but not the other two in the visible official Russian entries. None of these is confirmed as the remembered catalogue. Continue searching for the exact trio and the remembered two-list language layout.
 
 ## Integration sequence
 
@@ -103,7 +105,9 @@ The current TTS.ai Russian catalogue page does not display those three names in 
 
 ## Current implementation truth
 
-- Main branch has text-only Kati; no verified end-to-end TTS route.
-- A candidate generator branch contains a Gemini TTS adapter and speech generation route, but the audit found request-path execution and no verified live provider/Storage round-trip.
+- Main branch has text-only Kati; no verified end-to-end server TTS route.
+- The `feature/unified-generation-foundation` branch has an authenticated `/api/voice/speech` placeholder that intentionally returns `503 voice_disabled`; it does not synthesize audio. Its `/api/voice/realtime-session` is a separate two-way OpenAI Realtime WebRTC path behind an opt-in server flag and durable quota check. Realtime conversation must not be confused with a reusable TTS voice catalogue or studio narration.
+- The same feature branch's generation-job service creates and confirms database records, but confirmation explicitly returns `execution: not_configured`; no provider worker is shown in the inspected service. A confirmed job is not evidence that a provider ran or that audio exists.
+- The repository also contains earlier candidate work on a Gemini TTS path; it must be treated as unverified until its exact branch, provider response, storage write, owner-checked retrieval and cost record are tested together.
 - The Kati voice roadmap is a proposal only.
 - This document adds no runtime code and does not activate any feature.
