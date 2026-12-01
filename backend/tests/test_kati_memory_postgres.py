@@ -89,6 +89,20 @@ class KatiMemoryPostgresTests(unittest.TestCase):
         ).fetchone()
         return row or (0, 0)
 
+    def concurrent_update(self, user_id, note_id, content, barrier):
+        with self.user_connection(user_id) as conn:
+            barrier.wait()
+            try:
+                conn.execute(
+                    "UPDATE public.assistant_memories SET content=%s WHERE id=%s",
+                    (content, note_id),
+                )
+                conn.commit()
+                return True
+            except CheckViolation:
+                conn.rollback()
+                return False
+
     def test_concurrent_inserts_never_exceed_thirty_notes(self):
         user_id = self.create_user()
         barrier = threading.Barrier(40)
@@ -117,6 +131,24 @@ class KatiMemoryPostgresTests(unittest.TestCase):
             ))
         self.assertEqual(sum(results), 10)
         self.assertEqual(self.ledger(user_id), (30, 6000))
+
+    def test_concurrent_updates_never_exceed_character_quota(self):
+        user_id = self.create_user()
+        note_ids = []
+        for _ in range(22):
+            self.insert_note(user_id, "x" * 250)
+            note_ids.append(self.admin.execute(
+                "SELECT id FROM public.assistant_memories WHERE user_id=%s ORDER BY created_at DESC, id DESC LIMIT 1",
+                (user_id,),
+            ).fetchone()[0])
+        barrier = threading.Barrier(20)
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            results = list(pool.map(
+                lambda note_id: self.concurrent_update(user_id, note_id, "y" * 300, barrier),
+                note_ids[:20],
+            ))
+        self.assertEqual(sum(results), 10)
+        self.assertEqual(self.ledger(user_id), (22, 6000))
 
     def test_update_delete_and_rollback_keep_ledger_consistent(self):
         user_id = self.create_user()
