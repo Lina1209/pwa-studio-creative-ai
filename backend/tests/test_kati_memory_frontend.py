@@ -37,6 +37,8 @@ class KatiMemoryFrontendIsolationTests(unittest.TestCase):
         self.assertIn('const requestMemoryVersion = katiMemoryVersion', submit)
         self.assertIn('if (!contextIsCurrent()) return;', submit)
         self.assertIn('getKatiMemoryForRequest(requestUserId, requestVersion, requestMemoryVersion)', submit)
+        self.assertIn('if (requestMemoryEnabled) chatPayload.memory = memory;', submit)
+        self.assertNotIn('if (katiMemoryEnabled) chatPayload.memory = memory;', submit)
 
     def test_memory_preference_is_per_account(self):
         self.assertIn('"pwa-kati-memory-enabled:" + (authSession?.user?.id || "signed-out")', SOURCE)
