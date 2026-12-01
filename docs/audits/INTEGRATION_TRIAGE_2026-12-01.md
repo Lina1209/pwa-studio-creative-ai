@@ -190,3 +190,18 @@ Revised plan: treat PR #2 as a source archive for focused extraction, not as the
 
 ## Detailed legacy-to-current architecture map
 The field-by-field comparison is recorded in `docs/audits/LEGACY_GENERATION_CREDIT_REUSE_MAP_2026-12-01.md`. A critical refinement: the old worker uses one stable provider idempotency key derived from the logical job UUID and reuses it across worker lease reclaims. Do not derive provider idempotency keys from `job_attempt`: in proposal 0014 that counter increments on worker reclaim, while proposal 0015 creates a new provider-attempt row per job_attempt. This conflates worker execution attempts with billable provider operations and can reopen the duplicate-charge risk. The current design contract was corrected to use logical-job/provider-operation scope. The newer random lease-token model should be retained, while the old stable-key and fail-closed recovery policy are selectively adapted.
+
+
+## Legacy credits and provider-budget deep review (2026-12-01)
+
+The focused financial review is complete at source-code level. See `docs/audits/LEGACY_CREDITS_AND_PROVIDER_BUDGET_DEEP_REVIEW_2026-12-01.md`.
+
+Summary:
+- Preserve the legacy append-only ledger, quote-backed holds, source-separated FIFO credit lots, expiry-aware release/capture, provider-cost evidence, global USD exposure reservations and read-only reconciliation as candidate building blocks.
+- No arithmetic defect was confirmed in the reviewed reserve/capture/release transaction path; full PostgreSQL 17 concurrency replay is still required.
+- Do not expose generic credit grants, provider-budget configuration or manual provider-reservation resolution through an admin UI until a verified human finance actor, scoped permission, immutable audit event and appropriate approval controls are enforced.
+- Keep purchased-credit grants tied exclusively to verified payment fulfillment; internal credit compensation remains distinct from cash refunds.
+- Provider cost uncertainty intentionally retains global exposure reservations. This is safe but requires an audited reconciliation queue/runbook before launch.
+- PR #2 remains a source archive only. Do not merge it wholesale or copy its migrations directly into current main because of migration identity collisions and branch divergence.
+
+No migrations, production balances, provider budgets, paid requests, deployment settings or live Supabase resources were changed. No local SQL replay or new CI run was performed in this review.
