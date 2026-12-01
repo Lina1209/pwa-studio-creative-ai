@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ChatTurn(BaseModel):
@@ -12,7 +12,16 @@ class AssistantMemoryNote(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     category: Literal["project", "workflow", "preference", "other"]
-    content: str = Field(min_length=1, max_length=300, strip_whitespace=True)
+    content: str = Field(min_length=1, max_length=300)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def trim_and_reject_blank_content(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("Memory note cannot be blank.")
+        return value
 
 
 class ChatRequest(BaseModel):
