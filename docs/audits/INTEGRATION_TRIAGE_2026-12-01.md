@@ -1,0 +1,86 @@
+# Integration triage — PWA Studio
+Date: 2026-12-01
+Base inspected: main @ 32a74906dcf02e7ee58c132481148c416cc8018c
+Related audit branch: audit/current-project-review-2026-12-01
+
+## Executive decision
+Do not merge PR #1 or PR #2 as a whole. Do not bulk-rebase/cherry-pick the 273-file PR #2. The PR #2 migration inventory confirms direct filename/sequence collisions with migrations already present on main. Treat PR #2 as a source archive for focused extraction only.
+
+## Live PR metadata snapshot
+All items below were open when checked. Mergeability is GitHub's current metadata, not a substitute for code review or final CI.
+
+| PR | Base → head branch | Draft | Mergeable | Current assessment |
+|---|---|---:|---:|---|
+| #1 | main ← audit/full-project-review | no | no | Large 162-file review branch; inspect by subsystem, not bulk merge |
+| #2 | main ← integration/clean-review | yes | no | 273-file integration; unsafe as whole due migration collisions and divergence |
+| #56 | main ← security/auth-hardening-review-2026-11-30 | yes | yes | Focused auth change; review compatibility and test matrix before integration |
+| #57 | main ← feature/private-media-read-api-2026-11-30 | yes | yes | Focused media API; requires staging Storage roundtrip, quotas and download bounds |
+| #58 | main ← proposal/generation-jobs-outbox-postgres17-2026-11-30 | yes | yes | Base generation schema proposal; PostgreSQL 17 CI reported SUCCESS |
+| #59 | #57 branch ← feature/generation-private-ingestion-adapter-2026-11-30 | yes | yes | Stacked on older parent SHA; synchronize with latest #57 before considering |
+| #60 | main ← proposal/generation-media-asset-commit-2026-11-30 | yes | yes | SQL proposals 0016–0017; disposable PostgreSQL tests reported SUCCESS; not production-applied |
+| #62 | #59 branch ← feature/generation-media-cleanup-worker-cycle-v2-2026-11-30 | yes | yes | Worker implementation; remains isolated and not wired to runtime |
+| #63 | #58 branch ← feature/generation-job-owner-status-api-2026-11-30 | yes | yes | Status API stacked on proposal schema |
+| #64 | #63 branch ← feature/generation-job-history-api-2026-11-30 | yes | yes | History API stacked on #63 |
+| #65 | #64 branch ← feature/generation-history-ui-2026-11-30 | yes | yes | UI stacked on #64; syntax checks only, no browser E2E |
+| #66 | #62 branch ← feature/generation-media-atomic-repository-2026-11-30 | yes | yes | Adapter stacked on #62 and SQL #60; no live Supabase roundtrip |
+| #67 | main ← security/shared-abuse-controls-design-2026-11-30 | yes | yes | Documentation/design only; no active shared limiter/CAPTCHA/MFA |
+
+## Confirmed PR #2 migration collision
+The inventory at docs/PR2_MIGRATION_INVENTORY_AND_MAIN_OVERLAP_2026-11-30.md on PR #57's branch documents:
+- PR #2 0005_cloud_projects_and_storage.sql conflicts by identity with current main's 0005_moderation_admin.sql.
+- PR #2 0009_generation_jobs_and_outbox.sql conflicts with main's 0009_user_profiles.sql.
+- PR #2 0010_create_generation_job_rpc.sql conflicts with main's 0010_unique_profile_display_names.sql.
+- PR #2 0011_link_generation_jobs_to_movie_scenes.sql conflicts with main's 0011_allow_direct_message_notifications.sql.
+- PR #2 also modifies 0002_storage_and_moderation.sql; this requires a three-way review.
+- PR #2 has 273 changed paths and GitHub reports mergeable=false. Its body reports a divergent history (719 commits ahead / 163 behind at the documented comparison point).
+
+Conclusion: never copy PR #2's migration files into current supabase/migrations as-is. First reconcile the actual applied production migration ledger and schema. New proposal migrations must use a clean, newly allocated sequence and be tested from the actual current baseline in disposable PostgreSQL/Supabase.
+
+## Dependency graph for generation/media work
+- Generation schema: #58 (proposals 0012–0015).
+- Media API: #57 (main-based).
+- Private ingestion adapter: #57 → #59.
+- Atomic media commit and cleanup SQL: #60 (proposals 0016–0017; separate SQL dependency).
+- Cleanup worker: #59 → #62.
+- Atomic ingestion repository: #62 → #66, with SQL #60.
+- Job status/history/UI: #58 → #63 → #64 → #65.
+- These are independent dependency chains, not a single ready-to-merge series. Synchronize stacked branches and resolve duplicated workflow/SQL changes before integrating.
+
+## Auth hardening PR #56 — first-pass code review
+Files changed: backend/app/services/auth.py, backend/tests/test_auth.py, .github/workflows/kati-checks.yml.
+Positive controls observed in the candidate:
+- Rejects bearer tokens over 8 KiB before JWKS lookup.
+- Sets JWKS timeout to 5 seconds and cache lifetime to 300 seconds.
+- Requires JWT role=authenticated, canonical lowercase UUID sub, expiry, issuer and audience.
+- Keeps existing OWNER_USER_ID and transitional OWNER_EMAIL behavior.
+- Adds tests for service-role rejection, malformed UUID, signature/JWKS failures, oversized token and issuer/audience/algorithm pins.
+- backend/requirements.txt on main includes PyJWT[crypto]>=2.10,<3.0, compatible with the configured PyJWKClient options.
+- Latest reported CI run 46425884802 was SUCCESS.
+No defect confirmed in this narrow first pass. Remaining review: test missing/malformed role, owner ID config normalization, JWKS cache refresh/timeout behavior, full backend test suite, and route-level admin denial tests. Do not change owner identity environment values as part of this PR.
+
+## Private media PR #57 — first-pass risk review
+Positive controls observed:
+- Owner identity comes from verified JWT and owner filters are explicit.
+- Upload is proxied through backend, bounded to 50 MiB in service logic, uses server-generated object paths, MIME allowlist and signature checks.
+- Media remains private and marked pending moderation.
+- Download proxies bytes rather than exposing signed URLs.
+- Reported CI runs for private media API and PostgreSQL deletion tests succeeded on a prior/latest documented head; tests mock HTTPX/Storage and do not prove a real Supabase roundtrip.
+Additional review gates before merge:
+- Enforce a maximum downloaded byte count and/or verify stored object size against a hard ceiling; the current download stream path has a long timeout but no visible byte ceiling in the reviewed service.
+- Add rate/concurrency and per-owner storage quota enforcement before public upload exposure.
+- Verify upload body middleware limit, request disconnect cleanup, spool/tempfile cleanup and rollback behavior.
+- Run disposable Supabase Storage upload/list/download/delete roundtrip with two owners and wrong-owner IDs.
+- Add malware/content scanning and media moderation before any public gallery promotion.
+These are release gates/review findings, not a claim that production is currently exposed to this PR.
+
+## Work order now
+1. Keep main and production untouched.
+2. Finish focused review of #56 and prepare a regression checklist; no merge until explicit integration gate.
+3. Review #57 end-to-end including download bounds, request middleware, upload rollback and account isolation.
+4. Synchronize #59 to the latest #57 parent; then revalidate #62 and #66 against the exact dependency heads.
+5. Independently validate #58/#60 SQL proposals from the current main migration baseline in disposable PostgreSQL 17 and disposable Supabase.
+6. Only after the above, create one clean integration branch with a small, ordered set of commits and final CI.
+7. Keep PR #67 design-only until shared-store cost/region/retention and CAPTCHA/MFA product behavior are decided.
+
+## Safety boundary
+This triage is read-only. No PR was merged, no review state changed, no production code/DB/Storage/Render/secrets/users/media changed, no migration applied, no paid provider called, and no deployment triggered.
