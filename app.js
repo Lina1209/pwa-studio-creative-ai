@@ -1048,11 +1048,19 @@ const movieHistoryStyle = document.createElement("style");
   $("#katiMemoryEnabled")?.addEventListener("change",async event=>{
     if(!authSession?.user){event.currentTarget.checked=false;return;}
     katiMemoryVersion += 1;
+    const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion;
     katiMemoryEnabled=!!event.currentTarget.checked;
     localStorage.setItem(katiMemoryKey(),String(katiMemoryEnabled));
     if(!katiMemoryEnabled){hideKatiMemorySuggestion();katiMemoryNotes=[];katiMemoryEditingId=null;$("#katiMemoryManager").hidden=true;renderKatiMemoryList([]);katiMemoryStatus("Память выключена. Заметки не загружаются и не отправляются Кати.");return;}
-    try{await loadKatiMemoryNotes();katiMemoryStatus("Память включена. Вы управляете каждой заметкой.");}
-    catch(error){katiMemoryStatus("Не удалось загрузить память. Возможно, миграция ещё не применена: "+error.message);}
+    try{
+      await loadKatiMemoryNotes();
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Память включена. Вы управляете каждой заметкой.");
+    }
+    catch(error){
+      if(katiMemoryContextIsCurrent(userId,authVersion,memoryVersion))
+        katiMemoryStatus("Не удалось загрузить память. Возможно, миграция ещё не применена: "+error.message);
+    }
   });
   $("#katiMemoryManage")?.addEventListener("click",async()=>{
     if(!katiMemoryEnabled){katiMemoryStatus("Сначала включите «Использовать память». Пока переключатель выключен, заметки не загружаются.");return;}
