@@ -26,8 +26,12 @@ jobs:
           python-version: "3.12"
       - name: Проверить синтаксис JavaScript
         run: node --check app.js
+      - name: Установить Pydantic для тестов схемы
+        run: python -m pip install 'pydantic>=2,<3'
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
+      - name: Проверить ограничения памяти Кати
+        run: PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_*.py' -v
       - name: Проверить наличие элементов Кати
         run: |
           python - <<'PY'
@@ -39,12 +43,15 @@ jobs:
           required = {
               "экран помощницы": 'id="view-assistant"' in html,
               "форма чата": 'id="assistantForm"' in html,
+              "переключатель памяти": 'id="katiMemoryEnabled"' in html,
+              "управление заметками": 'id="katiMemoryForm"' in html,
               "иллюстрация Кати": 'kati-avatar-large' in html,
               "индикатор состояния": 'katiStateLabel' in html,
               "анимация Кати": '.kati-stage{' in css,
               "состояние ожидания": 'Кати обдумывает ответ' in js,
               "имя в сообщениях": '"Кати: "' in js,
               "русская личность на сервере": 'Тебя зовут Кати' in backend,
+              "недоверенная память в API": 'payload.memory' in backend,
           }
           for name, ok in required.items():
               print(("OK" if ok else "ОШИБКА") + ": " + name)
