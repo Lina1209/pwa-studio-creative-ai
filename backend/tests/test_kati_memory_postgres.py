@@ -204,11 +204,10 @@ class KatiMemoryPostgresTests(unittest.TestCase):
         with self.user_connection(user_id) as conn:
             with self.assertRaises(InsufficientPrivilege):
                 conn.execute("SELECT private.enforce_assistant_memory_quota()")
-            conn.rollback()
-            conn.execute(
-                "INSERT INTO public.assistant_memories(user_id,content,category) VALUES (%s,'trigger works','other')",
-                (user_id,),
-            )
+        # A fresh authenticated transaction proves the trigger still works
+        # despite the function's direct EXECUTE privilege being revoked.
+        self.insert_note(user_id, "trigger works")
+        self.assertEqual(self.ledger(user_id), (1, 13))
 
     def test_auth_user_cascade_cleans_memory_and_ledger(self):
         user_id = self.create_user()
