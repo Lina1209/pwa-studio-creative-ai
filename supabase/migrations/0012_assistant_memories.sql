@@ -60,14 +60,4 @@ create trigger assistant_memories_enforce_quota
   before insert or update of user_id, content, category
   on public.assistant_memories
   for each row execute function public.enforce_assistant_memory_quota();
-
-create or replace function public.touch_assistant_memory_updated_at()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-begin
-  new.updated_at := pg_catalog.now();
-  return new;
-end;
-$$;
+\n
