@@ -24,6 +24,7 @@ create policy "Users manage own assistant memories" on public.assistant_memories
 create or replace function public.enforce_assistant_memory_quota()
 returns trigger
 language plpgsql
+security invoker
 set search_path = ''
 as $$
 declare
@@ -60,3 +61,9 @@ create trigger assistant_memories_enforce_quota
   before insert or update of user_id, content, category
   on public.assistant_memories
   for each row execute function public.enforce_assistant_memory_quota();
+
+-- Trigger execution does not require callers to invoke this function directly.
+-- Remove default PUBLIC execution and keep the trigger implementation private.
+revoke all on function public.enforce_assistant_memory_quota() from public;
+revoke all on function public.enforce_assistant_memory_quota() from anon;
+revoke all on function public.enforce_assistant_memory_quota() from authenticated;
