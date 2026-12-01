@@ -84,3 +84,17 @@ These are release gates/review findings, not a claim that production is currentl
 
 ## Safety boundary
 This triage is read-only. No PR was merged, no review state changed, no production code/DB/Storage/Render/secrets/users/media changed, no migration applied, no paid provider called, and no deployment triggered.
+
+
+## Follow-up security fix opened during this audit — PR #68
+On 2026-12-01, the focused review confirmed the private media download service in PR #57 did not enforce a maximum response size. A separate follow-up was created:
+- PR #68: https://github.com/Lina1209/pwa-studio-creative-ai/pull/68
+- Branch: fix/media-download-byte-cap-2026-12-01
+- Parent: exact PR #57 head d66d6b323ed81c444a1ac72dd5915ef83e5af255
+- Base: feature/private-media-read-api-2026-11-30 (stacked follow-up; not based on main)
+- Change: 50 MiB hard cap; rejects oversized Content-Length before streaming; counts bytes when length is absent/inaccurate; closes upstream resources on early rejection and completion; adds two regression tests.
+- PR #68 is draft and unmerged. No production change.
+- GitHub Actions currently reports no workflow runs/status for its head. This is expected from the current workflow branch filters: the media CI workflows are configured for pull requests targeting main, while #68 targets the parent feature branch. Therefore the new tests are NOT yet verified by CI. Do not call them passing.
+- Integration caveat: when Content-Length is absent or inaccurate and the byte cap is exceeded after response streaming begins, the server terminates the stream; clients may see a failed/partial download rather than a clean 413 response. This still bounds transferred bytes, but user-facing handling should be tested.
+
+This follow-up corrects the earlier open risk item above for the #68 candidate branch only. PR #57 itself still lacks this fix until the stacked follow-up is integrated. Other PR #57 release gates remain open: concurrency/rate limits, owner quota, live Supabase Storage roundtrip, and malware/content moderation.
