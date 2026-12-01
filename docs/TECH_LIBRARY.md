@@ -15,3 +15,12 @@ Curated third-party tools and references considered for the creative platform an
 - **Decision:** adopt for a developer-side proof of value; do not add to production dependencies or Render. Optional MCP/CI integration only after local evaluation.
 - **Implementation note:** see [Graphify Studio Integration](architecture/GRAPHIFY_STUDIO_INTEGRATION.md).
 
+## 005 — Token Economy Engine (internal PWA Studio architecture)
+
+- **Type:** first-party application architecture, not an external package.
+- **Purpose:** reduce avoidable AI/provider spend inside creative workflows through minimal context, prompt reuse, measured model routing, safe caching, bounded retries, cost estimates and reconciled credits.
+- **Scope:** AI Companion, Prompt Studio, scripts/scenes, Mini Movie Studio, AI Content & Presenter, Voice & Music, Video Editor/Mini Cinema and media workflows.
+- **Not a promise:** no guaranteed 80% saving and no assumption that text-token savings reduce image/audio/video charges. Measure each modality and provider separately.
+- **Safety boundary:** account-scoped context/cache, no secrets or private media in telemetry, no blind resubmission after ambiguous paid calls, no downgrade of user-selected quality to save money.
+- **Decision:** adopt as a staged design; begin with a read-only call-site and telemetry baseline. Do not change production billing, tariffs, provider routing or migrations until separate validation and approval.
+- **Implementation note:** see [Token Economy Engine](architecture/TOKEN_ECONOMY_ENGINE.md).
