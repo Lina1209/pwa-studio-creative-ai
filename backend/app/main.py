@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
+from app.services.context_service import select_recent_chat_history
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
@@ -244,10 +245,11 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     )
     try:
         messages = [{"role": "system", "content": system}]
-        messages.extend(
+        selected_history = select_recent_chat_history([
             {"role": turn.role, "content": turn.content}
-            for turn in payload.history[-20:]
-        )
+            for turn in payload.history
+        ])
+        messages.extend(selected_history)
         messages.append({"role": "user", "content": payload.message})
         result = ask_ai(settings, messages)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
