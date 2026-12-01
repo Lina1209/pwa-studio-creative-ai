@@ -205,3 +205,14 @@ Summary:
 - PR #2 remains a source archive only. Do not merge it wholesale or copy its migrations directly into current main because of migration identity collisions and branch divergence.
 
 No migrations, production balances, provider budgets, paid requests, deployment settings or live Supabase resources were changed. No local SQL replay or new CI run was performed in this review.
+
+
+## Payment orders, webhook intake and fulfillment review (2026-12-01)
+
+A focused source review of PR #2 migrations 0052–0053 and 0072–0079, the payment order/provider/fulfillment services and their tests is recorded in `docs/audits/PAYMENT_ORDERS_WEBHOOKS_AND_FULFILLMENT_REVIEW_2026-12-01.md`.
+
+Positive controls: exact order idempotency including merchant reference; provider-event deduplication and normalized replay validation; server-side approved-catalog pricing snapshots; service-role-only webhook intake behind a concrete adapter contract; atomic success-to-outbox handoff; bounded lease-fenced fulfillment; and a transaction that creates one credit lot or plan assignment while completing the outbox.
+
+**Launch blockers:** no concrete provider adapter, no checkout/webhook route, no live worker/scheduler; no refunds/partial refunds/chargebacks/disputes; and no automatic recurring-subscription renewal/cancellation lifecycle. Current subscription fulfillment is a fixed-duration paid plan assignment, not a complete auto-renewing subscription product. The queue has a manual-review state but no established finance operations/reconciliation UI or dual-control workflow.
+
+PR #2's metadata reports a PostgreSQL 17 payment/concurrency integration run on its historical head. No fresh test run or live Supabase/provider sandbox test was performed in this audit. Treat the work as a strong source foundation, not launch-ready payment code. Do not enable or merge it wholesale. See the detailed review for the exact test gates and safety boundary.
