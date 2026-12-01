@@ -186,3 +186,7 @@ Important follow-up review targets inside PR #2 before reuse:
 5. Re-run all relevant PostgreSQL 17 tests on a clean disposable database after rebasing/extracting only the needed files. The old branch's reported test results do not prove compatibility with current main.
 
 Revised plan: treat PR #2 as a source archive for focused extraction, not as the current billing implementation. First map its best-tested recovery/ledger mechanisms to the newer queue schema; then choose one canonical provider journal and one canonical credit ledger before authoring migration 0018+ for the current line. No billing implementation was changed in this audit step.
+
+
+## Detailed legacy-to-current architecture map
+The field-by-field comparison is recorded in `docs/audits/LEGACY_GENERATION_CREDIT_REUSE_MAP_2026-12-01.md`. A critical refinement: the old worker uses one stable provider idempotency key derived from the logical job UUID and reuses it across worker lease reclaims. Do not derive provider idempotency keys from `job_attempt`: in proposal 0014 that counter increments on worker reclaim, while proposal 0015 creates a new provider-attempt row per job_attempt. This conflates worker execution attempts with billable provider operations and can reopen the duplicate-charge risk. The current design contract was corrected to use logical-job/provider-operation scope. The newer random lease-token model should be retained, while the old stable-key and fail-closed recovery policy are selectively adapted.
