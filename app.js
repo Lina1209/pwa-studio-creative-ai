@@ -1079,7 +1079,7 @@ const movieHistoryStyle = document.createElement("style");
       katiMemoryStatus("Текст для заметки длиннее 300 символов. Сформулируйте короткую версию после слов «Кати, запомни: …».");
       return true;
     }
-    const category=/\b(проект|студия|приложени|сайт|репозитор|pwa)\b/i.test(candidate)?"project"
+    const category=/(проект|студия|приложени|сайт|репозитор|pwa)/i.test(candidate)?"project"
       :/(предпочитаю|мне нравится|люблю|не люблю|предпочтение)/i.test(candidate)?"preference"
       :/(всегда|обычно|сначала|порядок|рабочий процесс|делай так)/i.test(candidate)?"workflow":"other";
     $("#katiMemorySuggestionContent").value=candidate;
