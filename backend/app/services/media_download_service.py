@@ -17,6 +17,7 @@ from app.services.media_service import (
 
 logger = logging.getLogger(__name__)
 BUCKET = "studio-media"
+MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
 
 
 def _storage_path_for_owner(value: object, owner_id: UUID) -> str:
@@ -82,6 +83,20 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
             stream=True,
         )
         upstream.raise_for_status()
+        raw_length = upstream.headers.get("content-length")
+        if raw_length is not None:
+            try:
+                declared_length = int(raw_length)
+            except (TypeError, ValueError):
+                upstream.close()
+                client.close()
+                raise HTTPException(status_code=502, detail="Media download returned invalid metadata.")
+            if declared_length < 0 or declared_length > MAX_DOWNLOAD_BYTES:
+                upstream.close()
+                client.close()
+                raise HTTPException(status_code=413, detail="The media file exceeds the 50 MB download limit.")
+    except HTTPException:
+        raise
     except httpx.HTTPStatusError as exc:
         client.close()
         status = 404 if exc.response.status_code == 404 else 503
@@ -93,9 +108,14 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
         raise HTTPException(status_code=503, detail="Media download is temporarily unavailable.") from exc
 
     def stream() -> Iterator[bytes]:
+        transferred = 0
         try:
             for chunk in upstream.iter_bytes(1024 * 1024):
                 if chunk:
+                    transferred += len(chunk)
+                    if transferred > MAX_DOWNLOAD_BYTES:
+                        logger.warning("Media download exceeded byte limit; stream terminated.")
+                        raise HTTPException(status_code=413, detail="The media file exceeds the 50 MB download limit.")
                     yield chunk
         except httpx.HTTPError as exc:
             logger.warning("Media download stream failed: error_type=%s", type(exc).__name__)
