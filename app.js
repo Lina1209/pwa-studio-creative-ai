@@ -1081,7 +1081,7 @@ const movieHistoryStyle = document.createElement("style");
     const userId=authSession.user.id,authVersion=authContextVersion,memoryVersion=katiMemoryVersion,editingId=katiMemoryEditingId;
     const content=$("#katiMemoryContent").value.trim(),category=$("#katiMemoryCategory").value;
     if(!content||content.length>300){katiMemoryStatus("Заметка должна содержать от 1 до 300 символов.");return;}
-    if(/(?:парол|password|api[\\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[\\ея])/i.test(content)){
+    if(/(?:парол|password|api[\\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(content)){
       katiMemoryStatus("Эти данные нельзя сохранять в памяти. Удалите их из текста заметки.");return;
     }
     const button=$("#katiMemorySave"),toggle=$("#katiMemoryEnabled");button.disabled=true;
