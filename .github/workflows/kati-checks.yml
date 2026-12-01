@@ -50,7 +50,7 @@ jobs:
         run: python -m compileall -q backend/app
       - name: Проверить контекст и память Кати
         run: PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_*.py' -v
-      - name: Проверить миграцию памяти в PostgreSQL (RLS, квоты, параллельные записи)\n        run: PYTHONPATH=backend python -m unittest backend.tests.test_kati_memory_postgres -v\n      - name: Проверить наличие элементов Кати
+      - name: Проверить наличие элементов Кати
         run: |
           python - <<'PY'
           from pathlib import Path
