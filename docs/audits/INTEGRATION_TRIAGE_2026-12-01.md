@@ -98,3 +98,21 @@ On 2026-12-01, the focused review confirmed the private media download service i
 - Integration caveat: when Content-Length is absent or inaccurate and the byte cap is exceeded after response streaming begins, the server terminates the stream; clients may see a failed/partial download rather than a clean 413 response. This still bounds transferred bytes, but user-facing handling should be tested.
 
 This follow-up corrects the earlier open risk item above for the #68 candidate branch only. PR #57 itself still lacks this fix until the stacked follow-up is integrated. Other PR #57 release gates remain open: concurrency/rate limits, owner quota, live Supabase Storage roundtrip, and malware/content moderation.
+
+
+## Second private-media follow-up — PR #69
+A second first-pass review gap was found in the upload compensation boundary: if the Storage upload request times out or disconnects after the object was accepted, the original PR #57 code returned an error without attempting cleanup. The object key is already server-generated and known, so an idempotent DELETE is safe to attempt.
+
+- PR #69: https://github.com/Lina1209/pwa-studio-creative-ai/pull/69
+- Branch: fix/media-upload-ambiguous-failure-cleanup-2026-12-01
+- Parent: exact PR #57 head d66d6b323ed81c444a1ac72dd5915ef83e5af255
+- Change: attempt DELETE to the same generated private object path on any Storage upload request exception; log only a sanitized failure message; preserve the original failure response; add a timeout regression test.
+- Draft, unmerged, no production changes.
+- No CI run exists for this stacked PR because the current workflow pull_request filters target main; no test pass is claimed.
+- This is best-effort compensation, not durable orphan recovery. A durable upload intent/outbox remains a separate future design gate.
+
+## Additional PR #57 release observations
+- The deletion lifecycle, repository, Storage adapter and worker cycle are deliberately not wired into FastAPI or a production worker. The PostgreSQL repository targets the disposable `media_delete_test` schema. These are testable building blocks/proposals, not a live delete feature.
+- The current metadata sanitizer recursively filters sensitive-looking keys, but it does not whitelist allowed metadata values. Before exposing arbitrary legacy metadata to the browser, prefer a strict allowlist of public metadata fields or validate the schema.
+- Upload and download paths still need shared cross-instance rate/concurrency controls and per-owner storage quotas. The current byte limits do not by themselves prevent many concurrent 50 MiB transfers.
+- Private media CI workflows trigger on pull requests targeting `main`; stacked PRs #68/#69 target the parent feature branch and therefore have no automatic PR workflow run under the current filters. The integration branch should adjust CI trigger strategy or run equivalent tests explicitly before any merge.
