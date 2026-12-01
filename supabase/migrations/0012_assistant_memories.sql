@@ -31,6 +31,14 @@ declare
   existing_count integer;
   existing_chars integer;
 begin
+  -- A memory row belongs permanently to the account that created it.
+  -- RLS already prevents cross-account updates for ordinary users; this
+  -- database invariant also protects against privileged/API mistakes.
+  if tg_op = 'UPDATE' and new.user_id is distinct from old.user_id then
+    raise exception 'Assistant memory ownership cannot be changed.'
+      using errcode = 'insufficient_privilege';
+  end if;
+
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(new.user_id::text, 0)
   );
