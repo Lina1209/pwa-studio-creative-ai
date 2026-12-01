@@ -45,7 +45,7 @@ jobs:
       - name: Проверить синтаксис JavaScript
         run: node --check app.js
       - name: Установить зависимости тестов
-        run: python -m pip install 'pydantic>=2,<3' 'psycopg[binary]>=3.2,<4'
+        run: python -m pip install 'pydantic>=2,<3' 'fastapi>=0.115,<1' 'psycopg[binary]>=3.2,<4'
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
       - name: Проверить контекст и память Кати
