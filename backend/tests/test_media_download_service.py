@@ -123,8 +123,9 @@ class MediaDownloadTests(unittest.TestCase):
         stream_client.close.assert_called_once()
         self.assertFalse(upstream.iter_bytes.called)
 
+    @patch("app.services.media_download_service.MAX_DOWNLOAD_BYTES", 3)
     @patch("app.services.media_download_service.httpx.Client")
-    def test_stops_unknown_length_stream_when_byte_limit_is_exceeded(self, client_factory):
+    def test_stops_unknown_length_stream_when_byte_limit_is_exceeded(self, client_factory, _limit):
         metadata_response = MagicMock()
         metadata_response.json.return_value = [self.row]
         metadata_response.raise_for_status.return_value = None
@@ -136,7 +137,7 @@ class MediaDownloadTests(unittest.TestCase):
         upstream = MagicMock()
         upstream.headers = {}
         upstream.raise_for_status.return_value = None
-        upstream.iter_bytes.return_value = iter([b"a" * MAX_DOWNLOAD_BYTES, b"b"])
+        upstream.iter_bytes.return_value = iter([b"abc", b"d"])
         stream_client = MagicMock()
         stream_client.build_request.return_value = "request"
         stream_client.send.return_value = upstream
