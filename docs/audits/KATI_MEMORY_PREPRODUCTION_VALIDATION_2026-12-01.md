@@ -71,32 +71,49 @@ Record the database/project environment, test account labels (A/B only), operati
 Do not enable the feature for production users until all applicable checks above are recorded as passed, the migration has been reviewed against the exact target branch, PR #71 is integrated, PR #73 CI is green on its final head, and the user has separately approved the production migration and deployment.
 
 
-## 7. Additional SQL concurrency review — release blocker
+## 7. Atomic quota ledger — design updated, database proof still required
 
-A static review of migration `0012_assistant_memories.sql` found that the current
-quota trigger takes a per-user transaction advisory lock and then calculates
-`count(*)` and `sum(char_length(content))` from the memory table. This is not
-accepted as proof of race-free quota enforcement: under PostgreSQL
-`READ COMMITTED`, the outer INSERT/UPDATE statement can retain a snapshot
-taken before it waited for the advisory lock. A waiting concurrent write may
-therefore calculate its quota against a snapshot that does not include the
-transaction that just committed.
+The previous advisory-lock + aggregate-count trigger has been replaced in the
+branch migration by a private per-user quota ledger. The ledger row is the
+serialization point: INSERT uses `INSERT ... ON CONFLICT DO UPDATE` with
+quota predicates in the atomic update; UPDATE applies a character delta to the
+locked ledger row; DELETE decrements both counters and removes an empty ledger
+row. The ledger has no browser grants and lives in the non-exposed
+`private` schema.
 
-- [ ] Do not describe the current count/sum trigger as concurrency-safe until a
-  disposable PostgreSQL test proves it under simultaneous inserts and updates.
-- [ ] Prefer an atomic per-user quota ledger/counter row updated with a
-  conflict-safe write, with carefully secured trigger ownership and matching
-  decrement logic for DELETE; or another design whose concurrency behavior is
-  demonstrated with a reproducible test.
-- [ ] Add a test that launches enough concurrent transactions to cross both
-  limits, then verifies that no committed account state exceeds 30 notes or
-  6,000 characters.
-- [ ] Test INSERT, UPDATE (including content growth/shrink), DELETE, rollback,
-  and two different users concurrently.
-- [ ] Re-check RLS, grants, trigger function privileges, and migration
-  idempotency after any redesign.
+The trigger function is `SECURITY DEFINER` because ordinary users must not
+receive direct ledger privileges. It has a fixed `pg_catalog` search path,
+uses schema-qualified objects, checks `auth.uid()` against the row owner for
+INSERT/UPDATE, and has direct EXECUTE revoked from PUBLIC, anon, and
+authenticated. This is a privileged database component and requires careful
+review; it is not yet approved for production.
 
-**Current disposition:** CI passing on the current PR head only validates the
-JavaScript/Python syntax, schema unit tests, and expected UI markers. It does
-not execute PostgreSQL or validate this quota trigger. This SQL concurrency
-question remains open and blocks migration approval and production rollout.
+- [ ] Apply the migration only in a disposable Supabase/PostgreSQL project.
+- [ ] Verify the trigger function owner is the intended trusted migration
+  owner, the `private` schema is not exposed, and browser roles have no
+  USAGE/SELECT/INSERT/UPDATE/DELETE on the ledger.
+- [ ] Verify browser roles cannot call the trigger function directly and that
+  normal authenticated INSERT/UPDATE/DELETE still invoke it successfully.
+- [ ] Verify INSERT with a mismatched `user_id` is rejected even if tested
+  with a role that bypasses RLS; verify ownership cannot be changed.
+- [ ] Launch concurrent inserts for one account that attempt to exceed both
+  30 notes and 6,000 characters. Assert committed rows and ledger counters
+  never exceed either limit.
+- [ ] Repeat concurrent UPDATE tests with content growth and shrinkage.
+- [ ] Test DELETE of one row, DELETE of all rows, concurrent INSERT + DELETE,
+  and auth.users cascade deletion.
+- [ ] Test transaction rollback after the quota trigger has updated the ledger;
+  both the memory row and ledger must roll back together.
+- [ ] Run two users concurrently and verify their counters remain independent.
+- [ ] Verify the ledger can be reconciled from `assistant_memories` and that
+  a missing/inconsistent ledger fails closed rather than silently accepting a
+  write.
+- [ ] Re-run two-account RLS isolation tests and confirm no ledger data is
+  visible through the Data API.
+- [ ] Test migration execution and safe recovery from a failed/partial setup.
+
+**Current disposition:** the migration design has been improved in the branch,
+but no PostgreSQL execution or concurrency test has been run. CI passing only
+validates JavaScript/Python syntax, schema unit tests, and expected UI markers.
+The SQL ledger remains a release blocker until all disposable-database tests
+above pass. Do not apply the migration to production or deploy this feature.
