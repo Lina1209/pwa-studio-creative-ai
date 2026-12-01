@@ -40,6 +40,12 @@ class KatiMemorySchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ChatRequest(message="Привет", memory=notes)
 
+    def test_rejects_unexpected_note_fields(self):
+        with self.assertRaises(ValidationError):
+            ChatRequest(message="Привет", memory=[
+                {"category": "other", "content": "Заметка", "user_id": "another-user"}
+            ])
+
     def test_rejects_unknown_category(self):
         with self.assertRaises(ValidationError):
             ChatRequest(message="Привет", memory=[
