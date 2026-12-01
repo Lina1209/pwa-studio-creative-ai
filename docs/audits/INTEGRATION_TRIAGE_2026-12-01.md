@@ -164,3 +164,25 @@ The canonical proposal sequence is 0012–0017. PR #60 carries 0016–0017 and r
 
 ## Follow-up protocol artifact
 A dedicated design contract was added and read back from the audit branch: `docs/architecture/GENERATION_RECOVERY_IDEMPOTENCY_AND_CREDITS_PROTOCOL.md`. It defines job/provider state transitions, deterministic provider idempotency, expired-lease reconciliation, safe result adoption, user-visible status, append-only credit reservation/settlement/refund ledger, and 20 required recovery/concurrency/billing tests. It is documentation only; no SQL, API, UI, production, or billing code was changed by this step.
+
+
+## Existing credit/recovery work discovered in legacy integration PR #2
+A deeper inventory of PR #2 (`integration/clean-review`, head `5fed507113b953574bab7e2d53c39dacc8791c4c`) found that the earlier statement “the generation proposals 0012–0017 do not contain a credit ledger” is correct for those proposals, but it is not the whole repository history: PR #2 contains a substantial separate credit and provider-recovery implementation.
+
+Relevant files on PR #2 include:
+- migrations 0018–0026: append-only credit ledger, wallet/holds, reserve/release, atomic credited generation admission/capture, provider cost events and budget reservations;
+- migrations 0030–0034: wallet snapshot, credit lots/allocations, lot-aware lifecycle, entitlement policy and wallet reconciliation;
+- `backend/app/services/provider_operation_recovery.py`: fail-closed provider lookup decisions; unknown/pending outcomes quarantine rather than being treated as absence; resubmit only with provider-supported idempotency;
+- `backend/app/services/generation_worker.py`: stable job-derived provider key, durable provider-operation journal, provider budget authorization before submission, lookup/recovery of an existing result, and durable result checkpointing;
+- design docs `GENERATION_JOBS_AND_LEDGER_DESIGN.md`, `CREDIT_SYSTEM_SPEC.md`, `CREDIT_COMPENSATION_DESIGN.md`, and `PROVIDER_IDEMPOTENCY_AUDIT_2026-11-23.md`.
+
+This is valuable prior work and should be mined before writing a second credit ledger or worker recovery engine. However, PR #2 remains a 273-file draft, `mergeable=false`, with the already documented migration identity collisions and divergent history. It is not safe to merge or cherry-pick wholesale. The old implementation uses a different provider-operation journal and job schema than the newer proposal chain 0012–0017; these contracts must be compared field-by-field and consolidated into one canonical migration sequence. Do not apply PR #2 migration files directly to current main.
+
+Important follow-up review targets inside PR #2 before reuse:
+1. Compare provider-operation journal and worker recovery transitions against the newer `generation_provider_attempts` journal; verify whether the job-derived key is stable for the provider's true idempotency scope and whether it is reused for every retry of one logical provider operation.
+2. Inspect worker behavior after lease loss during an in-flight provider request; local task cancellation does not prove the provider stopped. Verify the journal becomes unknown and that expired lease recovery cannot make a second paid submission claimable.
+3. Review `create_credited_generation_job_with_outbox`, `complete_credited_generation_job`, hold release, provider cost events, and budget reservations for one atomic financial boundary and all concurrency/idempotency cases.
+4. Confirm actual database constraints, grants, SECURITY DEFINER search_path, RLS, ledger immutability (including TRUNCATE), and cross-owner constraints in the exact migration order.
+5. Re-run all relevant PostgreSQL 17 tests on a clean disposable database after rebasing/extracting only the needed files. The old branch's reported test results do not prove compatibility with current main.
+
+Revised plan: treat PR #2 as a source archive for focused extraction, not as the current billing implementation. First map its best-tested recovery/ledger mechanisms to the newer queue schema; then choose one canonical provider journal and one canonical credit ledger before authoring migration 0018+ for the current line. No billing implementation was changed in this audit step.
