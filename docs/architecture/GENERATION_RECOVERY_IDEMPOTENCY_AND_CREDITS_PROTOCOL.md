@@ -173,3 +173,7 @@ All tests must assert both database state and the exact number of simulated prov
 ## 10. Current non-goals
 
 This design does not enable a provider worker, change production schema, create real reservations, charge credits, change DeepSeek/Gemini settings, or deploy anything. It is a reviewable protocol contract only.
+
+
+## Repository reuse note
+A legacy integration branch (`integration/clean-review`, PR #2) already contains substantial implementations for provider-operation recovery, credit holds/ledger, provider cost evidence and budget reservations (migrations 0018–0026 and 0030–0034, plus `generation_worker.py` and `provider_operation_recovery.py`). This protocol is the target safety contract, not an instruction to duplicate those systems. Before implementation, compare and selectively extract the strongest tested mechanisms from PR #2 into the newer 0012–0017 queue contract. PR #2 is currently a 273-file draft with migration collisions and divergent history; do not merge or copy it wholesale. The audit triage document records the detailed reuse/review checklist.
