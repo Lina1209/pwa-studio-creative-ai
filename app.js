@@ -1111,7 +1111,7 @@ const movieHistoryStyle = document.createElement("style");
       const conversationId = activeAssistantConversationId;
       const { data: previousMessages, error: historyError } = await supabaseClient.from("assistant_messages")
         .select("role,content").eq("conversation_id", conversationId)
-        .eq("user_id", requestUserId).order("created_at", { ascending: false }).limit(20);
+        .eq("user_id", requestUserId).order("created_at", { ascending: false }).limit(12);
       if (historyError) throw historyError;
       if (!contextIsCurrent()) return;
       const chatHistory = (previousMessages || []).reverse()
