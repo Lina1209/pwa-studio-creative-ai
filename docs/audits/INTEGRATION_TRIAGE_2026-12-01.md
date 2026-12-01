@@ -160,3 +160,7 @@ Proposal 0012 explicitly creates a job and outbox event only; it does not reserv
 
 ### SQL migration ordering
 The canonical proposal sequence is 0012–0017. PR #60 carries 0016–0017 and repeats 0012–0015 with identical blob contents in the reviewed branches; keep one canonical copy of each migration. Do not move proposal files into supabase/migrations until the provider ambiguity gate, clean PostgreSQL 17 run, and disposable Supabase validation pass.
+
+
+## Follow-up protocol artifact
+A dedicated design contract was added and read back from the audit branch: `docs/architecture/GENERATION_RECOVERY_IDEMPOTENCY_AND_CREDITS_PROTOCOL.md`. It defines job/provider state transitions, deterministic provider idempotency, expired-lease reconciliation, safe result adoption, user-visible status, append-only credit reservation/settlement/refund ledger, and 20 required recovery/concurrency/billing tests. It is documentation only; no SQL, API, UI, production, or billing code was changed by this step.
