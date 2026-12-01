@@ -176,6 +176,9 @@ class KatiMemoryPostgresTests(unittest.TestCase):
     def test_rls_and_trigger_reject_cross_account_access(self):
         user_a, user_b = self.create_user(), self.create_user()
         self.insert_note(user_a, "private A note")
+        note_id = self.admin.execute(
+            "SELECT id FROM public.assistant_memories WHERE user_id=%s", (user_a,)
+        ).fetchone()[0]
         with self.user_connection(user_b) as conn:
             visible = conn.execute(
                 "SELECT count(*) FROM public.assistant_memories WHERE user_id=%s",
@@ -188,6 +191,16 @@ class KatiMemoryPostgresTests(unittest.TestCase):
                     (user_a,),
                 )
             conn.rollback()
+            deleted = conn.execute(
+                "DELETE FROM public.assistant_memories WHERE id=%s", (note_id,)
+            ).rowcount
+            self.assertEqual(deleted, 0)
+        with self.user_connection(user_a) as conn:
+            with self.assertRaises(InsufficientPrivilege):
+                conn.execute(
+                    "UPDATE public.assistant_memories SET user_id=%s WHERE id=%s",
+                    (user_b, note_id),
+                )
         self.assertEqual(
             self.admin.execute(
                 "SELECT count(*) FROM public.assistant_memories WHERE user_id=%s",
