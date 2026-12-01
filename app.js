@@ -18,6 +18,7 @@
   let katiMemoryNotes = [];
   let katiMemoryEditingId = null;
   let katiMemorySuggestionPending = false;
+  let katiMemoryVersion = 0;
   let activeMessageThreadId = null;
   let activeMessagePartnerId = null;
   let conversationsCache = [];
@@ -62,6 +63,7 @@
       if (history) history.replaceChildren();
       if (messages) messages.replaceChildren();
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
+      katiMemoryVersion += 1;
       katiMemoryEnabled = false; katiMemoryNotes = []; katiMemoryEditingId = null; hideKatiMemorySuggestion();
       const memoryToggle = $("#katiMemoryEnabled"); if (memoryToggle) memoryToggle.checked = false;
       const memoryManager = $("#katiMemoryManager"); if (memoryManager) memoryManager.hidden = true;
@@ -1018,6 +1020,7 @@ const movieHistoryStyle = document.createElement("style");
   };
   $("#katiMemoryEnabled")?.addEventListener("change",async event=>{
     if(!authSession?.user){event.currentTarget.checked=false;return;}
+    katiMemoryVersion += 1;
     katiMemoryEnabled=!!event.currentTarget.checked;
     localStorage.setItem(katiMemoryKey(),String(katiMemoryEnabled));
     if(!katiMemoryEnabled){hideKatiMemorySuggestion();katiMemoryNotes=[];katiMemoryEditingId=null;$("#katiMemoryManager").hidden=true;renderKatiMemoryList([]);katiMemoryStatus("Память выключена. Заметки не загружаются и не отправляются Кати.");return;}
@@ -1115,10 +1118,18 @@ const movieHistoryStyle = document.createElement("style");
     }catch(error){katiMemoryStatus("Не удалось сохранить заметку: "+error.message);}
     finally{button.disabled=false;}
   });
-  const getKatiMemoryForRequest = async () => {
-    if(!katiMemoryEnabled)return [];
-    if(!authSession?.user||!supabaseClient)throw new Error("Память Кати доступна только в вашем аккаунте.");
-    const notes=await loadKatiMemoryNotes();
+  const getKatiMemoryForRequest = async (expectedUserId, expectedAuthVersion, expectedMemoryVersion) => {
+    if (!katiMemoryEnabled) return [];
+    if (!authSession?.user || !supabaseClient || authSession.user.id !== expectedUserId ||
+        authContextVersion !== expectedAuthVersion || katiMemoryVersion !== expectedMemoryVersion) {
+      throw new Error("Контекст аккаунта или настройки памяти изменились. Повторите отправку сообщения.");
+    }
+    const notes = await loadKatiMemoryNotes();
+    if (!authSession?.user || authSession.user.id !== expectedUserId ||
+        authContextVersion !== expectedAuthVersion || katiMemoryVersion !== expectedMemoryVersion ||
+        !katiMemoryEnabled) {
+      throw new Error("Настройки памяти или аккаунт изменились во время загрузки. Сообщение не отправлено.");
+    }
     return notes.map(({category,content})=>({category,content}));
   };
   const copyAssistantText = async (content, button) => {
@@ -1261,7 +1272,11 @@ const movieHistoryStyle = document.createElement("style");
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
-    const contextIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    const requestMemoryVersion = katiMemoryVersion;
+    const requestMemoryEnabled = katiMemoryEnabled;
+    const contextIsCurrent = () => authSession?.user?.id === requestUserId &&
+      authContextVersion === requestVersion &&
+      (!requestMemoryEnabled || (katiMemoryEnabled && katiMemoryVersion === requestMemoryVersion));
     try {
       if (!activeAssistantConversationId) await startAssistantConversation();
       if (!contextIsCurrent()) return;
@@ -1288,7 +1303,9 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const memory = await getKatiMemoryForRequest();
+      const memory = requestMemoryEnabled
+        ? await getKatiMemoryForRequest(requestUserId, requestVersion, requestMemoryVersion)
+        : [];
       if (!contextIsCurrent()) return;
       const chatPayload = { message: value, history: chatHistory };
       if (katiMemoryEnabled) chatPayload.memory = memory;
