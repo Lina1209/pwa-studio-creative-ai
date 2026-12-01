@@ -117,3 +117,14 @@ PWA Studio уже имеет работающую основу: PWA/frontend, Fa
 - Не называть feature «готовой» на основании UI, unit tests или открытого PR.
 - Каждый фикс должен иметь regression test, финальный CI SUCCESS и read-back diff.
 - Любой PR со стэковыми зависимостями интегрировать в правильном порядке; не сливать dirty PR.
+
+
+## Audit progress update — 2026-12-01
+
+Focused code review has now covered the private media API candidate (#57), auth hardening (#56), generation SQL proposals 0012–0017, and dependent owner-status/history API candidates (#63–#64). Two private-media follow-up drafts were opened: #68 (50 MiB bounded download stream) and #69 (best-effort compensation after ambiguous Storage upload failure). Neither has a CI run under the current stacked-PR workflow filters; neither is merged.
+
+A release-blocking generation safety gap was found: provider attempt journal state is not consulted before an expired worker lease or retryable failure schedules another paid attempt, and the provider idempotency key is caller-supplied rather than enforced stable. A worker crash after provider submission can therefore cause a second paid generation on retry. Do not activate provider execution until reconciliation-required handling and stable provider idempotency are implemented and PostgreSQL 17 recovery tests pass.
+
+Credits/billing are not implemented by proposals 0012–0017. Their SQL creates jobs, outbox, leases, attempt journal, media binding and cleanup only; it does not reserve/debit/refund credits or settle provider costs. A separate atomic ledger is a prerequisite to paid generation.
+
+Current safe status: documentation branch only; main, production Render, live Supabase schema/data, secrets, deployments and paid provider settings remain untouched. CI has not been run by this audit on PR #68/#69, and no local test pass is claimed.
