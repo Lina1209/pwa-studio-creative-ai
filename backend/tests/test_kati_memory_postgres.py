@@ -63,10 +63,10 @@ class KatiMemoryPostgresTests(unittest.TestCase):
 
     def insert_note(self, user_id, content="note", category="other"):
         with self.user_connection(user_id) as conn:
-            conn.execute(
-                "INSERT INTO public.assistant_memories(user_id, content, category) VALUES (%s, %s, %s)",
+            return conn.execute(
+                "INSERT INTO public.assistant_memories(user_id, content, category) VALUES (%s, %s, %s) RETURNING id",
                 (user_id, content, category),
-            )
+            ).fetchone()[0]
 
     def concurrent_insert(self, user_id, content, barrier):
         with self.user_connection(user_id) as conn:
@@ -136,11 +136,7 @@ class KatiMemoryPostgresTests(unittest.TestCase):
         user_id = self.create_user()
         note_ids = []
         for _ in range(22):
-            self.insert_note(user_id, "x" * 250)
-            note_ids.append(self.admin.execute(
-                "SELECT id FROM public.assistant_memories WHERE user_id=%s ORDER BY created_at DESC, id DESC LIMIT 1",
-                (user_id,),
-            ).fetchone()[0])
+            note_ids.append(self.insert_note(user_id, "x" * 250))
         barrier = threading.Barrier(20)
         with ThreadPoolExecutor(max_workers=20) as pool:
             results = list(pool.map(
