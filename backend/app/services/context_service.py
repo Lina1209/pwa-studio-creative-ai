@@ -59,3 +59,22 @@ def build_memory_context_message(memory: Sequence[dict[str, str]]) -> dict[str, 
             "</kati_memory_json>"
         ),
     }
+
+
+def build_chat_messages(
+    system_prompt: str,
+    memory: Sequence[dict[str, str]],
+    history: Sequence[dict[str, str]],
+    current_message: str,
+) -> list[dict[str, str]]:
+    """Build provider messages with fixed role boundaries and current turn last.
+
+    Only explicitly supplied prompt material is forwarded. Settings, API keys,
+    auth claims, and server configuration are intentionally not accepted here.
+    """
+    messages = [{"role": "system", "content": system_prompt}]
+    if memory:
+        messages.append(build_memory_context_message(memory))
+    messages.extend(select_recent_chat_history(history))
+    messages.append({"role": "user", "content": current_message})
+    return messages
