@@ -190,7 +190,9 @@ class KatiMemoryPostgresTests(unittest.TestCase):
                     "INSERT INTO public.assistant_memories(user_id,content,category) VALUES (%s,'spoof','other')",
                     (user_a,),
                 )
-            conn.rollback()
+        # The failed INSERT aborts its transaction, so use a fresh authenticated
+        # session for the independent DELETE check.
+        with self.user_connection(user_b) as conn:
             deleted = conn.execute(
                 "DELETE FROM public.assistant_memories WHERE id=%s", (note_id,)
             ).rowcount
