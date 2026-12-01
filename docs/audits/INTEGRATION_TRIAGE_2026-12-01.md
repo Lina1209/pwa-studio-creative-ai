@@ -116,3 +116,47 @@ A second first-pass review gap was found in the upload compensation boundary: if
 - The current metadata sanitizer recursively filters sensitive-looking keys, but it does not whitelist allowed metadata values. Before exposing arbitrary legacy metadata to the browser, prefer a strict allowlist of public metadata fields or validate the schema.
 - Upload and download paths still need shared cross-instance rate/concurrency controls and per-owner storage quotas. The current byte limits do not by themselves prevent many concurrent 50 MiB transfers.
 - Private media CI workflows trigger on pull requests targeting `main`; stacked PRs #68/#69 target the parent feature branch and therefore have no automatic PR workflow run under the current filters. The integration branch should adjust CI trigger strategy or run equivalent tests explicitly before any merge.
+
+
+## Generation pipeline review — 2026-12-01
+
+### Confirmed positive controls in proposals 0012–0017
+- Admission is transactionally paired with one outbox event and protected by (user_id, idempotency_key) uniqueness; a repeated key with different request identity is rejected.
+- Request snapshots are JSON objects capped at 64 KiB.
+- Jobs have an owner-scoped read policy; direct authenticated writes and outbox reads are revoked; privileged RPC execution is service-role-only.
+- Project ownership is bound through the composite (project_id,user_id) foreign key.
+- Outbox delivery and job execution use separate lease tokens, bounded batch/lease parameters, SKIP LOCKED, and fenced acknowledgement/retry functions.
+- Provider attempt journal is private to service_role and avoids storing API keys or raw provider responses.
+- Generated asset commit verifies the active job lease, exact owner/path/attempt identity and file size/hash; media row, private canonical receipt and job success are committed atomically.
+- Cleanup queue uses exact object paths, lease fencing, and a path tombstone/trigger to prevent a queued object from being re-adopted while cleanup runs.
+- The SQL proposals explicitly do not debit credits, call providers, or enable production workers. These are foundations, not a live generation/billing system.
+
+### Release-blocking finding: ambiguous provider outcomes can be retried
+In 0015_generation_provider_attempt_journal.sql, prepare_generation_provider_attempt accepts p_provider_idempotency_key from its caller and only checks uniqueness. It does not derive or enforce a stable key from (provider, job_id, job_attempt).
+
+In 0014_generation_job_worker_leases.sql, an expired worker lease is automatically returned to retry_wait (unless max attempts are exhausted), without checking the provider journal. fail_generation_job(..., p_retryable=true) likewise schedules another attempt without inspecting whether the previous provider attempt is submitted or unknown.
+
+This creates a duplicate-cost / duplicate-generation risk: a worker may submit a paid provider request, lose its lease or crash before persisting a definitive outcome, and a later worker may start a new provider attempt with a different idempotency key. Provider-side idempotency cannot be assumed across providers, nor can it be relied on if the key changes.
+
+Decision: do not integrate/activate provider execution until the protocol explicitly fences unresolved submitted/unknown attempts. Required behavior:
+1. Derive a stable provider idempotency key server-side from a canonical job/attempt identity (or provider-specific deterministic mapping); never trust a caller-supplied fresh key on retries.
+2. Before retrying an expired lease, inspect the latest provider journal state under the same transaction/lock. submitted or unknown must enter a reconciliation-required path, not automatic paid retry.
+3. A succeeded provider attempt must be resumed/reconciled from its stored result reference, not regenerated.
+4. A new paid provider attempt is allowed only after a known terminal failed result or an explicit, audited reconciliation decision.
+5. Add PostgreSQL 17 concurrency/recovery tests for crash-before-submit, crash-after-submit, unknown outcome, succeeded-before-job-completion, expired lease, stale worker, and stable idempotency key.
+6. Expose a safe user-visible reconciliation status without exposing provider request IDs, raw errors, lease tokens, or prompts.
+
+This was not patched blindly because it requires a coordinated status/API/schema change across proposals 0014–0015 and dependent PRs #63–#65. A local SQL edit without disposable PostgreSQL 17 validation would be unsafe.
+
+### Credits and billing boundary
+Proposal 0012 explicitly creates a job and outbox event only; it does not reserve/debit credits. Proposals 0013–0017 do not add a ledger, reservations, refunds, provider cost accounting, or payment handling. Therefore no production credits should be consumed by this pipeline today. Before any paid provider call is enabled, implement a separate atomic credit reservation/settlement/refund ledger with idempotency and a cap on concurrent spend. Never treat a UI-only credit balance as authoritative.
+
+### API/UI dependent-chain review
+- PR #63 status endpoint uses the verified JWT subject, filters by both job UUID and owner UUID, returns uniform 404 for foreign/missing jobs, and explicitly excludes request snapshots, idempotency keys, provider request IDs, outbox payloads and lease tokens.
+- PR #64 history endpoint is owner-filtered, bounded to 1–50 rows and offsets up to 10,000, with the same minimal select/allowlist.
+- Both API layers currently allow only queued/running/retry_wait/succeeded/failed/cancelled; introducing a reconciliation-required state must update their allowlists and tests before that state can be surfaced.
+- API tests mock PostgREST. They do not prove live Supabase authorization, latency, indexes, or account isolation.
+- PR #65 is a dependent branch on #64; its frontend files need a browser-level integration check after the backend state contract is finalized.
+
+### SQL migration ordering
+The canonical proposal sequence is 0012–0017. PR #60 carries 0016–0017 and repeats 0012–0015 with identical blob contents in the reviewed branches; keep one canonical copy of each migration. Do not move proposal files into supabase/migrations until the provider ambiguity gate, clean PostgreSQL 17 run, and disposable Supabase validation pass.
