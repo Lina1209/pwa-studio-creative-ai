@@ -1020,7 +1020,7 @@ const movieHistoryStyle = document.createElement("style");
     if(!authSession?.user){event.currentTarget.checked=false;return;}
     katiMemoryEnabled=!!event.currentTarget.checked;
     localStorage.setItem(katiMemoryKey(),String(katiMemoryEnabled));
-    if(!katiMemoryEnabled){katiMemoryNotes=[];katiMemoryEditingId=null;$("#katiMemoryManager").hidden=true;renderKatiMemoryList([]);katiMemoryStatus("Память выключена. Заметки не загружаются и не отправляются Кати.");return;}
+    if(!katiMemoryEnabled){hideKatiMemorySuggestion();katiMemoryNotes=[];katiMemoryEditingId=null;$("#katiMemoryManager").hidden=true;renderKatiMemoryList([]);katiMemoryStatus("Память выключена. Заметки не загружаются и не отправляются Кати.");return;}
     try{await loadKatiMemoryNotes();katiMemoryStatus("Память включена. Вы управляете каждой заметкой.");}
     catch(error){katiMemoryStatus("Не удалось загрузить память. Возможно, миграция ещё не применена: "+error.message);}
   });
@@ -1060,7 +1060,7 @@ const movieHistoryStyle = document.createElement("style");
     const field=$("#katiMemorySuggestionContent"); if(field)field.value="";
   };
   const prepareKatiMemorySuggestion = message => {
-    const match=String(message||"").trim().match(/^(?:кати[,!]?\\s*)?(?:пожалуйста[,!]?\\s*)?запомни(?:те)?(?:\\s*,?\\s*что)?\\s*[:—-]?\\s*(.+)$/i);
+    const match=String(message||"").trim().match(/^(?:кати[,!]?\s*)?(?:пожалуйста[,!]?\s*)?запомни(?:те)?(?:\s*,?\s*что)?\s*[:—-]?\s*(.+)$/i);
     if(!match)return false;
     const candidate=match[1].trim().replace(/[.!?]+$/,"").trim();
     if(!candidate||/^(это|пожалуйста|на будущее|всё)$/i.test(candidate)){
@@ -1071,7 +1071,7 @@ const movieHistoryStyle = document.createElement("style");
       katiMemoryStatus("Вы попросили меня запомнить это. Включите «Использовать память», затем повторите просьбу. Без включения я ничего не сохраню.");
       return true;
     }
-    if(/(?:парол|password|api[\\s_-]?key|secret|секретн(?:ый|ого) ключ|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(candidate)){
+    if(/(?:парол|password|api[\s_-]?key|secret|секретн(?:ый|ого) ключ|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(candidate)){
       katiMemoryStatus("Я не предлагаю сохранять пароли, ключи, токены, платёжные и идентификационные данные. Такую информацию лучше не помещать в память.");
       return true;
     }
@@ -1079,7 +1079,7 @@ const movieHistoryStyle = document.createElement("style");
       katiMemoryStatus("Текст для заметки длиннее 300 символов. Сформулируйте короткую версию после слов «Кати, запомни: …».");
       return true;
     }
-    const category=/\\b(проект|студия|приложени|сайт|репозитор|pwa)\\b/i.test(candidate)?"project"
+    const category=/\b(проект|студия|приложени|сайт|репозитор|pwa)\b/i.test(candidate)?"project"
       :/(предпочитаю|мне нравится|люблю|не люблю|предпочтение)/i.test(candidate)?"preference"
       :/(всегда|обычно|сначала|порядок|рабочий процесс|делай так)/i.test(candidate)?"workflow":"other";
     $("#katiMemorySuggestionContent").value=candidate;
@@ -1101,7 +1101,7 @@ const movieHistoryStyle = document.createElement("style");
     const userId=authSession.user.id,version=authContextVersion;
     const content=$("#katiMemorySuggestionContent").value.trim(),category=$("#katiMemorySuggestionCategory").value;
     if(!content||content.length>300){katiMemoryStatus("Проверьте заметку: нужно от 1 до 300 символов.");return;}
-    if(/(?:парол|password|api[\\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(content)){
+    if(/(?:парол|password|api[\s_-]?key|secret|токен|token|ключ доступа|номер карты|cvv|cvc|iban|паспорт|иин|удостоверени[ея])/i.test(content)){
       katiMemoryStatus("Эти данные нельзя сохранять в памяти. Удалите их из текста заметки.");return;
     }
     const button=$("#katiMemorySuggestionConfirm");button.disabled=true;
