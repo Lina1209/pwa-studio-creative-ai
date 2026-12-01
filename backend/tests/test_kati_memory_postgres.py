@@ -205,7 +205,7 @@ class KatiMemoryPostgresTests(unittest.TestCase):
         self.admin.execute(migration)
         self.assertEqual(self.ledger(user_id), (2, 16))
         self.admin.execute(migration)
-        self.assertEqual(self.ledger(user_id), (2, 15))
+        self.assertEqual(self.ledger(user_id), (2, 16))
 
     def test_update_delete_and_rollback_keep_ledger_consistent(self):
         user_id = self.create_user()
