@@ -69,3 +69,34 @@ Record the database/project environment, test account labels (A/B only), operati
 ## 6. Release decision
 
 Do not enable the feature for production users until all applicable checks above are recorded as passed, the migration has been reviewed against the exact target branch, PR #71 is integrated, PR #73 CI is green on its final head, and the user has separately approved the production migration and deployment.
+
+
+## 7. Additional SQL concurrency review — release blocker
+
+A static review of migration `0012_assistant_memories.sql` found that the current
+quota trigger takes a per-user transaction advisory lock and then calculates
+`count(*)` and `sum(char_length(content))` from the memory table. This is not
+accepted as proof of race-free quota enforcement: under PostgreSQL
+`READ COMMITTED`, the outer INSERT/UPDATE statement can retain a snapshot
+taken before it waited for the advisory lock. A waiting concurrent write may
+therefore calculate its quota against a snapshot that does not include the
+transaction that just committed.
+
+- [ ] Do not describe the current count/sum trigger as concurrency-safe until a
+  disposable PostgreSQL test proves it under simultaneous inserts and updates.
+- [ ] Prefer an atomic per-user quota ledger/counter row updated with a
+  conflict-safe write, with carefully secured trigger ownership and matching
+  decrement logic for DELETE; or another design whose concurrency behavior is
+  demonstrated with a reproducible test.
+- [ ] Add a test that launches enough concurrent transactions to cross both
+  limits, then verifies that no committed account state exceeds 30 notes or
+  6,000 characters.
+- [ ] Test INSERT, UPDATE (including content growth/shrink), DELETE, rollback,
+  and two different users concurrently.
+- [ ] Re-check RLS, grants, trigger function privileges, and migration
+  idempotency after any redesign.
+
+**Current disposition:** CI passing on the current PR head only validates the
+JavaScript/Python syntax, schema unit tests, and expected UI markers. It does
+not execute PostgreSQL or validate this quota trigger. This SQL concurrency
+question remains open and blocks migration approval and production rollout.
