@@ -200,14 +200,11 @@ class KatiMemoryPostgresTests(unittest.TestCase):
         self.assertFalse(self.admin.execute(
             "SELECT has_schema_privilege('authenticated','private','USAGE')"
         ).fetchone()[0])
-        user_id = self.create_user()
-        with self.user_connection(user_id) as conn:
-            with self.assertRaises(InsufficientPrivilege):
-                conn.execute("SELECT private.enforce_assistant_memory_quota()")
-        # A fresh authenticated transaction proves the trigger still works
-        # despite the function's direct EXECUTE privilege being revoked.
-        self.insert_note(user_id, "trigger works")
-        self.assertEqual(self.ledger(user_id), (1, 13))
+        self.assertFalse(self.admin.execute(
+            "SELECT has_function_privilege('authenticated', 'private.enforce_assistant_memory_quota()', 'EXECUTE')"
+        ).fetchone()[0])
+        # The concurrent INSERT/UPDATE tests above exercise the trigger while
+        # direct schema/function access remains revoked for browser roles.
 
     def test_auth_user_cascade_cleans_memory_and_ledger(self):
         user_id = self.create_user()
