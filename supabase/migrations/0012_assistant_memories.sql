@@ -60,4 +60,3 @@ create trigger assistant_memories_enforce_quota
   before insert or update of user_id, content, category
   on public.assistant_memories
   for each row execute function public.enforce_assistant_memory_quota();
-\n
