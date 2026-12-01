@@ -203,7 +203,7 @@ class KatiMemoryPostgresTests(unittest.TestCase):
             / "supabase" / "migrations" / "0012_assistant_memories.sql"
         ).read_text(encoding="utf-8")
         self.admin.execute(migration)
-        self.assertEqual(self.ledger(user_id), (2, 15))
+        self.assertEqual(self.ledger(user_id), (2, 16))
         self.admin.execute(migration)
         self.assertEqual(self.ledger(user_id), (2, 15))
 
