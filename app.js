@@ -65,10 +65,16 @@
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
       katiMemoryVersion += 1;
       katiMemoryEnabled = false; katiMemoryNotes = []; katiMemoryEditingId = null; hideKatiMemorySuggestion();
-      const memoryToggle = $("#katiMemoryEnabled"); if (memoryToggle) memoryToggle.checked = false;
+      // Release controls locked by any request belonging to the previous account.
+      // Its finally-handler is context-guarded and must not unlock controls for the new account.
+      const memoryToggle = $("#katiMemoryEnabled");
+      if (memoryToggle) { memoryToggle.checked = false; memoryToggle.disabled = !nextUserId; }
+      const memorySave = $("#katiMemorySave"); if (memorySave) memorySave.disabled = false;
+      const memoryConfirm = $("#katiMemorySuggestionConfirm"); if (memoryConfirm) memoryConfirm.disabled = false;
       const memoryManager = $("#katiMemoryManager"); if (memoryManager) memoryManager.hidden = true;
       const memoryList = $("#katiMemoryList"); if (memoryList) memoryList.replaceChildren();
-      const memoryClear = $("#katiMemoryClear"); if (memoryClear) memoryClear.hidden = !nextUserId;
+      const memoryClear = $("#katiMemoryClear");
+      if (memoryClear) { memoryClear.hidden = !nextUserId; memoryClear.disabled = false; }
       const memoryStatus = $("#katiMemoryStatus"); if (memoryStatus) memoryStatus.textContent = nextUserId ? "Проверяем настройки памяти…" : "Войдите в аккаунт, чтобы управлять памятью.";
     }
     authSession = session;
