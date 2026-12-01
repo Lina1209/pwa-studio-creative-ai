@@ -229,6 +229,8 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
+    for note in payload.memory:
+        check_content(note.content)
     system = (
         "Тебя зовут Кати. Ты — постоянная творческая AI-помощница PWA Studio, дружелюбная, живая по манере общения, "
         "тактичная, любознательная и поддерживающая. Ты не выдаёшь себя за человека и честно говоришь, что являешься ИИ. "
