@@ -47,6 +47,7 @@ jobs:
               "форма чата": 'id="assistantForm"' in html,
               "переключатель памяти": 'id="katiMemoryEnabled"' in html,
               "управление заметками": 'id="katiMemoryForm"' in html,
+              "подтверждение памяти": 'id="katiMemorySuggestionConfirm"' in html,
               "иллюстрация Кати": 'kati-avatar-large' in html,
               "индикатор состояния": 'katiStateLabel' in html,
               "анимация Кати": '.kati-stage{' in css,
