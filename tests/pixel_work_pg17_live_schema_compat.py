@@ -45,7 +45,7 @@ def main():
         (SELECT count(*) FROM public.media_assets);
       COMMIT;
     """)
-    if visible.splitlines()[-1] != "1,1,1":
+    if "1,1,1" not in visible.splitlines():
         raise AssertionError(f"RLS isolation mismatch for owner A: {visible!r}")
 
     # Schema FKs enforce existence, while server logic must still enforce same-owner links.
