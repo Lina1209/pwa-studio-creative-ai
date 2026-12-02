@@ -1,7 +1,7 @@
-"""Plan-only dispatcher for Pixel Work.
+"""Non-executing Pixel Work plan builder.
 
-This stage creates a validated task plan only. It does not enqueue, persist,
-execute, call an AI provider, or invoke external tools.
+A plan is not a queued task. This module does not persist, enqueue, execute,
+call an AI provider, or invoke any external tool.
 """
 from dataclasses import dataclass
 from uuid import UUID, uuid4
@@ -41,10 +41,10 @@ def create_work_plan(
     task_kind: WorkTaskKind,
     budget: WorkBudget,
 ) -> WorkPlanResult:
-    """Build a non-executable plan using a trusted authenticated user ID.
+    """Build a plan using an owner ID supplied by a future trusted auth layer.
 
-    The caller must obtain owner_user_id from verified auth claims, never from
-    request JSON. No task is persisted and no budget is deducted here.
+    Any future API must derive owner_user_id from verified Supabase JWT claims,
+    never from request JSON. This function itself does not authenticate users.
     """
     if not isinstance(owner_user_id, str) or not owner_user_id.strip():
         return WorkPlanResult(None, WorkDecision(False, "authenticated_owner_required"))
