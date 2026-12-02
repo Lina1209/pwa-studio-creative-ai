@@ -58,16 +58,16 @@ def main():
         pass
 
     # A media row may point to a project through a normal FK; owner consistency is an app invariant.
-    mismatch = psql(f"""
-      SELECT count(*) FROM public.media_assets m
-      JOIN public.projects p ON p.id=m.project_id
-      WHERE m.owner_id <> p.owner_id;
+    scene_mismatch = psql("""
+      SELECT count(*) FROM public.scenes s
+      JOIN public.projects p ON p.id=s.project_id
+      WHERE s.owner_id <> p.owner_id;
     """)
-    if mismatch != "0":
-        raise AssertionError("fixture seed unexpectedly contains cross-owner media")
+    if scene_mismatch != "1":
+        raise AssertionError(f"expected one deliberately FK-valid cross-owner scene, got {scene_mismatch!r}")
 
     print("Live-schema fixture checks passed: project/scene/media relations and owner RLS are represented.")
-    print("Reminder: FK existence alone does not prove same-owner consistency; Pixel admission must check it.")
+    print("Confirmed: FK existence alone allows an owner/project mismatch; Pixel admission must reject it.")
 
 
 if __name__ == "__main__":
