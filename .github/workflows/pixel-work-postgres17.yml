@@ -1,0 +1,53 @@
+name: Pixel Work PostgreSQL 17 contract tests
+
+on:
+  pull_request:
+    paths:
+      - "tests/pixel_work_pg17_*.sql"
+      - ".github/workflows/pixel-work-postgres17.yml"
+      - "backend/app/services/work_policy.py"
+      - "backend/app/services/work_dispatcher.py"
+      - "backend/tests/test_work_*.py"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pixel-test-only
+          POSTGRES_DB: pixel_work_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pixel_work_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: pixel-test-only
+      PGDATABASE: pixel_work_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Run no-provider policy tests
+        working-directory: backend
+        run: python -m unittest discover -s tests -p "test_work_*.py" -v
+      - name: Create disposable Pixel fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_fixture.sql
+      - name: Run PostgreSQL 17 contract tests
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_contract.sql
