@@ -1,4 +1,5 @@
 name: Pixel Work PostgreSQL 17 contract tests
+# Re-run the complete isolated suite for the current compatibility-test head.
 
 on:
   push:
