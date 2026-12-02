@@ -60,3 +60,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_fixture.sql
       - name: Run PostgreSQL 17 contract tests
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_contract.sql
+      - name: Run concurrent budget admission race test
+        run: python tests/pixel_work_pg17_concurrency.py
