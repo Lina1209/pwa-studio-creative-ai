@@ -8,7 +8,7 @@
 
 **The repository migration history is not sufficient to reconstruct the live Supabase schema exactly. Do not treat a replay of the current `supabase/migrations` directory as a faithful production baseline.**
 
-The main branch currently contains eleven SQL files:
+The main branch currently contains twelve SQL files:
 - `0001_initial_schema.sql`
 - `0002_storage_and_moderation.sql`
 - `0003_ai_usage_metering.sql`
@@ -49,7 +49,7 @@ This proves the repository's checked-in migrations are not a complete representa
 ## 3. Additional migration-chain caveats
 
 - `0002_storage_and_moderation.sql` assumes Supabase-managed `storage.buckets`, `storage.objects`, and `storage.foldername()` exist. A plain PostgreSQL container does not provide these objects.
-- `0001_initial_schema.sql` assumes Supabase `auth.users), `auth.uid()`, and the `authenticated` role.
+- `0001_initial_schema.sql` assumes Supabase `auth.users`, `auth.uid()`, and the `authenticated` role.
 - `0003_ai_usage_metering.sql` depends on `auth.users` and creates telemetry, not finance.
 - `0005_moderation_admin.sql` grants to `service_role`; this role and its bypass-RLS behavior must be represented carefully in a Supabase-compatible fixture.
 - The migration files contain manual-application comments and `if not exists` clauses, but these are not a reliable substitute for a recorded migration ledger or exact applied schema diff.
