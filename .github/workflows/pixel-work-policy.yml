@@ -1,0 +1,35 @@
+name: Pixel Work policy checks
+
+on:
+  pull_request:
+    paths:
+      - "backend/app/services/work_policy.py"
+      - "backend/app/services/work_dispatcher.py"
+      - "backend/tests/test_work_*.py"
+      - ".github/workflows/pixel-work-policy.yml"
+  push:
+    branches:
+      - test/pixel-work-policy-ci
+    paths:
+      - "backend/app/services/work_policy.py"
+      - "backend/app/services/work_dispatcher.py"
+      - "backend/tests/test_work_*.py"
+      - ".github/workflows/pixel-work-policy.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  policy-tests:
+    name: No-provider Pixel policy tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run isolated standard-library tests
+        working-directory: backend
+        run: python -m unittest discover -s tests -p "test_work_*.py" -v
