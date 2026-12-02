@@ -1,7 +1,8 @@
-"""Fail-closed policy primitives for the Pixel Work prototype.
+"""Fail-closed, no-provider policy primitives for Pixel Work.
 
-This module deliberately does not execute tools, call AI providers, persist tasks,
-or mutate user data. It provides deterministic validation for a later dispatcher.
+This module is intentionally disconnected from FastAPI, Supabase, LiteLLM,
+GitHub write APIs, and external tools. It validates a proposed plan only.
+The in-memory WorkBudget is a test/prototype input, not a production ledger.
 """
 from dataclasses import dataclass
 from enum import Enum
@@ -30,8 +31,7 @@ class WorkAction(str, Enum):
 
 @dataclass(frozen=True)
 class WorkBudget:
-    """A per-user, per-period allowance supplied by a trusted server-side ledger."""
-
+    """Synthetic allowance used only by this non-persistent prototype."""
     remaining_tasks: int
     max_input_chars: int = 20_000
     max_output_tokens: int = 4_000
@@ -45,8 +45,6 @@ class WorkDecision:
     estimated_input_tokens: int = 0
 
 
-# These are planning capabilities only; a future dispatcher must still check
-# user ownership and tool-specific permissions at the point of execution.
 READ_ONLY_ACTIONS = frozenset({
     WorkAction.READ_REPOSITORY,
     WorkAction.SEARCH_WEB,
@@ -55,7 +53,7 @@ READ_ONLY_ACTIONS = frozenset({
 
 
 def estimate_input_tokens(text: str) -> int:
-    """Conservative, provider-independent planning estimate; never a billing value."""
+    """Provider-independent planning heuristic; never a billing measurement."""
     return (len(text) + 2) // 3
 
 
@@ -65,14 +63,24 @@ def authorize_work_request(
     instruction: str,
     budget: WorkBudget,
 ) -> WorkDecision:
-    """Validate a bounded task request without contacting a model or tool."""
+    """Validate a bounded plan without contacting a model or tool."""
     if not isinstance(task_kind, WorkTaskKind):
         return WorkDecision(False, "unsupported_task_kind")
     if not isinstance(instruction, str) or not instruction.strip():
         return WorkDecision(False, "empty_instruction")
-    if budget.remaining_tasks <= 0:
+    if not isinstance(budget, WorkBudget):
+        return WorkDecision(False, "invalid_budget_configuration")
+    limits = (
+        budget.remaining_tasks,
+        budget.max_input_chars,
+        budget.max_output_tokens,
+        budget.max_estimated_tokens,
+    )
+    if any(type(value) is not int or value < 0 for value in limits):
+        return WorkDecision(False, "invalid_budget_configuration")
+    if budget.remaining_tasks == 0:
         return WorkDecision(False, "work_budget_exhausted")
-    if budget.max_input_chars <= 0 or budget.max_output_tokens <= 0:
+    if budget.max_input_chars == 0 or budget.max_output_tokens == 0:
         return WorkDecision(False, "invalid_budget_configuration")
     if len(instruction) > budget.max_input_chars:
         return WorkDecision(False, "input_limit_exceeded")
@@ -83,5 +91,5 @@ def authorize_work_request(
 
 
 def is_action_allowed(action: WorkAction) -> bool:
-    """Only read-only capability labels are allowed in this first prototype."""
+    """Only read-only capability labels pass this prototype policy."""
     return isinstance(action, WorkAction) and action in READ_ONLY_ACTIONS
