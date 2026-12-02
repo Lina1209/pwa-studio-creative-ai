@@ -168,9 +168,9 @@ BEGIN
     RAISE EXCEPTION 'request snapshot must be a JSON object' USING ERRCODE = '22023';
   END IF;
 
-  SELECT key INTO v_secret_key
-  FROM jsonb_object_keys(p_request_snapshot) AS key
-  WHERE lower(key) ~ '(api.?key|authorization|password|secret|access.?token|refresh.?token)'
+  SELECT k.key INTO v_secret_key
+  FROM jsonb_object_keys(p_request_snapshot) AS k(key)
+  WHERE lower(k.key) ~ '(api.?key|authorization|password|secret|access.?token|refresh.?token)'
   LIMIT 1;
   IF v_secret_key IS NOT NULL THEN
     RAISE EXCEPTION 'secret-like field is not allowed in task snapshot' USING ERRCODE = '22023';
