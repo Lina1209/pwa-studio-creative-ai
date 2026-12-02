@@ -1,6 +1,15 @@
 name: Pixel Work PostgreSQL 17 contract tests
 
 on:
+  push:
+    branches:
+      - "test/pixel-work-postgres17-fixture"
+    paths:
+      - "tests/pixel_work_pg17_*.sql"
+      - ".github/workflows/pixel-work-postgres17.yml"
+      - "backend/app/services/work_policy.py"
+      - "backend/app/services/work_dispatcher.py"
+      - "backend/tests/test_work_*.py"
   pull_request:
     paths:
       - "tests/pixel_work_pg17_*.sql"
