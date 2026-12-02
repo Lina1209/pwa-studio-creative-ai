@@ -34,7 +34,7 @@ END $$;
 
 -- Same idempotency key + same fingerprint returns the original task.
 SET ROLE service_role;
-SELECT public.pixel_work_admit_task('research','idem-a-1','fingerprint-a-1','{"summary":"same request"}'::jsonb);
+SELECT public.pixel_work_admit_task('research','idem-a-1','fingerprint-a-1','{"summary":"synthetic test"}'::jsonb);
 RESET ROLE;
 DO $$
 BEGIN
@@ -49,8 +49,11 @@ SET ROLE service_role;
 DO $$
 DECLARE failed boolean := false;
 BEGIN
-  PERFORM public.pixel_work_admit_task('research','idem-a-1','different-fingerprint','{"summary":"changed"}'::jsonb);
-  EXCEPTION WHEN unique_violation THEN failed := true;
+  BEGIN
+    PERFORM public.pixel_work_admit_task('research','idem-a-1','different-fingerprint','{"summary":"changed"}'::jsonb);
+  EXCEPTION WHEN unique_violation THEN
+    failed := true;
+  END;
   IF NOT failed THEN RAISE EXCEPTION 'fingerprint mismatch was not rejected'; END IF;
 END $$;
 RESET ROLE;
@@ -60,8 +63,11 @@ SET ROLE service_role;
 DO $$
 DECLARE failed boolean := false;
 BEGIN
-  PERFORM public.pixel_work_admit_task('research','idem-secret','fingerprint-secret','{"authorization":"Bearer fake"}'::jsonb);
-  EXCEPTION WHEN invalid_parameter_value THEN failed := true;
+  BEGIN
+    PERFORM public.pixel_work_admit_task('research','idem-secret','fingerprint-secret','{"authorization":"Bearer fake"}'::jsonb);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    failed := true;
+  END;
   IF NOT failed THEN RAISE EXCEPTION 'secret-bearing snapshot was accepted'; END IF;
 END $$;
 RESET ROLE;
@@ -72,8 +78,11 @@ SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002'
 DO $$
 DECLARE failed boolean := false;
 BEGIN
-  PERFORM public.pixel_work_admit_task('research','idem-b-low','fingerprint-b-low','{"summary":"synthetic"}'::jsonb);
-  EXCEPTION WHEN raise_exception THEN failed := true;
+  BEGIN
+    PERFORM public.pixel_work_admit_task('research','idem-b-low','fingerprint-b-low','{"summary":"synthetic"}'::jsonb);
+  EXCEPTION WHEN raise_exception THEN
+    failed := true;
+  END;
   IF NOT failed THEN RAISE EXCEPTION 'insufficient budget was not rejected'; END IF;
 END $$;
 RESET ROLE;
@@ -94,8 +103,11 @@ SELECT set_config('pixel_work.test_fail_outbox','on',false);
 DO $$
 DECLARE failed boolean := false;
 BEGIN
-  PERFORM public.pixel_work_admit_task('research','idem-b-rollback','fingerprint-b-rollback','{"summary":"rollback test"}'::jsonb);
-  EXCEPTION WHEN raise_exception THEN failed := true;
+  BEGIN
+    PERFORM public.pixel_work_admit_task('research','idem-b-rollback','fingerprint-b-rollback','{"summary":"rollback test"}'::jsonb);
+  EXCEPTION WHEN raise_exception THEN
+    failed := true;
+  END;
   IF NOT failed THEN RAISE EXCEPTION 'outbox fault injection did not fail'; END IF;
 END $$;
 SELECT set_config('pixel_work.test_fail_outbox','off',false);
@@ -105,7 +117,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.pixel_work_tasks WHERE idempotency_key='idem-b-rollback')
      OR EXISTS (SELECT 1 FROM public.pixel_work_budget_reservations r JOIN public.pixel_work_tasks t USING(task_id) WHERE t.idempotency_key='idem-b-rollback')
      OR EXISTS (SELECT 1 FROM public.pixel_work_budget_ledger WHERE idempotency_key='reserve:idem-b-rollback')
-     OR EXISTS (SELECT 1 FROM public.pixel_work_outbox WHERE deduplication_key LIKE 'admitted:%' AND payload->>'task_id' IN (SELECT task_id::text FROM public.pixel_work_tasks WHERE idempotency_key='idem-b-rollback'))
+     OR (SELECT count(*) FROM public.pixel_work_outbox) <> 1
      OR (SELECT available_micros FROM public.pixel_work_budget_accounts WHERE owner_id='00000000-0000-4000-8000-000000000002') <> 500 THEN
     RAISE EXCEPTION 'failed transaction was not fully rolled back';
   END IF;
