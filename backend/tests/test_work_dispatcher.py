@@ -1,4 +1,4 @@
-"""Tests for the non-executing Pixel Work plan builder."""
+"""Tests for Pixel's non-executing plan builder."""
 import unittest
 from uuid import UUID
 
@@ -32,7 +32,7 @@ class WorkDispatcherTests(unittest.TestCase):
         self.assertIsNone(result.plan)
         self.assertEqual(result.decision.reason, "authenticated_owner_required")
 
-    def test_does_not_create_plan_when_budget_is_exhausted(self):
+    def test_does_not_create_plan_when_allowance_is_empty(self):
         result = create_work_plan(
             owner_user_id="verified-user-123",
             instruction="Review this change.",
