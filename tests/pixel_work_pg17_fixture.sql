@@ -18,6 +18,53 @@ $$;
 GRANT USAGE ON SCHEMA auth TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, service_role;
 
+-- Minimal synthetic mirror of the confirmed live creative-context relations.
+-- Column names/types/defaults/FKs are taken from a read-only catalog snapshot.
+-- This is intentionally a test fixture, not a production migration.
+CREATE TABLE public.projects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES auth.users(id),
+  title text NOT NULL,
+  description text,
+  project_type text DEFAULT 'video',
+  status text DEFAULT 'draft',
+  settings jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.scenes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES public.projects(id),
+  owner_id uuid NOT NULL REFERENCES auth.users(id),
+  title text,
+  scene_number integer NOT NULL DEFAULT 1,
+  script text,
+  visual_prompt text,
+  duration_seconds integer DEFAULT 10,
+  settings jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.media_assets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES auth.users(id),
+  project_id uuid REFERENCES public.projects(id),
+  file_name text NOT NULL,
+  file_type text,
+  storage_path text,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.scenes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.media_assets ENABLE ROW LEVEL SECURITY;
+CREATE POLICY projects_owner_select ON public.projects
+  FOR SELECT TO authenticated USING (owner_id = auth.uid());
+CREATE POLICY scenes_owner_select ON public.scenes
+  FOR SELECT TO authenticated USING (owner_id = auth.uid());
+CREATE POLICY media_assets_owner_select ON public.media_assets
+  FOR SELECT TO authenticated USING (owner_id = auth.uid());
+GRANT SELECT ON public.projects, public.scenes, public.media_assets TO authenticated, service_role;
+
 CREATE TABLE public.pixel_work_budget_accounts (
   account_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL REFERENCES auth.users(id),
