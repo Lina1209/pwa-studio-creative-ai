@@ -153,3 +153,15 @@ The isolated queue fixture now models the worker handoff without enabling a real
 - The contract simulates a worker crash by expiring its lease, then proves a second worker can reclaim it and the first worker cannot acknowledge it.
 
 This is an **at-least-once delivery** design, not exactly-once execution. A worker can perform an external side effect and crash before acknowledging; the task runner must use provider idempotency keys where supported and reconcile uncertain outcomes before retrying non-idempotent operations. Dead-letter review/replay, durable execution checkpoints, owner alerting, real worker authentication, and production adapter/monitoring remain future gates. No production worker is started.
+
+## Durable execution boundary and checkpoints — synthetic PostgreSQL 17 contract
+
+The next isolated fixture adds a durable execution state machine on top of the queue lease model:
+- Each task has a durable execution state (`queued`, `executing`, `provider_unknown`, `completed`, `cancelled`), a first-start timestamp, a stable provider idempotency key, and cancellation/checkpoint timestamps.
+- `start_task_execution` validates the current lease and atomically crosses the execution-start boundary. A duplicate delivery returns `started=false` and the same idempotency key; it must not call the provider again.
+- A worker may append named JSON checkpoints under its current lease. Repeating the same checkpoint key and payload is idempotent; reusing a key with different content is rejected.
+- Lease expiry before execution starts can be reclaimed. Lease expiry after execution starts is different: the task is quarantined as `provider_unknown`, its reservation becomes `reconciliation_required`, an unknown ledger event is recorded, and the outbox is moved to dead-letter. The task is never automatically redelivered to a second provider call.
+- Cancellation before execution starts releases the hold and closes the outbox event. Cancellation after execution starts is recorded as a cooperative request; the financial hold is retained until a confirmed provider outcome or reconciliation.
+- This intentionally favors financial safety over automatic recovery. A crash after the provider was called but before the response/ack cannot be safely retried unless the provider supports the stable idempotency key or an operator reconciles the outcome.
+
+The new fixture and contract run only in disposable PostgreSQL 17 CI after the queue contract. They do not create a production worker, provider adapter, production migration, or live Supabase change. The SQL contract is not considered passed until a fresh workflow run for the exact latest commit succeeds.
