@@ -256,3 +256,51 @@ PR #88 прямо фиксирует, что интеграционная вет
 - Этот документ добавляется только в audit branch.
 - `main`, Render services, Supabase schema/data, Storage files и provider secrets не изменялись.
 - PR пока не создаётся до завершения следующей read-only матрицы зависимостей и проверки полноты документа.
+
+
+## 9. Read-only branch comparison — дополнительная проверка
+
+Сравнение выполнено относительно `main` на базовом SHA `4d27f3a50f6724e8b64e5a46be5ae1799d25711d`. GitHub compare показывает `diverged` для всех перечисленных ниже веток: это означает, что ветки имеют собственную историю и отстают от текущей main. Показатель ahead_by — число уникальных коммитов ветки относительно общего предка, а не число безопасных изменений и не рекомендация к merge.
+
+| Ветка | Уникальные коммиты ahead | Отставание behind | Основные затронутые зоны | Решение |
+|---|---:|---:|---|---|
+| `feature/unified-generation-foundation` | 175 | 6 | app.js, backend main/config, generation service, migrations 0013/0014, Kati | НЕ сливать целиком; выделять generation foundation отдельно от Kati |
+| `feature/studio-generators-foundation` | 207 | 7 | image/music/speech/video providers & services, audio-lab, app.js, tests | Главный источник кандидатных адаптеров; нужна сверка API/контрактов и зависимостей |
+| `integration/canonical-studio-assembly` | 472 | 4 | backend, UI, media, finance, Pixel Work, множество workflows | Только интеграционный reference; не использовать как прямую замену main |
+| `feature/private-media-read-api-2026-11-30` | 145 | 5 | upload/download, deletion lifecycle, storage middleware, tests | Высокий приоритет после Auth/RLS baseline; deletion prototype требует отдельного no-go review |
+| `feature/generation-history-ui-2026-11-30` | 57 | 5 | history/status APIs, worker/outbox proposals, UI | Зависит от canonical generation jobs schema и worker protocol |
+| `feature/generation-job-history-api-2026-11-30` | 47 | 5 | job history/status services, proposals 0012–0015 | Сильное пересечение с generation-history-ui; не объединять оба PR без diff-level dedup |
+| `feature/character-library-foundation` | 1657 | 7 | app.js, character APIs/assets, AI budget and image-related code | Слишком широкая/долго живущая ветка; извлекать только нужные файлы и коммиты после проверки |
+| `feature/mini-cinema-scene-generator-handoff` | 269 | 7 | Mini Cinema, character service, all generator services/providers, app.js | Смешивает несколько доменов; разделить на атомарные части |
+| `feat/atomic-ai-budget-admission-2026-11-29` | 26 | 7 | ai_budget_service, config/main, migration, unit tests | Кандидат на отдельный review; проверить совместимость с более новым admission contract |
+| `docs/owner-operations-office` | 16 | 6 | owner office spec, consolidation matrix, audit execution plan | Использовать как документационную опору; не считать реализованным кабинетом |
+| `audit/supabase-migration-baseline-reconciliation` | 54 | 4 | media/auth contracts, tests, backend, migration audit | Приоритет для read-only schema reconciliation; не запускать миграции автоматически |
+| `audit/finance-integrity-foundation` | 798 | 168 | широкие изменения app/backend/finance/wallet/authorization | Не merge; слишком большое отставание и широкий diff, требуется разложение по компонентам |
+
+### Важные выводы сравнения
+
+1. Ветки генераторов и Mini Cinema изменяют одни и те же центральные файлы: `app.js`, `backend/app/main.py`, `backend/app/schemas.py`, `backend/app/core/config.py`, `generation_service.py`, `usage_service.py`. Простое слияние создаст высокую вероятность конфликтов и регрессий.
+2. Две ветки истории генераций содержат одинаковый набор ключевых файлов и migration proposals `0012–0015`. Нужно установить, являются ли они разными этапами одной реализации или дубликатами.
+3. `feature/unified-generation-foundation` включает Kati и migrations, поэтому переносить её целиком в текущий scope нельзя. Генерационный код необходимо отделить от голосовых функций Кати.
+4. Финансовая ветка `audit/finance-integrity-foundation` сильно отстаёт от main (168 коммитов) и затрагивает центральные API/схемы. Её нельзя использовать как готовую базу для владельческого кабинета.
+5. Сравнение Git refs не показывает runtime compatibility и не заменяет анализ полного diff, тестов и фактической схемы Supabase.
+
+### Приоритет кандидатов для следующего review
+
+- **P0 — Auth/schema baseline:** `audit/supabase-migration-baseline-reconciliation`, затем private-media contracts.
+- **P1 — Generation lifecycle:** job history/outbox/leases + atomic admission; выбрать один canonical proposal set.
+- **P2 — Provider adapters:** `feature/studio-generators-foundation`, извлекать по одному провайдеру/сервису.
+- **P3 — Mini Cinema:** scene handoff и character links после стабилизации генерационных API.
+- **P4 — Owner office/finance:** начать с документации и read-only reporting; финансовые записи и wallet не включать до schema reconciliation.
+- **Отложено:** Kati voice/realtime и все Kati-specific UI changes.
+
+### Что ещё требуется для полноценной матрицы PR
+
+Git compare branch-level выполнен для перечисленных кандидатов. Перед любым переносом остаётся сделать PR-level review: проверить open/closed/merged, точные head/base SHA, changed files, миграции, workflow results, review comments и superseded status. Не все ветки имеют открытый PR, поэтому branch inventory и PR inventory должны оставаться отдельными списками.
+
+## 10. Изменения после первоначального документа
+
+- Добавлено сравнение 12 ключевых веток с main на точном SHA.
+- Добавлены оценки divergence, перекрывающихся файлов и рисков интеграции.
+- Уточнены приоритеты: сначала Auth/schema baseline, затем media security и canonical generation lifecycle.
+- Изменена только эта audit-ветка; production main, Render и Supabase не менялись.
