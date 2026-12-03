@@ -27,6 +27,8 @@ def _integer(name: str, value: int, *, minimum: int = 0) -> None:
 
 
 def _rate(name: str, value: Decimal | str | int) -> Decimal:
+    if isinstance(value, (float, bool)):
+        raise WalletError(f"{name} must not use floating-point or boolean values")
     try:
         parsed = Decimal(str(value))
     except (InvalidOperation, ValueError):
