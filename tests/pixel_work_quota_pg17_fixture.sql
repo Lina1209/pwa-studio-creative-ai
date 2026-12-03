@@ -35,7 +35,7 @@ DECLARE
   v_monthly_spend bigint;
   v_active bigint;
 BEGIN
-  IF current_setting('request.jwt.claim.role', true) <> 'service_role' THEN
+  IF current_setting('request.jwt.claim.role', true) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE = '42501';
   END IF;
   IF p_verified_requester_id IS NULL OR NOT EXISTS (SELECT 1 FROM pixel_identity_test.users WHERE user_id=p_verified_requester_id) THEN
