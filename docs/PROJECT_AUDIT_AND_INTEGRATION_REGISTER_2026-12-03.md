@@ -427,3 +427,8 @@ Key decision: **migration execution remains blocked**. The migration listing is 
 Next: obtain a schema-only catalog snapshot, trace provenance of the extra live objects, build statement-to-catalog equivalence matrix, then design and test a baseline on a disposable project. No SQL, DDL, DML, migration repair, or production setting was changed.
 
 Cross-branch provenance check added: PR #2's `integration/clean-review` carries a separate 98-file migration sequence through `0098`, but early generation migrations still depend on legacy `studio_*` tables absent from the live canonical schema. PR #2 is draft/unmergeable and must not be merged or replayed as a batch. The Storage subsystem ledger `storage.migrations` exists, but it is not the application's migration ledger. Details are in the migration reconciliation report.
+
+
+## Live schema provenance follow-up — 2026-12-03
+
+A read-only object-level comparison now records partial and conflicting migration matches, including the live `projects` default drift, unattributed `scenes`/`studio_prompts`/`voice_profiles`/`kati_realtime_voice_usage`, the structural match of `characters` to feature-branch migration 0012, and the incompatible `media_assets` definitions in feature migrations 0012 vs 0013. See [LIVE_SCHEMA_PROVENANCE_READONLY_2026-12-03.md](LIVE_SCHEMA_PROVENANCE_READONLY_2026-12-03.md). Migration execution remains blocked; no production changes were made.
