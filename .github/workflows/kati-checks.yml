@@ -6,6 +6,7 @@ on:
       - main
       - feature/kati-russian-live-assistant
       - feature/unified-generation-foundation
+      - fix/kati-realtime-cancel-state
   pull_request:
     branches:
       - main
@@ -29,6 +30,8 @@ jobs:
         run: node --check app.js
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
+      - name: Проверить жизненный цикл отмены голосового сеанса Кати
+        run: python tests/kati_voice_lifecycle_contract.py
       - name: Проверить наличие элементов Кати
         run: |
           python - <<'PY'
