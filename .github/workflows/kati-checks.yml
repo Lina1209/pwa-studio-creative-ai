@@ -6,9 +6,11 @@ on:
       - main
       - feature/kati-russian-live-assistant
       - feature/unified-generation-foundation
+      - feature/kati-test-cors
   pull_request:
     branches:
       - main
+      - feature/unified-generation-foundation
 
 jobs:
   validate:
@@ -29,6 +31,11 @@ jobs:
         run: node --check app.js
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
+      - name: Установить зависимости тестов backend
+        run: pip install -r backend/requirements-dev.txt
+      - name: Проверить API и лимиты Realtime Кати
+        working-directory: backend
+        run: pytest -q
       - name: Проверить наличие элементов Кати
         run: |
           python - <<'PY'
