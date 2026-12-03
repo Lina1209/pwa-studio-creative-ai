@@ -24,12 +24,14 @@ on:
       - "tests/pixel_work_pg17_*.sql"
       - "tests/pixel_work_pg17_*.py"
       - "tests/pixel_work_identity_pg17_*.sql"
+      - "tests/pixel_work_quota_pg17_*.sql"
       - ".github/workflows/pixel-work-postgres17.yml"
       - "backend/app/services/work_policy.py"
       - "backend/app/services/work_dispatcher.py"
       - "backend/app/services/pixel_work_admission.py"
       - "backend/tests/test_work_*.py"
       - "backend/tests/test_pixel_work_admission.py"
+      - "backend/tests/test_pixel_work_quotas.py"
 
 permissions:
   contents: read
@@ -84,6 +86,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_identity_pg17_fixture.sql
       - name: Verify trusted requester and studio-account identity contract
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_identity_pg17_contract.sql
+      - name: Add atomic quota contract fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_quota_pg17_fixture.sql
+      - name: Verify atomic per-user and studio-wide quota limits
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_quota_pg17_contract.sql
       - name: Add atomic quota contract fixture
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_quota_pg17_fixture.sql
       - name: Verify atomic per-user and studio-wide quota limits
