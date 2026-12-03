@@ -30,7 +30,7 @@ create or replace function public.reserve_ai_admission(
 )
 returns table(outcome text, reservation_id uuid)
 language plpgsql security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
     inserted_id uuid;
@@ -89,7 +89,7 @@ create or replace function public.settle_ai_admission(
 returns text
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
     current_row public.ai_admission_reservations%rowtype;
@@ -155,7 +155,7 @@ create or replace function public.mark_ai_admission_outcome(
 returns text
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
     current_status text;
