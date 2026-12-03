@@ -205,6 +205,25 @@ def test_realtime_success_returns_sdp_without_cache(client, monkeypatch):
     assert "server-only-test-key" not in response.text
 
 
+def test_realtime_rejects_untrusted_provider_location(client, monkeypatch):
+    install_outbound_responses(
+        monkeypatch,
+        [
+            FakeResponse(payload=True),
+            FakeResponse(content="v=0\\r\\no=test-answer\\r\\n", headers={"Location": "https://attacker.example/v1/realtime/calls/call_test123"}),
+        ],
+    )
+
+    response = client.post(
+        "/api/voice/realtime-session",
+        content="v=0\\r\\n",
+        headers={"Content-Type": "application/sdp"},
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "realtime_session_tracking_unavailable"
+
+
 def test_realtime_empty_provider_answer_is_rejected(client, monkeypatch):
     install_outbound_responses(
         monkeypatch,
