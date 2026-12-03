@@ -14,7 +14,8 @@ assert "katiRealtimeRunId += 1;" in stop_body, (
 )
 
 start_body = source.index("const startKatiRealtime")
-stale_stream_guard = source.index("if (runId !== katiRealtimeRunId)", start_body)
+permission_request = source.index("await navigator.mediaDevices.getUserMedia", start_body)
+stale_stream_guard = source.index("if (runId !== katiRealtimeRunId)", permission_request)
 assert "stream.getTracks().forEach(track => track.stop())" in source[
     stale_stream_guard : stale_stream_guard + 300
 ], "a late microphone permission result must stop its tracks"
