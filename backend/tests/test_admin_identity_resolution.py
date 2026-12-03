@@ -102,3 +102,81 @@ def test_email_fallback_is_case_insensitive_when_uuid_is_unset(monkeypatch):
     )
 
     assert user.role == "admin"
+
+
+def test_real_rs256_jwt_signature_is_verified(monkeypatch):
+    import time
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+
+    class KeyedJwksClient:
+        def get_signing_key_from_jwt(self, token):
+            return SimpleNamespace(key=public_key)
+
+    monkeypatch.setattr(
+        auth,
+        "get_settings",
+        lambda: Settings(
+            supabase_url="https://unit-test.supabase.co",
+            owner_user_id=OWNER_ID,
+        ),
+    )
+    monkeypatch.setattr(auth, "_jwks_client", lambda url: KeyedJwksClient())
+
+    token = jwt.encode(
+        {
+            "sub": OWNER_ID,
+            "email": "owner@example.test",
+            "iss": "https://unit-test.supabase.co/auth/v1",
+            "aud": "authenticated",
+            "exp": int(time.time()) + 3600,
+        },
+        private_key,
+        algorithm="RS256",
+    )
+
+    user = auth.get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+    assert user.role == "admin"
+    assert user.user_id == OWNER_ID
+
+
+def test_invalid_rs256_signature_is_rejected(monkeypatch):
+    import time
+
+    import jwt
+    import pytest
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from fastapi import HTTPException
+
+    trusted_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    untrusted_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    class KeyedJwksClient:
+        def get_signing_key_from_jwt(self, token):
+            return SimpleNamespace(key=trusted_private_key.public_key())
+
+    monkeypatch.setattr(
+        auth,
+        "get_settings",
+        lambda: Settings(supabase_url="https://unit-test.supabase.co", owner_user_id=OWNER_ID),
+    )
+    monkeypatch.setattr(auth, "_jwks_client", lambda url: KeyedJwksClient())
+
+    token = jwt.encode(
+        {
+            "sub": OWNER_ID,
+            "iss": "https://unit-test.supabase.co/auth/v1",
+            "aud": "authenticated",
+            "exp": int(time.time()) + 3600,
+        },
+        untrusted_private_key,
+        algorithm="RS256",
+    )
+
+    with pytest.raises(HTTPException) as error:
+        auth.get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+    assert error.value.status_code == 401
