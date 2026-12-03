@@ -24,6 +24,7 @@ from app.services.profile_service import get_own_profile, update_own_profile, se
 from app.services.media_service import list_media, get_media
 from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
+from app.services.pixel_work_api import router as pixel_work_router
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -80,8 +81,11 @@ app = FastAPI(
         {"name": "Notifications", "description": "Личные уведомления."},
         {"name": "Moderation", "description": "Подача жалоб пользователями."},
         {"name": "Administration", "description": "Закрытые маршруты владельца и модерации."},
+        {"name": "Pixel Work", "description": "Авторизованный интерфейс Pixel Work; пока закрыт до подключения durable admission."},
     ],
 )
+
+app.include_router(pixel_work_router, prefix=f"{settings.api_prefix.rstrip('/')}/pixel-work")
 
 app.add_middleware(UploadBodyLimitMiddleware, upload_path=f"{settings.api_prefix.rstrip('/')}/media/upload")
 
