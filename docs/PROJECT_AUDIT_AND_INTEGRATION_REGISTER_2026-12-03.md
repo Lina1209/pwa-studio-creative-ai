@@ -306,7 +306,8 @@
 ### PR #56 — Supabase JWT hardening
 - Изменения: ограничение bearer-токена 8192 символами; JWKS timeout/cache; обязательные claims `exp/sub/iss/aud/role`; проверка `role=authenticated`; UUID subject canonicalization; тесты.
 - Предварительная оценка: сильный security-кандидат, но не готов к интеграции без проверки реальных access tokens целевого Supabase (ES256/RS256, claim role, формат sub), теста owner UUID с конфигурацией и полного CI. Workflow запускает весь `backend/tests`, но устанавливает только минимальный набор зависимостей — проверить, что этого достаточно для всего набора.
-- Статус: NEEDS-COMPATIBILITY-TESTS, не merge-ready.
+- CI PR #56 run #46425884802 на head `68e983ab2502d6c94feb2f7117b392b3a5626d10` прошёл полностью: auth unit tests, JS/Python syntax и проверка UI элементов Кати — success.
+- Статус: CI-GREEN, но NEEDS-LIVE-JWT-COMPATIBILITY-TEST; не merge-ready до подтверждения на целевом проекте и проверки `OWNER_USER_ID`.
 
 ### PR #57 — Private media vertical
 - Это не маленький API PR, а большая вертикаль: upload/list/read/download, frontend, лимит тела запроса, удаление/outbox/worker, PostgreSQL tests и большой пакет архитектурных/security-документов.
