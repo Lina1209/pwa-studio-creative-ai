@@ -48,7 +48,53 @@ DO $$ BEGIN
  IF (SELECT state FROM pixel_identity_test.reservations WHERE task_id=(SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-release-1')) <> 'released' THEN RAISE EXCEPTION 'failed task hold not released'; END IF;
  IF (SELECT count(*) FROM pixel_identity_test.budget_ledger WHERE task_id=(SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-release-1') AND entry_type='release') <> 1 THEN RAISE EXCEPTION 'duplicate release entry'; END IF;
  IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 140 THEN RAISE EXCEPTION 'failed task did not restore reservation'; END IF;
-END $$;
+END $;
+-- Inject a settlement-ledger write failure. The entire settlement transaction must roll back.
+SET ROLE service_role;
+SELECT pixel_identity_test.admit_task_with_quotas(
+ '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-rollback-1','ledger-fp-rollback') AS rollback_task_id \\gset
+SELECT pixel_identity_test.record_hold(:'rollback_task_id');
+RESET ROLE;
+CREATE OR REPLACE FUNCTION pixel_identity_test.fail_settlement_ledger_insert()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF NEW.entry_type='settlement' THEN RAISE EXCEPTION 'synthetic ledger write failure'; END IF;
+ RETURN NEW;
+END; $;
+CREATE TRIGGER pixel_ledger_failure_injection
+BEFORE INSERT ON pixel_identity_test.budget_ledger
+FOR EACH ROW EXECUTE FUNCTION pixel_identity_test.fail_settlement_ledger_insert();
+SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
+DO $ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.settle_task(
+   (SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-rollback-1'),
+   'synthetic-provider','usage-ref-rollback',50);
+ EXCEPTION WHEN raise_exception THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'injected ledger failure did not abort settlement'; END IF;
+END $;
+RESET ROLE;
+DROP TRIGGER pixel_ledger_failure_injection ON pixel_identity_test.budget_ledger;
+DROP FUNCTION pixel_identity_test.fail_settlement_ledger_insert();
+DO $ BEGIN
+ IF EXISTS (SELECT 1 FROM pixel_identity_test.provider_usage
+   WHERE task_id=(SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-rollback-1')) THEN
+   RAISE EXCEPTION 'provider usage escaped failed settlement transaction';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.reservations
+   WHERE task_id=(SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-rollback-1')) <> 'held' THEN
+   RAISE EXCEPTION 'reservation state changed despite failed settlement';
+ END IF;
+ IF (SELECT reserved_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 400
+ OR (SELECT spent_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 60 THEN
+   RAISE EXCEPTION 'account balances changed despite failed settlement';
+ END IF;
+END $;
+SET ROLE service_role;
+SELECT pixel_identity_test.release_task(
+ (SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-rollback-1'),
+ 'rollback_test_cleanup');
+RESET ROLE;
 -- Unknown provider outcome remains reserved and cannot be refunded prematurely.
 SET ROLE service_role;
 SELECT pixel_identity_test.admit_task_with_quotas(
