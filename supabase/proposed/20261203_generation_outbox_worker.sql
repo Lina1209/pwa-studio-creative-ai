@@ -183,7 +183,7 @@ revoke all on function public.claim_generation_outbox(text,integer,integer,boole
 revoke all on function public.ack_generation_outbox(uuid,text,bigint) from public,anon,authenticated;
 revoke all on function public.retry_generation_outbox(uuid,text,bigint,text,integer,integer) from public,anon,authenticated;
 revoke all on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) from public,anon,authenticated;
-grant execute on function public.claim_generation_outbox(text,integer,integer,boolean) to service_role;
+grant execute on function public.claim_generation_outbox(text,integer,integer,boolean,text) to service_role;
 grant execute on function public.ack_generation_outbox(uuid,text,bigint) to service_role;
 grant execute on function public.retry_generation_outbox(uuid,text,bigint,text,integer,integer) to service_role;
 grant execute on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) to service_role;
