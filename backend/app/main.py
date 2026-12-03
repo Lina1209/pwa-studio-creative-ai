@@ -1,13 +1,14 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
+from app.services.ai_admission_contract import AdmissionError, AdmissionRejected, AdmissionRequest, AdmissionUnavailable, DisabledAdmissionAdapter, require_admission
 from app.services.context_service import select_recent_chat_history
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -22,6 +23,24 @@ from app.services.media_download_service import download_media
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
+# Safe default: enforcement cannot admit paid work until a real atomic adapter is installed.
+ai_admission_adapter = DisabledAdmissionAdapter()
+
+
+def enforce_ai_admission(user_id: str, operation: str, idempotency_key: str | None) -> None:
+    if not settings.ai_admission_enforcement_enabled:
+        return
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key header is required when AI admission enforcement is enabled.")
+    try:
+        request = AdmissionRequest(user_id=user_id, request_id=idempotency_key, operation=operation)
+        require_admission(ai_admission_adapter, request)
+    except AdmissionRejected as exc:
+        raise HTTPException(status_code=429, detail="AI quota limit reached.") from exc
+    except AdmissionUnavailable as exc:
+        raise HTTPException(status_code=503, detail="AI quota admission is unavailable; no provider request was sent.") from exc
+    except AdmissionError as exc:
+        raise HTTPException(status_code=400, detail="Invalid AI admission request.") from exc
 
 app = FastAPI(
     title=settings.app_name,
@@ -36,7 +55,7 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
 )
 
 
@@ -276,8 +295,10 @@ def media_asset(asset_id: str, user: StudioUser = Depends(get_current_user)):
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
-def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
+def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),
+         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    enforce_ai_admission(user.user_id, "chat", idempotency_key)
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
@@ -315,8 +336,10 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
 
 
 @app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse)
-def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user)):
+def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user),
+                  idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    enforce_ai_admission(user.user_id, "prompts", idempotency_key)
     check_content(payload.idea)
     system = (
         "You are an expert prompt engineer for creative AI tools. "
