@@ -4,6 +4,7 @@ import logging
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
@@ -68,6 +69,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
+    expose_headers=["X-Request-ID"],
 )
 
 
@@ -82,7 +84,8 @@ async def request_logging_middleware(request: Request, call_next):
         route = request.scope.get("route")
         route_template = getattr(route, "path", None) or "unmatched"
         duration_ms = (perf_counter() - started_at) * 1000
-        logger.exception(
+        # Do not log exception text: upstream errors can contain user content or secrets.
+        logger.error(
             "http_request_failed request_id=%s method=%s route=%s error_type=%s duration_ms=%.1f",
             request_id,
             request.method,
@@ -90,7 +93,11 @@ async def request_logging_middleware(request: Request, call_next):
             type(exc).__name__,
             duration_ms,
         )
-        raise
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error", "request_id": request_id},
+            headers={"X-Request-ID": request_id},
+        )
 
     route = request.scope.get("route")
     route_template = getattr(route, "path", None) or "unmatched"

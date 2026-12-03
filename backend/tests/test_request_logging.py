@@ -1,9 +1,11 @@
+import asyncio
 import logging
 import re
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import app, request_logging_middleware
 
 
 def test_api_response_has_request_id_and_logs_route_template(caplog):
@@ -28,3 +30,34 @@ def test_unmatched_route_logging_does_not_include_query_values(caplog):
     assert response.headers.get("x-request-id")
     assert secret_marker not in caplog.text
     assert "http_request_completed" in caplog.text
+
+
+def test_unhandled_exception_returns_safe_request_id_without_logging_exception_text(caplog):
+    secret_marker = "private-provider-error-payload"
+    request = SimpleNamespace(
+        scope={"route": SimpleNamespace(path="/api/test-error")},
+        method="GET",
+    )
+
+    async def failing_call(_request):
+        raise RuntimeError(secret_marker)
+
+    async def run():
+        return await request_logging_middleware(request, failing_call)
+
+    with caplog.at_level(logging.ERROR, logger="app.main"):
+        response = asyncio.run(run())
+
+    assert response.status_code == 500
+    assert response.headers.get("X-Request-ID")
+    assert secret_marker not in response.body.decode()
+    assert secret_marker not in caplog.text
+    assert "error_type=RuntimeError" in caplog.text
+
+
+def test_browser_can_read_request_id_header():
+    response = TestClient(app).get(
+        "/api/health",
+        headers={"Origin": "https://lina1209.github.io"},
+    )
+    assert "x-request-id" in response.headers.get("access-control-expose-headers", "").lower()
