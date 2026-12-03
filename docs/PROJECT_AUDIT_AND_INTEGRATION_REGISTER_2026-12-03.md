@@ -469,3 +469,44 @@ PR #56 (`security/auth-hardening-review-2026-11-30`) adds meaningful protections
 5. Keep the owner identity source immutable; do not rely on mutable email when the UUID is available.
 
 **Decision:** PR #56 remains draft. Its code-level hardening is promising, but it is not production-ready until the active signing algorithm/JWKS and owner UUID are verified. No production resources or secrets were accessed or modified for this review.
+
+
+---
+
+## Integration progress update — 2026-12-03 (current checkpoint)
+
+### Canonical branch consolidation completed
+
+The canonical integration branch remains `integration/canonical-studio-assembly`. The following reviewed PRs were merged into this branch (not into `main`):
+
+| PR | Integrated vertical | Exact-head evidence |
+|---|---|---|
+| #91 | Admin-route authorization contract and owner smoke-test runbook | CI passed; mocked owner/creator/missing-token contract only |
+| #92 | Creative-core PG17 synthetic contracts: all 19 table names, owner/participant privacy, selected grants, private Storage boundary, triggers and Kati quota | PG17 CI passed on exact restaged head |
+| #93 | Shared Supabase REST headers for legacy JWT service-role and opaque secret keys; surgical adoption in messaging, moderation, notifications, profiles and usage services | Backend unit suite and compileall passed on exact head |
+| #94 | Kati identity (Кати / Катарина and accepted variants) plus bounded chat context (12 turns / 16,000 characters) | Kati checks, backend unit tests and admin authorization contract all passed on exact head |
+| #95 | Consolidated design/audit documents for abuse controls, Supabase Auth, TTS provider strategy and Pixel Work | Backend unit tests and admin authorization contract passed on exact head |
+
+### Superseded duplicate branches closed
+
+- #89 was replaced by #93; stale service copies were not merged.
+- #90 was replaced by #92; the restaged test suite was merged.
+- #47 and #71 were replaced by #94.
+- #67, #74 and #75 documentation branches were replaced by #95.
+- #91, #92, #93, #94 and #95 are merged into canonical; none is merged into `main`.
+
+### Current integration priorities
+
+1. **Authentication hardening (#56):** retain as blocked pending verification of the target Supabase JWT signing algorithm/JWKS compatibility and private owner UUID alignment. Existing registration/login and owner/creator/guest user-flow testing is already recorded; do not ask the owner to repeat it. Do not read Render secrets or change auth configuration as a workaround.
+2. **Private media vertical (#57):** keep isolated until a safe staging Storage roundtrip, rollback/orphan verification, quotas/rate limits, moderation/publishing controls and frontend cutover are reviewed. Its existing CI is not proof of real Supabase object upload/download.
+3. **Generation jobs and media ingestion (#58–66):** preserve the dependency chain. Reconcile job/outbox schema, owner-scoped APIs, atomic media ingestion and cleanup before transferring a complete vertical; do not merge stacked PRs independently.
+4. **Pixel Work (#76–86):** preserve its distinct task/budget admission model. Its PG17 fixture is synthetic; integrate the complete tested vertical only after reconciling the branch chain and live-schema compatibility. Do not treat usage telemetry as a wallet or budget ledger.
+5. **Abuse controls (#67 design now documented here):** choose and price a shared atomic store before implementing runtime rate limiting. Do not use process-local counters or hot-path Supabase writes as a substitute.
+6. **Kati voice/TTS:** use the provider-neutral strategy as a decision record; no provider or voice is considered production-verified until Russian voice audition, account/region/price/license checks and an end-to-end consent-based test pass.
+
+### Current release boundary
+
+- Canonical branch is a review/integration workspace, not a production release.
+- PR #88 remains the documentation checkpoint from canonical to `main`.
+- No feature bundle has been merged into `main`; no production Supabase migrations/writes, grants, RLS changes, Storage mutations, Render changes, secrets access, provider spending or deployment occurred in this checkpoint.
+- Synthetic PostgreSQL tests, mocked API contracts, configuration comparisons and prior UI scenario tests must remain clearly distinguished from live production acceptance evidence.
