@@ -330,8 +330,8 @@
 ### Дополнительная проверка PR #57: upload guard и состояние ветки
 - Обнаружено: middleware body limit сравнивал URL с константой `/api/media/upload`, хотя FastAPI route строится из конфигурируемого `settings.api_prefix`. При нестандартном префиксе защита не срабатывала бы на фактическом upload route.
 - Исправлено в ветке PR #57: middleware принимает `upload_path`, приложение передаёт путь из `settings.api_prefix`, добавлен unit test для нестандартного префикса. Добавлен `workflow_dispatch` в Private media API tests.
-- Новый PR #57 head после этих изменений требует CI. На момент проверки workflow run для нового head не найден.
-- Compare `main...feature/private-media-read-api-2026-11-30`: ветка отстаёт от main на 1 commit, ahead на 144 commits; GitHub PR показывает `mergeable=false`. Нужна отдельная проверка конфликта/обновления базы. Не выполнять автоматический rebase и не переносить весь PR.
+- Новый PR #57 head `8004a30f4785e6ca4954d8de3863eaae04c3b25e` прошёл CI: `media-api`, `postgres-invariants` и `Проверка Кати` — success. GitHub сейчас показывает `mergeable=true`.
+- Compare `main...feature/private-media-read-api-2026-11-30`: ветка отстаёт от main на 1 commit и ahead на 145 commits. Несмотря на mergeable=true, это большой stacked diff. Нужна отдельная проверка dependency chain и выделение минимальных срезов; не переносить весь PR целиком и не выполнять автоматический rebase без diff review.
 
 ### Проверка CI PR #86
 - Установлено по job logs: no-provider policy tests, disposable fixture creation и live-schema compatibility test прошли.
