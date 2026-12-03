@@ -65,8 +65,16 @@ begin
     raise exception 'invalid generation settlement evidence' using errcode='22023';
   end if;
   if p_provider_terminal_status='succeeded' then
-    if p_actual_customer_credits<0 or p_output_sha256 is null
-      or p_output_sha256 !~ '^[0-9a-f]{64}
+    if p_output_sha256 is null or p_output_sha256 !~ '^[0-9a-f]{64}$'
+      or p_media_asset_id is null then
+      raise exception 'successful settlement requires validated durable output' using errcode='22023';
+    end if;
+    if not exists (
+      select 1 from public.media_assets
+      where id=p_media_asset_id and owner_id=p_owner_id
+    ) then
+      raise exception 'media asset is not durably recorded for this owner' using errcode='22023';
+    end if;
   elsif p_actual_customer_credits<>0 or p_provider_cost_micro_usd<>0
     or p_output_sha256 is not null or p_media_asset_id is not null then
     raise exception 'failed or cancelled settlement requires confirmed zero billable usage' using errcode='22023';
