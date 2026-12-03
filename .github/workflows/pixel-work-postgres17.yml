@@ -2,6 +2,7 @@ name: Pixel Work PostgreSQL 17 contract tests
 # Disposable synthetic PostgreSQL tests only; never connect to Supabase/production.
 # Queue contracts verify expiring leases, fencing tokens, retries, and dead-letter recovery.
 # Durable execution tests quarantine any task that may have reached a provider.
+# CI contract revision: durable execution checkpoint and stale-worker rejection coverage.
 
 on:
   workflow_dispatch:
