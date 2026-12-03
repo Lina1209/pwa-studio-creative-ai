@@ -67,3 +67,10 @@ Keep provider/model/modality usage and provider USD cost separate from user-faci
 ## Release decision
 
 **NO-GO for real customer credit charging, payment checkout, or paid multimodal generation.** Keep existing provider usage telemetry separate from the not-yet-deployed customer wallet. No claim of fixed token-cost reduction or fixed subscription-to-generation equivalence is supported without workload benchmarks and verified provider pricing.
+
+
+## Browser idempotency header checkpoint
+
+The browser now creates one cryptographically random `Idempotency-Key` per explicit AI action for every `/api/chat` and `/api/prompts` call site. On a fetch-level network `TypeError`, it retries once after a short delay with the exact same serialized body and the same key. It does not retry HTTP responses, aborts, or provider errors, because those outcomes may be ambiguous. A later user-initiated action receives a new key. This provides transport-retry continuity but does not itself prevent duplicate provider work until the backend has a durable atomic reservation adapter that stores and compares `reservation_fingerprint`.
+
+The frontend helper fails closed if secure random generation is unavailable. No prompt text or request body is persisted in browser storage.
