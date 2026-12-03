@@ -1089,6 +1089,144 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  // Optional paid Realtime voice path. It stays hidden unless the backend explicitly enables it.
+  const assistantRealtimeButton = $("#assistantRealtimeButton");
+  let assistantRealtimePeer = null;
+  let assistantRealtimeStream = null;
+  let assistantRealtimeAudio = null;
+  let assistantRealtimeSessionId = null;
+  let assistantRealtimeTimer = null;
+  let assistantRealtimeStopping = false;
+
+  const refreshKatiRealtimeAvailability = async () => {
+    if (!assistantRealtimeButton) return;
+    const base = getApiBase();
+    if (!base) return;
+    try {
+      const response = await fetch(base + "/api/voice/capabilities", { headers: { "Accept": "application/json" } });
+      if (!response.ok) return;
+      const capabilities = await response.json();
+      assistantRealtimeButton.hidden = capabilities.realtime_enabled !== true;
+    } catch {
+      assistantRealtimeButton.hidden = true;
+    }
+  };
+  void refreshKatiRealtimeAvailability();
+
+  const stopKatiRealtime = async (reason = "client_requested", keepalive = false) => {
+    if (assistantRealtimeStopping) return;
+    assistantRealtimeStopping = true;
+    if (assistantRealtimeTimer) clearTimeout(assistantRealtimeTimer);
+    assistantRealtimeTimer = null;
+    const sessionId = assistantRealtimeSessionId;
+    assistantRealtimeSessionId = null;
+    try { assistantRealtimePeer?.close(); } catch {}
+    assistantRealtimePeer = null;
+    assistantRealtimeStream?.getTracks().forEach(track => track.stop());
+    assistantRealtimeStream = null;
+    if (assistantRealtimeAudio) {
+      assistantRealtimeAudio.pause();
+      assistantRealtimeAudio.srcObject = null;
+      assistantRealtimeAudio = null;
+    }
+    if (sessionId && authSession?.access_token) {
+      try {
+        const base = getApiBase();
+        await fetch(base + "/api/voice/realtime-session/" + encodeURIComponent(sessionId) + "/close", {
+          method: "POST",
+          keepalive,
+          headers: { "Authorization": "Bearer " + authSession.access_token }
+        });
+      } catch {
+        setAssistantVoiceStatus("Соединение с Кати остановлено в браузере; сервер ещё подтверждает завершение.");
+      }
+    }
+    if (assistantRealtimeButton) {
+      assistantRealtimeButton.textContent = "🎧 Голосовой разговор";
+      assistantRealtimeButton.setAttribute("aria-pressed", "false");
+    }
+    if (reason !== "pagehide") setAssistantVoiceStatus("Голосовой разговор завершён.");
+    assistantRealtimeStopping = false;
+  };
+
+  const startKatiRealtime = async () => {
+    if (!authSession?.user || !authSession?.access_token) {
+      setAssistantVoiceStatus("Войдите в аккаунт, чтобы начать голосовой разговор.");
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      setAssistantVoiceStatus("Для голосового разговора нужен HTTPS-браузер с поддержкой WebRTC и микрофона.");
+      return;
+    }
+    const base = getApiBase();
+    if (!base) {
+      setAssistantVoiceStatus("Сначала настройте адрес тестового backend API.");
+      return;
+    }
+    assistantRealtimeButton.disabled = true;
+    setAssistantVoiceStatus("Запрашиваю разрешение на микрофон…");
+    try {
+      assistantRealtimeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      assistantRealtimePeer = new RTCPeerConnection();
+      assistantRealtimeAudio = new Audio();
+      assistantRealtimeAudio.autoplay = true;
+      assistantRealtimePeer.ontrack = event => {
+        assistantRealtimeAudio.srcObject = event.streams[0];
+        assistantRealtimeAudio.play().catch(() => setAssistantVoiceStatus("Разрешите воспроизведение звука в браузере."));
+      };
+      assistantRealtimeStream.getTracks().forEach(track => assistantRealtimePeer.addTrack(track, assistantRealtimeStream));
+      const offer = await assistantRealtimePeer.createOffer();
+      await assistantRealtimePeer.setLocalDescription(offer);
+      if (assistantRealtimePeer.iceGatheringState !== "complete") {
+        await new Promise(resolve => {
+          const timeout = setTimeout(resolve, 4000);
+          assistantRealtimePeer.addEventListener("icegatheringstatechange", () => {
+            if (assistantRealtimePeer?.iceGatheringState === "complete") {
+              clearTimeout(timeout);
+              resolve();
+            }
+          });
+        });
+      }
+      setAssistantVoiceStatus("Подключаю голосовой канал Кати…");
+      const response = await fetch(base + "/api/voice/realtime-session", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + authSession.access_token, "Content-Type": "application/sdp" },
+        body: assistantRealtimePeer.localDescription.sdp
+      });
+      if (!response.ok) {
+        let errorBody = {};
+        try { errorBody = await response.json(); } catch {}
+        throw new Error(errorBody?.detail?.message || "Голосовой сервер пока недоступен (" + response.status + ").");
+      }
+      const answerSdp = await response.text();
+      assistantRealtimeSessionId = response.headers.get("X-Kati-Session-Id");
+      if (!assistantRealtimeSessionId || !answerSdp.trim()) throw new Error("Сервер не вернул подтверждение голосовой сессии.");
+      await assistantRealtimePeer.setRemoteDescription({ type: "answer", sdp: answerSdp });
+      assistantRealtimeButton.textContent = "⏹ Завершить разговор";
+      assistantRealtimeButton.setAttribute("aria-pressed", "true");
+      setAssistantVoiceStatus("Кати слушает. Можно говорить по-русски.");
+      assistantRealtimePeer.onconnectionstatechange = () => {
+        if (["failed", "closed"].includes(assistantRealtimePeer?.connectionState)) void stopKatiRealtime("connection_lost");
+      };
+      // Browser-side safety timer only; server/provider hard-duration enforcement is separate.
+      assistantRealtimeTimer = setTimeout(() => void stopKatiRealtime("browser_safety_timeout"), 10 * 60 * 1000);
+    } catch (error) {
+      await stopKatiRealtime("startup_failed");
+      setAssistantVoiceStatus(error?.message || "Не удалось начать голосовой разговор.");
+    } finally {
+      if (assistantRealtimeButton) assistantRealtimeButton.disabled = false;
+    }
+  };
+
+  if (assistantRealtimeButton) {
+    assistantRealtimeButton.addEventListener("click", () => {
+      if (assistantRealtimeSessionId || assistantRealtimePeer) void stopKatiRealtime();
+      else void startKatiRealtime();
+    });
+  }
+  window.addEventListener("pagehide", () => { void stopKatiRealtime("pagehide", true); });
+
   // Browser speech input for Kati: live interim text + automatic send after a pause.
   const assistantMicButton = $("#assistantMicButton");
   const assistantVoiceStatus = $("#assistantVoiceStatus");
