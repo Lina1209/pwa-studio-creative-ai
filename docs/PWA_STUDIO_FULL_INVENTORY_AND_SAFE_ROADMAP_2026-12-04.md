@@ -559,3 +559,34 @@ The user explicitly approved creating two synthetic test accounts in the existin
 5. Remove the synthetic accounts and disposable rows after recording results, if the branch supports safe cleanup.
 
 Status: **APPROVED BY USER, BLOCKED ON VERIFIED PREVIEW PROJECT REF**. No production or preview data was changed in this step.
+
+
+## 8. Обязательное сохранение проекта Кати — отдельный параллельный трек
+
+**Уточнение к формулировке раздела 3:** «Кати — только для сохранения» означает, что её нельзя потерять или смешивать без проверки с общей интеграцией генераторов. Это НЕ означает отказ от Кати, заморозку всей работы или разрешение удалить её ветки. По прямому решению владельца проекта Кати остаётся самостоятельным приоритетным продуктовым направлением. Её работу сохранять полностью, интегрировать поэтапно и проверять отдельно.
+
+### Зафиксированные ветки и PR на дату проверки 2026-12-04
+
+- `feature/kati-test-cors` — backend WebRTC/Reatime test slice; PR #113, base `feature/unified-generation-foundation`, head SHA `a151d0f59217e039a3006dc461de7e1c14a71c20`. Сравнение с указанной base: 16 commits ahead, 0 behind. Добавляет CORS для изолированного тестового UI, серверное хранение владельца/состояния Realtime call, authenticated activate/close и sideband lifecycle, focused API tests. Realtime остаётся opt-in и disabled by default.
+- `feature/kati-browser-voice-test` — UI WebRTC test slice; PR #112, base `fix/movie-sync-account-guards`, head SHA `0a1cf9bb70b49060e1ee5f1ffcb2054495b953e8`. Сравнение с указанной base: 7 commits ahead, 0 behind. Сохраняет browser SpeechRecognition/speechSynthesis fallback и добавляет отдельный gated WebRTC live conversation control. API key не отправляется в браузер. Browser/microphone E2E ещё не подтверждён.
+- `fix/kati-realtime-cancel-state` — PR #111, base `feature/unified-generation-foundation`, head SHA `2746810f8062820288e64eddfbbed28385d8bb59`. Сравнение с base: 4 commits ahead, 0 behind. Исправляет stuck startup lock при отмене, сохраняет защиту от позднего microphone permission и добавляет lifecycle regression contract.
+- `feature/kati-russian-live-assistant`, `feature/kati-bounded-context-clean-2026-12-01`, `feature/kati-explicit-memory-stacked-2026-12-01`, `feature/kati-guest-chat-foundation`, `feature/kati-bounded-context-2026-12-01`, `fix/kati-canonical-name`, `fix/kati-kati-guest-chat-rebased` (если присутствует в текущем branch listing), `docs/kati-voice-and-presence-roadmap`, а также все связанные docs/tests/assets — не считать ненужными только по имени или возрасту. Сначала сравнить их уникальные изменения и lineage.
+- PR #94, включённый в описание canonical integration PR #88, содержит Kati identity and bounded chat context (12 turns / 16,000 characters). Это важная интеграционная работа, но она не заменяет отдельный голосовой трек.
+- PR #88 остаётся draft и не является разрешением сливать всю integration ветку.
+
+### Проверенные сигналы и границы
+
+- GitHub Actions для backend Kati branch на commit `a151d0f`: запуски #1053 и #1054 ранее показаны владельцем как Success. Это подтверждает только соответствующие CI checks, не реальный разговор с микрофоном.
+- Изолированные тестовые Render endpoints: backend `https://pwa-studio-kati-test.onrender.com`; UI `https://pwa-studio-pr-6-ui-test.onrender.com`. Не переключать production UI/API на них без отдельной проверки и согласия.
+- OpenAI Realtime test project использует backend-only secret `OPENAI_API_KEY`; не читать, не копировать и не выводить ключ. `AI_PROVIDER=deepseek` и `AI_MODEL=deepseek-flash` в основном проекте не менять. Realtime должен оставаться выключенным по умолчанию и включаться только через явный test gate.
+- Ранее зафиксированный тестовый backend health/API не доказывает работу browser microphone, permission flow, SDP/WebRTC, sideband close или полноценного диалога. Нужен отдельный ручной E2E на тестовых endpoints, с контролем стоимости и явным действием пользователя.
+- Не считать браузерный 10-минутный таймер серверным hard cap. Отдельно проверить provider-call cleanup при ошибке DB insert, malformed/missing Location, серверный watchdog/duration cap, ownership, activate/close races и provider-side close confirmation.
+- Продуктовая спецификация Кати остаётся обязательной: единый персонаж/имя/характер, русскоязычное общение, лёгкий мобильный 2D/2.5D аватар, голос только по действию пользователя, изоляция историй, защита секретов/личных данных, лимиты расходов и owner moderation. Нейросетевой TTS, потоковый голос, настоящая phoneme/viseme lip-sync и 3D runtime не объявлять готовыми без фактической проверки.
+
+### Правило дальнейшей работы
+
+1. Сохранить все Kati ветки и PR; ничего не удалять и не закрывать автоматически.
+2. Составить отдельную Kati branch/PR матрицу: head/base SHA, unique commits, изменённые файлы, тесты, зависимости, CI и статус ручного E2E.
+3. Сначала объединять только узкие проверенные Kati slices на согласованную актуальную integration base, не переносить старые большие ветки целиком.
+4. Отдельно провести read-only review backend lifecycle и UI flow, затем isolated test E2E. Никаких production deploy, Supabase migrations, paid Realtime activation или merge в main без отдельного согласия.
+5. Сохранять исходные документы, аватар SVG, демо, тесты и все полезные образцы; не удалять материалы Кати при cleanup/branch consolidation.
