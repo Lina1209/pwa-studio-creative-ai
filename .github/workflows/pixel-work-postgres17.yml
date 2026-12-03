@@ -6,6 +6,7 @@ name: Pixel Work PostgreSQL 17 contract tests
 # Final durable execution SQL quoting and cancellation-settlement contract revision.
 # Follow-up revision: resolve ambiguous task_id in execution-unknown ledger insertion.
 # Follow-up revision: qualify task_id output-column references in execution start RPC.
+# Follow-up revision: ensure successful execution test claims its own event before settlement.
 
 on:
   workflow_dispatch:
