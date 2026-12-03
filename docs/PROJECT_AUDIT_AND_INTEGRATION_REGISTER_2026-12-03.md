@@ -152,7 +152,7 @@
 | #49 | Centralize Supabase service-role headers | `integration/reconciliation-2026-11-30` → main | READY-CANDIDATE after secret-key regression tests |
 | #48 | Owner Operations Office / Finance Guardian design | `docs/owner-operations-office` → main | DOC/PROPOSAL |
 | #10 | Atomic AI budget admission | `feat/atomic-ai-budget-admission-2026-11-29` → #9 branch | DEPENDENT; isolate Pixel vs Kati budgets |
-| #9 | Supabase secret API key headers | `fix/supabase-secret-headers` → main | READY-CANDIDATE after provider/auth tests |
+| #9 | Supabase secret API key headers | `fix/supabase-secret-key-headers-2026-11-29` → main | READY-CANDIDATE after provider/auth tests |
 | #8 | Mainline security/release checkpoint | `audit/mainline-followup-2026-11-29` → main | DOC/AUDIT |
 | #4 | Supabase REST auth compatibility | `fix/supabase-key-compat-2026-11-23` → main | OVERLAP with #9/#49; choose one canonical fix |
 | #3 | Read-only finance/integrity audit | `audit/finance-integrity-foundation` → #2 branch | DEPENDENT; read-only audit, not runtime finance |
@@ -193,7 +193,7 @@
 | #33 | Private favorites | `feature/image-favorites` → #30 branch | DEPENDENT |
 | #30 | Persistent personal gallery | `feature/persistent-image-gallery` → #29 branch | DEPENDENT |
 | #29 | Fresh quotes and atomic image limits | `fix/image-quote-and-atomic-limits` → #26 branch | DEPENDENT; reconcile with finance |
-| #28 | Kati voice/emotion/presence roadmap | `docs/kati-voice-and-presence-roadmap` → main | DOC/PROPOSAL |
+| — | PR #28 is the Kati voice/emotion/presence roadmap (already listed in the Kati section above); no additional PR row. | — | Cross-reference only |
 | #26 | Shared generator studio foundation | `feature/studio-generators-foundation` → #25 branch | DEPENDENT; base generator contract |
 | #25 | Kati guest chat foundation | `feature/kati-guest-chat-foundation` → #24 branch | DEPENDENT; compare #32 |
 | #24 | Unified AI generation pipeline | `feature/unified-generation-foundation` → main | READY-CANDIDATE only after API/provider contract tests |
