@@ -664,3 +664,92 @@ All Kati branches remain protected from cleanup. Pairwise comparisons show that 
 - Not yet fully compared: remaining feature, fix, feat, integration, proposal, security and test branches. The 121-branch inventory is therefore still in progress.
 - No branch was deleted, renamed, force-updated, merged or closed. No PR base was changed. No Supabase, Render, production secret or provider setting was modified.
 - Next pass: compare remaining branches in small batches; inspect PR ownership and changed-file overlap; identify unique migration files and duplicate migration numbers; build the final branch → PR → feature → dependencies → test evidence → disposition matrix.
+
+
+## 11. Additional feature/fix/integration/test branch findings — 2026-12-04
+
+### 11.1 Character Library and Katty/Kati visual assets — preserve as high-value source
+
+`feature/character-library-foundation` is a very large historical branch (1,657 commits ahead / 7 behind main, 253 changed files). It must not be merged wholesale. However, a read-only inspection confirmed that it contains valuable character assets and detailed engineering contracts, including:
+- `assets/avatars/2d/katty-assistant.svg` and multiple other profile avatars;
+- `assets/characters/katty/identity.v1.json`, `2d-layers.v1.json`, `expressions.v1.json`;
+- eight static expression SVG portraits;
+- `docs/TECH_LIBRARY/KATTY_VISUAL_IDENTITY_PASSPORT.md`;
+- `docs/TECH_LIBRARY/KATTY_2D_LAYER_AND_MOTION_CONTRACT.md`;
+- `docs/TECH_LIBRARY/KATTY_EXPRESSION_SYSTEM_CONTRACT.md`;
+- character backup/restore, owner-lock, media lifecycle, cross-worker cleanup and many browser/contract tests.
+
+The inspected visual passport records the recognizable design: long voluminous curly fire-red hair with copper/gold highlights, large green eyes, warm fair skin and freckles, friendly smile, purple hoodie, black PWA Studio shirt, headphones and star accents. The expression system has eight named states (neutral-warm, joy, delight, curious, focused, surprised, empathetic, thinking).
+
+**Important implementation boundary:** these files describe the 2D identity and future animation architecture. The inspected contracts explicitly state that the current base SVG is static; there is no layered runtime, rig, viseme lip-sync, or created 3D model in that branch. The expression portraits are static assets, not proof of live animation. Keep the assets and specs; do not describe unimplemented animation as finished.
+
+**Naming reconciliation:** this historical asset family uses the spelling “Катти” and identity key `katty-katarina`, while the owner's product decision is “Кати (Катарина)”. Preserve the existing asset IDs/identity key for traceability, but use the owner's canonical display name “Кати” in product copy and reconcile machine-readable naming in a controlled versioned change later. Do not discard or regenerate the approved visual artwork just to correct the spelling.
+
+Other related branches `feature/character-library-v1`, `feature/character-prompt-continuity`, `feature/character-reference-to-image-video`, `feature/image-collection-browser`, `feature/image-favorites`, `feature/image-version-history`, `feature/image-generation-history-link`, `feature/personal-image-collections`, `feature/mini-cinema-scene-character-links`, `feature/mini-cinema-scene-generator-handoff`, `feature/mini-cinema-scene-production-cards`, `feature/movie-scene-character-casting`, `feature/private-image-reference-proxy`, and `feature/reuse-saved-image-as-reference` share a common large generator/character lineage (roughly 215–277 commits ahead / 7 behind main, with 43–49 changed files in the latest family snapshots). Their ahead counts are cumulative Git ancestry, not unique commits per feature. Extract individual feature deltas instead of merging any whole branch.
+
+### 11.2 Generator and image-gallery family
+
+- `feature/studio-generators-foundation`: 207 ahead / 7 behind main, 42 changed files. It contains image, music, speech and video provider/service adapters and tests, plus the creative generation contract and Kati character/guest-chat specs.
+- `feature/unified-generation-foundation`: 175 ahead / 6 behind main, 24 changed files. It is a narrower foundation with Kati avatar/docs and generation service.
+- The character/image branches build on this family cumulatively: image collections, favorites, version history, saved-image reuse, character continuity, character-to-image/video reference and Mini Cinema casting/scene links. Their diffs against main repeatedly show the same shared provider/service/migration baseline; do not interpret repeated files as independent implementations.
+- `fix/gemini-tts-interactions-api`, `fix/generator-media-legacy-compat-2026-11-30`, and `fix/image-quote-and-atomic-limits` are historical fixes layered on the same generator family. The legacy compatibility fix includes a migration draft; it needs review against actual current schema before use.
+
+**Disposition:** retain feature intent and tests; build a current-main based extraction plan with one chosen provider/service contract, then port image history/collections/favorites/character casting as separate verticals.
+
+### 11.3 Generation jobs, private media and deletion lifecycle
+
+- `feature/generation-history-ui-2026-11-30`: 57 ahead / 5 behind main, 27 changed files; includes owner-scoped history/status API, UI, lifecycle/recovery contracts and proposed outbox/worker/provider-attempt migrations.
+- `feature/generation-job-history-api-2026-11-30`: 47 ahead / 5 behind; backend API and proposals, narrower than the history UI branch.
+- `feature/generation-job-owner-status-api-2026-11-30`: 41 ahead / 5 behind; focused owner-status API.
+- `proposal/generation-jobs-outbox-postgres17-2026-11-30`: 30 ahead / 5 behind, 17 files; isolates proposed job/outbox/lease/provider-journal SQL and tests.
+- `proposal/generation-media-asset-commit-2026-11-30`: 66 ahead / 5 behind, 24 files; extends proposals with generation media asset commit and cleanup leases.
+- `feature/generation-media-atomic-repository-2026-11-30`: 176 ahead / 5 behind, 61 files; contains private ingestion, atomic repository, deletion lifecycle and worker implementation/tests.
+- `feature/generation-media-cleanup-worker-cycle-2026-11-30` and `...-v2`: 139 and 150 ahead / 5 behind respectively; related worker/deletion checkpoints, not independent full products.
+- `feature/private-media-read-api-2026-11-30`: 145 ahead / 5 behind, 50 files; private media read/upload/download and deletion lifecycle slices.
+- `fix/media-download-byte-cap-2026-12-01` and `fix/media-upload-ambiguous-failure-cleanup-2026-12-01`: 144/143 ahead / 5 behind, 50 changed files each; both share the private-media implementation baseline and add focused hardening.
+- `feature/generation-private-ingestion-adapter` returned 404 on compare despite appearing in the branch listing snapshot; verify its current ref before classifying it. Do not assume deleted or empty.
+
+PR #88's release gates remain controlling: real isolated Storage two-user proof, owner-scoped Auth/JWKS, shared atomic quota/rate limits, moderation/inspection, browser write boundary, and safe deletion outbox/worker. Existing synthetic tests do not authorize applying proposal SQL or deploying workers.
+
+### 11.4 Security, abuse controls and upload hardening
+
+The `feat/*`, `fix/*`, and `docs/*` security branches form a progressive stack:
+- atomic AI budget admission;
+- atomic direct-message and community action rate limits;
+- duplicate report cooldown;
+- upload MIME/signature/size validation;
+- storage quota ledger;
+- backend-only Storage writes;
+- atomic moderation audit;
+- message self-delete authorization.
+
+The later checkpoints `feat/lockdown-direct-storage-writes`, `feat/storage-quota-ledger-foundation`, `fix/atomic-moderation-audit`, and `fix/atomic-message-self-delete-authorization` share most earlier code and differ by staged additions. They include migration files with overlapping numeric prefixes (e.g. 0008/0009/0010 and timestamped migrations). **Never combine by copying migration directories blindly.** Reconcile each migration's content, identity, applied status and dependency order against the canonical live project first.
+
+### 11.5 Integration and test branches
+
+The `integration/*` and `test/*` family provides staged CI evidence:
+- creative-core PostgreSQL 17 fixture/contract and admin route authorization;
+- Supabase access baseline and trigger contract;
+- DeepSeek cache/usage normalization and AI pricing;
+- private media backend/frontend slices;
+- shared quota and Pixel Work isolated PG17 fixtures.
+
+The compare results show several are nested cumulative checkpoints, not standalone patches. For example, `test/ai-admission-pg17-reservation-lifecycle` is 73 ahead / 4 behind with 85 files; `test/supabase-trigger-contract-pg17` is 82 ahead / 4 behind with 89 files. They include the shared integration base plus their focused fixtures. Preserve test workflows and fixtures, but select the narrowest validated slice for any port.
+
+`security/auth-hardening-review-2026-11-30` is a small 6-ahead / 5-behind backend auth/test slice. `security/shared-abuse-controls-design-2026-11-30` is a two-document design checkpoint.
+
+### 11.6 Branches that appear stale or need ref verification
+
+- `diagnostics/storage-auth-audit-2026-11-23`: compare reports behind main with no changed files; stale candidate, not auto-delete.
+- `fix/movie-sync-account-guards`: only one changed file and 2 ahead / 16 behind main; preserve the focused guard fix until its consumers and PR references are checked.
+- `feature/generation-private-ingestion-adapter`: compare endpoint returned 404; re-fetch branch ref and PR linkage before any classification.
+- Old broad generator/character branches may include approved Kati artwork and valuable test evidence; “old” or “far ahead” is not a deletion criterion.
+
+### 11.7 Updated safety and extraction order
+
+1. Protect Kati's visual identity, static expression art, avatar SVG, product specification, voice contracts, demos, tests and memory designs as explicit no-loss assets.
+2. Use `integration/canonical-studio-assembly` as an evidence checkpoint only, not a release branch. Do not merge PR #88 wholesale.
+3. Build the current-main implementation from narrow slices: Auth/owner boundary → upload validation/private media → shared quota → generation admission/ledger → durable jobs/outbox → private ingestion/deletion → generators → gallery/character/Mini Cinema.
+4. Reconcile every proposed migration against the canonical Supabase migration ledger and actual catalog before any write.
+5. Keep Kati voice/Reatime tests isolated from generic generator rollout; finish backend lifecycle review and UI syntax/E2E checks independently.
+6. No branch cleanup, PR closure, migration, production deploy, paid provider activation or secret change is authorized by this inventory.
