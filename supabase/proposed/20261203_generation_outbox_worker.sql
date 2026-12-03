@@ -15,7 +15,8 @@ create or replace function public.claim_generation_outbox(
   p_worker_id text,
   p_limit integer default 1,
   p_lease_seconds integer default 60,
-  p_allow_expired_reclaim boolean default false
+  p_allow_expired_reclaim boolean default false,
+  p_event_type text default null
 ) returns table(
   outbox_id uuid, job_id uuid, event_type text, event_key text,
   lease_owner text, fencing_token bigint, attempt integer, lease_expires_at timestamptz
@@ -27,7 +28,8 @@ begin
   if p_worker_id is null or length(btrim(p_worker_id)) not between 1 and 128
     or p_limit is null or p_limit<1 or p_limit>50
     or p_lease_seconds is null or p_lease_seconds<10 or p_lease_seconds>900
-    or p_allow_expired_reclaim is null then
+    or p_allow_expired_reclaim is null
+    or (p_event_type is not null and p_event_type not in ('generation.submit','generation.reconcile')) then
     raise exception 'invalid outbox claim parameters' using errcode='22023';
   end if;
 
@@ -35,8 +37,9 @@ begin
   with candidates as (
     select o.id
     from public.generation_outbox o
-    where (o.state='pending' and o.available_at<=now())
-       or (p_allow_expired_reclaim and o.state='leased' and o.lease_expires_at<=now())
+    where (p_event_type is null or o.event_type=p_event_type)
+      and ((o.state='pending' and o.available_at<=now())
+       or (p_allow_expired_reclaim and o.state='leased' and o.lease_expires_at<=now()))
     order by case when o.state='pending' then o.available_at else o.lease_expires_at end,o.created_at,o.id
     limit p_limit
     for update skip locked
@@ -176,7 +179,7 @@ begin
 end;
 $$;
 
-revoke all on function public.claim_generation_outbox(text,integer,integer,boolean) from public,anon,authenticated;
+revoke all on function public.claim_generation_outbox(text,integer,integer,boolean,text) from public,anon,authenticated;
 revoke all on function public.ack_generation_outbox(uuid,text,bigint) from public,anon,authenticated;
 revoke all on function public.retry_generation_outbox(uuid,text,bigint,text,integer,integer) from public,anon,authenticated;
 revoke all on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) from public,anon,authenticated;
