@@ -79,13 +79,13 @@ def main():
     second = claims[1].split("|")
     second_id = second[0]
     assert scalar(
-        f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},1,2,'pre_submit_transient')"
+        f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},'pre_submit_transient',1,2)"
     ) == "retry_scheduled"
     psql(f"update public.generation_outbox set available_at=now()-interval '1 second' where id='{second_id}'")
     retry_claim = claim("worker-D").split("|")
     assert retry_claim[0] == second_id and int(retry_claim[6]) == 2, retry_claim
     assert scalar(
-        f"select public.retry_generation_outbox('{second_id}','worker-D',{retry_claim[5]},1,2,'pre_submit_transient')"
+        f"select public.retry_generation_outbox('{second_id}','worker-D',{retry_claim[5]},'pre_submit_transient',1,2)"
     ) == "dead"
 
     # Ambiguous provider outcome preserves held credits and creates reconciliation only.
