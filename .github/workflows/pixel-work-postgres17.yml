@@ -66,6 +66,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install minimal backend auth test dependencies
+        run: python -m pip install 'fastapi>=0.115,<1.0' 'pydantic-settings>=2.5,<3.0' 'PyJWT[crypto]>=2.10,<3.0'
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
