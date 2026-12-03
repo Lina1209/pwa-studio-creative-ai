@@ -13,9 +13,17 @@ FastAPI backend for PWA Studio — Creative AI.
 
 ## Accounts and roles
 
-Supabase Auth handles sign-up, sign-in, email verification and password recovery. The API validates Supabase JWTs against the project's JWKS endpoint. The owner role is assigned server-side only when the verified account email exactly matches `OWNER_EMAIL`; other signed-in accounts receive the creator role. The browser cannot request an admin role.
+Supabase Auth handles sign-up, sign-in, email verification and password recovery. The API validates Supabase JWTs against the project's JWKS endpoint. The owner role is assigned server-side by exact match against `OWNER_USER_ID` (the immutable Supabase Auth user UUID) when configured. `OWNER_EMAIL` is a transitional fallback only when `OWNER_USER_ID` is absent. Other signed-in users receive the creator role; the browser cannot request an admin role.
+
+The backend's environment-based owner role and the database `public.is_admin()` check are separate authorization paths. Keep the configured owner UUID aligned with the owner's Supabase Auth/profile identity and verify both with the read-only procedure in [the production admin authorization smoke test](../docs/PRODUCTION_ADMIN_AUTH_SMOKE_TEST_2026-12-03.md). Never paste JWTs, UUIDs or secret values into GitHub or chat.
 
 Guests can browse public studio pages. Creating/saving projects and using AI endpoints requires a signed-in account. Local film drafts are separated by Supabase user ID, but are still browser-local until the cloud project API is implemented.
+
+## Voice status
+
+The canonical integration branch currently provides the text-chat endpoint only. It does **not** yet expose server-side voice, speech-to-text, text-to-speech, or Realtime WebRTC API routes. Any browser speech capabilities in experimental feature branches must not be mistaken for a deployed, supported voice service.
+
+The approved direction is documented in [the Kati voice and presence roadmap](../docs/KATI_VOICE_AND_PRESENCE_ROADMAP.md). The separate experimental Render deployment and its current limitations are recorded in [the Kati test voice audit](../docs/KATI_TEST_VOICE_AUDIT_2026-12-03.md). Microphone access must be user-initiated, provider keys stay on the backend, audio is not retained by default, and paid provider tests require explicit approval. Do not configure or advertise a Realtime voice endpoint in the canonical integration until its backend adapter, durable quota enforcement, tests, and operational limits are implemented.
 
 ## Supabase database and storage
 
@@ -28,7 +36,7 @@ Never put a Supabase service-role key or AI provider key in browser code. Only t
 
 ## Safety status
 
-The backend now requires authentication for AI chat and prompt generation and applies a first-layer text pattern guard. This is not a complete moderation system. It does not inspect generated images/video, detect every unsafe request, process reports, suspend accounts, or handle appeals. Those capabilities require dedicated moderation services, admin workflows, audit logging and testing before public launch.
+The backend requires authentication for AI chat and prompt generation and applies a first-layer text pattern guard. This is not a complete moderation system. It does not inspect generated images/video, detect every unsafe request, process reports, suspend accounts, or handle appeals. Those capabilities require dedicated moderation services, admin workflows, audit logging and testing before public launch.
 
 ## Local setup
 

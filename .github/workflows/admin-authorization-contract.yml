@@ -1,0 +1,36 @@
+name: Admin authorization contract
+
+on:
+  pull_request:
+    branches:
+      - integration/canonical-studio-assembly
+  push:
+    branches:
+      - test/admin-route-authorization-contract
+      - integration/canonical-studio-assembly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  admin-auth-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies and test runner
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt pytest
+      - name: Run isolated admin authorization contract tests
+        working-directory: backend
+        env:
+          APP_ENV: test
+          SUPABASE_URL: ""
+          SUPABASE_SERVICE_ROLE_KEY: ""
+          OWNER_USER_ID: ""
+          OWNER_EMAIL: ""
+        run: python -m pytest -q tests/test_admin_authorization.py tests/test_admin_identity_resolution.py

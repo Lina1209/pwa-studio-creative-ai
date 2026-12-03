@@ -1,0 +1,75 @@
+# Disposable PostgreSQL 17 coverage: wallet lifecycle, atomic admission, worker leases and recovery.
+name: Proposed wallet and generation outbox PostgreSQL 17 contract
+on:
+  pull_request:
+    paths:
+      - "supabase/proposed/20261203_customer_wallet_ledger.sql"
+      - "supabase/proposed/20261203_atomic_generation_admission.sql"
+      - "supabase/proposed/20261203_generation_outbox_worker.sql"
+      - "supabase/proposed/20261203_encrypted_generation_payload_persistence.sql"
+      - "tests/customer_wallet_pg17_*"
+      - "tests/atomic_generation_admission_pg17.py"
+      - "tests/generation_outbox_worker_pg17.py"
+      - "tests/encrypted_generation_payload_pg17.py"
+      - ".github/workflows/customer-wallet-pg17.yml"
+  push:
+    branches: ["integration/canonical-studio-assembly"]
+    paths:
+      - "supabase/proposed/20261203_customer_wallet_ledger.sql"
+      - "supabase/proposed/20261203_atomic_generation_admission.sql"
+      - "supabase/proposed/20261203_generation_outbox_worker.sql"
+      - "supabase/proposed/20261203_encrypted_generation_payload_persistence.sql"
+      - "tests/customer_wallet_pg17_*"
+      - "tests/atomic_generation_admission_pg17.py"
+      - "tests/generation_outbox_worker_pg17.py"
+      - "tests/encrypted_generation_payload_pg17.py"
+      - ".github/workflows/customer-wallet-pg17.yml"
+permissions:
+  contents: read
+jobs:
+  wallet-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pwa_wallet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_wallet_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: pwa_wallet_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Prepare synthetic auth schema and roles
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/customer_wallet_pg17_fixture.sql
+      - name: Apply proposed wallet SQL to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_customer_wallet_ledger.sql
+      - name: Apply proposed atomic admission SQL to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_atomic_generation_admission.sql
+      - name: Verify wallet lifecycle
+        run: python tests/customer_wallet_pg17_lifecycle.py
+      - name: Verify atomic generation admission
+        run: python tests/atomic_generation_admission_pg17.py
+      - name: Apply proposed encrypted payload SQL to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_encrypted_generation_payload_persistence.sql
+      - name: Verify encrypted generation payload persistence
+        run: python tests/encrypted_generation_payload_pg17.py
+      - name: Apply proposed outbox worker SQL to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_generation_outbox_worker.sql
+      - name: Verify outbox worker fencing and recovery
+        run: python tests/generation_outbox_worker_pg17.py

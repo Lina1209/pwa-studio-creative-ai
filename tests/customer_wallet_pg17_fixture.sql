@@ -1,0 +1,19 @@
+-- Synthetic-only PostgreSQL 17 fixture for proposed customer wallet RPCs.
+-- No connection to Supabase or production.
+create schema if not exists auth;
+create table if not exists auth.users(id uuid primary key);
+do $$ begin
+  create role anon nologin;
+exception when duplicate_object then null; end $$;
+do $$ begin
+  create role authenticated nologin;
+exception when duplicate_object then null; end $$;
+do $$ begin
+  create role service_role nologin;
+exception when duplicate_object then null; end $$;
+insert into auth.users(id) values
+ ('00000000-0000-4000-8000-000000000001'),
+ ('00000000-0000-4000-8000-000000000002'),
+ ('00000000-0000-4000-8000-000000000003'),
+ ('00000000-0000-4000-8000-000000000004')
+on conflict do nothing;

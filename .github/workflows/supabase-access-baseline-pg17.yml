@@ -1,0 +1,42 @@
+name: Supabase access baseline contract (PostgreSQL 17)
+
+on:
+  push:
+    paths:
+      - "tests/supabase_access_baseline_pg17.sql"
+      - ".github/workflows/supabase-access-baseline-pg17.yml"
+  pull_request:
+    paths:
+      - "tests/supabase_access_baseline_pg17.sql"
+      - ".github/workflows/supabase-access-baseline-pg17.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  access-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: access_contract
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d access_contract"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolated access contract
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql "postgresql://postgres@localhost:5432/access_contract" \
+            -v ON_ERROR_STOP=1 \
+            -f tests/supabase_access_baseline_pg17.sql
