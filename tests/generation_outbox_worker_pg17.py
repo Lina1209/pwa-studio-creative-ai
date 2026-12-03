@@ -104,7 +104,20 @@ def main():
     linked_holds = scalar(
         f"select count(*)::text from public.customer_wallet_holds where generation_job_id='{second_job_id}' and state='held' and outcome_status='pending'"
     )
-    assert linked_holds == "1", f"expected one pending hold for job {second_job_id}; found {linked_holds}; job={scalar(f\"select owner_id::text||'|'||state from public.customer_generation_jobs where id='{second_job_id}'\")}; outbox={scalar(f\"select job_id::text||'|'||state||'|'||lease_owner from public.generation_outbox where id='{second_id}'\")}; holds={psql(f\"select id::text||'|'||generation_job_id::text||'|'||state||'|'||outcome_status from public.customer_wallet_holds\") }"
+    if linked_holds != "1":
+        job_debug = scalar(
+            f"select owner_id::text||'|'||state from public.customer_generation_jobs where id='{second_job_id}'"
+        )
+        outbox_debug = scalar(
+            f"select job_id::text||'|'||state||'|'||lease_owner from public.generation_outbox where id='{second_id}'"
+        )
+        hold_debug = psql(
+            "select id::text||'|'||coalesce(generation_job_id::text,'NULL')||'|'||state||'|'||outcome_status from public.customer_wallet_holds"
+        )
+        raise AssertionError(
+            f"expected one pending hold for job {second_job_id}; found {linked_holds}; "
+            f"job={job_debug}; outbox={outbox_debug}; holds={hold_debug}"
+        )
     assert scalar(
         f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},'pre_submit_transient',1,2)"
     ) == "retry_scheduled"
