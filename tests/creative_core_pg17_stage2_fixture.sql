@@ -185,6 +185,7 @@ GRANT SELECT ON public.user_notifications,public.conversation_threads,public.dir
  public.user_blocks,public.user_profiles TO authenticated;
 GRANT INSERT,SELECT ON public.admin_audit_log TO service_role;
 GRANT INSERT ON public.ai_usage TO service_role;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.user_reports TO service_role;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.user_suspensions,public.conversation_threads,
  public.direct_messages,public.user_blocks TO service_role;
 GRANT SELECT,INSERT,UPDATE ON public.user_notifications,public.user_profiles TO service_role;
