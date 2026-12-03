@@ -95,3 +95,14 @@ Extended the proposed reservation slice with a settlement adapter and two servic
 - Provider cost is actual provider spend only. It is not the customer tariff, wallet debit, or credit amount.
 
 The route admission call now occurs after content-safety validation and returns its reservation identity to the settlement step. The enforcement flag remains false by default. The SQL remains under supabase/proposed/ and is not applied. No wallet, customer debit, payment checkout, automatic refund, recovery worker, or provider reconciliation has been implemented. The proposed functions need PostgreSQL integration tests, security review, and baseline/rollback reconciliation before any production use.
+
+
+## Verification checkpoint (2026-12-03)
+
+GitHub Actions completed successfully for the proposed RPC implementation at commit ad5439f10f2d48701984781167088fcbcae5c985:
+
+- Dedicated disposable PostgreSQL 17 test applied the proposed SQL and passed concurrent duplicate reservation (40 connections, exactly one created reservation), payload conflict, exact settlement replay, changed settlement conflict, unknown-outcome hold, failed-no-charge outcome, and service-role RPC-only table access.
+- Backend unit tests passed, including adapter and route settlement tests.
+- Backend contract tests, shared-quota PostgreSQL 17 tests, prior AI reservation lifecycle PostgreSQL 17 tests, DeepSeek cache normalization, AI pricing tests, and Kati JavaScript/Python checks passed.
+
+These are CI results against disposable PostgreSQL and test doubles only. The migration has not been applied to the live Supabase project, no live JWT or provider request was used, and no paid customer-credit ledger or automatic refund path is active.
