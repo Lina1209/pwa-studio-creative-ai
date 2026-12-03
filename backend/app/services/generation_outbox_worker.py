@@ -208,8 +208,16 @@ class GenerationOutboxWorker:
 
         # Record the provider job before acknowledging the outbox event. If this
         # persistence write fails, leave the lease unacknowledged for reconciliation.
-        self._repository.record_submission(
-            event, submission.provider_job_id, submission.status,
-        )
-        self._repository.acknowledge(event)
+        try:
+            self._repository.record_submission(
+                event, submission.provider_job_id, submission.status,
+            )
+            self._repository.acknowledge(event)
+        except Exception:
+            # A provider acceptance with an unconfirmed durable acknowledgement is
+            # reconciled; never send another submit merely because persistence failed.
+            self._repository.mark_unknown(
+                event, reason_code="provider_accepted_persistence_unconfirmed",
+            )
+            return "unknown"
         return "delivered"
