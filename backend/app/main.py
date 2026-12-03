@@ -31,20 +31,41 @@ logger = logging.getLogger(__name__)
 ai_admission_adapter = (SupabaseAdmissionReservationAdapter(settings) if settings.supabase_url and settings.supabase_service_role_key else DisabledAdmissionAdapter())
 
 
-def enforce_ai_admission(user_id: str, operation: str, idempotency_key: str | None, payload_data: dict) -> None:
+def enforce_ai_admission(user_id: str, operation: str, idempotency_key: str | None, payload_data: dict):
     if not settings.ai_admission_enforcement_enabled:
-        return
+        return None
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required when AI admission enforcement is enabled.")
     try:
         request = AdmissionRequest(user_id=user_id, request_id=idempotency_key, operation=operation, payload_fingerprint=fingerprint_payload(payload_data))
-        require_admission(ai_admission_adapter, request)
+        return require_admission(ai_admission_adapter, request)
     except AdmissionRejected as exc:
         raise HTTPException(status_code=429, detail="AI quota limit reached.") from exc
     except AdmissionUnavailable as exc:
         raise HTTPException(status_code=503, detail="AI quota admission is unavailable; no provider request was sent.") from exc
     except AdmissionError as exc:
         raise HTTPException(status_code=400, detail="Invalid AI admission request.") from exc
+
+
+def settle_ai_admission(decision, provider: str, result, endpoint: str) -> None:
+    """Persist measured provider usage; never fail a completed user response on telemetry trouble."""
+    if decision is None or not decision.reservation_id:
+        return
+    try:
+        ai_admission_adapter.settle(decision.reservation_id, provider, result)
+    except Exception as exc:
+        logger.error("AI reservation settlement pending request_type=%s endpoint=%s error_type=%s",
+                     type(exc).__name__, endpoint, type(exc).__name__)
+
+
+def mark_ai_admission_outcome(decision, status: str, failure_code: str) -> None:
+    if decision is None or not decision.reservation_id:
+        return
+    try:
+        ai_admission_adapter.mark_outcome(decision.reservation_id, status, failure_code)
+    except Exception as exc:
+        logger.error("AI reservation outcome update pending status=%s error_type=%s",
+                     status, type(exc).__name__)
 
 app = FastAPI(
     title=settings.app_name,
@@ -357,10 +378,10 @@ def media_asset(asset_id: str, user: StudioUser = Depends(get_current_user)):
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),
          idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
-    enforce_ai_admission(user.user_id, "chat", idempotency_key, payload.dict())
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
+    admission = enforce_ai_admission(user.user_id, "chat", idempotency_key, payload.dict())
     system = (
         "Тебя зовут Кати, полное имя — Катарина. Ты также откликаешься на естественные обращения и варианты имени: Катя, Катюша, Катюня, Катерина, Екатерина, Рина. В официальных названиях используй «Кати». "
         "Ты — постоянная творческая AI-помощница PWA Studio, дружелюбная, живая по манере общения, "
@@ -385,12 +406,15 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),
         messages.extend(selected_history)
         messages.append({"role": "user", "content": payload.message})
         result = ask_ai(settings, messages)
+        settle_ai_admission(admission, settings.ai_provider, result, "chat")
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
                         provider=settings.ai_provider, result=result)
         return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model)
     except AIConfigurationError as exc:
+        mark_ai_admission_outcome(admission, "failed_no_charge", "provider_preflight_failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
+        mark_ai_admission_outcome(admission, "unknown_outcome", "provider_or_response_error")
         raise HTTPException(status_code=502, detail="The AI provider could not complete the request.") from exc
 
 
@@ -398,8 +422,8 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),
 def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user),
                   idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
-    enforce_ai_admission(user.user_id, "prompts", idempotency_key, payload.dict())
     check_content(payload.idea)
+    admission = enforce_ai_admission(user.user_id, "prompts", idempotency_key, payload.dict())
     system = (
         "You are an expert prompt engineer for creative AI tools. "
         "Turn the user's idea into one detailed, coherent, production-ready prompt. "
@@ -416,10 +440,13 @@ def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current
             {"role": "system", "content": system},
             {"role": "user", "content": request},
         ])
+        settle_ai_admission(admission, settings.ai_provider, result, "prompts")
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="prompts",
                         provider=settings.ai_provider, result=result)
         return PromptResponse(prompt=result.text, provider=settings.ai_provider, model=result.actual_model)
     except AIConfigurationError as exc:
+        mark_ai_admission_outcome(admission, "failed_no_charge", "provider_preflight_failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
+        mark_ai_admission_outcome(admission, "unknown_outcome", "provider_or_response_error")
         raise HTTPException(status_code=502, detail="The AI provider could not create the prompt.") from exc
