@@ -82,7 +82,7 @@ BEGIN
        OR (o.state='leased' AND o.lease_until<=now()))
        AND o.attempts<o.max_attempts
      ORDER BY o.available_at,o.outbox_id
-     FOR UPDATE SKIP LOCKED LIMIT 1
+     LIMIT 1 FOR UPDATE SKIP LOCKED
   )
   UPDATE pixel_identity_test.task_outbox o
      SET state='leased', attempts=o.attempts+1,
