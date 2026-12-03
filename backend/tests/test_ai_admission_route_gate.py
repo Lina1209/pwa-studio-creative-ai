@@ -20,12 +20,14 @@ class AdmittingAdapter:
 
 
 def _client(monkeypatch, *, enabled, adapter, provider_calls):
-    # Patch the globals dictionary used by the actual registered endpoint function.
+    # Patch the globals dictionary used by the actual registered endpoint functions.
     endpoint = next(route.endpoint for route in app.routes if getattr(route, "path", None) == "/api/chat")
     endpoint_globals = endpoint.__globals__
     monkeypatch.setitem(endpoint_globals, "settings", Settings(ai_admission_enforcement_enabled=enabled))
     monkeypatch.setitem(endpoint_globals, "ai_admission_adapter", adapter)
     monkeypatch.setitem(endpoint_globals, "ask_ai", lambda *args, **kwargs: provider_calls.append("provider"))
+    # These route tests isolate admission behavior; suspension lookup is covered elsewhere.
+    monkeypatch.setitem(endpoint_globals, "ensure_user_not_suspended", lambda *args, **kwargs: None)
     app.dependency_overrides[get_current_user] = lambda: StudioUser(USER_ID, "creator@example.test", "creator")
     return TestClient(app)
 
