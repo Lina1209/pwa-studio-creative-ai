@@ -34,6 +34,8 @@ class StudioCreditPricingTests(unittest.TestCase):
         with self.assertRaises(WalletError):
             CreditPriceSnapshot("p", "m", "v1", "-1", "2")
         with self.assertRaises(WalletError):
+            CreditPriceSnapshot("p", "m", "v1", 0.1, "2")
+        with self.assertRaises(WalletError):
             CreditUsage(True, 1)
 
 
