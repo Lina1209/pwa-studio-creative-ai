@@ -18,9 +18,11 @@ on:
       - "supabase/proposed/20261203_customer_wallet_ledger.sql"
       - "supabase/proposed/20261203_atomic_generation_admission.sql"
       - "supabase/proposed/20261203_generation_outbox_worker.sql"
+      - "supabase/proposed/20261203_encrypted_generation_payload_persistence.sql"
       - "tests/customer_wallet_pg17_*"
       - "tests/atomic_generation_admission_pg17.py"
       - "tests/generation_outbox_worker_pg17.py"
+      - "tests/encrypted_generation_payload_pg17.py"
       - ".github/workflows/customer-wallet-pg17.yml"
 permissions:
   contents: read
