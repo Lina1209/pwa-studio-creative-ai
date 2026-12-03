@@ -47,6 +47,7 @@ class FakeRepository:
         self.job = job
         self.calls = []
         self.claim_kwargs = None
+        self.fail_record_submission = False
 
     def claim(self, **kwargs):
         self.claim_kwargs = kwargs
@@ -61,6 +62,8 @@ class FakeRepository:
 
     def record_submission(self, event, provider_job_id, status):
         self.calls.append(("record_submission", provider_job_id, status))
+        if self.fail_record_submission:
+            raise RuntimeError("synthetic persistence failure")
 
     def acknowledge(self, event):
         self.calls.append(("acknowledge", event.outbox_id))
@@ -118,6 +121,23 @@ class GenerationOutboxWorkerTests(unittest.TestCase):
         self.assertEqual(result.unknown, 1)
         self.assertTrue(any(call[0] == "mark_unknown" for call in repository.calls))
         self.assertFalse(any(call[0] in {"retry", "acknowledge"} for call in repository.calls))
+
+    def test_provider_reported_unknown_status_is_reconciled(self):
+        worker, repository, _ = fixture(
+            ProviderSubmission("provider-job-1", ProviderJobStatus.UNKNOWN),
+        )
+        result = worker.run_once()
+        self.assertEqual(result.unknown, 1)
+        self.assertTrue(any(call[0] == "mark_unknown" for call in repository.calls))
+        self.assertFalse(any(call[0] == "acknowledge" for call in repository.calls))
+
+    def test_persistence_failure_after_provider_acceptance_is_reconciled(self):
+        worker, repository, _ = fixture()
+        repository.fail_record_submission = True
+        result = worker.run_once()
+        self.assertEqual(result.unknown, 1)
+        self.assertTrue(any(call[0] == "mark_unknown" for call in repository.calls))
+        self.assertFalse(any(call[0] == "acknowledge" for call in repository.calls))
 
     def test_generic_adapter_error_is_ambiguous_by_default(self):
         worker, repository, _ = fixture(ProviderAdapterError("unspecified"))
