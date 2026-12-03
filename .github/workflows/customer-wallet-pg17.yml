@@ -8,11 +8,15 @@ on:
       - "supabase/proposed/20261203_generation_outbox_worker.sql"
       - "supabase/proposed/20261203_encrypted_generation_payload_persistence.sql"
       - "supabase/proposed/20261203_generation_settlement.sql"
+      - "tests/generation_reconciliation_pg17.py"
+      - "supabase/proposed/20261203_generation_reconciliation.sql"
       - "tests/customer_wallet_pg17_*"
       - "tests/atomic_generation_admission_pg17.py"
       - "tests/generation_outbox_worker_pg17.py"
       - "tests/encrypted_generation_payload_pg17.py"
       - "tests/generation_settlement_pg17.py"
+      - "tests/generation_reconciliation_pg17.py"
+      - "supabase/proposed/20261203_generation_reconciliation.sql"
       - ".github/workflows/customer-wallet-pg17.yml"
   push:
     branches: ["integration/canonical-studio-assembly"]
@@ -22,11 +26,15 @@ on:
       - "supabase/proposed/20261203_generation_outbox_worker.sql"
       - "supabase/proposed/20261203_encrypted_generation_payload_persistence.sql"
       - "supabase/proposed/20261203_generation_settlement.sql"
+      - "tests/generation_reconciliation_pg17.py"
+      - "supabase/proposed/20261203_generation_reconciliation.sql"
       - "tests/customer_wallet_pg17_*"
       - "tests/atomic_generation_admission_pg17.py"
       - "tests/generation_outbox_worker_pg17.py"
       - "tests/encrypted_generation_payload_pg17.py"
       - "tests/generation_settlement_pg17.py"
+      - "tests/generation_reconciliation_pg17.py"
+      - "supabase/proposed/20261203_generation_reconciliation.sql"
       - ".github/workflows/customer-wallet-pg17.yml"
 permissions:
   contents: read
@@ -81,3 +89,7 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_generation_settlement.sql
       - name: Verify atomic generation settlement
         run: python tests/generation_settlement_pg17.py
+      - name: Apply proposed generation reconciliation SQL to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_generation_reconciliation.sql
+      - name: Verify generation reconciliation fencing and observations
+        run: python tests/generation_reconciliation_pg17.py
