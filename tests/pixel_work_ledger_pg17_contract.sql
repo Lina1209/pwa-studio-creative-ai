@@ -60,7 +60,7 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.entry_type='settlement' THEN RAISE EXCEPTION 'synthetic ledger write failure'; END IF;
  RETURN NEW;
-END; $;
+END; $$;
 CREATE TRIGGER pixel_ledger_failure_injection
 BEFORE INSERT ON pixel_identity_test.budget_ledger
 FOR EACH ROW EXECUTE FUNCTION pixel_identity_test.fail_settlement_ledger_insert();
