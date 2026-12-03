@@ -17,8 +17,8 @@ DO $$ BEGIN
  IF has_function_privilege('anon','public.consume_kati_realtime_session(uuid,integer,integer)','EXECUTE') THEN RAISE EXCEPTION 'anon can execute Kati quota function'; END IF;
 END $$;
 RESET ROLE;
-SET ROLE service_role;
 UPDATE public.kati_realtime_voice_usage SET hour_bucket=now(),hourly_sessions=0,day_bucket=current_date,daily_sessions=0 WHERE user_id='00000000-0000-4000-8000-000000000001';
+SET ROLE service_role;
 DO $$ DECLARE a boolean; b boolean; c boolean; BEGIN
  a:=public.consume_kati_realtime_session('00000000-0000-4000-8000-000000000001',2,3);
  b:=public.consume_kati_realtime_session('00000000-0000-4000-8000-000000000001',2,3);
