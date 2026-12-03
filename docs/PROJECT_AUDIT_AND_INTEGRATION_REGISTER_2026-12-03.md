@@ -515,3 +515,14 @@ The canonical integration branch remains `integration/canonical-studio-assembly`
 ### Duplicate source closure addendum — 2026-12-03
 
 After PR #93 landed, the original Supabase REST header source branches PR #9 and PR #49 were also closed as superseded. The canonical implementation is now the helper in `backend/app/services/supabase_rest.py`, its unit tests, and the five updated backend services in the canonical integration branch. Do not reopen or merge either duplicate source PR unless a new regression is discovered.
+
+
+### Canonical integration CI checkpoint — 2026-12-03
+
+After merging PRs #91–#95 and enabling push checks on the canonical branch, the integrated canonical head `89010502a273eec0e997615f3d01c2eea0e49167` completed all five GitHub Actions checks successfully:
+
+- Creative-core PostgreSQL 17 stages 1–4 — success.
+- Kati JavaScript/Python/UI checks — success (two event runs).
+- Backend compileall and full backend unit suite — success (two event runs).
+
+This is the first combined CI checkpoint for the assembled canonical branch. It validates the current repository code and synthetic fixtures together; it does not prove live production JWT, Storage HTTP roundtrip, provider generation/TTS, or production deployment acceptance.
