@@ -43,5 +43,9 @@ jobs:
           sudo apt-get install -y postgresql-client
       - name: Create synthetic creative-core schema
         run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_fixture.sql
-      - name: Verify owner isolation and RLS
+      - name: Verify stage-1 owner isolation and RLS
         run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_contract.sql
+      - name: Add remaining live-schema tables (stage 2)
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_stage2_fixture.sql
+      - name: Verify stage-2 privacy, grants and RLS boundaries
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_stage2_contract.sql
