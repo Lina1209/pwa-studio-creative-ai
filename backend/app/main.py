@@ -8,7 +8,7 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
-from app.services.ai_admission_contract import AdmissionError, AdmissionRequest, AdmissionUnavailable, DisabledAdmissionAdapter, require_admission
+from app.services.ai_admission_contract import AdmissionError, AdmissionRejected, AdmissionRequest, AdmissionUnavailable, DisabledAdmissionAdapter, require_admission
 from app.services.context_service import select_recent_chat_history
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
