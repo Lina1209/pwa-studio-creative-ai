@@ -20,6 +20,7 @@ class TokenUsageTests(unittest.TestCase):
             {"input_tokens": 1, "output_tokens": True},
             {"input_tokens": 2, "output_tokens": 1, "cached_input_tokens": 3},
             {"input_tokens": None, "output_tokens": 1, "cached_input_tokens": 1},
+            {"input_tokens": 10, "output_tokens": 1, "cached_input_tokens": None},
         ):
             with self.subTest(usage=usage), self.assertRaises(PricingError):
                 TokenUsage(**usage)
