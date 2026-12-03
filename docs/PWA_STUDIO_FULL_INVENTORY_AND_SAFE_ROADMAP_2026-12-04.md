@@ -571,7 +571,7 @@ Status: **APPROVED BY USER, BLOCKED ON VERIFIED PREVIEW PROJECT REF**. No produc
 - `feature/kati-browser-voice-test` — UI WebRTC test slice; PR #112, base `fix/movie-sync-account-guards`, head SHA `0a1cf9bb70b49060e1ee5f1ffcb2054495b953e8`. Сравнение с указанной base: 7 commits ahead, 0 behind. Сохраняет browser SpeechRecognition/speechSynthesis fallback и добавляет отдельный gated WebRTC live conversation control. API key не отправляется в браузер. Browser/microphone E2E ещё не подтверждён.
 - `fix/kati-realtime-cancel-state` — PR #111, base `feature/unified-generation-foundation`, head SHA `2746810f8062820288e64eddfbbed28385d8bb59`. Сравнение с base: 4 commits ahead, 0 behind. Исправляет stuck startup lock при отмене, сохраняет защиту от позднего microphone permission и добавляет lifecycle regression contract.
 - `feature/kati-russian-live-assistant`, `feature/kati-bounded-context-clean-2026-12-01`, `feature/kati-explicit-memory-stacked-2026-12-01`, `feature/kati-guest-chat-foundation`, `feature/kati-bounded-context-2026-12-01`, `fix/kati-canonical-name`, `fix/kati-guest-chat-rebased`, `docs/kati-voice-and-presence-roadmap`, а также все связанные docs/tests/assets — не считать ненужными только по имени или возрасту. Сначала сравнить их уникальные изменения и lineage.
-- PR #94, включённый в описание canonical integration PR #88, содержит Kati identity and bounded chat context (12 turns / 16,000 characters). Это важная интеграционная работа, но она не заменяет отдельный голосовой трек.
+- PR #94 (`feat: bound Kati context and standardize assistant identity`) подтверждён как MERGED 2026-12-03 в `integration/canonical-studio-assembly` (merge commit `81c715e88467d8f058a8625a727ea8d599647873`), НЕ в `main`. Он закрепил отображаемое имя Кати/Катарина и варианты распознавания, лимит контекста 12 ходов / 16 000 символов, хронологический порядок и focused tests. PR #88 остаётся draft. Эта интеграция не заменяет отдельный голосовой трек.
 - PR #88 остаётся draft и не является разрешением сливать всю integration ветку.
 
 ### Проверенные сигналы и границы
@@ -753,3 +753,14 @@ The compare results show several are nested cumulative checkpoints, not standalo
 4. Reconcile every proposed migration against the canonical Supabase migration ledger and actual catalog before any write.
 5. Keep Kati voice/Reatime tests isolated from generic generator rollout; finish backend lifecycle review and UI syntax/E2E checks independently.
 6. No branch cleanup, PR closure, migration, production deploy, paid provider activation or secret change is authorized by this inventory.
+
+
+### 11.8 Текущее состояние PR Кати — повторная проверка 2026-12-04
+
+- PR #94 — **merged** в `integration/canonical-studio-assembly`, merge commit `81c715e88467d8f058a8625a727ea8d599647873`; это не merge в `main`.
+- PR #111 — открыт, draft; head `2746810f8062820288e64eddfbbed28385d8bb59`, base `feature/unified-generation-foundation`.
+- PR #112 — открыт, draft; head `0a1cf9bb70b49060e1ee5f1ffcb2054495b953e8`, base `fix/movie-sync-account-guards`.
+- PR #113 — открыт, draft; head `a151d0f59217e039a3006dc461de7e1c14a71c20`, base `feature/unified-generation-foundation`.
+- PR #88 — открыт, draft, не mergeable на момент чтения; target `main`, head `e1a628a70a20b689810b09d41a6db5152b54d1ae`.
+
+Следовательно, уже объединённую работу Кати (#94) нужно считать сохранённой внутри integration checkpoint, а голосовые PR #111–#113 — активными незавершёнными кандидатами. Не закрывать и не менять их base автоматически.
