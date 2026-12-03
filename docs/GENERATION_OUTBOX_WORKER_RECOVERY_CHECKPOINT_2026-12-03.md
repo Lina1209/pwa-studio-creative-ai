@@ -39,4 +39,4 @@ This is a proposed, provider-independent persistence layer for the customer gene
 
 ## Verification status
 
-The GitHub Actions workflow was updated to cover this slice, but no successful run has yet been observed for the latest commit. Treat the PostgreSQL 17 checks as pending until a matching run reports success. This checkpoint is not a production-readiness claim.
+An earlier run (workflow run 24) failed in the pre-existing wallet lifecycle test before reaching atomic-admission or worker tests: its expected available-credit total was arithmetically incorrect. The expected value was corrected from 100 to 90; the wallet, atomic-admission, and worker test stages still require a fresh matching CI run. No successful run has yet been observed for the latest commit. Treat all PostgreSQL 17 checks as pending until a matching run reports success. This checkpoint is not a production-readiness claim.
