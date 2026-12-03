@@ -17,7 +17,7 @@ from app.services.work_policy import (
 @dataclass(frozen=True)
 class WorkPlan:
     task_id: UUID
-    owner_user_id: str
+    requested_by_user_id: str
     agent_id: str
     task_kind: WorkTaskKind
     status: str
@@ -36,17 +36,17 @@ class WorkPlanResult:
 
 def create_work_plan(
     *,
-    owner_user_id: str,
+    requested_by_user_id: str,
     instruction: str,
     task_kind: WorkTaskKind,
     budget: WorkBudget,
 ) -> WorkPlanResult:
     """Build a plan using an owner ID supplied by a future trusted auth layer.
 
-    Any future API must derive owner_user_id from verified Supabase JWT claims,
+    Any future API must derive requested_by_user_id from verified Supabase JWT claims,
     never from request JSON. This function itself does not authenticate users.
     """
-    if not isinstance(owner_user_id, str) or not owner_user_id.strip():
+    if not isinstance(requested_by_user_id, str) or not requested_by_user_id.strip():
         return WorkPlanResult(None, WorkDecision(False, "authenticated_owner_required"))
 
     decision = authorize_work_request(
@@ -59,7 +59,7 @@ def create_work_plan(
 
     plan = WorkPlan(
         task_id=uuid4(),
-        owner_user_id=owner_user_id,
+        requested_by_user_id=requested_by_user_id,
         agent_id="pixel_work",
         task_kind=task_kind,
         status="planned_not_queued",
