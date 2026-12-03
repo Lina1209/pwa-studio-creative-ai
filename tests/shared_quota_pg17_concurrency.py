@@ -113,6 +113,38 @@ def main():
             f"got {multi_state.stdout!r} {multi_state.stderr!r}"
         )
 
+    # Concurrent multi-dimensional admission must honor the tightest policy
+    # and never partially increment the other dimension.
+    race_subject = "synthetic-multi-race-0004"
+    race_policies = """'[{"policy_key":"race.requests","max_units":7},{"policy_key":"race.tokens","max_units":11}]'::jsonb"""
+
+    def multi_race_attempt(_index: int):
+        return psql(
+            "SET ROLE quota_test_service; SELECT public.quota_test_try_consume_many("
+            f"'{race_subject}', '{WINDOW}'::timestamptz, {race_policies});"
+        )
+
+    with ThreadPoolExecutor(max_workers=40) as pool:
+        race_results = list(pool.map(multi_race_attempt, range(40)))
+    race_errors = [r.stderr for r in race_results if r.returncode != 0]
+    if race_errors:
+        raise AssertionError(f"concurrent multi-policy SQL failed: {race_errors[:5]}")
+    race_admitted = sum(last_output(r) == "t" for r in race_results)
+    race_denied = sum(last_output(r) == "f" for r in race_results)
+    if race_admitted != 7 or race_denied != 33:
+        raise AssertionError(
+            f"multi-policy race expected 7 admitted / 33 denied; got {race_admitted}/{race_denied}"
+        )
+    race_state = psql(
+        "SELECT policy_key || '=' || used_units FROM public.quota_rate_counters "
+        f"WHERE subject_key='{race_subject}' ORDER BY policy_key;"
+    )
+    expected_race_state = "race.requests=7\\nrace.tokens=7"
+    if race_state.returncode != 0 or race_state.stdout.strip() != expected_race_state:
+        raise AssertionError(
+            f"multi-policy race must keep both counters at 7; got {race_state.stdout!r}"
+        )
+
     duplicate = psql(
         "SET ROLE quota_test_service; SELECT public.quota_test_try_consume_many("
         f"'{multi_subject}', '{WINDOW}'::timestamptz, "
