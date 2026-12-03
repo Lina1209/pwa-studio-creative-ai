@@ -218,6 +218,12 @@ DO $$ BEGIN
  END IF;
 END $$;
 
+-- The next independent task is claimed after the cancellation event is durably closed.
+SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-d',30) \gset d_
+INSERT INTO execution_test_refs(key,task_id,outbox_id,lease_token,lease_generation,worker)
+VALUES('success_lease',:'d_task_id'::uuid,:'d_outbox_id'::bigint,:'d_lease_token'::uuid,
+ :'d_lease_generation'::bigint,'exec-worker-d');
+
 -- The next independent task may execute normally and closes only after actual-cost settlement.
 SELECT * FROM pixel_identity_test.start_task_execution(
  :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'exec-worker-d');
