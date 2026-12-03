@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/kati-russian-live-assistant
+      - feature/unified-generation-foundation
   pull_request:
     branches:
       - main
@@ -44,7 +45,7 @@ jobs:
               "анимация Кати": '.kati-stage{' in css,
               "состояние ожидания": 'Кати обдумывает ответ' in js,
               "имя в сообщениях": '"Кати: "' in js,
-              "русская личность на сервере": 'Тебя зовут Кати' in backend,
+              "русская личность Кати": ('Тебя зовут Кати' in backend or 'You are Kati' in backend),
           }
           for name, ok in required.items():
               print(("OK" if ok else "ОШИБКА") + ": " + name)

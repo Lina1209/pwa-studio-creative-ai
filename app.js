@@ -857,7 +857,40 @@ const movieHistoryStyle = document.createElement("style");
     finally{button.disabled=false;}
   });
   if (authSession?.user) setTimeout(loadAccountRole, 0);
-  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",voice:"Голос и музыка",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
+  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",voice:"Голос и музыка",scenes:"Сценарий и сцены",assistant:"AI Companion",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
+
+
+  // Local audio/video preview. Files stay in this browser; no upload or provider call is made.
+  const initLocalPlayer = ({kind,fileInput,player,name,clear,speed}) => {
+    const input=$("#"+fileInput), media=$("#"+player), label=$("#"+name), clearButton=$("#"+clear), rate=$("#"+speed);
+    if(!input||!media||!label||!clearButton||!rate)return;
+    let objectUrl="";
+    const release=()=>{if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl="";}};
+    const reset=()=>{
+      media.pause();media.removeAttribute("src");media.load();media.hidden=true;
+      input.value="";label.textContent="Файл не выбран";clearButton.disabled=true;release();
+    };
+    input.addEventListener("change",()=>{
+      const file=input.files?.[0];if(!file)return;
+      const expected=kind==="audio"?"audio/":"video/";
+      if(!file.type.startsWith(expected)){
+        label.textContent="Этот файл не распознан как "+(kind==="audio"?"аудио":"видео")+".";
+        input.value="";return;
+      }
+      reset();
+      objectUrl=URL.createObjectURL(file);
+      media.src=objectUrl;media.hidden=false;media.playbackRate=Number(rate.value)||1;
+      label.textContent=file.name+" · "+(file.size/1024/1024).toFixed(1)+" МБ";
+      clearButton.disabled=false;
+      media.load();
+    });
+    rate.addEventListener("change",()=>{media.playbackRate=Number(rate.value)||1;});
+    clearButton.addEventListener("click",reset);
+    media.addEventListener("error",()=>{if(media.currentSrc)label.textContent="Браузер не смог открыть этот формат. Попробуйте MP4 (H.264) или MP3/AAC.";});
+    window.addEventListener("pagehide",release,{once:true});
+  };
+  initLocalPlayer({kind:"audio",fileInput:"studioAudioFile",player:"studioAudioPlayer",name:"studioAudioName",clear:"studioAudioClear",speed:"studioAudioSpeed"});
+  initLocalPlayer({kind:"video",fileInput:"studioVideoFile",player:"studioVideoPlayer",name:"studioVideoName",clear:"studioVideoClear",speed:"studioVideoSpeed"});
 
   function navigate(view) {
     if (!labels[view]) return;
@@ -984,17 +1017,533 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Не удалось скопировать автоматически. Выделите текст ответа и скопируйте вручную.");
     }
   };
+  // Mount the studio's own SVG as inline artwork so speech states can animate its real face layers.
+  const mountKatiPortraits = async () => {
+    const mounts = [...document.querySelectorAll("[data-kati-avatar-mount]")];
+    if (!mounts.length) return;
+    try {
+      const response = await fetch("./assets/kati-avatar.svg?v=20261129-4", { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) throw new Error("portrait asset unavailable");
+      const source = await response.text();
+      const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
+      const svg = parsed.documentElement;
+      if (svg.localName !== "svg" || parsed.querySelector("parsererror")) throw new Error("invalid portrait SVG");
+      svg.querySelectorAll("script, foreignObject").forEach(node => node.remove());
+      [svg, ...svg.querySelectorAll("*")].forEach(node => {
+        [...node.attributes].forEach(attribute => {
+          if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
+          if ((attribute.name === "href" || attribute.name.endsWith(":href")) && !attribute.value.startsWith("#")) node.removeAttribute(attribute.name);
+        });
+      });
+      mounts.forEach(mount => {
+        if (mount.querySelector("svg")) return;
+        const inlineSvg = document.importNode(svg, true);
+        inlineSvg.setAttribute("class", "kati-inline-portrait");
+        inlineSvg.setAttribute("focusable", "false");
+        mount.replaceChildren(inlineSvg);
+      });
+    } catch (error) {
+      // Keep the local SVG <img> fallback visible if inline mounting is unavailable.
+      console.warn("Kati portrait animation fallback:", error);
+    }
+  };
+  mountKatiPortraits();
   const setKatiPresence = (state, message) => {
     const stage = document.querySelector(".kati-stage");
     const label = $("#katiStateLabel");
-    if (stage) stage.dataset.katiState = state;
+    if (stage) {
+      stage.dataset.katiState = state;
+      stage.setAttribute("aria-label", "Кати: " + message);
+    }
+    document.querySelectorAll(".kati-inline-portrait").forEach(portrait => {
+      portrait.classList.toggle("is-speaking", state === "speaking");
+      portrait.classList.toggle("kati-curious", state === "listening");
+      portrait.classList.toggle("kati-supportive", state === "thinking");
+      portrait.classList.toggle("kati-happy", state === "answering");
+    });
+    const modeLabel = $(".kati-mode-current");
+    if (modeLabel) modeLabel.textContent = ({ listening:"🎙️ Кати слушает", thinking:"✧ Кати думает", answering:"✦ Кати ответила", speaking:"🔊 Кати говорит", idle:"Текстовый режим активен" })[state] || "Кати рядом";
     if (label) {
-      label.classList.toggle("is-busy", state === "thinking");
+      label.classList.toggle("is-busy", state === "thinking" || state === "listening" || state === "speaking");
       const text = label.querySelector("span:last-child");
       if (text) text.textContent = message;
     }
   };
-  const renderAssistantMessage = (role, content) => {
+  // Keep the voice label honest by checking the backend's public capability contract.
+  // This does not start audio, request microphone access, or send conversation text.
+  const katiVoiceNote = $("#katiVoiceNote");
+  const katiRealtimeButton = $("#katiRealtimeButton");
+  const katiRealtimeNote = $("#katiRealtimeNote");
+  const katiRealtimeTranscript = $("#katiRealtimeTranscript");
+  const katiRealtimeAudio = $("#katiRealtimeAudio");
+  let katiRealtimePeer = null;
+  let katiRealtimeStream = null;
+  let katiRealtimeChannel = null;
+  let katiRealtimeBusy = false;
+  let katiRealtimeActive = false;
+  let katiRealtimeRunId = 0;
+  let katiRealtimeTimeout = null;
+  const setKatiRealtimeStatus = message => {
+    if (katiRealtimeNote) katiRealtimeNote.textContent = message;
+  };
+  const stopKatiRealtime = (message = "Голосовой разговор завершён. Микрофон выключен.") => {
+    katiRealtimeRunId += 1;
+    if (katiRealtimeTimeout) {
+      window.clearTimeout(katiRealtimeTimeout);
+      katiRealtimeTimeout = null;
+    }
+    katiRealtimeActive = false;
+    if (katiRealtimeChannel) {
+      try { katiRealtimeChannel.close(); } catch {}
+      katiRealtimeChannel = null;
+    }
+    if (katiRealtimePeer) {
+      try { katiRealtimePeer.close(); } catch {}
+      katiRealtimePeer = null;
+    }
+    if (katiRealtimeStream) {
+      katiRealtimeStream.getTracks().forEach(track => track.stop());
+      katiRealtimeStream = null;
+    }
+    if (katiRealtimeAudio) {
+      katiRealtimeAudio.pause();
+      katiRealtimeAudio.srcObject = null;
+      katiRealtimeAudio.hidden = true;
+    }
+    if (katiRealtimeButton) {
+      katiRealtimeButton.textContent = "☎️ Голосовой разговор";
+      katiRealtimeButton.setAttribute("aria-pressed", "false");
+      katiRealtimeButton.disabled = false;
+    }
+    setKatiPresence("idle", "Кати рядом · готова общаться");
+    setKatiRealtimeStatus(message);
+  };
+  const appendKatiRealtimeTranscript = (speaker, value) => {
+    const transcript = String(value || "").trim();
+    if (!transcript || !katiRealtimeTranscript) return;
+    katiRealtimeTranscript.hidden = false;
+    const line = document.createElement("div");
+    line.textContent = speaker + ": " + transcript;
+    katiRealtimeTranscript.appendChild(line);
+    while (katiRealtimeTranscript.children.length > 12) katiRealtimeTranscript.firstElementChild.remove();
+  };
+  const startKatiRealtime = async () => {
+    if (katiRealtimeBusy || katiRealtimeActive) return;
+    if (!authSession?.access_token) {
+      setKatiRealtimeStatus("Для голосового разговора сначала войдите в аккаунт.");
+      return;
+    }
+    const consent = window.confirm("Во время разговора звук с микрофона будет передаваться выбранному AI-провайдеру для обработки. В этой студии запись не сохраняется. Микрофон включится только на время разговора. Продолжить?");
+    if (!consent) return;
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      setKatiRealtimeStatus("Этот браузер не поддерживает голосовой WebRTC. Можно пользоваться текстом и обычным озвучиванием.");
+      return;
+    }
+    const runId = ++katiRealtimeRunId;
+    katiRealtimeBusy = true;
+    if (katiRealtimeButton) { katiRealtimeButton.disabled = true; katiRealtimeButton.textContent = "Подключаем…"; }
+    setKatiRealtimeStatus("Сейчас будет запрошен доступ к микрофону. Разговор начнётся только после вашего разрешения.");
+    try {
+      if (runId !== katiRealtimeRunId) return;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      if (runId !== katiRealtimeRunId) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      katiRealtimeStream = stream;
+      const peer = new RTCPeerConnection();
+      katiRealtimePeer = peer;
+      stream.getTracks().forEach(track => peer.addTrack(track, stream));
+      peer.ontrack = async event => {
+        if (!katiRealtimeAudio) return;
+        katiRealtimeAudio.srcObject = event.streams[0];
+        katiRealtimeAudio.controls = true;
+        katiRealtimeAudio.hidden = false;
+        try { await katiRealtimeAudio.play(); }
+        catch { setKatiRealtimeStatus("Нажмите ▶ в аудиоплеере ниже, чтобы услышать Кати."); }
+      };
+      if (katiRealtimeAudio) {
+        katiRealtimeAudio.onplaying = () => setKatiPresence("speaking", "Кати говорит · голосовой разговор");
+        katiRealtimeAudio.onpause = () => {
+          if (katiRealtimeActive) setKatiPresence("listening", "Кати слушает · голосовой разговор");
+        };
+      }
+      peer.addEventListener("connectionstatechange", () => {
+        if (peer.connectionState === "failed") stopKatiRealtime("Связь прервалась. Микрофон выключен; попробуйте начать разговор снова.");
+      });
+      const channel = peer.createDataChannel("kati-events");
+      katiRealtimeChannel = channel;
+      channel.addEventListener("message", event => {
+        let data;
+        try { data = JSON.parse(event.data); } catch { return; }
+        if (data.type === "conversation.item.input_audio_transcription.completed") {
+          appendKatiRealtimeTranscript("Вы", data.transcript);
+        } else if (data.type === "response.output_audio_transcript.done") {
+          appendKatiRealtimeTranscript("Кати", data.transcript);
+        } else if (data.type === "error") {
+          setKatiRealtimeStatus("Голосовой сервис сообщил об ошибке. Можно завершить разговор и попробовать снова.");
+        }
+      });
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      if (runId !== katiRealtimeRunId) return;
+      const answerResponse = await fetch(getApiBase() + "/api/voice/realtime-session", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + authSession.access_token, "Content-Type": "application/sdp" },
+        body: offer.sdp,
+        cache: "no-store"
+      });
+      if (runId !== katiRealtimeRunId) return;
+      if (!answerResponse.ok) throw new Error("Не удалось установить защищённое голосовое соединение.");
+      const answerSdp = await answerResponse.text();
+      if (runId !== katiRealtimeRunId) return;
+      await peer.setRemoteDescription({ type: "answer", sdp: answerSdp });
+      if (runId !== katiRealtimeRunId) return;
+      katiRealtimeActive = true;
+      katiRealtimeTimeout = window.setTimeout(() => {
+        stopKatiRealtime("Десятиминутный сеанс завершён. Микрофон выключен; при необходимости начните новый разговор.");
+      }, 10 * 60 * 1000);
+      if (katiRealtimeButton) {
+        katiRealtimeButton.disabled = false;
+        katiRealtimeButton.textContent = "■ Завершить разговор";
+        katiRealtimeButton.setAttribute("aria-pressed", "true");
+      }
+      setKatiPresence("listening", "Кати слушает · голосовой разговор");
+      setKatiRealtimeStatus("Вы разговариваете с Кати. Нажмите «Завершить разговор», когда закончите.");
+    } catch (error) {
+      if (runId === katiRealtimeRunId) stopKatiRealtime(error instanceof Error ? error.message : "Не удалось запустить голосовой разговор.");
+    } finally {
+      if (runId === katiRealtimeRunId) {
+        katiRealtimeBusy = false;
+        if (katiRealtimeButton && !katiRealtimeActive) katiRealtimeButton.disabled = false;
+      }
+    }
+  };
+  if (katiRealtimeButton) {
+    katiRealtimeButton.addEventListener("click", () => {
+      if (katiRealtimeActive || katiRealtimeBusy) stopKatiRealtime();
+      else startKatiRealtime();
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && (katiRealtimeActive || katiRealtimeBusy)) stopKatiRealtime("Вкладка скрыта — голосовой разговор остановлен, микрофон выключен.");
+  });
+  window.addEventListener("pagehide", () => {
+    if (katiRealtimeActive || katiRealtimeBusy) stopKatiRealtime("Страница закрывается — микрофон выключен.");
+  });
+  $(".nav-item").forEach(item => item.addEventListener("click", () => {
+    if (katiRealtimeActive || katiRealtimeBusy) stopKatiRealtime("Вы перешли в другой раздел — голосовой разговор остановлен.");
+  }));
+  const refreshKatiVoiceCapabilities = async () => {
+    if (!katiVoiceNote) return;
+    try {
+      const response = await fetch(getApiBase() + "/api/voice/capabilities", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!response.ok) throw new Error("voice capability check failed");
+      const capabilities = await response.json();
+      if (capabilities?.realtime_enabled === true) {
+        if (katiRealtimeButton) katiRealtimeButton.hidden = false;
+        if (katiRealtimeNote) katiRealtimeNote.textContent = "Доступен голосовой разговор с AI-Кати. Микрофон включается только после нажатия кнопки; голос синтетический, AI-сгенерированный.";
+        if (katiVoiceNote) katiVoiceNote.textContent = "Отдельные ответы можно слушать браузерным голосом; для живого разговора используйте кнопку «Голосовой разговор».";
+      } else {
+        if (katiRealtimeButton) katiRealtimeButton.hidden = true;
+        if (katiRealtimeNote) katiRealtimeNote.textContent = "Голосовой разговор пока не включён на сервере. После настройки API-доступа кнопка появится здесь. Микрофон сам не включается.";
+        if (katiVoiceNote) katiVoiceNote.textContent = "Сейчас Кати озвучивает ответы голосом браузера на этом устройстве. Нейросетевой голосовой разговор пока не включён. Пробное приветствие можно прослушать ниже.";
+      }
+    } catch {
+      katiVoiceNote.textContent = "Сейчас доступно браузерное озвучивание ответов. Статус серверного голосового сервиса проверить не удалось.";
+    }
+  };
+  refreshKatiVoiceCapabilities();
+  // Explicit one-turn voice send option. Microphone is still started only by a button click.
+  const katiVoiceAutoSend = $("#katiVoiceAutoSend");
+  const KATI_VOICE_AUTO_SEND_KEY = "pwa-studio-kati-voice-auto-send";
+  if (katiVoiceAutoSend) {
+    try { katiVoiceAutoSend.checked = localStorage.getItem(KATI_VOICE_AUTO_SEND_KEY) === "true"; } catch {}
+    katiVoiceAutoSend.addEventListener("change", () => {
+      try { localStorage.setItem(KATI_VOICE_AUTO_SEND_KEY, String(katiVoiceAutoSend.checked)); } catch {}
+      setAssistantStatus(katiVoiceAutoSend.checked ? "Включена отправка распознанной речи после одного нажатия микрофона. Автоматическое повторное прослушивание выключено." : "Голос распознаётся в текст; отправка вручную.");
+    });
+  }
+  // Kati speech input: microphone capture is opt-in and single-shot; no background listening.
+  const katiMicButton = $("#katiMicButton");
+  const KatiSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let katiRecognition = null;
+  if (katiMicButton) {
+    if (!KatiSpeechRecognition) {
+      katiMicButton.disabled = true;
+      katiMicButton.textContent = "🎙️ Голосовой ввод недоступен";
+      katiMicButton.title = "В этом браузере нет поддержки распознавания речи";
+    } else {
+      katiMicButton.addEventListener("click", () => {
+        if (katiRecognition) {
+          try { katiRecognition.stop(); } catch {}
+          return;
+        }
+        // A voice send may submit only a fresh, successfully recognized utterance.
+        // Existing typed drafts are never auto-submitted by a microphone session.
+        const hadDraftBeforeRecording = Boolean($("#assistantInput")?.value.trim());
+        let katiRecognizedThisSession = false;
+        // Avoid overlapping microphone capture and spoken playback.
+        if (katiSpeechUtterance) stopKatiSpeech();
+        try {
+          const recognition = new KatiSpeechRecognition();
+          katiRecognition = recognition;
+          recognition.lang = "ru-RU";
+          recognition.continuous = false;
+          recognition.interimResults = true;
+          recognition.maxAlternatives = 1;
+          recognition.onstart = () => {
+            katiMicButton.textContent = "■ Остановить запись";
+            katiMicButton.setAttribute("aria-pressed", "true");
+            setKatiPresence("listening", "Кати слушает · говорите");
+            setAssistantStatus(katiVoiceAutoSend?.checked ? "Говорите. После одной реплики распознавание завершится и сообщение отправится." : "Говорите. Распознанный текст появится в поле сообщения для проверки.");
+          };
+          recognition.onresult = event => {
+            const input = $("#assistantInput");
+            if (!input) return;
+            let finalText = "", interimText = "";
+            for (let n=event.resultIndex; n<event.results.length; n++) {
+              const chunk=event.results[n][0]?.transcript || "";
+              if (event.results[n].isFinal) finalText += chunk; else interimText += chunk;
+            }
+            if (finalText) {
+              katiRecognizedThisSession = true;
+              input.value = (input.value ? input.value.trim()+" " : "")+finalText.trim();
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              setAssistantStatus(katiVoiceAutoSend?.checked ? "Речь распознана. Отправлю сообщение после завершения записи." : "Текст распознан и добавлен в поле сообщения. Проверьте его и отправьте вручную.");
+            }
+            if (interimText) setAssistantStatus("Распознаю: "+interimText);
+          };
+          recognition.onnomatch = () => setAssistantStatus("Не удалось разобрать слова. Попробуйте ещё раз или напишите текст.");
+          recognition.onerror = event => {
+            const reason = event.error === "not-allowed" || event.error === "service-not-allowed"
+              ? "доступ к микрофону запрещён"
+              : event.error === "no-speech" ? "не услышала речь"
+              : event.error === "audio-capture" ? "микрофон не найден"
+              : event.error === "network" ? "ошибка сетевого распознавания"
+              : "ошибка распознавания";
+            setAssistantStatus("Голосовой ввод: " + reason + ". Можно написать сообщение текстом.");
+          };
+          recognition.onend = () => {
+            // Ignore a late end event from an older session; it must not reset a newer one.
+            if (katiRecognition !== recognition) return;
+            katiRecognition = null;
+            katiMicButton.textContent = "🎙️ Говорить";
+            if (katiVoiceAutoSend?.checked) {
+              if (katiRecognizedThisSession && !hadDraftBeforeRecording && $("#assistantInput")?.value.trim()) {
+                const sendForm = $("#assistantForm");
+                if (sendForm && !sendForm.querySelector("button").disabled) sendForm.requestSubmit();
+              } else if (hadDraftBeforeRecording) {
+                setAssistantStatus("Ваш прежний текст оставлен на месте и не отправлен. Очистите поле, если хотите использовать голосовую отправку.");
+              } else if (!katiRecognizedThisSession) {
+                setAssistantStatus("Речь не распознана — ничего не отправлено. Попробуйте ещё раз или напишите сообщение.");
+              }
+            }
+            katiMicButton.setAttribute("aria-pressed", "false");
+            setKatiPresence("idle", "Кати рядом · готова общаться");
+            $("#assistantInput")?.focus();
+          };
+          recognition.start();
+        } catch(error) {
+          katiRecognition = null;
+          katiMicButton.textContent = "🎙️ Говорить";
+          katiMicButton.setAttribute("aria-pressed", "false");
+          setKatiPresence("idle", "Кати рядом · готова общаться");
+          setAssistantStatus("Не удалось запустить микрофон: " + error.message);
+        }
+      });
+    }
+  }
+  // If the tab is hidden, stop an active microphone session; never keep listening in the background.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && katiRecognition) {
+      try { katiRecognition.abort(); } catch {}
+      katiRecognition = null;
+      if (katiMicButton) {
+        katiMicButton.textContent = "🎙️ Говорить";
+        katiMicButton.setAttribute("aria-pressed", "false");
+      }
+      setKatiPresence("idle", "Кати рядом · готова общаться");
+    }
+  });
+  // Kati read-aloud: browser speech synthesis, started only after an explicit user click.
+  let katiSpeechUtterance = null;
+  let katiActiveSpeakButton = null;
+  const resetKatiSpeechButton = button => {
+    if (!button) return;
+    button.dataset.speaking = "false";
+    button.textContent = "🔊 Прослушать";
+    button.setAttribute("aria-pressed", "false");
+  };
+  const stopKatiSpeech = () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    resetKatiSpeechButton(katiActiveSpeakButton);
+    katiActiveSpeakButton = null;
+    katiSpeechUtterance = null;
+    setKatiPresence("idle", "Кати рядом · готова общаться");
+  };
+  const speakKatiReply = (content, button) => {
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+      setAssistantStatus("Озвучивание не поддерживается этим браузером. Можно продолжить текстовый диалог.");
+      return;
+    }
+    if (katiActiveSpeakButton === button && button.dataset.speaking === "true") {
+      stopKatiSpeech();
+      return;
+    }
+    // Only one reply may speak at a time; stop microphone capture before playback.
+    if (katiRecognition) {
+      try { katiRecognition.stop(); } catch {}
+    }
+    if (katiActiveSpeakButton) stopKatiSpeech();
+    try {
+      const utterance = new SpeechSynthesisUtterance(String(content || "").slice(0, 5000));
+      utterance.lang = "ru-RU";
+      const rateControl = document.getElementById("katiVoiceRate");
+      const volumeControl = document.getElementById("katiVoiceVolume");
+      const voiceControl = document.getElementById("katiVoiceSelect");
+      utterance.rate = Number(rateControl?.value || 1);
+      utterance.volume = Number(volumeControl?.value || 1);
+      utterance.pitch = 1.04;
+      const voices = window.speechSynthesis.getVoices();
+      const selectedVoice = voices.find(voice => voice.name === voiceControl?.value);
+      const russianVoice = voices.find(voice => /^ru(-|$)/i.test(voice.lang));
+      if (selectedVoice || russianVoice) utterance.voice = selectedVoice || russianVoice;
+      katiActiveSpeakButton = button;
+      katiSpeechUtterance = utterance;
+      button.dataset.speaking = "true";
+      button.textContent = "■ Остановить";
+      button.setAttribute("aria-pressed", "true");
+      const finish = () => {
+        if (katiSpeechUtterance !== utterance) return;
+        resetKatiSpeechButton(button);
+        katiActiveSpeakButton = null;
+        katiSpeechUtterance = null;
+        const stage = document.querySelector(".kati-stage");
+        if (stage) {
+          delete stage.dataset.katiSpeechBeat;
+          document.querySelectorAll(".kati-inline-portrait").forEach(portrait => {
+            portrait.classList.remove("speech-beat", "is-speaking");
+          });
+          stage.setAttribute("aria-label", "Кати рядом · готова общаться");
+        }
+        setKatiPresence("idle", "Кати рядом · готова общаться");
+      };
+      utterance.onstart = () => {
+        if (katiSpeechUtterance !== utterance) return;
+        setKatiPresence("speaking", "Кати озвучивает ответ…");
+        const stage = document.querySelector(".kati-stage");
+        if (stage) {
+          stage.dataset.katiSpeechBeat = "on";
+          stage.setAttribute("aria-label", "Кати говорит");
+        }
+      };
+      // Browser speech boundary events follow spoken words/phrases. They drive a subtle
+      // speaking pulse; this is a visual speaking cue, not phoneme-accurate lip sync.
+      utterance.onboundary = event => {
+        if (katiSpeechUtterance !== utterance) return;
+        const stage = document.querySelector(".kati-stage");
+        if (!stage) return;
+        const beatOn = event.name === "word";
+        stage.dataset.katiSpeechBeat = beatOn ? "on" : "off";
+        document.querySelectorAll(".kati-inline-portrait").forEach(portrait => {
+          portrait.classList.toggle("speech-beat", beatOn);
+        });
+      };
+      utterance.onend = finish;
+      utterance.onerror = () => {
+        finish();
+        setAssistantStatus("Не удалось озвучить ответ. Проверьте звук устройства.");
+      };
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      if (katiActiveSpeakButton === button) stopKatiSpeech();
+      setAssistantStatus("Озвучивание недоступно: " + error.message);
+    }
+  };
+  // Stop speech when the user leaves the page; never leave a stale speaking state.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && katiSpeechUtterance) stopKatiSpeech();
+  });
+  // Voice preferences stay on this device only; no voice setting is sent to the backend.
+  const KATI_VOICE_PREFS_KEY = "pwa-studio:kati-voice-preferences:v1";
+  const readKatiVoicePreferences = () => {
+    try {
+      const raw = window.localStorage.getItem(KATI_VOICE_PREFS_KEY);
+      const saved = raw ? JSON.parse(raw) : {};
+      return saved && typeof saved === "object" ? saved : {};
+    } catch {
+      return {};
+    }
+  };
+  const saveKatiVoicePreferences = () => {
+    try {
+      const voice = document.getElementById("katiVoiceSelect")?.value || "";
+      const rate = Number(document.getElementById("katiVoiceRate")?.value || 1);
+      const volume = Number(document.getElementById("katiVoiceVolume")?.value || 1);
+      window.localStorage.setItem(KATI_VOICE_PREFS_KEY, JSON.stringify({
+        voice,
+        rate: Math.min(1.25, Math.max(0.75, rate)),
+        volume: Math.min(1, Math.max(0, volume))
+      }));
+    } catch {
+      // Private browsing or storage restrictions must not disable speech controls.
+    }
+  };
+  const savedKatiVoicePreferences = readKatiVoicePreferences();
+  const rateControl = document.getElementById("katiVoiceRate");
+  const volumeControl = document.getElementById("katiVoiceVolume");
+  if (rateControl && Number.isFinite(Number(savedKatiVoicePreferences.rate))) {
+    rateControl.value = String(Math.min(1.25, Math.max(0.75, Number(savedKatiVoicePreferences.rate))));
+  }
+  if (volumeControl && Number.isFinite(Number(savedKatiVoicePreferences.volume))) {
+    volumeControl.value = String(Math.min(1, Math.max(0, Number(savedKatiVoicePreferences.volume))));
+  }
+  // Populate available Russian voices and restore the saved choice after browser voices load.
+  const populateKatiVoices = () => {
+    const select = document.getElementById("katiVoiceSelect");
+    if (!select || !("speechSynthesis" in window)) return;
+    const previous = select.value;
+    const voices = window.speechSynthesis.getVoices().filter(voice => /^ru(-|$)/i.test(voice.lang));
+    select.replaceChildren(new Option("Автоматически · русский", ""));
+    voices.forEach(voice => select.add(new Option(voice.name + (voice.default ? " · по умолчанию" : ""), voice.name)));
+    const wanted = savedKatiVoicePreferences.voice || previous;
+    if (voices.some(voice => voice.name === wanted)) select.value = wanted;
+  };
+  if ("speechSynthesis" in window) {
+    populateKatiVoices();
+    window.speechSynthesis.addEventListener?.("voiceschanged", populateKatiVoices);
+  }
+  const voiceSelectControl = document.getElementById("katiVoiceSelect");
+  voiceSelectControl?.addEventListener("change", saveKatiVoicePreferences);
+  const bindKatiRange = (inputId, outputId, format) => {
+    const input = document.getElementById(inputId);
+    const output = document.getElementById(outputId);
+    if (!input || !output) return;
+    const update = () => {
+      output.value = format(Number(input.value));
+      output.textContent = output.value;
+      saveKatiVoicePreferences();
+    };
+    input.addEventListener("input", update);
+    update();
+  };
+  bindKatiRange("katiVoiceRate", "katiVoiceRateValue", value => value.toFixed(2).replace(".", ",") + "×");
+  bindKatiRange("katiVoiceVolume", "katiVoiceVolumeValue", value => Math.round(value * 100) + "%");
+  const katiAutoSpeak = $("#katiAutoSpeak");
+  const KATI_AUTO_SPEAK_KEY = "pwa-studio-kati-auto-speak";
+  if (katiAutoSpeak) {
+    try { katiAutoSpeak.checked = localStorage.getItem(KATI_AUTO_SPEAK_KEY) === "true"; } catch {}
+    katiAutoSpeak.addEventListener("change", () => {
+      try { localStorage.setItem(KATI_AUTO_SPEAK_KEY, String(katiAutoSpeak.checked)); } catch {}
+      setAssistantStatus(katiAutoSpeak.checked ? "Автоозвучивание включено на этом устройстве." : "Автоозвучивание выключено.");
+    });
+  }
+  const renderAssistantMessage = (role, content, allowAutoSpeak = true) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
@@ -1007,8 +1556,15 @@ const movieHistoryStyle = document.createElement("style");
       copy.textContent = "⧉ Копировать";
       copy.addEventListener("click", () => copyAssistantText(content, copy));
       bubble.appendChild(copy);
+      const speak = document.createElement("button");
+      speak.type = "button"; speak.className = "secondary-button assistant-speak-button";
+      speak.textContent = "🔊 Прослушать";
+      speak.setAttribute("aria-label", "Прослушать ответ Кати");
+      speak.addEventListener("click", () => speakKatiReply(content, speak));
+      bubble.appendChild(speak);
     }
     assistantMessages.appendChild(bubble);
+    if (role !== "user" && allowAutoSpeak && katiAutoSpeak?.checked) speakKatiReply(content, bubble.querySelector(".assistant-speak-button"));
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = true;
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
@@ -1032,7 +1588,7 @@ const movieHistoryStyle = document.createElement("style");
     if (error) throw error;
     if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
     clearAssistantMessages();
-    (data || []).forEach(message => renderAssistantMessage(message.role, message.content));
+    (data || []).forEach(message => renderAssistantMessage(message.role, message.content, false));
     activeAssistantConversationId = conversationId;
   };
   const renderAssistantHistory = async () => {
@@ -1097,10 +1653,34 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  // Local emotion cues for Kati's character animation; no separate telemetry.
+  const setKatiEmotion = (emotion = "neutral") => {
+    const stage = document.querySelector(".kati-stage");
+    if (!stage) return;
+    const labels = {
+      neutral: "спокойна и готова общаться",
+      happy: "радуется вместе с вами",
+      supportive: "внимательно и бережно поддерживает",
+      curious: "заинтересовалась и внимательно слушает",
+      surprised: "удивлена"
+    };
+    const allowed = Object.keys(labels);
+    const current = allowed.includes(emotion) ? emotion : "neutral";
+    stage.dataset.katiEmotion = current;
+    stage.setAttribute("aria-label", "Кати: " + labels[current]);
+  };
+  const inferKatiEmotion = text => {
+    const t = String(text || "").toLocaleLowerCase("ru-RU");
+    if (/(спасибо|благодар|ура|супер|класс|получилось|радост|счастлив|люблю)/.test(t)) return "happy";
+    if (/(груст|плохо|тяжело|одинок|страшно|больно|устал|не могу|плачу)/.test(t)) return "supportive";
+    if (/(почему|как|что такое|расскажи|интересно|идея|можно ли)/.test(t)) return "curious";
+    if (/(ого|вау|неожидан|вот это|удив)/.test(t)) return "surprised";
+    return "neutral";
+  };
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
-    if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы общаться с Кати."); return; }
+    if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы продолжить общение с Кати."); return; }
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
@@ -1122,6 +1702,7 @@ const movieHistoryStyle = document.createElement("style");
       if (userSaveError) throw userSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("user", value);
+      setKatiEmotion(inferKatiEmotion(value));
       setKatiPresence("thinking", "Кати обдумывает ответ…");
       const { data: titleRow } = await supabaseClient.from("assistant_conversations")
         .select("title").eq("id", conversationId).eq("user_id", requestUserId).single();
@@ -1138,7 +1719,9 @@ const movieHistoryStyle = document.createElement("style");
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply);
-      setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
+      setKatiEmotion(inferKatiEmotion(result.reply));
+      setKatiPresence("answering", "Кати ответила · можно продолжать");
+      await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
@@ -2025,4 +2608,151 @@ const movieHistoryStyle = document.createElement("style");
       navigator.serviceWorker.register("./sw.js").catch(error => console.warn("PWA service worker:", error));
     });
   }
+
+  // Image generation request UI. Provider execution remains deliberately disabled
+  // until a provider adapter, cost quote, and private storage upload are configured.
+  const imageGenerationForm = $("#imageGenerationForm");
+  const generationFeedback = $("#imageGenerationFeedback");
+  const generationJobsList = $("#generationJobsList");
+  const generationResult = $("#imageGenerationResult");
+  const generationKindNames = {image:"✧ Изображение",video:"▶ Видео",speech:"🗣 Озвучка",music:"♫ Музыка",sound_effect:"🔊 Звуковой эффект"};
+  const generationStatusLabel = status => ({
+    awaiting_confirmation: "Ожидает подтверждения",
+    queued: "В очереди · провайдер не подключён",
+    processing: "Обрабатывается",
+    succeeded: "Готово",
+    failed: "Ошибка",
+    cancelled: "Отменено"
+  }[status] || status);
+  const renderGenerationJobs = jobs => {
+    if (!generationJobsList) return;
+    if (!jobs.length) {
+      generationJobsList.innerHTML = '<p class="helper-text">Пока заданий нет. Создайте первый запрос слева.</p>';
+      return;
+    }
+    generationJobsList.replaceChildren();
+    jobs.forEach(job => {
+      const row = document.createElement("article");
+      row.className = "generation-job-row";
+      const top = document.createElement("div");
+      top.className = "generation-job-top";
+      const kind = document.createElement("b");
+      kind.textContent = generationKindNames[job.kind] || String(job.kind || "Задание");
+      const status = document.createElement("span");
+      status.className = "generation-job-status";
+      status.textContent = generationStatusLabel(job.status);
+      top.append(kind, status);
+      const prompt = document.createElement("p");
+      prompt.className = "generation-job-prompt";
+      prompt.textContent = job.prompt || "";
+      row.append(top, prompt);
+      if (job.status === "awaiting_confirmation") {
+        const actions = document.createElement("div");
+        actions.className = "generation-job-actions";
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.className = "primary-button";
+        confirm.textContent = "Подтвердить постановку в очередь";
+        confirm.addEventListener("click", async () => {
+          confirm.disabled = true;
+          try {
+            const result = await apiRequest("/api/generation/jobs/" + encodeURIComponent(job.id) + "/confirm", { method: "POST" });
+            if (generationFeedback) generationFeedback.textContent = result.message || "Подтверждение сохранено. Генератор пока не подключён.";
+            await loadGenerationJobs();
+          } catch (error) {
+            if (generationFeedback) generationFeedback.textContent = error.message;
+            confirm.disabled = false;
+          }
+        });
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "secondary-button";
+        cancel.textContent = "Отменить";
+        cancel.addEventListener("click", async () => {
+          cancel.disabled = true;
+          try { await apiRequest("/api/generation/jobs/" + encodeURIComponent(job.id) + "/cancel", { method: "POST" }); await loadGenerationJobs(); }
+          catch (error) { if (generationFeedback) generationFeedback.textContent = error.message; cancel.disabled = false; }
+        });
+        actions.append(confirm, cancel);
+        row.append(actions);
+      }
+      generationJobsList.append(row);
+    });
+  };
+  const loadGenerationJobs = async () => {
+    if (!generationJobsList) return;
+    if (!authSession?.access_token) {
+      generationJobsList.textContent = "Войдите в аккаунт, чтобы увидеть личные задания.";
+      return;
+    }
+    generationJobsList.textContent = "Загружаем задания…";
+    try { renderGenerationJobs(await apiRequest("/api/generation/jobs")); }
+    catch (error) { generationJobsList.textContent = error.message; }
+  };
+      const generationKindSelect = $("#generationKind");
+      const generationPromptLabel = $("#generationPromptLabel");
+      const generationPromptPlaceholders = {image:"Опишите изображение",video:"Опишите видео и движение в кадре",speech:"Вставьте текст для озвучки или опишите голос",music:"Опишите музыку, жанр и настроение",sound_effect:"Опишите нужный звуковой эффект"};
+      const generationImageOptions = $("#generationImageOptions");
+      const updateGenerationKindUI = () => {
+        const selected = generationKindSelect?.value || "image";
+        if (generationPromptLabel) generationPromptLabel.textContent = generationPromptPlaceholders[selected] || "Опишите результат";
+        if (generationImageOptions) generationImageOptions.hidden = selected !== "image";
+        $("#imagePrompt").placeholder = selected==="speech" ? "Текст для озвучки, например: Добро пожаловать в нашу творческую студию…" : selected==="music" ? "Например: мягкая кинематографичная тема, фортепиано и струнные, спокойное вдохновляющее настроение…" : selected==="sound_effect" ? "Например: далёкий раскат грома, ветер в соснах и тихий дождь…" : selected==="video" ? "Например: камера медленно приближается к старому маяку на рассвете, туман движется над морем…" : "Например: кинематографичный кадр старого маяка на скалистом берегу…";
+      };
+      generationKindSelect?.addEventListener("change", updateGenerationKindUI);
+      updateGenerationKindUI();
+  if (imageGenerationForm) {
+    imageGenerationForm.addEventListener("submit", async event => {
+
+      event.preventDefault();
+      if (!authSession?.access_token) {
+        if (generationFeedback) generationFeedback.textContent = "Сначала войдите в аккаунт PWA Studio.";
+        return;
+      }
+      const prompt = $("#imagePrompt").value.trim();
+      if (!prompt) return;
+      const projectRaw = $("#imageProjectId").value.trim();
+      if (projectRaw && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectRaw)) {
+        if (generationFeedback) generationFeedback.textContent = "ID проекта должен быть корректным UUID.";
+        return;
+      }
+      const button = $("#prepareImageJob");
+      button.disabled = true;
+      if (generationFeedback) generationFeedback.textContent = "Сохраняем задание в вашем аккаунте…";
+      try {
+        const selectedKind = $("#generationKind")?.value || "image";
+        const job = await apiRequest("/api/generation/jobs", { method: "POST", body: JSON.stringify({
+          kind: selectedKind, prompt, project_id: projectRaw || null,
+          settings: selectedKind === "image" ? { style: $("#imageStyle").value, aspect_ratio: $("#imageAspect").value } : {}
+        }) });
+        if (generationResult) generationResult.textContent = "Запрос сохранён. До подтверждения платная генерация не запускается. Провайдер для выбранного типа пока не подключён.";
+        if (generationFeedback) generationFeedback.textContent = "Задание сохранено. Внешний генератор не вызывался и списания не было.";
+        await loadGenerationJobs();
+      } catch (error) {
+        if (generationFeedback) generationFeedback.textContent = error.message;
+      } finally { button.disabled = false; }
+    });
+    $("#refreshGenerationJobs")?.addEventListener("click", loadGenerationJobs);
+    loadGenerationJobs();
+  }
+
+
+  // Subtle pointer parallax for Kati's 2.5D stage. No camera or motion permission is requested.
+  const katiDepthStage = document.querySelector(".kati-stage");
+  const katiDepthWrap = katiDepthStage?.querySelector(".kati-depth-wrap");
+  if (katiDepthStage && katiDepthWrap && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    katiDepthStage.addEventListener("pointermove", event => {
+      if (event.pointerType === "touch") return;
+      const rect = katiDepthStage.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width - 0.5;
+      const y = (event.clientY - rect.top) / rect.height - 0.5;
+      katiDepthWrap.style.setProperty("--kati-tilt-y", (x * 5).toFixed(2) + "deg");
+      katiDepthWrap.style.setProperty("--kati-tilt-x", (-y * 4).toFixed(2) + "deg");
+    }, { passive: true });
+    katiDepthStage.addEventListener("pointerleave", () => {
+      katiDepthWrap.style.setProperty("--kati-tilt-x", "0deg");
+      katiDepthWrap.style.setProperty("--kati-tilt-y", "0deg");
+    }, { passive: true });
+  }
+
 })();
