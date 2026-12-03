@@ -105,3 +105,40 @@ Do not infer production behavior from filenames or synthetic tests. Do not use t
 ## Explicit non-actions
 
 This branch does not add a migration, modify existing RPCs, change RLS/grants, touch production rows, change Render configuration, deploy a worker, call an AI provider, or spend credits. The next code change should be a disposable PG17 fixture plus concurrency tests after the current RPC definitions and route call sites have been reconciled.
+
+
+## Reconciliation results — 2026-12-03
+
+The checklist above was executed against the canonical integration branch and the confirmed target Supabase project using read-only inspection.
+
+### Repository findings
+
+- The canonical branch contains 11 SQL files under `supabase/migrations`, with a duplicate `0005` prefix. The latest migration is `0011_allow_direct_message_notifications.sql`.
+- There are **no** `0011_message_rate_limits.sql` or `0012_ai_rate_limits.sql` files in the canonical migration directory. The repository-only security audit dated 2026-11-25 refers to a different/unreconciled migration set; it is not evidence that these rate-limit migrations are present in the canonical branch.
+- `backend/app/services/messaging_service.py::send_message` performs a PostgREST count-style read of the sender's messages in the last minute (limit 21), then separately inserts a message. The check and insert are not atomic. Concurrent requests can all pass the check before any insert commits. It is also a per-user one-minute count only; it is not a cross-endpoint, byte, cost, or concurrency quota.
+- `backend/app/main.py::chat` and `create_prompt` call the provider first and write usage telemetry afterward. There is no admission/reservation call before `ask_ai`.
+- `backend/app/services/usage_service.py::record_ai_usage` is explicitly best-effort: errors are logged and swallowed. It is therefore not an enforcement or billing ledger boundary.
+- The media upload service enforces a 50 MiB hard file cap and validates file signatures, but there is no shared per-user upload-rate or daily-byte reservation in the inspected route/service.
+
+### Target Supabase read-only findings
+
+- The target project currently has `public.ai_usage` and `public.kati_realtime_voice_usage` among matching usage/rate/quota table names.
+- The target project has **no** `public.consume_message_rate_limit` or `public.consume_ai_rate_limit` functions.
+- No public table matching `%rate%` or `%quota%` was found.
+- These results are from read-only catalog queries against the confirmed target project. No mirror project was queried.
+
+### Updated risk assessment
+
+1. **AI cost admission is absent in the inspected request path.** A burst of authenticated chat/prompt calls can reach the provider before telemetry is attempted. Current per-provider limits are not a substitute for per-user platform budgets.
+2. **Direct-message throttling is race-prone.** The sequential read-then-insert check can be bypassed by concurrent requests and should be replaced by a database-atomic admission check in the same transactional boundary as message creation, or by a strictly atomic shared counter called before insertion.
+3. **Upload size ceiling is not an account quota.** The per-object body cap prevents a single oversized upload but does not cap aggregate daily bytes or concurrent uploads.
+
+### Implementation sequencing update
+
+- First implementation target: disposable PostgreSQL 17 fixture for a generic atomic fixed-window counter and reservation ledger, including independent connection pools and concurrent boundary tests.
+- Then integrate message admission using a database transaction/RPC that owns the count and insert boundary; avoid a separate "check then insert" network roundtrip.
+- Integrate AI admission before `ask_ai`, with an idempotent reservation ID, conservative estimated units, and post-provider settlement. If admission storage is unavailable, expensive AI calls must fail closed.
+- Add upload byte reservations before streaming and settle using actual streamed bytes.
+- Only after synthetic tests and a reviewed migration baseline should a forward migration be proposed for isolated staging.
+
+No runtime code, SQL migration, live data, RLS/grants, Storage, Render configuration, or provider usage was changed during this reconciliation.
