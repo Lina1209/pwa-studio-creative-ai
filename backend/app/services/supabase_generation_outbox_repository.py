@@ -91,11 +91,16 @@ class SupabaseGenerationOutboxRepository:
             if not isinstance(row, dict):
                 raise GenerationOutboxPersistenceError("invalid generation claim row")
             try:
+                token = row["fencing_token"]
+                attempt = row["attempt"]
+                if (isinstance(token, bool) or not isinstance(token, int)
+                        or isinstance(attempt, bool) or not isinstance(attempt, int)):
+                    raise ValueError("claim counters must be integers")
                 lease = OutboxLease(
                     event_key=row["event_key"],
                     worker_id=row["lease_owner"],
-                    fencing_token=int(row["fencing_token"]),
-                    attempt=int(row["attempt"]),
+                    fencing_token=token,
+                    attempt=attempt,
                 )
                 events.append(ClaimedGenerationEvent(
                     outbox_id=row["outbox_id"],
