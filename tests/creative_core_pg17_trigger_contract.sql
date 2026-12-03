@@ -6,7 +6,7 @@ INSERT INTO public.assistant_messages(conversation_id,user_id,role,content) VALU
 DO $$ BEGIN
  IF (SELECT updated_at FROM public.assistant_conversations WHERE id='20000000-0000-4000-8000-000000000001') <= '2000-01-01T00:00:00Z' THEN RAISE EXCEPTION 'assistant conversation timestamp trigger failed'; END IF;
 END $$;
-SET ROLE postgres;
+SET ROLE service_role;
 DO $$ BEGIN
  BEGIN
   INSERT INTO public.user_profiles(user_id,username,display_name) VALUES('00000000-0000-4000-8000-000000000003','fixture_c',' fixture a ');
