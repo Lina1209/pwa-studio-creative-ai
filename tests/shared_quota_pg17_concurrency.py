@@ -63,7 +63,7 @@ def main():
 
     # Exercise independent subjects: one exhausted subject must not block another.
     independent = psql(
-        "SELECT public.quota_test_try_consume("
+        "SET ROLE quota_test_service; SELECT public.quota_test_try_consume("
         "'chat.request', 'synthetic-independent-user-0002', "
         f"'{WINDOW}'::timestamptz, {LIMIT});"
     )
@@ -72,7 +72,7 @@ def main():
 
     # Invalid policy/limit arguments must be rejected, not treated as admission.
     invalid = psql(
-        "SELECT public.quota_test_try_consume("
+        "SET ROLE quota_test_service; SELECT public.quota_test_try_consume("
         "'bad policy', 'synthetic-subject-invalid', "
         f"'{WINDOW}'::timestamptz, 10);"
     )
