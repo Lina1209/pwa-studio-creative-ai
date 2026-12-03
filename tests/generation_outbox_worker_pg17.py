@@ -133,9 +133,14 @@ def main():
             f"expected one pending hold for job {second_job_id}; found {linked_holds}; "
             f"job={job_debug}; outbox={outbox_debug}; holds={hold_debug}"
         )
-    assert scalar(
+    retry_first = scalar(
         f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},'pre_submit_transient',1,2)"
-    ) == "retry_scheduled"
+    )
+    assert retry_first == "retry_scheduled", (
+        f"first retry expected retry_scheduled, got {retry_first}; claim={second}; "
+        f"outbox={scalar(f\"select state||'|'||lease_owner||'|'||fencing_token::text||'|'||attempt::text from public.generation_outbox where id='{second_id}'\")}; "
+        f"job={scalar(f\"select state from public.customer_generation_jobs where id='{second_job_id}'\")}"
+    )
     psql(f"update public.generation_outbox set available_at=now()-interval '1 second' where id='{second_id}'")
     retry_claim = claim("worker-D").split("|")
     assert retry_claim[0] == second_id and int(retry_claim[6]) == 2, retry_claim
