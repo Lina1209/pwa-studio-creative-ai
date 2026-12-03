@@ -1,4 +1,4 @@
-# Includes wallet lifecycle and atomic job/hold/outbox rollback coverage.
+# Disposable PostgreSQL 17 coverage: wallet lifecycle, atomic admission, worker leases and recovery.
 name: Proposed customer wallet PostgreSQL 17 contract
 on:
   pull_request:
