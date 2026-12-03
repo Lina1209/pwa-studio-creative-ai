@@ -197,3 +197,6 @@ REVOKE ALL ON FUNCTION pixel_identity_test.admit_pixel_work_task(uuid,uuid,text,
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION pixel_identity_test.admit_pixel_work_task(uuid,uuid,text,text,text,text,text,jsonb),
   pixel_identity_test.get_pixel_work_task_status(uuid,uuid) TO service_role;
+-- Synthetic test harness only: allow service_role to tune quotas between contract cases.
+GRANT SELECT, UPDATE ON pixel_identity_test.quota_policy,
+  pixel_identity_test.task_pricing TO service_role;
