@@ -1089,13 +1089,26 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
-  // Browser-based voice fallback for Kati: no realtime provider or server-side voice session.
+  // Browser speech input for Kati: live interim text + automatic send after a pause.
   const assistantMicButton = $("#assistantMicButton");
   const assistantVoiceStatus = $("#assistantVoiceStatus");
   const assistantSpeakReplies = $("#assistantSpeakReplies");
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
   let assistantRecognition = null;
+  let assistantVoiceFinalTranscript = "";
+  let assistantVoicePauseTimer = null;
+  let assistantVoiceShouldSubmit = false;
+  const ASSISTANT_VOICE_PAUSE_MS = 2500;
   const setAssistantVoiceStatus = message => { if (assistantVoiceStatus) assistantVoiceStatus.textContent = message; };
+  const resetAssistantVoiceButton = () => {
+    if (!assistantMicButton) return;
+    assistantMicButton.setAttribute("aria-pressed", "false");
+    assistantMicButton.textContent = "🎙 Говорить";
+  };
+  const clearAssistantVoicePauseTimer = () => {
+    if (assistantVoicePauseTimer) clearTimeout(assistantVoicePauseTimer);
+    assistantVoicePauseTimer = null;
+  };
   if (assistantMicButton) {
     if (!SpeechRecognitionAPI) {
       assistantMicButton.disabled = true;
@@ -1104,27 +1117,65 @@ const movieHistoryStyle = document.createElement("style");
     } else {
       assistantRecognition = new SpeechRecognitionAPI();
       assistantRecognition.lang = "ru-RU";
-      assistantRecognition.interimResults = false;
+      assistantRecognition.continuous = true;
+      assistantRecognition.interimResults = true;
       assistantRecognition.maxAlternatives = 1;
       assistantRecognition.onstart = () => {
+        assistantVoiceFinalTranscript = "";
+        assistantVoiceShouldSubmit = false;
+        clearAssistantVoicePauseTimer();
         assistantMicButton.setAttribute("aria-pressed", "true");
-        assistantMicButton.textContent = "⏹ Слушаю…";
-        setAssistantVoiceStatus("Говорите — я слушаю.");
+        assistantMicButton.textContent = "⏹ Завершить";
+        setAssistantVoiceStatus("🔴 Слушаю… Говорите. Ваши слова будут появляться в поле сообщения.");
       };
       assistantRecognition.onresult = event => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-        if (!transcript) return;
-        $("#assistantInput").value = transcript;
-        setAssistantVoiceStatus("Речь распознана. Отправляю сообщение…");
-        $("#assistantForm").requestSubmit();
+        let finalText = "";
+        let interimText = "";
+        for (let i = 0; i < event.results.length; i++) {
+          const result = event.results[i];
+          const transcript = result?.[0]?.transcript?.trim();
+          if (!transcript) continue;
+          if (result.isFinal) finalText += (finalText ? " " : "") + transcript;
+          else interimText += (interimText ? " " : "") + transcript;
+        }
+        assistantVoiceFinalTranscript = finalText.trim();
+        const input = $("#assistantInput");
+        if (input) input.value = [assistantVoiceFinalTranscript, interimText.trim()].filter(Boolean).join(" ");
+        if (interimText.trim()) setAssistantVoiceStatus("🔴 Слушаю… Распознаю речь, продолжайте говорить.");
+        else if (assistantVoiceFinalTranscript) setAssistantVoiceStatus("🔴 Слушаю… Текст распознан. Говорите дальше или сделайте паузу.");
+        clearAssistantVoicePauseTimer();
+        assistantVoicePauseTimer = setTimeout(() => {
+          assistantVoiceShouldSubmit = true;
+          setAssistantVoiceStatus("Пауза обнаружена. Завершаю запись…");
+          try { assistantRecognition.stop(); } catch {}
+        }, ASSISTANT_VOICE_PAUSE_MS);
       };
       assistantRecognition.onerror = event => {
-        const messages = { "not-allowed":"Разрешите доступ к микрофону в браузере.", "no-speech":"Речь не услышана. Попробуйте ещё раз.", "audio-capture":"Микрофон не найден." };
-        setAssistantVoiceStatus(messages[event.error] || "Не удалось распознать речь: " + event.error);
+        const messages = { "not-allowed":"Разрешите доступ к микрофону в браузере.", "no-speech":"Речь не услышана. Нажмите «Говорить» и попробуйте ещё раз.", "audio-capture":"Микрофон не найден." };
+        setAssistantVoiceStatus(messages[event.error] || "Ошибка распознавания речи: " + event.error);
+        if (event.error === "not-allowed" || event.error === "audio-capture") {
+          assistantVoiceShouldSubmit = false;
+          clearAssistantVoicePauseTimer();
+        }
       };
       assistantRecognition.onend = () => {
-        assistantMicButton.setAttribute("aria-pressed", "false");
-        assistantMicButton.textContent = "🎙 Говорить";
+        clearAssistantVoicePauseTimer();
+        resetAssistantVoiceButton();
+        const transcript = assistantVoiceFinalTranscript.trim();
+        if (assistantVoiceShouldSubmit && transcript) {
+          const input = $("#assistantInput");
+          if (input) input.value = transcript;
+          assistantVoiceShouldSubmit = false;
+          setAssistantVoiceStatus("Речь распознана. Отправляю текст Кате…");
+          $("#assistantForm").requestSubmit();
+        } else if (!transcript && assistantVoiceShouldSubmit) {
+          assistantVoiceShouldSubmit = false;
+          setAssistantVoiceStatus("Не удалось разобрать речь. Попробуйте ещё раз.");
+        } else if (transcript) {
+          setAssistantVoiceStatus("Запись остановлена. Проверьте распознанный текст и нажмите отправку.");
+        } else {
+          setAssistantVoiceStatus("Микрофон выключен. Нажмите «Говорить», чтобы начать.");
+        }
       };
       assistantMicButton.addEventListener("click", () => {
         if (!window.isSecureContext) {
@@ -1132,9 +1183,20 @@ const movieHistoryStyle = document.createElement("style");
           return;
         }
         try {
-          if (assistantMicButton.getAttribute("aria-pressed") === "true") assistantRecognition.stop();
-          else assistantRecognition.start();
-        } catch (error) { setAssistantVoiceStatus("Не удалось запустить микрофон: " + error.message); }
+          if (assistantMicButton.getAttribute("aria-pressed") === "true") {
+            assistantVoiceShouldSubmit = true;
+            setAssistantVoiceStatus("Завершаю запись…");
+            assistantRecognition.stop();
+          } else {
+            assistantVoiceFinalTranscript = "";
+            assistantVoiceShouldSubmit = false;
+            const input = $("#assistantInput");
+            if (input) input.value = "";
+            assistantRecognition.start();
+          }
+        } catch (error) {
+          setAssistantVoiceStatus("Не удалось запустить микрофон: " + error.message);
+        }
       });
     }
   }
