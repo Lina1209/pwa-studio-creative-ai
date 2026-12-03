@@ -33,22 +33,32 @@ CREATE TABLE pixel_identity_test.budget_ledger (
   UNIQUE(task_id, entry_type)
 );
 
-CREATE OR REPLACE FUNCTION pixel_identity_test.record_hold(p_task_id uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+CREATE OR REPLACE FUNCTION pixel_identity_test.admit_task_with_ledger(
+  p_verified_requester_id uuid, p_budget_account_id text, p_task_kind text,
+  p_idempotency_key text, p_request_fingerprint text
+) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pixel_identity_test AS $$
-DECLARE v_task pixel_identity_test.tasks%ROWTYPE;
+DECLARE
+  v_task_id uuid;
+  v_task pixel_identity_test.tasks%ROWTYPE;
 BEGIN
   IF current_setting('request.jwt.claim.role', true) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
   END IF;
-  SELECT * INTO v_task FROM pixel_identity_test.tasks WHERE task_id=p_task_id;
-  IF NOT FOUND THEN RAISE EXCEPTION 'task not found' USING ERRCODE='P0002'; END IF;
+  -- Nested function call and ledger writes share this outer transaction.
+  v_task_id := pixel_identity_test.admit_task_with_quotas(
+    p_verified_requester_id, p_budget_account_id, p_task_kind,
+    p_idempotency_key, p_request_fingerprint
+  );
+  SELECT * INTO v_task FROM pixel_identity_test.tasks WHERE task_id=v_task_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'admitted task not found' USING ERRCODE='P0002'; END IF;
   INSERT INTO pixel_identity_test.reservations(task_id,budget_account_id,reserved_micros,state)
   VALUES(v_task.task_id,v_task.budget_account_id,v_task.reserved_micros,'held')
   ON CONFLICT(task_id) DO NOTHING;
   INSERT INTO pixel_identity_test.budget_ledger(task_id,budget_account_id,entry_type,amount_micros,idempotency_key)
   VALUES(v_task.task_id,v_task.budget_account_id,'hold',v_task.reserved_micros,'pixel-hold:'||v_task.task_id::text)
   ON CONFLICT(task_id,entry_type) DO NOTHING;
+  RETURN v_task_id;
 END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.mark_reconciliation_required(
@@ -140,11 +150,11 @@ GRANT SELECT, INSERT, UPDATE ON pixel_identity_test.users,
   pixel_identity_test.reservations, pixel_identity_test.provider_usage,
   pixel_identity_test.budget_ledger TO service_role;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA pixel_identity_test TO service_role;
-GRANT EXECUTE ON FUNCTION pixel_identity_test.record_hold(uuid),
+GRANT EXECUTE ON FUNCTION pixel_identity_test.admit_task_with_ledger(uuid,text,text,text,text),
   pixel_identity_test.mark_reconciliation_required(uuid,text),
   pixel_identity_test.settle_task(uuid,text,text,bigint),
   pixel_identity_test.release_task(uuid,text) TO service_role;
-REVOKE ALL ON FUNCTION pixel_identity_test.record_hold(uuid),
+REVOKE ALL ON FUNCTION pixel_identity_test.admit_task_with_ledger(uuid,text,text,text,text),
   pixel_identity_test.mark_reconciliation_required(uuid,text),
   pixel_identity_test.settle_task(uuid,text,text,bigint),
   pixel_identity_test.release_task(uuid,text) FROM PUBLIC, anon, authenticated;
