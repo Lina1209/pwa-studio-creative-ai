@@ -2,6 +2,7 @@ from uuid import uuid4
 import hashlib
 import json
 import logging
+from datetime import datetime, timezone
 import re
 from urllib.parse import urlparse
 
@@ -40,6 +41,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["X-Kati-Session-Id"],
 )
 
 
@@ -236,7 +238,7 @@ async def create_kati_realtime_session(request: Request, user: StudioUser = Depe
             stored = await session_client.post(
                 f"{settings.supabase_url.rstrip('/')}/rest/v1/kati_realtime_sessions",
                 headers={**quota_headers, "Prefer": "return=minimal"},
-                json={"id": session_id, "user_id": user.user_id, "provider_call_id": provider_call_id, "status": "active"},
+                json={"id": session_id, "user_id": user.user_id, "provider_call_id": provider_call_id, "status": "pending"},
             )
             stored.raise_for_status()
     except httpx.HTTPError:
@@ -310,7 +312,7 @@ async def close_kati_realtime_session(session_id: UUID, user: StudioUser = Depen
 
     try:
         async with httpx.AsyncClient(timeout=8.0) as db:
-            updated = await db.patch(base, params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}"}, headers={**headers, "Prefer": "return=minimal"}, json={"status": "closed", "closed_at": "now()", "close_reason": "client_requested"})
+            updated = await db.patch(base, params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}"}, headers={**headers, "Prefer": "return=minimal"}, json={"status": "closed", "closed_at": datetime.now(timezone.utc).isoformat(), "close_reason": "client_requested"})
             updated.raise_for_status()
     except httpx.HTTPError:
         logger.warning("Provider closed Kati Realtime call but DB finalization failed")
