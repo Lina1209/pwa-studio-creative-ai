@@ -74,3 +74,10 @@ Keep provider/model/modality usage and provider USD cost separate from user-faci
 The browser now creates one cryptographically random `Idempotency-Key` per explicit AI action for every `/api/chat` and `/api/prompts` call site. On a fetch-level network `TypeError`, it retries once after a short delay with the exact same serialized body and the same key. It does not retry HTTP responses, aborts, or provider errors, because those outcomes may be ambiguous. A later user-initiated action receives a new key. This provides transport-retry continuity but does not itself prevent duplicate provider work until the backend has a durable atomic reservation adapter that stores and compares `reservation_fingerprint`.
 
 The frontend helper fails closed if secure random generation is unavailable. No prompt text or request body is persisted in browser storage.
+
+
+## Proposed durable idempotency reservation slice (2026-12-03)
+
+Added a server-side Supabase RPC adapter and a proposed, unapplied additive SQL migration. The adapter sends only the authenticated user UUID, operation, units, opaque idempotency digest, and canonical reservation fingerprint; it never sends prompt text or chat history to the ledger. The RPC atomically inserts a unique reservation. An exact duplicate is currently rejected as unavailable (no cached result/replay yet), while the same key with a changed fingerprint is rejected as a conflict. RPC/network/schema errors fail closed. The service-role-only function uses a fixed search path and direct table access is revoked from public/anon/authenticated.
+
+Important limits: this slice provides durable duplicate prevention only. It does not enforce user quotas, settle reservations, release failed reservations, cache successful replies, or reconcile ambiguous provider outcomes. The enforcement flag remains disabled by default. The proposed SQL is stored outside the standard Supabase migrations directory because the live project's migration ledger is not reconciled and the existing migration filenames contain a duplicate 0005; do not apply it or enable enforcement until the baseline and rollback plan are reviewed.
