@@ -849,3 +849,53 @@ The compare results show several are nested cumulative checkpoints, not standalo
 - Старый дублирующий PR #56 закрыт как superseded после переноса того же трёхфайлового среза в #114. В #56 оставлен комментарий со ссылкой на замену.
 - Исходная ветка security/auth-hardening-review-2026-11-30 и её commit history не удалялись и не переписывались. Содержимое сохранено, активный review path один — PR #114.
 - PR #114 остаётся draft, не merged; production rollout запрещён до закрытия live compatibility gates.
+
+
+## 14. Private media family review — 2026-12-04
+
+### Branch comparison evidence
+
+Compared the following private-media and generated-media branches against current `main` and against their nearest sibling checkpoints:
+
+- `feature/private-media-read-api-2026-11-30`: 145 ahead / 5 behind; 50 changed paths.
+- `fix/media-download-byte-cap-2026-12-01`: 144 ahead / 5 behind; 50 changed paths.
+- `fix/media-upload-ambiguous-failure-cleanup-2026-12-01`: 143 ahead / 5 behind; 50 changed paths.
+- `feature/generation-media-atomic-repository-2026-11-30`: 176 ahead / 5 behind; 61 changed paths.
+- `feature/generation-media-cleanup-worker-cycle-2026-11-30`: 139 ahead / 5 behind; 59 changed paths.
+- `feature/generation-media-cleanup-worker-cycle-v2-2026-11-30`: 150 ahead / 5 behind; 57 changed paths.
+- `proposal/generation-media-asset-commit-2026-11-30`: 66 ahead / 5 behind; 24 changed paths.
+- `design/private-media-api-contract-2026-11-30`: 1 ahead / 5 behind; one isolated API contract document.
+- `docs/media-upload-api-contract-2026-11-29`: 46 ahead / 7 behind; 31 changed paths, including earlier abuse-control services and migrations.
+
+Ahead/behind values are Git ancestry counts, not counts of unique feature changes.
+
+### Confirmed narrow deltas
+
+The byte-cap fix is a small delta over the private-media read branch: two files only (`media_download_service.py` and its tests), adding 20 and 60 lines respectively. It rejects oversized declared Content-Length before streaming and also enforces the 50 MB ceiling while streaming unknown-length responses. Tests cover both cases.
+
+The ambiguous-upload cleanup fix is likewise a two-file delta over the same private-media foundation: upload service and tests. It attempts exact-object compensation after ambiguous Storage upload errors and after metadata insert failures, with regression coverage.
+
+These are useful fixes, but neither is a standalone patch on current `main`: their required private-media service modules/routes and surrounding contracts are not present on main. Copying only the two-file deltas would create disconnected code/tests. Copying the whole 143–145-commit family would be an unsafe broad transplant.
+
+### Material risks and decisions
+
+1. The private-media read audit says list/detail/download paths use owner-scoped metadata lookups and a deletion-visibility predicate; the frontend Media Library remains a placeholder and is not connected.
+2. The same audit explicitly says deletion requests are not enabled; the pending marker must be set atomically with a durable outbox event before deletion can be exposed.
+3. The generation-media repository is explicitly not wired to FastAPI, a worker, or production. It depends on proposed SQL RPCs, including proposals 0016–0017. It must remain isolated until SQL, grants, lease semantics, and PostgreSQL 17 disposable tests are reconciled.
+4. The cleanup-worker v2 is not a simple additive successor to the original worker branch: sibling compare shows it removes the earlier generation-jobs PostgreSQL workflow and proposal 0012 while adding revised cleanup repository/worker code and tests. Preserve both histories; do not merge the two branches wholesale.
+5. The generation-media asset-commit proposal includes proposed migrations 0012–0017 and their tests. These identifiers and dependencies require reconciliation against the current canonical migration ledger before any migration is considered. No migration is authorized by this review.
+6. The earlier media-upload contract branch also contains migration IDs 0008–0010, which collide with current main's existing migration meanings. Do not copy or renumber those migrations without a complete baseline/dependency review.
+
+### Consolidation outcome for this pass
+
+No private-media or generation-media code was transplanted into a new branch in this pass. This is an intentional safety decision: the narrow fixes depend on a missing private-media foundation, while the foundation depends on schema/lifecycle contracts that are not installed or proven against the canonical live project.
+
+Keep all source branches and their unique tests/docs intact. Treat `fix/media-download-byte-cap-2026-12-01` and `fix/media-upload-ambiguous-failure-cleanup-2026-12-01` as valuable deltas to preserve for a later private-media integration branch, not as duplicate branches to delete. Keep the original and v2 cleanup-worker branches as separate historical checkpoints until their protocol and test differences are fully reconciled.
+
+### Next safe sequence
+
+1. Build a clean private-media backend integration branch from current main, first reconciling only the minimum read/upload contract and required dependencies.
+2. Port the byte-cap and ambiguous-upload cleanup deltas with their tests after the foundation is in place.
+3. Keep deletion lifecycle/outbox and generation-media commit/worker SQL out of that first tranche.
+4. Add an explicit frontend integration plan; do not claim the Media Library is complete until list/upload/download are wired and tested.
+5. Use a disposable Supabase-compatible environment for schema, RLS, private bucket, upload/read/delete and cleanup recovery tests. Production Supabase, Render, secrets and `main` remain untouched.
