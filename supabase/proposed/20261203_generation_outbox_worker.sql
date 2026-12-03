@@ -14,7 +14,8 @@ alter table public.generation_outbox
 create or replace function public.claim_generation_outbox(
   p_worker_id text,
   p_limit integer default 1,
-  p_lease_seconds integer default 60
+  p_lease_seconds integer default 60,
+  p_allow_expired_reclaim boolean default false
 ) returns table(
   outbox_id uuid, job_id uuid, event_type text, event_key text,
   lease_owner text, fencing_token bigint, attempt integer, lease_expires_at timestamptz
@@ -25,7 +26,8 @@ as $$
 begin
   if p_worker_id is null or length(btrim(p_worker_id)) not between 1 and 128
     or p_limit is null or p_limit<1 or p_limit>50
-    or p_lease_seconds is null or p_lease_seconds<10 or p_lease_seconds>900 then
+    or p_lease_seconds is null or p_lease_seconds<10 or p_lease_seconds>900
+    or p_allow_expired_reclaim is null then
     raise exception 'invalid outbox claim parameters' using errcode='22023';
   end if;
 
@@ -34,7 +36,7 @@ begin
     select o.id
     from public.generation_outbox o
     where (o.state='pending' and o.available_at<=now())
-       or (o.state='leased' and o.lease_expires_at<=now())
+       or (p_allow_expired_reclaim and o.state='leased' and o.lease_expires_at<=now())
     order by case when o.state='pending' then o.available_at else o.lease_expires_at end,o.created_at,o.id
     for update skip locked
     limit p_limit
@@ -79,7 +81,8 @@ $$;
 
 create or replace function public.retry_generation_outbox(
   p_outbox_id uuid,p_worker_id text,p_fencing_token bigint,
-  p_delay_seconds integer default 30,p_max_attempts integer default 5
+  p_delay_seconds integer default 30,p_max_attempts integer default 5,
+  p_failure_class text
 ) returns text
 language plpgsql security definer
 set search_path=pg_catalog,public,pg_temp
@@ -88,7 +91,8 @@ declare v_attempt integer;
 begin
   if p_outbox_id is null or p_worker_id is null or p_fencing_token is null or p_fencing_token<1
     or p_delay_seconds is null or p_delay_seconds<1 or p_delay_seconds>3600
-    or p_max_attempts is null or p_max_attempts<1 or p_max_attempts>20 then
+    or p_max_attempts is null or p_max_attempts<1 or p_max_attempts>20
+    or p_failure_class is null or p_failure_class not in ('pre_submit_transient','provider_confirmed_not_accepted') then
     raise exception 'invalid outbox retry parameters' using errcode='22023';
   end if;
   select attempt into v_attempt from public.generation_outbox
@@ -172,11 +176,11 @@ begin
 end;
 $$;
 
-revoke all on function public.claim_generation_outbox(text,integer,integer) from public,anon,authenticated;
+revoke all on function public.claim_generation_outbox(text,integer,integer,boolean) from public,anon,authenticated;
 revoke all on function public.ack_generation_outbox(uuid,text,bigint) from public,anon,authenticated;
-revoke all on function public.retry_generation_outbox(uuid,text,bigint,integer,integer) from public,anon,authenticated;
+revoke all on function public.retry_generation_outbox(uuid,text,bigint,integer,integer,text) from public,anon,authenticated;
 revoke all on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) from public,anon,authenticated;
-grant execute on function public.claim_generation_outbox(text,integer,integer) to service_role;
+grant execute on function public.claim_generation_outbox(text,integer,integer,boolean) to service_role;
 grant execute on function public.ack_generation_outbox(uuid,text,bigint) to service_role;
-grant execute on function public.retry_generation_outbox(uuid,text,bigint,integer,integer) to service_role;
+grant execute on function public.retry_generation_outbox(uuid,text,bigint,integer,integer,text) to service_role;
 grant execute on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) to service_role;
