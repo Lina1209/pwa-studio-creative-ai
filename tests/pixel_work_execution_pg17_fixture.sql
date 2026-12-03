@@ -188,6 +188,73 @@ BEGIN
   RETURN v_checkpoint_id;
 END; $$;
 
+-- A reservation can only be released while execution is still queued.
+CREATE OR REPLACE FUNCTION pixel_identity_test.release_task(
+  p_task_id uuid, p_reason text
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pixel_identity_test AS $
+DECLARE v_res pixel_identity_test.reservations%ROWTYPE; v_execution_state text;
+BEGIN
+  IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
+  END IF;
+  SELECT execution_state INTO v_execution_state FROM pixel_identity_test.tasks
+   WHERE task_id=p_task_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'task not found' USING ERRCODE='P0002'; END IF;
+  IF v_execution_state<>'queued' THEN
+    RAISE EXCEPTION 'started or uncertain execution cannot release its reservation' USING ERRCODE='23514';
+  END IF;
+  SELECT * INTO v_res FROM pixel_identity_test.reservations WHERE task_id=p_task_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'reservation not found' USING ERRCODE='P0002'; END IF;
+  IF v_res.state='released' THEN RETURN; END IF;
+  IF v_res.state<>'held' THEN RAISE EXCEPTION 'only a confirmed pre-execution hold can be released' USING ERRCODE='23514'; END IF;
+  IF p_reason IS NULL OR length(trim(p_reason))=0 THEN RAISE EXCEPTION 'release reason required' USING ERRCODE='22023'; END IF;
+  UPDATE pixel_identity_test.studio_budget_accounts
+   SET reserved_micros=reserved_micros-v_res.reserved_micros,
+       available_micros=available_micros+v_res.reserved_micros
+   WHERE budget_account_id=v_res.budget_account_id AND reserved_micros>=v_res.reserved_micros;
+  IF NOT FOUND THEN RAISE EXCEPTION 'reservation/account balance mismatch' USING ERRCODE='23514'; END IF;
+  UPDATE pixel_identity_test.reservations SET state='released',settled_at=now() WHERE task_id=p_task_id;
+  UPDATE pixel_identity_test.tasks SET status='cancelled' WHERE task_id=p_task_id;
+  INSERT INTO pixel_identity_test.budget_ledger(task_id,budget_account_id,entry_type,amount_micros,idempotency_key)
+  VALUES(p_task_id,v_res.budget_account_id,'release',v_res.reserved_micros,'pixel-release:'||p_task_id::text);
+END; $;
+
+CREATE OR REPLACE FUNCTION pixel_identity_test.get_execution_control(
+ p_outbox_id bigint,p_lease_token uuid,p_lease_generation bigint,p_worker_id text
+) RETURNS TABLE(cancel_requested boolean,execution_state text,execution_idempotency_key text)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pixel_identity_test AS $
+BEGIN
+ IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
+  RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
+ END IF;
+ RETURN QUERY
+ SELECT t.cancel_requested_at IS NOT NULL,t.execution_state,t.execution_idempotency_key
+ FROM pixel_identity_test.task_outbox o JOIN pixel_identity_test.tasks t ON t.task_id=o.task_id
+ WHERE o.outbox_id=p_outbox_id AND o.state='leased' AND o.lease_token=p_lease_token
+  AND o.lease_generation=p_lease_generation AND o.lease_owner=p_worker_id AND o.lease_until>now();
+ IF NOT FOUND THEN RAISE EXCEPTION 'lease lost while reading execution control' USING ERRCODE='55000'; END IF;
+END; $;
+
+CREATE OR REPLACE FUNCTION pixel_identity_test.settle_cancelled_task(
+ p_task_id uuid,p_provider_key text,p_usage_reference text,p_actual_cost_micros bigint
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pixel_identity_test AS $
+BEGIN
+ IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
+  RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pixel_identity_test.tasks
+   WHERE task_id=p_task_id AND execution_state='executing' AND cancel_requested_at IS NOT NULL
+   FOR UPDATE) THEN
+  RAISE EXCEPTION 'task has no active cooperative cancellation request' USING ERRCODE='23514';
+ END IF;
+ -- Account for any provider work already performed; never refund an executing task as pre-start.
+ PERFORM pixel_identity_test.settle_task(p_task_id,p_provider_key,p_usage_reference,p_actual_cost_micros);
+ UPDATE pixel_identity_test.tasks SET status='cancelled' WHERE task_id=p_task_id;
+END; $;
+
 CREATE OR REPLACE FUNCTION pixel_identity_test.request_task_cancel(p_task_id uuid)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pixel_identity_test AS $$
@@ -221,6 +288,10 @@ END; $$;
 REVOKE ALL ON pixel_identity_test.execution_checkpoints FROM PUBLIC,anon,authenticated;
 GRANT SELECT,INSERT ON pixel_identity_test.execution_checkpoints TO service_role;
 GRANT USAGE,SELECT ON SEQUENCE pixel_identity_test.execution_checkpoints_checkpoint_id_seq TO service_role;
+REVOKE ALL ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
+  pixel_identity_test.settle_cancelled_task(uuid,text,text,bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
+  pixel_identity_test.settle_cancelled_task(uuid,text,text,bigint) TO service_role;
 REVOKE ALL ON FUNCTION pixel_identity_test.start_task_execution(bigint,uuid,bigint,text),
   pixel_identity_test.record_execution_checkpoint(bigint,uuid,bigint,text,text,jsonb),
   pixel_identity_test.request_task_cancel(uuid) FROM PUBLIC,anon,authenticated;
