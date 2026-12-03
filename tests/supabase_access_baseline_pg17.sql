@@ -159,11 +159,59 @@ BEGIN
   END;
   RESET ROLE;
 
+  -- Cross-owner Storage writes and exports access must be denied.
+  PERFORM set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    INSERT INTO storage.objects(bucket_id,name)
+    VALUES ('studio-media','11111111-1111-4111-8111-111111111111/forbidden.png');
+    RAISE EXCEPTION 'cross-owner Storage insert unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    INSERT INTO storage.objects(bucket_id,name)
+    VALUES ('studio-exports','22222222-2222-4222-8222-222222222222/private.zip');
+    RAISE EXCEPTION 'authenticated studio-exports insert unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    UPDATE public.projects SET owner_id='11111111-1111-4111-8111-111111111111'
+    WHERE id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    RAISE EXCEPTION 'cross-owner project reassignment unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  RESET ROLE;
+
+  -- Verify RLS is enabled and exports has no authenticated object policy.
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.projects'::regclass)
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid='storage.objects'::regclass)
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.ai_usage'::regclass) THEN
+    RAISE EXCEPTION 'expected RLS to be enabled on protected relations';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='storage' AND tablename='objects'
+      AND roles @> ARRAY['authenticated']::name[]
+      AND (qual ILIKE '%studio-exports%' OR with_check ILIKE '%studio-exports%')
+  ) THEN
+    RAISE EXCEPTION 'studio-exports must not have authenticated policies';
+  END IF;
+
   -- Client cannot call service-only Kati quota function.
   BEGIN
     SET LOCAL ROLE authenticated;
     PERFORM public.consume_kati_realtime_session();
     RAISE EXCEPTION 'authenticated unexpectedly executed service-only quota function';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RESET ROLE;
+  END;
+  BEGIN
+    SET LOCAL ROLE anon;
+    PERFORM public.consume_kati_realtime_session();
+    RAISE EXCEPTION 'anon unexpectedly executed service-only quota function';
   EXCEPTION WHEN insufficient_privilege THEN
     RESET ROLE;
   END;
