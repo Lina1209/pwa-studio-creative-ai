@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
 
 logger = logging.getLogger(__name__)
 BUCKET = "studio-media"
@@ -68,10 +69,7 @@ def _snapshot_and_validate(file_obj: BinaryIO, content_type: str):
 
 
 def _headers(settings: Settings, content_type: str | None = None) -> dict[str, str]:
-    key = settings.supabase_service_role_key or ""
-    headers = {"apikey": key}
-    if key.startswith("eyJ"):
-        headers["Authorization"] = f"Bearer {key}"
+    headers = service_role_headers(settings.supabase_service_role_key or "", prefer=None)
     if content_type:
         headers["Content-Type"] = content_type
     return headers
