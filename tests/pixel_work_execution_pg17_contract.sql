@@ -84,7 +84,7 @@ SELECT pixel_identity_test.record_execution_checkpoint(
  :'a_outbox_id'::bigint,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,
  'exec-worker-a','research-phase-1','{"phase":"search_started","cursor":"c1"}'::jsonb) AS checkpoint_retry \gset
 UPDATE execution_test_refs SET retry_checkpoint_id=:'checkpoint_retry'::bigint WHERE key='checkpoint';
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT retry_checkpoint_id FROM execution_test_refs WHERE key='checkpoint') <>
     (SELECT checkpoint_id FROM execution_test_refs WHERE key='checkpoint') THEN
   RAISE EXCEPTION 'checkpoint retry created a duplicate checkpoint';
