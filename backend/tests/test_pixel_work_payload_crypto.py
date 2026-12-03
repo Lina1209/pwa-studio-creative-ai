@@ -57,3 +57,19 @@ def test_invalid_encryption_key_fails_closed():
             task_id=IDENTITY["task_id"], requester_id=IDENTITY["requester_id"],
             budget_account_id=IDENTITY["budget_account_id"], key_id=IDENTITY["key_id"],
         )
+
+
+
+def test_ciphertext_tampering_is_rejected():
+    envelope = encrypt_pixel_work_payload(
+        {"instruction": "private"}, encoded_key=KEY,
+        task_id=IDENTITY["task_id"], requester_id=IDENTITY["requester_id"],
+        budget_account_id=IDENTITY["budget_account_id"], key_id=IDENTITY["key_id"],
+    )
+    envelope["ciphertext"] = envelope["ciphertext"][:-4] + "AAAA"
+    with pytest.raises(PixelWorkPayloadCryptoError):
+        decrypt_pixel_work_payload(
+            envelope, encoded_key=KEY, task_id=IDENTITY["task_id"],
+            requester_id=IDENTITY["requester_id"],
+            budget_account_id=IDENTITY["budget_account_id"],
+        )
