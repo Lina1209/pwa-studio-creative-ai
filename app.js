@@ -236,7 +236,7 @@ const movieHistoryStyle = document.createElement("style");
   if (profileBlock) profileBlock.appendChild(authLogoutButton);
 
 
-  const getApiBase = () => (localStorage.getItem(API_URL_KEY) || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/, "");
+  const getApiBase = () => (localStorage.getItem(API_URL_KEY) || "https://pwa-studio-kati-test.onrender.com").trim().replace(/\/+$/, "");
   const loadAccountRole = async () => {
     const panel = $("#adminPanel");
     if (!authSession?.user || !panel) { if (panel) panel.hidden = true; return; }
@@ -961,6 +961,9 @@ const movieHistoryStyle = document.createElement("style");
     $("#assistantInput").focus();
   }));
   // AI Companion cloud history. Supabase RLS restricts every row to its owner.
+  const assistantVoiceStyles = document.createElement("style");
+  assistantVoiceStyles.textContent = ".assistant-voice-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.assistant-speak-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}#assistantMicButton[aria-pressed=true]{background:rgba(220,80,100,.16);border-color:#dc5064}#assistantVoiceStatus{margin:0}";
+  document.head.appendChild(assistantVoiceStyles);
   const assistantHistoryList = $("#assistantHistoryList");
   const assistantMessages = $("#assistantMessages");
   const assistantStatus = $("#assistantHistoryStatus");
@@ -1086,6 +1089,64 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  // Browser-based voice fallback for Kati: no realtime provider or server-side voice session.
+  const assistantMicButton = $("#assistantMicButton");
+  const assistantVoiceStatus = $("#assistantVoiceStatus");
+  const assistantSpeakReplies = $("#assistantSpeakReplies");
+  const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let assistantRecognition = null;
+  const setAssistantVoiceStatus = message => { if (assistantVoiceStatus) assistantVoiceStatus.textContent = message; };
+  if (assistantMicButton) {
+    if (!SpeechRecognitionAPI) {
+      assistantMicButton.disabled = true;
+      assistantMicButton.title = "Распознавание речи не поддерживается этим браузером.";
+      setAssistantVoiceStatus("Голосовой ввод не поддерживается этим браузером. Можно писать текстом.");
+    } else {
+      assistantRecognition = new SpeechRecognitionAPI();
+      assistantRecognition.lang = "ru-RU";
+      assistantRecognition.interimResults = false;
+      assistantRecognition.maxAlternatives = 1;
+      assistantRecognition.onstart = () => {
+        assistantMicButton.setAttribute("aria-pressed", "true");
+        assistantMicButton.textContent = "⏹ Слушаю…";
+        setAssistantVoiceStatus("Говорите — я слушаю.");
+      };
+      assistantRecognition.onresult = event => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (!transcript) return;
+        $("#assistantInput").value = transcript;
+        setAssistantVoiceStatus("Речь распознана. Отправляю сообщение…");
+        $("#assistantForm").requestSubmit();
+      };
+      assistantRecognition.onerror = event => {
+        const messages = { "not-allowed":"Разрешите доступ к микрофону в браузере.", "no-speech":"Речь не услышана. Попробуйте ещё раз.", "audio-capture":"Микрофон не найден." };
+        setAssistantVoiceStatus(messages[event.error] || "Не удалось распознать речь: " + event.error);
+      };
+      assistantRecognition.onend = () => {
+        assistantMicButton.setAttribute("aria-pressed", "false");
+        assistantMicButton.textContent = "🎙 Говорить";
+      };
+      assistantMicButton.addEventListener("click", () => {
+        if (!window.isSecureContext) {
+          setAssistantVoiceStatus("Для микрофона откройте студию по защищённому HTTPS-адресу.");
+          return;
+        }
+        try {
+          if (assistantMicButton.getAttribute("aria-pressed") === "true") assistantRecognition.stop();
+          else assistantRecognition.start();
+        } catch (error) { setAssistantVoiceStatus("Не удалось запустить микрофон: " + error.message); }
+      });
+    }
+  }
+  const speakAssistantReply = content => {
+    if (!assistantSpeakReplies?.checked || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = "ru-RU";
+    utterance.rate = 1;
+    window.speechSynthesis.speak(utterance);
+  };
+
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
@@ -1125,7 +1186,7 @@ const movieHistoryStyle = document.createElement("style");
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
-      renderAssistantMessage("assistant", result.reply); await renderAssistantHistory();
+      renderAssistantMessage("assistant", result.reply); speakAssistantReply(result.reply); await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
