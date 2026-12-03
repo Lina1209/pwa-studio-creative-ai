@@ -117,7 +117,7 @@ SELECT pixel_identity_test.mark_reconciliation_required(:'unknown_task_id'::uuid
 SELECT * FROM pixel_identity_test.claim_next_task('worker-e',30) \\gset e_
 INSERT INTO queue_test_claims VALUES
  ('worker-e',:'e_outbox_id'::bigint,:'e_task_id'::uuid,:'e_lease_token'::uuid,:'e_lease_generation'::bigint,:'e_attempts'::integer);
-DO $ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bigint; BEGIN
+DO $$ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bigint; BEGIN
  SELECT outbox_id,lease_token,lease_generation INTO v_id,v_token,v_generation
   FROM queue_test_claims WHERE worker='worker-e';
  BEGIN PERFORM pixel_identity_test.retry_task(v_id,v_token,v_generation,'worker-e',0);
@@ -129,14 +129,14 @@ DO $ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bi
  IF (SELECT state FROM pixel_identity_test.reservations WHERE task_id=(SELECT task_id FROM queue_test_claims WHERE worker='worker-e')) <> 'reconciliation_required' THEN
   RAISE EXCEPTION 'unknown provider outcome did not retain reconciliation hold';
  END IF;
-END $;
-DO $ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bigint; BEGIN
+END $$;
+DO $$ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bigint; BEGIN
  SELECT outbox_id,lease_token,lease_generation INTO v_id,v_token,v_generation
   FROM queue_test_claims WHERE worker='worker-e';
  BEGIN PERFORM pixel_identity_test.acknowledge_task(v_id,v_token,v_generation,'worker-e');
  EXCEPTION WHEN check_violation THEN rejected:=true; END;
  IF NOT rejected THEN RAISE EXCEPTION 'unknown provider outcome was acknowledged before settlement'; END IF;
-END $;
+END $$;
 RESET ROLE;
 
 SELECT 'Pixel Work queue leasing, fencing, retry, dead-letter and crash-recovery contracts passed' AS result;
