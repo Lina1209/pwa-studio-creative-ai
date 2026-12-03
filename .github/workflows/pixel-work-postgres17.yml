@@ -92,6 +92,7 @@ jobs:
           python -m unittest discover -s tests -p "test_work_*.py" -v
           python -m unittest discover -s tests -p "test_pixel_work_admission.py" -v
           python -m unittest discover -s tests -p "test_pixel_work_quotas.py" -v
+          python -m unittest discover -s tests -p "test_pixel_work_api.py" -v
       - name: Create disposable Pixel fixture
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_fixture.sql
       - name: Verify live-schema compatibility fixture
