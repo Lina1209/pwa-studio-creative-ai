@@ -4,7 +4,7 @@ import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
-OWNER = "00000000-0000-4000-8000-000000000003"
+OWNER = "00000000-0000-4000-8000-000000000004"
 
 def psql(sql, *, expect_success=True):
     result = subprocess.run(
@@ -42,6 +42,11 @@ def claim(worker):
     return rows[0] if rows else None
 
 def main():
+    assert scalar(
+        "select public.apply_customer_wallet_credit_event("
+        f"'{OWNER}','worker-seed-event-0001','admin_grant',100,null,null,'worker_test_seed')"
+    ) == "applied"
+
     # Two concurrent workers must not receive the same pending event.
     a = admit("1")
     b = admit("2")
