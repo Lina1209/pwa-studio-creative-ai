@@ -764,3 +764,55 @@ The compare results show several are nested cumulative checkpoints, not standalo
 - PR #88 — открыт, draft, не mergeable на момент чтения; target `main`, head `e1a628a70a20b689810b09d41a6db5152b54d1ae`.
 
 Следовательно, уже объединённую работу Кати (#94) нужно считать сохранённой внутри integration checkpoint, а голосовые PR #111–#113 — активными незавершёнными кандидатами. Не закрывать и не менять их base автоматически.
+
+
+## 12. План консолидации веток без потери истории — 2026-12-04
+
+### Принцип
+Консолидация означает один актуальный implementation path на каждую функцию, а не физическое стирание старых веток/коммитов. Исторические ветки остаются read-only архивом до подтверждения переноса каждого уникального файла, теста и решения. Удаление веток, закрытие PR и переписывание Git history в этой фазе не выполняются.
+
+### Группы, которые следует свести к одному каноническому пути
+
+| Семейство | Каноническое направление | Что объединять | Что не переносить повторно |
+|---|---|---|---|
+| Генераторы | `feature/studio-generators-foundation` как широкий источник; `feature/unified-generation-foundation` как более узкий кандидатный контракт | Выбрать один provider-neutral API/adapter contract; затем отдельно image, speech/TTS, music, video adapters и их тесты | Повторяющиеся базовые services, config, pricing и Kati docs из обоих деревьев |
+| Персонажи и галерея | Узкий текущий extraction branch от проверенной integration/current base | Character passport + reference validation → collections/favorites/version history → saved-image reuse → Mini Cinema casting/handoff | Повторные копии базовых character/media моделей и provider adapters из cumulative feature branches |
+| Generation history/jobs | Один lifecycle contract + один API/UI вертикальный PR | owner-status API, history UI, idempotency, lifecycle/recovery tests, затем outbox/worker только после schema review | Параллельные owner-status/history endpoints и повторные копии migration drafts |
+| Private media | Один backend media contract, затем отдельные read/upload/download/ingestion/deletion slices | signature/size validation, private read API, bounded upload, asset commit, cleanup lifecycle; тесты сохранять | Повторные storage helpers, quota code и migration prefixes, скопированные из cumulative branches |
+| Security/abuse | Один последовательный security stack с отдельными проверяемыми PR | atomic DM/community limits, duplicate-report cooldown, upload validation, storage quota, moderation audit, self-delete guard | Старые версии одного и того же RPC/client helper и дублирующиеся migrations |
+| Pixel Work | Один docs/contract package; implementation отдельно и выключена | budget architecture → durable admission → schema mapping → isolated PG17 tests → API adapter | Дублирующиеся snapshots/перепечатки архитектуры; не объединять синтетические fixtures с production schema как будто она уже установлена |
+| Finance | Один read-only finance source-of-truth audit; implementation отдельно | audit snapshots, payment/refund evidence, owner operations docs | Повторяющиеся финансовые модели/миграции из крупных historical branches без applied-ledger reconciliation |
+| Kati | Отдельный защищённый Kati track | PR #94 уже сохранён в integration; PR #111–#113 остаются отдельной голосовой цепочкой до совместного base и E2E | Не смешивать Realtime с общими генераторами; не удалять artwork, identity JSON, expression SVG, voice specs, memory docs и tests |
+
+### Рекомендуемая очередность реальной сборки
+1. **Зафиксировать источники:** записать точные head SHA и PR для каждого выбранного кандидата; проверить, что ветка существует и не изменилась после сравнения.
+2. **Свести дубли документации:** один индекс/основной документ на каждую тему, а прежние документы оставить как исторические источники с указанием canonical successor.
+3. **Свести security stack:** сначала общие backend helpers и тесты; миграции — отдельным review пакетом после проверки конфликтов ID, SQL тела, зависимостей и live applied ledger.
+4. **Свести private media + jobs:** сначала контракты и owner-scoped API; затем lifecycle/outbox; worker и deletion — отдельные вертикали с crash/retry/ownership tests.
+5. **Свести generator foundation:** один provider registry/config/cost contract, затем модальности по одной; не копировать одинаковые адаптеры повторно.
+6. **Свести character/gallery/Mini Cinema:** отдельные UI/API slices поверх выбранных media/generation contracts.
+7. **Финансы и Pixel Work:** держать отдельно от пользовательских creative credits; production admission остаётся disabled до отдельной staging проверки.
+8. **Kati:** сохранить PR #94 и визуальную библиотеку; отдельно довести голосовую цепочку после проверки cleanup, server-side duration, ownership, UI syntax и browser/mic E2E.
+
+### Кандидаты на архивирование как superseded — пока НЕ удалять
+- Соседние checkpoints одного документационного семейства: `docs/generation-jobs-lifecycle-2026-11-29`, `docs/generator-studios-architecture-2026-11-29`, `docs/media-upload-api-contract-2026-11-29`.
+- Старые checkpoints Pixel Work, если их уникальные сведения перенесены в один итоговый register.
+- Старые generation-history API checkpoints после сравнения с выбранным owner-status/history implementation.
+- Старые cleanup-worker checkpoints после проверки, что v2 действительно содержит все исправления v1.
+- Stale diagnostics branch только после подтверждения отсутствия незакрытого PR, ссылки из workflow и уникального файла.
+- Старые широкие generator/character branches не архивировать как «лишние», пока не выделены и не сохранены их уникальные assets, tests и vertical features.
+
+### Блокирующие условия перед любым кодовым merge
+- Проверить точные source/base SHA и получить полный changed-file list; сравнить содержимое одинаковых путей, а не только ahead/behind.
+- Для миграций построить таблицу: filename, content hash, create/alter targets, dependencies, duplicate numeric/timestamp IDs, applied status. Никаких автоматических переименований/копирований SQL.
+- Проверить тесты на общем изолированном base; зелёный CI одного sibling branch не переносится автоматически на другой.
+- Для private media — owner A/B isolation, signature/size checks, ambiguous upload compensation, download cap, deletion lifecycle.
+- Для generation jobs — idempotency, provider_unknown hold, lease fencing, duplicate submit, settlement and recovery.
+- Для Kati — сохранить все утверждённые assets и не считать browser fallback или synthetic tests доказательством реального voice E2E.
+- Любой merge выполняется сначала в отдельную интеграционную/preview ветку; `main`, production Render и canonical Supabase остаются вне этой операции.
+
+### Что уже сделано в этой фазе
+- Сформирована карта семейств и повторяющихся cumulative baselines на основе ранее полученных branch compares.
+- Выделены основные дублирующиеся слои: генераторная основа, media/storage helpers, generation history endpoints, документационные checkpoints и migration drafts.
+- Сохранены отдельные исключения: Kati assets/voice track, Pixel Work synthetic evidence, finance audit evidence и узкие security fixes.
+- Этот раздел — план консолидации и безопасная матрица решений, а не заявление, что кодовые ветки уже слиты. Для фактического слияния нужен file-level review и проверка тестов на выбранном общем base.
