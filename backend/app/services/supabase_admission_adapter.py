@@ -103,6 +103,56 @@ class SupabaseAdmissionReservationAdapter:
         if response not in ("settled", "already_settled"):
             raise AdmissionUnavailable("ai_reservation_settlement_conflict")
 
+    def reserve_credit_hold(self, reservation_id: str, user_id: str,
+                            held_microcredits: int, price_snapshot_id: str) -> None:
+        if (not reservation_id or not user_id or not price_snapshot_id
+                or isinstance(held_microcredits, bool)
+                or not isinstance(held_microcredits, int) or held_microcredits < 1):
+            raise AdmissionUnavailable("invalid_studio_credit_hold")
+        outcome = self._rpc("reserve_studio_credit_hold", {
+            "p_reservation_id": reservation_id,
+            "p_user_id": user_id,
+            "p_held_microcredits": held_microcredits,
+            "p_price_snapshot_id": price_snapshot_id,
+        })
+        if outcome in ("held", "already_held"):
+            return
+        if outcome == "insufficient_funds":
+            raise AdmissionRejected("insufficient_studio_credits")
+        raise AdmissionUnavailable("studio_credit_hold_unavailable")
+
+    def settle_with_credits(self, reservation_id: str, provider: str,
+                            result: AIResult, actual_charge_microcredits: int) -> None:
+        if (not reservation_id or isinstance(actual_charge_microcredits, bool)
+                or not isinstance(actual_charge_microcredits, int)
+                or actual_charge_microcredits < 0):
+            raise AdmissionUnavailable("invalid_studio_credit_settlement")
+        outcome = self._rpc("settle_ai_admission_with_credits", {
+            "p_reservation_id": reservation_id,
+            "p_provider": provider[:64],
+            "p_model": result.actual_model[:160],
+            "p_input_tokens": result.input_tokens,
+            "p_cached_input_tokens": result.cached_input_tokens,
+            "p_output_tokens": result.output_tokens,
+            "p_provider_cost_micro_usd": _micro_usd(result.cost_usd),
+            "p_cost_source": (result.cost_source or "")[:64] or None,
+            "p_actual_charge_microcredits": actual_charge_microcredits,
+        })
+        if outcome not in ("settled", "already_settled"):
+            raise AdmissionUnavailable("studio_credit_settlement_conflict")
+
+    def mark_outcome_with_credits(self, reservation_id: str, status: str,
+                                  failure_code: str) -> None:
+        if status not in {"failed_no_charge", "unknown_outcome"}:
+            raise ValueError("unsupported reservation outcome")
+        outcome = self._rpc("mark_ai_admission_outcome_with_credits", {
+            "p_reservation_id": reservation_id,
+            "p_status": status,
+            "p_failure_code": failure_code[:64],
+        })
+        if outcome not in ("marked", "already_marked"):
+            raise AdmissionUnavailable("studio_credit_outcome_conflict")
+
     def mark_outcome(self, reservation_id: str, status: str, failure_code: str) -> None:
         if status not in {"failed_no_charge", "unknown_outcome"}:
             raise ValueError("unsupported reservation outcome")
