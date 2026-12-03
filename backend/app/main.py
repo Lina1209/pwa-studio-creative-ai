@@ -1,5 +1,6 @@
 from uuid import uuid4
 import hashlib
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone
@@ -256,6 +257,8 @@ async def create_kati_realtime_session(request: Request, user: StudioUser = Depe
 async def activate_kati_realtime_session(session_id: UUID, user: StudioUser = Depends(get_current_user)):
     """Mark the authenticated user's session active after the browser applies the SDP answer."""
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail={"code": "realtime_session_store_unavailable", "message": "Не удалось обновить состояние голосового разговора."})
     headers = {"apikey": settings.supabase_service_role_key, "Accept": "application/json", "Content-Type": "application/json"}
     if settings.supabase_service_role_key.startswith("eyJ"):
         headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
@@ -267,8 +270,8 @@ async def activate_kati_realtime_session(session_id: UUID, user: StudioUser = De
             rows = lookup.json()
             if not rows:
                 raise HTTPException(status_code=404, detail={"code": "realtime_session_not_found", "message": "Голосовой разговор не найден."})
-            if rows[0]["status"] == "closed":
-                raise HTTPException(status_code=409, detail={"code": "realtime_session_already_closed", "message": "Голосовой разговор уже завершён."})
+            if rows[0]["status"] not in {"pending", "active"}:
+                raise HTTPException(status_code=409, detail={"code": "realtime_session_not_activatable", "message": "Голосовой разговор уже завершён или недоступен."})
             if rows[0]["status"] == "pending":
                 updated = await db.patch(
                     base,
@@ -326,7 +329,10 @@ async def close_kati_realtime_session(session_id: UUID, user: StudioUser = Depen
         ) as sideband:
             await sideband.send(json.dumps({"type": "session.close"}))
             confirmed = False
-            async for raw_event in sideband:
+            deadline = asyncio.get_running_loop().time() + 15
+            while asyncio.get_running_loop().time() < deadline:
+                remaining = deadline - asyncio.get_running_loop().time()
+                raw_event = await asyncio.wait_for(sideband.recv(), timeout=remaining)
                 event = json.loads(raw_event)
                 if event.get("type") == "session.closed":
                     confirmed = True
