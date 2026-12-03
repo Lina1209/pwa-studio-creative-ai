@@ -10,6 +10,15 @@ create table if not exists public.ai_admission_reservations (
     status text not null default 'reserved'
         check (status in ('reserved', 'settled', 'failed_no_charge', 'unknown_outcome')),
     created_at timestamptz not null default now(),
+    provider text,
+    model text,
+    input_tokens integer check (input_tokens is null or input_tokens >= 0),
+    cached_input_tokens integer check (cached_input_tokens is null or cached_input_tokens >= 0),
+    output_tokens integer check (output_tokens is null or output_tokens >= 0),
+    provider_cost_micro_usd bigint check (provider_cost_micro_usd is null or provider_cost_micro_usd >= 0),
+    cost_source text,
+    failure_code text,
+    finished_at timestamptz,
     unique (user_id, operation, idempotency_key)
 );
 alter table public.ai_admission_reservations enable row level security;
@@ -63,3 +72,132 @@ end;
 $$;
 revoke all on function public.reserve_ai_admission(uuid, text, text, text, integer) from public, anon, authenticated;
 grant execute on function public.reserve_ai_admission(uuid, text, text, text, integer) to service_role;
+
+
+-- Idempotent measured-usage settlement. Provider cost is actual measured provider spend,
+-- not the customer price/credit amount; customer pricing is a separate immutable ledger.
+create or replace function public.settle_ai_admission(
+    p_reservation_id uuid,
+    p_provider text,
+    p_model text,
+    p_input_tokens integer,
+    p_cached_input_tokens integer,
+    p_output_tokens integer,
+    p_provider_cost_micro_usd bigint,
+    p_cost_source text
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    current_row public.ai_admission_reservations%rowtype;
+begin
+    if p_reservation_id is null
+       or p_provider is null or length(p_provider) not between 1 and 64
+       or p_model is null or length(p_model) not between 1 and 160
+       or (p_input_tokens is not null and p_input_tokens < 0)
+       or (p_cached_input_tokens is not null and p_cached_input_tokens < 0)
+       or (p_output_tokens is not null and p_output_tokens < 0)
+       or (p_input_tokens is null and p_cached_input_tokens is not null)
+       or (p_input_tokens is not null and p_cached_input_tokens > p_input_tokens)
+       or (p_provider_cost_micro_usd is not null and p_provider_cost_micro_usd < 0)
+       or (p_cost_source is not null and length(p_cost_source) > 64) then
+        raise exception 'invalid AI settlement input' using errcode = '22023';
+    end if;
+
+    select * into current_row
+      from public.ai_admission_reservations
+     where id = p_reservation_id
+     for update;
+    if not found then
+        return 'not_found';
+    end if;
+
+    if current_row.status = 'settled'
+       and current_row.provider is not distinct from p_provider
+       and current_row.model is not distinct from p_model
+       and current_row.input_tokens is not distinct from p_input_tokens
+       and current_row.cached_input_tokens is not distinct from p_cached_input_tokens
+       and current_row.output_tokens is not distinct from p_output_tokens
+       and current_row.provider_cost_micro_usd is not distinct from p_provider_cost_micro_usd
+       and current_row.cost_source is not distinct from p_cost_source then
+        return 'already_settled';
+    end if;
+
+    if current_row.status <> 'reserved' then
+        return 'conflict';
+    end if;
+
+    update public.ai_admission_reservations
+       set status = 'settled',
+           provider = p_provider,
+           model = p_model,
+           input_tokens = p_input_tokens,
+           cached_input_tokens = p_cached_input_tokens,
+           output_tokens = p_output_tokens,
+           provider_cost_micro_usd = p_provider_cost_micro_usd,
+           cost_source = p_cost_source,
+           finished_at = now(),
+           failure_code = null
+     where id = p_reservation_id;
+    return 'settled';
+end;
+$$;
+
+-- Unknown provider outcomes are held for reconciliation; they are never auto-refunded.
+create or replace function public.mark_ai_admission_outcome(
+    p_reservation_id uuid,
+    p_status text,
+    p_failure_code text
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    current_status text;
+    current_failure_code text;
+begin
+    if p_reservation_id is null
+       or p_status not in ('failed_no_charge', 'unknown_outcome')
+       or p_failure_code is null or length(p_failure_code) not between 1 and 64 then
+        raise exception 'invalid AI reservation outcome input' using errcode = '22023';
+    end if;
+
+    select status, failure_code into current_status, current_failure_code
+      from public.ai_admission_reservations
+     where id = p_reservation_id
+     for update;
+    if not found then
+        return 'not_found';
+    end if;
+    if current_status = p_status and current_failure_code = p_failure_code then
+        return 'already_marked';
+    end if;
+    if current_status = 'settled' then
+        return 'already_settled';
+    end if;
+    if current_status <> 'reserved' then
+        return 'conflict';
+    end if;
+
+    update public.ai_admission_reservations
+       set status = p_status,
+           failure_code = p_failure_code,
+           finished_at = now()
+     where id = p_reservation_id;
+    return 'marked';
+end;
+$$;
+
+revoke all on function public.settle_ai_admission(uuid, text, text, integer, integer, integer, bigint, text)
+    from public, anon, authenticated;
+revoke all on function public.mark_ai_admission_outcome(uuid, text, text)
+    from public, anon, authenticated;
+grant execute on function public.settle_ai_admission(uuid, text, text, integer, integer, integer, bigint, text)
+    to service_role;
+grant execute on function public.mark_ai_admission_outcome(uuid, text, text)
+    to service_role;
