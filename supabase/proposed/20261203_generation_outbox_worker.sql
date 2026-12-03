@@ -227,7 +227,7 @@ create or replace function public.mark_generation_job_submitting(
 ) returns text
 language plpgsql security definer
 set search_path=pg_catalog,public,pg_temp
-as $
+as $$
 declare v_state text;
 begin
   if p_job_id is null or p_outbox_id is null or p_worker_id is null
@@ -253,7 +253,7 @@ begin
   if v_state='submitting' then return 'already_submitting'; end if;
   return 'stale_lease_or_invalid_state';
 end;
-$;
+$$;
 
 create or replace function public.record_generation_job_submission(
   p_job_id uuid,p_outbox_id uuid,p_worker_id text,p_fencing_token bigint,
@@ -261,7 +261,7 @@ create or replace function public.record_generation_job_submission(
 ) returns text
 language plpgsql security definer
 set search_path=pg_catalog,public,pg_temp
-as $
+as $$
 declare v_existing_id text; v_existing_status text; v_state text;
 begin
   if p_job_id is null or p_outbox_id is null or p_worker_id is null
@@ -299,14 +299,14 @@ begin
   end if;
   return 'stale_lease_or_conflict';
 end;
-$;
+$$;
 
 create or replace function public.fail_generation_before_submit(
   p_job_id uuid,p_outbox_id uuid,p_worker_id text,p_fencing_token bigint
 ) returns text
 language plpgsql security definer
 set search_path=pg_catalog,public,pg_temp
-as $
+as $$
 declare
   v_owner_id uuid;
   v_hold_id uuid;
@@ -344,7 +344,7 @@ begin
     where id=p_outbox_id;
   return 'failed_no_charge';
 end;
-$;
+$$;
 
 revoke all on function public.claim_generation_outbox(text,integer,integer,boolean,text) from public,anon,authenticated;
 revoke all on function public.ack_generation_outbox(uuid,text,bigint) from public,anon,authenticated;
