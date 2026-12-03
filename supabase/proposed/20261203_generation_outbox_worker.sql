@@ -81,8 +81,8 @@ $$;
 
 create or replace function public.retry_generation_outbox(
   p_outbox_id uuid,p_worker_id text,p_fencing_token bigint,
-  p_delay_seconds integer default 30,p_max_attempts integer default 5,
-  p_failure_class text
+  p_failure_class text,
+  p_delay_seconds integer default 30,p_max_attempts integer default 5
 ) returns text
 language plpgsql security definer
 set search_path=pg_catalog,public,pg_temp
@@ -178,7 +178,7 @@ $$;
 
 revoke all on function public.claim_generation_outbox(text,integer,integer,boolean) from public,anon,authenticated;
 revoke all on function public.ack_generation_outbox(uuid,text,bigint) from public,anon,authenticated;
-revoke all on function public.retry_generation_outbox(uuid,text,bigint,integer,integer,text) from public,anon,authenticated;
+revoke all on function public.retry_generation_outbox(uuid,text,bigint,text,integer,integer) from public,anon,authenticated;
 revoke all on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) from public,anon,authenticated;
 grant execute on function public.claim_generation_outbox(text,integer,integer,boolean) to service_role;
 grant execute on function public.ack_generation_outbox(uuid,text,bigint) to service_role;
