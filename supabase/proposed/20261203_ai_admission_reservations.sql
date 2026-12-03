@@ -162,6 +162,7 @@ declare
     current_failure_code text;
 begin
     if p_reservation_id is null
+       or p_status is null
        or p_status not in ('failed_no_charge', 'unknown_outcome')
        or p_failure_code is null or length(p_failure_code) not between 1 and 64 then
         raise exception 'invalid AI reservation outcome input' using errcode = '22023';
