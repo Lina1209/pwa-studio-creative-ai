@@ -221,8 +221,9 @@ END $$;
 -- The next independent task may execute normally and closes only after actual-cost settlement.
 SELECT * FROM pixel_identity_test.start_task_execution(
  :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'exec-worker-d');
-SELECT pixel_identity_test.settle_task(
- :'d_task_id'::uuid,'synthetic-provider','exec-success-usage',60);
+SELECT pixel_identity_test.settle_executed_task(
+ :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'exec-worker-d',
+ 'synthetic-provider','exec-success-usage',60);
 SELECT pixel_identity_test.acknowledge_task(
  :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'exec-worker-d');
 DO $$ BEGIN
