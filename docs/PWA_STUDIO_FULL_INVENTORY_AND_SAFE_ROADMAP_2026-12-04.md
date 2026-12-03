@@ -314,16 +314,16 @@ Read-only review of the repository PR list and selected PR metadata:
 
 | PR | State | Base → head | Scope / finding | Decision |
 |---|---|---|---|---|
-| #24 | Open, draft | generation foundation → main (see branch inventory; verify current refs before action) | 24 files, ~2.6k additions; generation pipeline plus Kati-related changes | Do not merge as-is; split Kati and validate migration/API contracts |
-| #26 | Open, draft | generators foundation → main (see branch inventory; verify current refs before action) | 34 files, ~3.4k additions; shared provider/generator foundation | Review adapter-by-adapter; not a release-ready provider validation |
-| #48 | Open, draft | owner-office work → main (see branch inventory; verify current refs before action) | 3 files, ~1.1k additions; design/spec material | Documentation/spec only; not a deployed owner console |
-| #88 | Open, draft, reported non-mergeable | `integration/canonical-studio-assembly` → `main` | 259 files, ~28.1k additions; very broad integration assembly | Do not merge wholesale; resolve divergence and split into domain slices |
-| #57 | Closed, not merged | `feature/private-media-read-api-2026-11-30` → main | 50 files, ~4.9k additions; private media API proposal | Closed without merge; branch remains candidate only, not mainline implementation |
-| #58 | Open, draft | main → `proposal/generation-jobs-outbox-postgres17-2026-11-30` | 17 files; owner-scoped jobs and transactional outbox proposal | Foundational dependency for #63/#64; review schema and worker contract before implementation |
-| #63 | Open, draft | outbox proposal → owner-status API | 5 files; owner-scoped generation status | Stacked on #58; do not treat as independently mergeable into main |
-| #64 | Open, draft | owner-status API → history API | 5 files; bounded job history | Stacked after #63; merge only as a reviewed sequence |
-| #65 | Open, draft | job-history API → history UI | 4 files; private generation history UI | Depends on #64 and its API contract |
-| #108 | Closed, merged | `audit/supabase-migration-baseline-reconciliation` → `integration/canonical-studio-assembly` | 3 documentation/audit files; baseline reconciliation and read-only catalog/security review | Merged into integration branch only, not main. Use as evidence, not as production migration approval |
+| #24 | Open, draft | main → `feature/unified-generation-foundation` (base SHA `4d27f3a`; head SHA `c3c3a72`) | 24 files, ~2.6k additions; generation pipeline plus Kati-related changes | Do not merge as-is; split Kati and validate migration/API contracts |
+| #26 | Open, draft | `feature/kati-guest-chat-foundation` → `feature/studio-generators-foundation` (base SHA `b77d835`; head SHA `bd608e0`); this PR is stacked on the Kati guest-chat branch, not directly on main | 34 files, ~3.4k additions; shared provider/generator foundation | Review adapter-by-adapter; not a release-ready provider validation |
+| #48 | Open, draft | main → `docs/owner-operations-office` (base SHA `4d27f3a`; head SHA `68f08ae`) | 3 files, ~1.1k additions; design/spec material | Documentation/spec only; not a deployed owner console |
+| #88 | Open, draft, reported non-mergeable | main → `integration/canonical-studio-assembly` (base SHA `4d27f3a`; head SHA `e1a628a`) | 259 files, ~28.1k additions; very broad integration assembly | Do not merge wholesale; resolve divergence and split into domain slices |
+| #57 | Closed, not merged | main → `feature/private-media-read-api-2026-11-30` | 50 files, ~4.9k additions; private media API proposal | Closed without merge; branch remains candidate only, not mainline implementation |
+| #58 | Open, draft | main → `proposal/generation-jobs-outbox-postgres17-2026-11-30` (base SHA `4d27f3a`; head SHA `65de932`) | 17 files; owner-scoped jobs and transactional outbox proposal | Foundational dependency for #63/#64; review schema and worker contract before implementation |
+| #63 | Open, draft | `proposal/generation-jobs-outbox-postgres17-2026-11-30` → `feature/generation-job-owner-status-api-2026-11-30` | 5 files; owner-scoped generation status | Stacked on #58; do not treat as independently mergeable into main |
+| #64 | Open, draft | `feature/generation-job-owner-status-api-2026-11-30` → `feature/generation-job-history-api-2026-11-30` | 5 files; bounded job history | Stacked after #63; merge only as a reviewed sequence |
+| #65 | Open, draft | `feature/generation-job-history-api-2026-11-30` → `feature/generation-history-ui-2026-11-30` | 4 files; private generation history UI | Depends on #64 and its API contract |
+| #108 | Closed, merged | `audit/supabase-migration-baseline-reconciliation` → `integration/canonical-studio-assembly` (merged commit `a662f5e`; not main) | 3 documentation/audit files; baseline reconciliation and read-only catalog/security review | Merged into integration branch only, not main. Use as evidence, not as production migration approval |
 
 PR status is not equivalent to deployment status. Closed-but-unmerged PRs are not incorporated merely because their branches or commits exist. The selected PR metadata did not prove production runtime behavior.
 
