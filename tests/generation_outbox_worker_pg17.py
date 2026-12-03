@@ -33,11 +33,11 @@ def admit(suffix, credits=10):
         f"'{'c'*64}',{credits},500)"
     )
 
-def claim(worker):
+def claim(worker, allow_expired=False):
     rows = psql(
         "select outbox_id::text||'|'||job_id::text||'|'||event_type||'|'||"
         "event_key||'|'||lease_owner||'|'||fencing_token::text||'|'||attempt::text "
-        f"from public.claim_generation_outbox('{worker}',1,30)"
+        f"from public.claim_generation_outbox('{worker}',1,30,{str(allow_expired).lower()})"
     )
     return rows[0] if rows else None
 
@@ -59,7 +59,7 @@ def main():
     first = claims[0].split("|")
     outbox_id, old_worker, old_token = first[0], first[4], int(first[5])
     psql(f"update public.generation_outbox set lease_expires_at=now()-interval '1 second' where id='{outbox_id}'")
-    reclaimed = claim("worker-C")
+    reclaimed = claim("worker-C", allow_expired=True)
     assert reclaimed, "expired lease was not reclaimed"
     current = reclaimed.split("|")
     assert current[0] == outbox_id and int(current[5]) == old_token + 1, (first, current)
@@ -79,13 +79,13 @@ def main():
     second = claims[1].split("|")
     second_id = second[0]
     assert scalar(
-        f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},1,2)"
+        f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},1,2,'pre_submit_transient')"
     ) == "retry_scheduled"
     psql(f"update public.generation_outbox set available_at=now()-interval '1 second' where id='{second_id}'")
     retry_claim = claim("worker-D").split("|")
     assert retry_claim[0] == second_id and int(retry_claim[6]) == 2, retry_claim
     assert scalar(
-        f"select public.retry_generation_outbox('{second_id}','worker-D',{retry_claim[5]},1,2)"
+        f"select public.retry_generation_outbox('{second_id}','worker-D',{retry_claim[5]},1,2,'pre_submit_transient')"
     ) == "dead"
 
     # Ambiguous provider outcome preserves held credits and creates reconciliation only.
