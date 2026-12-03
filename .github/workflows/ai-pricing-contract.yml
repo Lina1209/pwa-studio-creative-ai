@@ -23,4 +23,4 @@ jobs:
         run: python -m pip install -r backend/requirements.txt
       - name: Run isolated pricing contract tests
         working-directory: backend
-        run: python -m unittest tests.test_ai_pricing -v
+        run: python -m unittest discover -s tests -p 'test_ai_pricing.py' -v
