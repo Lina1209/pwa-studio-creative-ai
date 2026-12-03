@@ -90,7 +90,3 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_quota_pg17_fixture.sql
       - name: Verify atomic per-user and studio-wide quota limits
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_quota_pg17_contract.sql
-      - name: Add atomic quota contract fixture
-        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_quota_pg17_fixture.sql
-      - name: Verify atomic per-user and studio-wide quota limits
-        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_quota_pg17_contract.sql
