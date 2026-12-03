@@ -649,3 +649,13 @@ The canonical backend requirements now explicitly include `python-multipart`, re
 - В non-executing plan builder requester identity теперь называется `requested_by_user_id`; это только поле плана, не авторизация и не DB ledger.
 - Обнаружено, что synthetic PG17 RPC полагается на `auth.uid()` при service-role исполнении, а тест подставляет JWT subject вручную. Этого недостаточно для production trust boundary. Следующая задача — явный, проверяемый backend-to-DB identity handoff и тесты против подмены requester ID.
 - Unit/CI для последних двух переименованных файлов ещё не подтверждены; не считать этот небольшой refactor прошедшим CI, пока workflow не запущен и не завершён.
+
+
+### 7.8 Pixel authenticated planning boundary — 2026-12-03
+
+- Added `backend/app/services/pixel_work_admission.py`: the planning boundary requires the backend's verified `StudioUser` principal and a server-owned `PixelWorkServerPolicy`; it derives `requested_by_user_id` only from the verified principal and takes the studio operating account ID only from server policy.
+- Added `backend/tests/test_pixel_work_admission.py`: covers verified-principal identity, rejection of raw client identity, absence of client-overridable requester/account/model/price/approval parameters, disabled Pixel, missing account configuration, and exhausted planning allowance.
+- The module remains planning-only: no FastAPI route, database RPC, persistent quota counter, provider, queue, or external tool is connected. The account ID is a server policy input, not a live account or DB record.
+- The existing `WorkBudget` is still an in-memory prototype allowance. It does **not** implement daily/rolling per-user quotas, global daily/monthly spend caps, per-task monetary hard caps, concurrency limits, approval workflow, or actual-cost settlement. Token estimates remain heuristics, not billing measurements.
+- CI was queried for the latest push commit and returned no workflow runs. Therefore these new tests are **not yet CI-verified**.
+- This work changes only the canonical integration branch; no production service, live database, provider, billing, or worker was touched.
