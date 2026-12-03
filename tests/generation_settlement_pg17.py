@@ -47,7 +47,7 @@ def main():
     psql(f"update public.customer_generation_jobs set provider_job_id='provider-1',provider_status='succeeded',state='collecting' where id='{job}'")
     out="e"*64
     asset="71000000-0000-4000-8000-000000000001"
-    psql(f"insert into public.media_assets(id,owner_id) values ('{asset}','{OWNER}')")
+    psql(f"insert into public.media_assets(id,owner_id,storage_path,metadata) values ('{asset}','{OWNER}','generation-output:{job}:{out}',jsonb_build_object('generation_job_id','{job}','sha256','{out}'))")
     assert settle(job,"succeeded","settlement-success-event-0001",12,350,out,asset)=="captured"
     assert settle(job,"succeeded","settlement-success-event-0001",12,350,out,asset)=="already_settled"
     assert settle(job,"succeeded","settlement-success-event-0001",11,350,out,asset)=="settlement_conflict"
