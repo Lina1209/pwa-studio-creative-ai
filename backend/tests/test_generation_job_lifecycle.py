@@ -70,6 +70,11 @@ class GenerationJobLifecycleTests(unittest.TestCase):
         with self.assertRaises(JobLifecycleError):
             validate_worker_write(lease, None)
 
+    def test_worker_lease_rejects_boolean_or_non_integer_counters(self):
+        for token, attempt in ((True, 1), (1, False), ("2", 1), (1, "3")):
+            with self.assertRaises(JobLifecycleError):
+                WorkerLease("job-1", "worker-a", token, attempt)
+
     def test_exact_settlement_replay_is_idempotent(self):
         record = SettlementRecord("job-1", "settle-1", 1200, "capture")
         self.assertFalse(validate_settlement_replay(record, None))
@@ -82,10 +87,11 @@ class GenerationJobLifecycleTests(unittest.TestCase):
             validate_settlement_replay(changed, original)
 
     def test_invalid_settlement_is_rejected(self):
-        with self.assertRaises(JobLifecycleError):
-            validate_settlement_replay(
-                SettlementRecord("job-1", "settle-1", -1, "capture"), None
-            )
+        for amount in (-1, True, "1200"):
+            with self.assertRaises(JobLifecycleError):
+                validate_settlement_replay(
+                    SettlementRecord("job-1", "settle-1", amount, "capture"), None
+                )
 
 
 if __name__ == "__main__":
