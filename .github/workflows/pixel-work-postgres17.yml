@@ -2,6 +2,9 @@ name: Pixel Work PostgreSQL 17 contract tests
 # Re-run the complete isolated suite for the current compatibility-test head.
 
 on:
+  # Manual dispatch is available for maintainer-triggered verification when
+  # automated commits are created by an integration app/token.
+  workflow_dispatch:
   push:
     branches:
       - "test/pixel-work-postgres17-fixture"
