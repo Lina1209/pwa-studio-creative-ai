@@ -170,10 +170,12 @@ SELECT * FROM pixel_identity_test.start_task_execution(
  :'c_outbox_id'::bigint,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,'exec-worker-c');
 SELECT pixel_identity_test.request_task_cancel(
  (SELECT task_id FROM execution_test_refs WHERE key='running_cancel'));
+SELECT * FROM pixel_identity_test.get_execution_control(
+ :'c_outbox_id'::bigint,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,'exec-worker-c') \gset control_
+UPDATE execution_test_refs SET started=:'control_cancel_requested'::boolean WHERE key='running_cancel_lease';
 DO $$ BEGIN
- IF (SELECT cancel_requested_at IS NULL FROM pixel_identity_test.tasks
-     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) THEN
-  RAISE EXCEPTION 'running cancellation request was not persisted';
+ IF (SELECT started FROM execution_test_refs WHERE key='running_cancel_lease') IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'worker could not observe cooperative cancellation request';
  END IF;
  IF (SELECT execution_state FROM pixel_identity_test.tasks
      WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'executing' THEN
@@ -184,24 +186,36 @@ DO $$ BEGIN
   RAISE EXCEPTION 'running task hold was released before provider outcome';
  END IF;
 END $$;
-
--- A crash after a running cancellation request is still an unknown provider outcome.
-UPDATE pixel_identity_test.task_outbox SET lease_until=now()-interval '1 second'
- WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='running_cancel_lease');
-SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-d',30) \\gset d_
-INSERT INTO execution_test_refs(key,task_id,outbox_id,lease_token,lease_generation,worker)
-VALUES('success_lease',:'d_task_id'::uuid,:'d_outbox_id'::bigint,:'d_lease_token'::uuid,
- :'d_lease_generation'::bigint,'exec-worker-d');
-DO $ BEGIN
+-- A running task cannot use the pre-execution release path, even after cancellation is requested.
+DO $$ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.release_task(
+  (SELECT task_id FROM execution_test_refs WHERE key='running_cancel'),'unsafe_running_release');
+ EXCEPTION WHEN check_violation THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'running task reservation was released through pre-execution path'; END IF;
+END $$;
+-- Provider confirms cancellation after doing partial work: settle actual cost, then acknowledge.
+SELECT pixel_identity_test.settle_cancelled_task(
+ :'c_task_id'::uuid,'synthetic-provider','exec-cancel-usage',40);
+SELECT pixel_identity_test.acknowledge_task(
+ :'c_outbox_id'::bigint,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,'exec-worker-c');
+DO $$ BEGIN
  IF (SELECT execution_state FROM pixel_identity_test.tasks
-     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'provider_unknown' THEN
-  RAISE EXCEPTION 'running cancellation crash was not quarantined';
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'cancelled' THEN
+  RAISE EXCEPTION 'confirmed cooperative cancellation did not reach cancelled terminal state';
  END IF;
  IF (SELECT state FROM pixel_identity_test.reservations
-     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'reconciliation_required' THEN
-  RAISE EXCEPTION 'running cancellation crash released its financial hold';
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'settled' THEN
+  RAISE EXCEPTION 'cancelled execution did not settle actual provider cost';
  END IF;
-END $;
+ IF (SELECT actual_cost_micros FROM pixel_identity_test.provider_usage
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 40 THEN
+  RAISE EXCEPTION 'partial provider cost was not recorded for cancelled task';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.task_outbox
+     WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='running_cancel_lease')) <> 'delivered' THEN
+  RAISE EXCEPTION 'settled cancellation was not acknowledged';
+ END IF;
+END $$;
 
 -- The next independent task may execute normally and closes only after actual-cost settlement.
 SELECT * FROM pixel_identity_test.start_task_execution(
