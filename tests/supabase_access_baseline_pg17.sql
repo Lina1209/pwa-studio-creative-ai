@@ -144,6 +144,10 @@ BEGIN
   IF has_table_privilege(current_user,'public.ai_usage','SELECT') THEN
     RAISE EXCEPTION 'authenticated must not have ai_usage SELECT grant';
   END IF;
+  IF has_table_privilege(current_user,'public.profiles','UPDATE')
+     OR has_column_privilege(current_user,'public.profiles','role','UPDATE') THEN
+    RAISE EXCEPTION 'authenticated must not be able to update profile role';
+  END IF;
   IF has_table_privilege(current_user,'public.admin_audit_log','SELECT')
      OR has_table_privilege(current_user,'public.kati_realtime_voice_usage','SELECT')
      OR has_table_privilege(current_user,'public.user_suspensions','SELECT') THEN
@@ -156,6 +160,13 @@ BEGIN
   SELECT count(*) INTO n FROM public.projects;
   IF n <> 1 THEN RAISE EXCEPTION 'creator must see exactly one own project, got %', n; END IF;
   IF public.is_admin() THEN RAISE EXCEPTION 'creator must not pass admin check'; END IF;
+  BEGIN
+    UPDATE public.profiles SET role='admin'
+    WHERE id='22222222-2222-4222-8222-222222222222';
+    RAISE EXCEPTION 'creator self-promotion unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
   SELECT count(*) INTO n FROM storage.objects;
   IF n <> 1 THEN RAISE EXCEPTION 'creator must see only own studio-media object, got %', n; END IF;
   RESET ROLE;
