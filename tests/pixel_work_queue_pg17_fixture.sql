@@ -28,20 +28,21 @@ BEGIN
   IF current_setting('request.jwt.claim.role', true) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
   END IF;
-  -- Lock the studio budget account first; this serializes queue-depth checks with admissions.
-  PERFORM 1 FROM pixel_identity_test.studio_budget_accounts
-   WHERE budget_account_id=p_budget_account_id FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'studio Pixel account missing' USING ERRCODE='P0001'; END IF;
-  SELECT queue_depth_cap INTO v_queue_cap FROM pixel_identity_test.quota_policy WHERE singleton=true;
-  IF v_queue_cap IS NULL THEN RAISE EXCEPTION 'queue-depth policy missing' USING ERRCODE='P0001'; END IF;
-  SELECT count(*) INTO v_queue_depth FROM pixel_identity_test.task_outbox
-   WHERE state IN ('pending','leased');
-  IF v_queue_depth >= v_queue_cap THEN RAISE EXCEPTION 'Pixel queue depth cap reached' USING ERRCODE='P0001'; END IF;
-
+  -- The nested admission locks the studio account. A new task is rolled back
+  -- below if queue depth is full; an idempotent retry of an existing task
+  -- remains valid even when the queue has since filled.
   v_task_id := pixel_identity_test.admit_task_with_quotas(
     p_verified_requester_id, p_budget_account_id, p_task_kind,
     p_idempotency_key, p_request_fingerprint
   );
+  SELECT queue_depth_cap INTO v_queue_cap FROM pixel_identity_test.quota_policy WHERE singleton=true;
+  IF v_queue_cap IS NULL THEN RAISE EXCEPTION 'queue-depth policy missing' USING ERRCODE='P0001'; END IF;
+  SELECT count(*) INTO v_queue_depth FROM pixel_identity_test.task_outbox
+   WHERE state IN ('pending','leased');
+  IF NOT EXISTS (SELECT 1 FROM pixel_identity_test.task_outbox WHERE task_id=v_task_id)
+     AND v_queue_depth >= v_queue_cap THEN
+    RAISE EXCEPTION 'Pixel queue depth cap reached' USING ERRCODE='P0001';
+  END IF;
   SELECT * INTO v_task FROM pixel_identity_test.tasks WHERE task_id=v_task_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'admitted task not found' USING ERRCODE='P0002'; END IF;
   INSERT INTO pixel_identity_test.reservations(task_id,budget_account_id,reserved_micros,state)
