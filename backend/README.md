@@ -42,6 +42,17 @@ cp .env.example .env
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+## Backend tests
+
+Install development dependencies and run the isolated API tests from the backend directory:
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+The Kati Realtime tests use mocked quota-store and provider responses. They do not call Supabase or OpenAI and do not require API keys.
+
 ## AI configuration
 
 Set `AI_PROVIDER`, `AI_MODEL` and the matching provider secret in the host's environment settings. Supported initial providers: `openai`, `deepseek`, `anthropic` and `ollama`. Never expose provider keys in frontend code or health responses.
