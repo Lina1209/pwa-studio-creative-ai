@@ -36,7 +36,7 @@ class PrivateMediaFrontendContractTests(unittest.TestCase):
     def test_account_switch_invalidates_old_media_requests_and_previews(self):
         self.assertIn("window.PWAStudioResetMediaLibrary", self.js)
         self.assertIn("mediaListAbortController?.abort()", self.js)
-        self.assertIn("mediaListRequestId !==", self.js)
+        self.assertIn("requestId !== mediaListRequestId", self.js)
         self.assertIn("URL.revokeObjectURL", self.js)
 
     def test_mini_cinema_persists_asset_references_for_drafts_and_completed_stages(self):
