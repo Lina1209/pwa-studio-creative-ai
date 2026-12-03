@@ -6,6 +6,17 @@
 alter table public.generation_outbox
   add column if not exists available_at timestamptz not null default now();
 
+alter table public.customer_generation_jobs
+  add column if not exists provider_job_id text,
+  add column if not exists provider_status text;
+alter table public.customer_generation_jobs
+  drop constraint if exists customer_generation_jobs_provider_status_check;
+alter table public.customer_generation_jobs
+  add constraint customer_generation_jobs_provider_status_check
+  check (provider_status is null or provider_status in (
+    'accepted','running','succeeded','failed','cancelled','unknown'
+  ));
+
 alter table public.generation_outbox
   drop constraint if exists generation_outbox_event_type_check;
 alter table public.generation_outbox
@@ -210,11 +221,129 @@ begin
 end;
 $$;
 
+
+create or replace function public.mark_generation_job_submitting(
+  p_job_id uuid,p_outbox_id uuid,p_worker_id text,p_fencing_token bigint
+) returns text
+language plpgsql security definer
+set search_path=pg_catalog,public,pg_temp
+as $
+declare v_state text;
+begin
+  if p_job_id is null or p_outbox_id is null or p_worker_id is null
+    or p_fencing_token is null or p_fencing_token<1 then
+    raise exception 'invalid submitting transition' using errcode='22023';
+  end if;
+  update public.customer_generation_jobs j
+  set state='submitting',updated_at=now()
+  from public.generation_outbox o
+  where j.id=p_job_id and j.state='queued'
+    and o.id=p_outbox_id and o.job_id=j.id and o.event_type='generation.submit'
+    and o.state='leased' and o.lease_owner=p_worker_id
+    and o.fencing_token=p_fencing_token;
+  if found then return 'submitting'; end if;
+  select state into v_state from public.customer_generation_jobs where id=p_job_id;
+  if v_state='submitting' then return 'already_submitting'; end if;
+  return 'stale_lease_or_invalid_state';
+end;
+$;
+
+create or replace function public.record_generation_job_submission(
+  p_job_id uuid,p_outbox_id uuid,p_worker_id text,p_fencing_token bigint,
+  p_provider_job_id text,p_provider_status text
+) returns text
+language plpgsql security definer
+set search_path=pg_catalog,public,pg_temp
+as $
+declare v_existing_id text; v_existing_status text; v_state text;
+begin
+  if p_job_id is null or p_outbox_id is null or p_worker_id is null
+    or p_fencing_token is null or p_fencing_token<1
+    or p_provider_job_id is null or length(btrim(p_provider_job_id)) not between 1 and 256
+    or p_provider_status is null or p_provider_status not in
+      ('accepted','running','succeeded','failed','cancelled','unknown') then
+    raise exception 'invalid provider submission record' using errcode='22023';
+  end if;
+  if p_provider_status='unknown' then
+    raise exception 'unknown provider status must be reconciled, not recorded as accepted';
+  end if;
+  update public.customer_generation_jobs j
+  set provider_job_id=p_provider_job_id,provider_status=p_provider_status,
+      state='submitted',updated_at=now()
+  from public.generation_outbox o
+  where j.id=p_job_id and j.state='submitting' and j.provider_job_id is null
+    and o.id=p_outbox_id and o.job_id=j.id and o.event_type='generation.submit'
+    and o.state='leased' and o.lease_owner=p_worker_id
+    and o.fencing_token=p_fencing_token;
+  if found then return 'recorded'; end if;
+
+  select provider_job_id,provider_status,state
+    into v_existing_id,v_existing_status,v_state
+  from public.customer_generation_jobs where id=p_job_id;
+  if v_state='submitted' and v_existing_id=p_provider_job_id
+    and v_existing_status=p_provider_status then
+    return 'already_recorded';
+  end if;
+  return 'stale_lease_or_conflict';
+end;
+$;
+
+create or replace function public.fail_generation_before_submit(
+  p_job_id uuid,p_outbox_id uuid,p_worker_id text,p_fencing_token bigint
+) returns text
+language plpgsql security definer
+set search_path=pg_catalog,public,pg_temp
+as $
+declare
+  v_owner_id uuid;
+  v_hold_id uuid;
+  v_release_result text;
+  v_state text;
+begin
+  if p_job_id is null or p_outbox_id is null or p_worker_id is null
+    or p_fencing_token is null or p_fencing_token<1 then
+    raise exception 'invalid pre-submit failure transition' using errcode='22023';
+  end if;
+  perform 1 from public.generation_outbox
+  where id=p_outbox_id and job_id=p_job_id and event_type='generation.submit'
+    and state='leased' and lease_owner=p_worker_id and fencing_token=p_fencing_token
+  for update;
+  if not found then return 'stale_lease'; end if;
+
+  select owner_id into v_owner_id from public.customer_generation_jobs where id=p_job_id;
+  if v_owner_id is null then raise exception 'generation job is missing'; end if;
+  perform 1 from public.customer_wallet_accounts where owner_id=v_owner_id for update;
+  select state into v_state from public.customer_generation_jobs
+    where id=p_job_id and state='queued' and provider_job_id is null for update;
+  if not found then raise exception 'job is not in pre-submit state'; end if;
+  select id into v_hold_id from public.customer_wallet_holds
+    where generation_job_id=p_job_id and state='held' and outcome_status='pending';
+  if v_hold_id is null then raise exception 'pre-submit wallet hold is missing'; end if;
+
+  v_release_result:=public.release_customer_wallet_hold(v_hold_id,'preflight_failed');
+  if v_release_result not in ('released','already_released') then
+    raise exception 'pre-submit wallet hold could not be released';
+  end if;
+  update public.customer_generation_jobs set state='failed',updated_at=now()
+    where id=p_job_id and state='queued';
+  update public.generation_outbox
+    set state='dead',lease_owner=null,lease_expires_at=null,updated_at=now()
+    where id=p_outbox_id;
+  return 'failed_no_charge';
+end;
+$;
+
 revoke all on function public.claim_generation_outbox(text,integer,integer,boolean,text) from public,anon,authenticated;
 revoke all on function public.ack_generation_outbox(uuid,text,bigint) from public,anon,authenticated;
 revoke all on function public.retry_generation_outbox(uuid,text,bigint,text,integer,integer) from public,anon,authenticated;
 revoke all on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) from public,anon,authenticated;
+revoke all on function public.mark_generation_job_submitting(uuid,uuid,text,bigint) from public,anon,authenticated;
+revoke all on function public.record_generation_job_submission(uuid,uuid,text,bigint,text,text) from public,anon,authenticated;
+revoke all on function public.fail_generation_before_submit(uuid,uuid,text,bigint) from public,anon,authenticated;
 grant execute on function public.claim_generation_outbox(text,integer,integer,boolean,text) to service_role;
 grant execute on function public.ack_generation_outbox(uuid,text,bigint) to service_role;
 grant execute on function public.retry_generation_outbox(uuid,text,bigint,text,integer,integer) to service_role;
 grant execute on function public.mark_generation_outbox_unknown(uuid,text,bigint,uuid,text) to service_role;
+grant execute on function public.mark_generation_job_submitting(uuid,uuid,text,bigint) to service_role;
+grant execute on function public.record_generation_job_submission(uuid,uuid,text,bigint,text,text) to service_role;
+grant execute on function public.fail_generation_before_submit(uuid,uuid,text,bigint) to service_role;
