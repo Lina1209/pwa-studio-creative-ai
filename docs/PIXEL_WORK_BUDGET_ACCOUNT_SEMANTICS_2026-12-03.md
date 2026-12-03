@@ -1,0 +1,101 @@
+# Pixel Work — budget account semantics and trusted requester handoff
+
+Status: architecture decision for the next implementation slice. This document does not create a ledger, migration, API, worker, or provider integration.
+
+## Decision
+
+Use one **studio-wide operating budget account** for Pixel Work, funded and controlled by the studio owner. Do not create one Pixel operating wallet per end user.
+
+Every task must separately record:
+- `requested_by_user_id`: the authenticated studio user who asked Pixel to do the work;
+- `budget_account_id`: the studio-owned Pixel operating account that reserves/captures provider cost;
+- `agent_key`: always `pixel_work`;
+- `task_id`, idempotency key, request fingerprint, approval reference, and cost/usage evidence.
+
+The account is not the user's creative-credit wallet and not Kati's model/voice budget. Pixel cannot transfer between these accounts or initiate top-ups.
+
+## Why this model
+
+Pixel is a shared studio capability. Its provider costs are studio operating expenses, not charges against the user's image/video generation credits. A per-user account model would incorrectly imply that every creator must fund a separate Pixel wallet and would blur customer credits with platform operating costs.
+
+The studio-wide account still needs abuse controls:
+- per-task hard cap;
+- per-user daily and rolling-period task/cost caps;
+- global daily/monthly studio spend caps;
+- concurrency and queue-depth caps;
+- allowlisted task classes and tool capabilities;
+- owner-configured budget enable/disable switch;
+- explicit user confirmation for a task above the configured approval threshold;
+- owner approval for any top-up or change to global budget limits.
+
+A user-specific quota is a policy limit, not a separate money balance.
+
+## Trusted identity handoff
+
+The current synthetic SQL fixture derives `owner_id` from `auth.uid()` inside a `SECURITY DEFINER` function and grants execution only to `service_role`. The test manually sets `request.jwt.claim.sub` while assuming the service role. That proves transaction logic in the fixture, but it does **not** prove that a real service-role request will carry a trustworthy end-user subject.
+
+Do not ship this pattern unchanged.
+
+The backend must:
+1. Verify the caller's Supabase JWT using the existing auth dependency.
+2. Derive the requester UUID from verified claims only; ignore/reject a client-supplied user ID.
+3. Apply role, account status, task policy, per-user quotas, and approval checks.
+4. Call a narrowly scoped service-only admission RPC with the verified requester ID and fixed studio Pixel account ID.
+5. Keep service-role credentials server-side; never expose them to the browser.
+6. Ensure the RPC cannot be invoked by `anon` or `authenticated`, and ensure only the trusted backend path can supply requester identity. Treat the service-role boundary as privileged; it is not a substitute for JWT verification in the API.
+7. Persist both requester and budget account identity on every task, reservation, ledger event, and audit record.
+
+Before implementation, choose one of these trusted handoff mechanisms and test it explicitly:
+- a dedicated backend-only database connection/role with a narrow stored procedure and a server-verified identity parameter; or
+- a carefully verified Supabase request context that preserves the end-user JWT while enforcing the service-only operation separately.
+
+Do not infer the correct mechanism from synthetic PG17 tests. Verify actual Supabase/PostgREST semantics in an isolated staging project before proposing any live migration. The user's canonical project is the only approved project for later staging decisions; never use the mirror project.
+
+## Atomic admission invariants
+
+A single database transaction must:
+1. lock the studio Pixel budget account;
+2. validate account enabled state, global available amount, per-task cap, per-user quota, and idempotency;
+3. reserve the server-calculated amount (never a client-provided price);
+4. create the task with requester and budget-account IDs;
+5. create one active reservation;
+6. append one immutable reserve ledger entry;
+7. enqueue one outbox event;
+8. commit all records together or roll everything back.
+
+Idempotency must be scoped to the requester and task namespace, with a stable request fingerprint. Reusing the same key with a different fingerprint must fail without any additional writes.
+
+## Cost model and settlement
+
+Keep three distinct measures:
+- reserved estimate: temporary hold before execution;
+- actual provider cost: provider-reported usage and rate-card calculation, with evidence and timestamp;
+- internal allocation/reporting: studio operating expense attributed to task/requester for analytics only.
+
+Never call an estimate actual cost. If the provider does not return reliable usage/cost, mark it unknown and follow a conservative reconciliation policy; do not silently capture an invented amount. Release unused reservation or settle the verified actual amount idempotently. Ledger entries are append-only; corrections use compensating entries.
+
+## Required tests before runtime
+
+- user A cannot submit a task as user B;
+- client-supplied requester ID, budget account ID, price, model, or approval flag is ignored/rejected;
+- only the studio Pixel account is used;
+- user quota exhaustion rejects before reservation/provider call;
+- studio budget disabled/exhausted rejects new tasks while Kati chat remains available;
+- concurrent admission cannot overspend global or per-user limits;
+- idempotent retry creates no duplicate reservation, ledger, or outbox event;
+- outbox insertion failure rolls back the entire admission;
+- task owner can read only their task; financial ledger remains service/owner-only;
+- a service-role RPC without a verified backend identity handoff is rejected;
+- no production/provider action occurs in the test suite.
+
+## Implementation order
+
+1. Amend the Pixel PG17 fixture to distinguish requester from studio budget account.
+2. Add tests for trusted identity handoff, global cap, per-user quota, concurrency and rollback.
+3. Implement backend auth/policy service and no-provider task API.
+4. Only after staging verification, prepare a proposed migration and a separate review.
+5. Add a worker/provider adapter only after explicit budget approval, pricing/usage verification, cancellation and recovery tests.
+
+## Explicit non-goals
+
+This decision does not authorize production DDL/DML, enabling Pixel, provider calls, automatic top-ups, customer billing, Kati budget changes, GitHub write actions, deployment, or data deletion.
