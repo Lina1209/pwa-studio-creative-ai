@@ -366,3 +366,16 @@ The main branch also contains `supabase/proposed/20261203_generation_reconciliat
 - **Gate F — Owner/finance:** keep #48 as design input; do not enable wallet/credit writes until schema, admission, settlement, and audit invariants are proven.
 - **Kati voice/realtime remains postponed**, per current scope.
 
+
+
+### 11.5 Corrections from the fresh live-catalog evidence
+
+The integration-branch catalog report contains an important correction to an earlier AI-usage schema note:
+
+- The fresh 2026-12-03 live catalog snapshot reports `public.ai_usage.provider` and `public.ai_usage.model` as **NOT NULL**, matching `0003_ai_usage_metering.sql`.
+- An earlier PR #106 note that described those fields as nullable is superseded and must not be used as the migration basis.
+- The live `ai_usage` table did not contain `cached_input_tokens` in that snapshot. The nullable field remains a proposal only; NULL must retain the meaning “unknown” if later approved.
+- The same report records 19 public tables with RLS enabled, 151 public columns, 200 constraints, 48 indexes, 19 policies, 3 table triggers, and 6 routines at the time of its read-only capture.
+- Both `studio-media` and `studio-exports` were reported private. User-scoped object policies applied only to `studio-media`; `studio-exports` remained server-only. The old `0002_storage_and_moderation.sql` conflicts with this boundary and is unsafe to replay.
+- The catalog/security reports are documentation merged into the integration branch by PR #108. They are not a new live query performed in this audit turn; live facts should be re-captured before any schema change.
+
