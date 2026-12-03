@@ -71,9 +71,13 @@ begin
     end if;
     if not exists (
       select 1 from public.media_assets
-      where id=p_media_asset_id and owner_id=p_owner_id
+      where id=p_media_asset_id
+        and owner_id=p_owner_id
+        and storage_path='generation-output:'||p_job_id::text||':'||p_output_sha256
+        and metadata->>'generation_job_id'=p_job_id::text
+        and metadata->>'sha256'=p_output_sha256
     ) then
-      raise exception 'media asset is not durably recorded for this owner' using errcode='22023';
+      raise exception 'media asset does not match this owner, job and validated output' using errcode='22023';
     end if;
   elsif p_actual_customer_credits<>0 or p_provider_cost_micro_usd<>0
     or p_output_sha256 is not null or p_media_asset_id is not null then
