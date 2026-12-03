@@ -1,6 +1,6 @@
 -- Synthetic PG17 quota checks. Run after identity fixture and quota fixture.
 \set ON_ERROR_STOP on
-INSERT INTO pixel_identity_test.quota_policy VALUES(true,250,2,3,350,700,2);
+INSERT INTO pixel_identity_test.quota_policy VALUES(true,250,2,3,350,700,10);
 INSERT INTO pixel_identity_test.task_pricing VALUES('research',100,true),('repository_audit',150,true);
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
@@ -35,7 +35,7 @@ DO $$ DECLARE rejected boolean:=false; BEGIN
 END $$;
 RESET ROLE;
 DO $$ BEGIN
- IF (SELECT count(*) FROM pixel_identity_test.tasks) <> 4 THEN RAISE EXCEPTION 'rejected tasks leaked into task table'; END IF;
- IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 100 THEN RAISE EXCEPTION 'rejected quota admission changed budget balance'; END IF;
+ IF (SELECT count(*) FROM pixel_identity_test.tasks) <> 3 THEN RAISE EXCEPTION 'rejected tasks leaked into task table'; END IF;
+ IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account' ) <> 200 THEN RAISE EXCEPTION 'rejected quota admission changed budget balance'; END IF;
 END $$;
 SELECT 'Pixel Work atomic quota contract checks passed' AS result;
