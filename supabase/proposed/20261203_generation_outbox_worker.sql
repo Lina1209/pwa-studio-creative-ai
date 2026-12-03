@@ -38,8 +38,8 @@ begin
     where (o.state='pending' and o.available_at<=now())
        or (p_allow_expired_reclaim and o.state='leased' and o.lease_expires_at<=now())
     order by case when o.state='pending' then o.available_at else o.lease_expires_at end,o.created_at,o.id
-    for update skip locked
     limit p_limit
+    for update skip locked
   ), claimed as (
     update public.generation_outbox o
     set state='leased',
