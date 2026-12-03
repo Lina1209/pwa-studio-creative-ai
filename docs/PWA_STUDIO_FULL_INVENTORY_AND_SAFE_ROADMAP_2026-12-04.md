@@ -451,3 +451,8 @@ The four RLS-enabled/no-policy tables remain consistent with the service-managed
 **Not yet proven:** actual user-to-user isolation over authenticated API calls, signup trigger behavior under real Auth flows, upload/download/delete round trips with two users, server export authorization, and complete media ownership cleanup. These require controlled test identities and non-production test data.
 
 No DDL, DML, grants, policies, Auth settings, Storage settings, migration history, secrets, or deployments were changed. All SQL issued in this stage was read-only SELECT/catalog inspection.
+
+
+### 12.7 Supabase development branch availability
+
+The linked project currently lists one Supabase development branch named `main` with a preview project marked `ACTIVE_HEALTHY`, `with_data=false`, and status `FUNCTIONS_DEPLOYED`. This is a possible place to investigate a disposable test workflow, but it is not assumed to be a safe test target until its purpose, billing/branch behavior, and isolation from production are confirmed. No branch was created, reset, rebased, merged, or modified during this audit.
