@@ -526,3 +526,12 @@ After merging PRs #91–#95 and enabling push checks on the canonical branch, th
 - Backend compileall and full backend unit suite — success (two event runs).
 
 This is the first combined CI checkpoint for the assembled canonical branch. It validates the current repository code and synthetic fixtures together; it does not prove live production JWT, Storage HTTP roundtrip, provider generation/TTS, or production deployment acceptance.
+
+
+### Private media backend vertical — PR #96 integrated
+
+PR #96 was squash-merged into the canonical integration branch at `ad396753c8b2fe2134d1af4bfb899724f16c43a9`.
+
+Included: owner-scoped media list/detail/download routes, backend-proxied upload, private Storage path checks, 50 MiB file limit, bounded multipart middleware, metadata redaction, deletion-visibility filtering, and reuse of the canonical Supabase REST header helper. Focused CI run #47063514807 passed on exact head `a5b674ab9414e582e166e1a7c385954415d898ce` (30 focused tests; all passed).
+
+PR #57 remains a draft source for its frontend Media Library changes and deletion lifecycle work. Its large UI diff was not copied wholesale because it predates newer canonical UI changes. No live Supabase/Storage roundtrip was performed; this backend slice remains subject to the staging and abuse-control gates in `docs/PRIVATE_MEDIA_CANONICAL_BACKEND_SLICE_2026-12-03.md`.
