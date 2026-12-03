@@ -417,3 +417,11 @@
 - Три файла отсутствуют в canonical и могут быть кандидатами на перенос после отдельной проверки: `backend/app/services/supabase_rest.py`, `backend/tests/test_supabase_rest.py`, `.github/workflows/backend-unit-tests.yml`.
 - Следующий безопасный шаг — ручной минимальный diff: перенести общий helper и тесты, затем точечно подключить helper к актуальным версиям пяти сервисов, сохраняя существующую бизнес-логику; повторно прогнать backend unit tests и Kati checks.
 - Никакие PR не объединялись; Supabase, Render, production и secrets не изменялись.
+
+## Supabase migration reconciliation — 2026-12-03
+
+Read-only review of all 12 SQL migration files and the target project's live catalog is documented in [MIGRATION_RECONCILIATION_READONLY_2026-12-03.md](MIGRATION_RECONCILIATION_READONLY_2026-12-03.md).
+
+Key decision: **migration execution remains blocked**. The migration listing is empty and no migration-history relation was found, but the live database contains 19 populated/RLS-enabled public tables and several objects not explained by the 12 files. Migration 0001 creates obsolete `studio_*` tables; the two 0005 files collide; 0002 and 0005 have conflicting Storage bucket/policy settings. Live `studio-exports` has no direct user policies, which must not be widened accidentally.
+
+Next: obtain a schema-only catalog snapshot, trace provenance of the extra live objects, build statement-to-catalog equivalence matrix, then design and test a baseline on a disposable project. No SQL, DDL, DML, migration repair, or production setting was changed.
