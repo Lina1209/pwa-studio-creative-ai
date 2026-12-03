@@ -107,7 +107,7 @@ BEGIN
  RETURN NEW;
 END; $$;
 CREATE TRIGGER pixel_ledger_failure_injection
-BEFORE INSERT ON pixel_identity_test.task_outbox
+BEFORE INSERT ON pixel_identity_test.budget_ledger
 FOR EACH ROW EXECUTE FUNCTION pixel_identity_test.fail_settlement_ledger_insert();
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
@@ -119,7 +119,7 @@ DO $$ DECLARE rejected boolean:=false; BEGIN
  IF NOT rejected THEN RAISE EXCEPTION 'injected ledger failure did not abort settlement'; END IF;
 END $$;
 RESET ROLE;
-DROP TRIGGER pixel_ledger_failure_injection ON pixel_identity_test.task_outbox;
+DROP TRIGGER pixel_ledger_failure_injection ON pixel_identity_test.budget_ledger;
 DROP FUNCTION pixel_identity_test.fail_settlement_ledger_insert();
 DO $$ BEGIN
  IF EXISTS (SELECT 1 FROM pixel_identity_test.provider_usage
