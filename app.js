@@ -1203,6 +1203,11 @@ const movieHistoryStyle = document.createElement("style");
       assistantRealtimeSessionId = response.headers.get("X-Kati-Session-Id");
       if (!assistantRealtimeSessionId || !answerSdp.trim()) throw new Error("Сервер не вернул подтверждение голосовой сессии.");
       await assistantRealtimePeer.setRemoteDescription({ type: "answer", sdp: answerSdp });
+      const activeResponse = await fetch(base + "/api/voice/realtime-session/" + encodeURIComponent(assistantRealtimeSessionId) + "/active", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + authSession.access_token, "Content-Type": "application/json" }
+      });
+      if (!activeResponse.ok) throw new Error("Не удалось подтвердить запуск голосовой сессии.");
       assistantRealtimeButton.textContent = "⏹ Завершить разговор";
       assistantRealtimeButton.setAttribute("aria-pressed", "true");
       setAssistantVoiceStatus("Кати слушает. Можно говорить по-русски.");
