@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - test/admin-route-authorization-contract
+      - integration/canonical-studio-assembly
   workflow_dispatch:
 
 permissions:
