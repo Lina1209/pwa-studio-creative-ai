@@ -1784,6 +1784,77 @@ const movieHistoryStyle = document.createElement("style");
       titlesWrap.append(showTitlesControl,titlesLabel);
       form.append(titlesWrap);
     }
+    // Attach existing private library assets to this stage by ID; files are never copied.
+    const mediaBox=document.createElement("section");
+    mediaBox.className="movie-stage-media";
+    mediaBox.style.cssText="display:grid;gap:10px;padding:15px;border:1px solid rgba(166,154,187,.28);border-radius:14px;background:rgba(17,16,32,.62);";
+    const mediaHeading=document.createElement("strong"); mediaHeading.textContent="Материалы из личной медиатеки";
+    const mediaHelp=document.createElement("p"); mediaHelp.textContent=stage.key==="characters"?"Выберите изображения для визуальных референсов персонажей.":stage.key==="voices"?"Добавьте аудио для голосов, музыки и звуков сцен.":stage.key==="edit"?"Подберите видео, изображения и аудио для будущего монтажа.":"Добавьте изображения-референсы для сценария и раскадровки.";
+    mediaHelp.style.cssText="margin:0;font-size:13px;opacity:.8;";
+    const mediaSelect=document.createElement("select"); mediaSelect.style.cssText="width:100%;min-height:44px;padding:10px;border-radius:9px;";
+    const mediaAdd=document.createElement("button"); mediaAdd.type="button"; mediaAdd.className="secondary-button"; mediaAdd.textContent="＋ Добавить выбранный файл";
+    const mediaRefreshStage=document.createElement("button");mediaRefreshStage.type="button";mediaRefreshStage.className="secondary-button";mediaRefreshStage.textContent="↻ Обновить медиатеку";
+    mediaRefreshStage.addEventListener("click",async()=>{
+      if(!authSession?.user){mediaStatus("Войдите в аккаунт, чтобы обновить личную медиатеку.");return;}
+      mediaRefreshStage.disabled=true;mediaRefreshStage.textContent="Обновляем…";
+      try{const refreshed=await loadMediaLibrary();if(refreshed){fillMediaChoices();mediaStatus("Список материалов обновлён.");}else mediaStatus("Не удалось обновить список. Проверьте подключение или повторите попытку.");}
+      catch(error){mediaStatus("Не удалось обновить медиатеку: "+error.message);}
+      finally{mediaRefreshStage.disabled=false;mediaRefreshStage.textContent="↻ Обновить медиатеку";}
+    });
+    const mediaList=document.createElement("div"); mediaList.style.cssText="display:grid;gap:7px;";
+    const allowed=stage.key==="characters"?["image"]:stage.key==="voices"?["audio"]:stage.key==="edit"?["image","video","audio"]:["image"];
+    const assigned=()=>{const map=project.mediaAssignments&&typeof project.mediaAssignments==="object"?project.mediaAssignments:{};return Array.isArray(map[stage.key])?map[stage.key]:[];};
+    const renderAssigned=()=>{
+      mediaList.replaceChildren();
+      const ids=assigned();
+      if(!ids.length){const empty=document.createElement("small");empty.textContent="Пока ничего не прикреплено.";mediaList.append(empty);return;}
+      ids.forEach(id=>{
+        const item=mediaItems.find(entry=>entry.id===id)||project.mediaAssetSnapshots?.[id]||null;
+        const row=document.createElement("div");row.style.cssText="display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(157,121,235,.12);";
+        const name=document.createElement("span");name.textContent=item?.file_name||("Файл "+id.slice(0,8));name.style.cssText="min-width:0;overflow-wrap:anywhere;font-size:13px;";
+        const preview=document.createElement("button");preview.type="button";preview.className="secondary-button";preview.textContent="Проверить / открыть";preview.title="Проверить, доступен ли файл в вашем аккаунте, и открыть предпросмотр";
+        preview.addEventListener("click",async()=>{
+          const version=authContextVersion,userId=authSession?.user?.id;
+          preview.disabled=true;preview.textContent="Проверяем…";
+          try{
+            let currentItem=mediaItems.find(entry=>entry.id===id)||null;
+            if(!currentItem){
+              if(!userId)throw new Error("Войдите в тот аккаунт, где был добавлен файл.");
+              const response=await mediaApiRequest("/api/media/"+encodeURIComponent(id),{method:"GET"});
+              currentItem=await response.json();
+              if(version!==authContextVersion||authSession?.user?.id!==userId)return;
+              mediaItems=[currentItem,...mediaItems.filter(entry=>entry.id!==currentItem.id)];
+            }
+            if(!["image","video","audio"].includes(mediaCategory(currentItem)))throw new Error("Этот формат нельзя просмотреть здесь.");
+            name.textContent=currentItem.file_name||name.textContent;
+            previewMediaAsset(currentItem,row,preview);
+          }catch(error){
+            if(version===authContextVersion){preview.textContent="Недоступен";name.textContent=(name.textContent||"Файл")+" · "+error.message;mediaStatus("Прикреплённый файл не найден или недоступен. Связь сохранена — можно убрать её вручную.");}
+          }finally{if(version===authContextVersion)preview.disabled=false;}
+        });
+        const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Убрать";remove.addEventListener("click",()=>{const next=assigned().filter(value=>value!==id);project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:next};renderAssigned();});
+        row.append(name,preview,remove);mediaList.append(row);
+      });
+    };
+    const fillMediaChoices=()=>{
+      mediaSelect.replaceChildren();
+      const candidates=mediaItems.filter(item=>allowed.includes(mediaCategory(item))&&(!item.project_id||item.project_id===projectId));
+      const first=document.createElement("option");first.value="";first.textContent=candidates.length?"Выберите файл…":"Подходящих файлов пока нет";mediaSelect.append(first);
+      candidates.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=(item.file_name||"Без названия")+" · "+mediaCategory(item);mediaSelect.append(option);});
+      renderAssigned();
+    };
+    mediaAdd.addEventListener("click",()=>{
+      const id=mediaSelect.value;if(!id)return;
+      const ids=assigned();
+      const selected=mediaItems.find(item=>item.id===id);
+      if(!ids.includes(id)){
+        project.mediaAssignments={...(project.mediaAssignments||{}),[stage.key]:[...ids,id]};
+        if(selected)project.mediaAssetSnapshots={...(project.mediaAssetSnapshots||{}),[id]:{id:selected.id,file_name:selected.file_name,file_type:selected.file_type,project_id:selected.project_id}};
+      }
+      renderAssigned();
+    });
+    mediaBox.append(mediaHeading,mediaHelp,mediaSelect,mediaAdd,mediaRefreshStage,mediaList);form.append(mediaBox);
+    if(!mediaItems.length&&authSession?.user)loadMediaLibrary().then(fillMediaChoices).catch(()=>fillMediaChoices());else fillMediaChoices();
     const aiTools=document.createElement("div"); aiTools.className="movie-stage-ai-tools";
     aiTools.style.cssText="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;width:100%;";
     let aiStatus=null;
@@ -1909,6 +1980,8 @@ const movieHistoryStyle = document.createElement("style");
         if(index<0){draftStatus.textContent="Не удалось найти этот фильм. Вернитесь к проекту и откройте этап снова.";return;}
         const current=latest[index]; addMovieVersion(current);
         stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
+        current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()};
+        current.mediaAssetSnapshots={...(current.mediaAssetSnapshots||{}),...(project.mediaAssetSnapshots||{})};
         if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
         if(stage.key==="story" && current.story) current.idea=current.story;
         current.updatedAt=new Date().toISOString();
@@ -1930,6 +2003,8 @@ const movieHistoryStyle = document.createElement("style");
       const latest=movieRead(); const index=latest.findIndex(item=>item.id===projectId); if(index<0)return;
       const current=latest[index]; addMovieVersion(current);
       stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
+      current.mediaAssignments={...(current.mediaAssignments||{}),[stage.key]:assigned()};
+      current.mediaAssetSnapshots={...(current.mediaAssetSnapshots||{}),...(project.mediaAssetSnapshots||{})};
       if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
       current.completedSteps=(Array.isArray(current.completedSteps)?current.completedSteps:[]).filter(key=>movieStages.findIndex(item=>item.key===key)<=stageIndex);
       if(!current.completedSteps.includes(stage.key))current.completedSteps.push(stage.key);
