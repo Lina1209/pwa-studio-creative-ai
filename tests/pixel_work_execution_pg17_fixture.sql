@@ -12,7 +12,7 @@ ALTER TABLE pixel_identity_test.tasks
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.sync_execution_terminal_state()
 RETURNS trigger LANGUAGE plpgsql
-SET search_path = pg_catalog, pixel_identity_test AS $ 
+SET search_path = pg_catalog, pixel_identity_test AS $$
 BEGIN
   IF NEW.status='completed' THEN
     NEW.execution_state='completed';
@@ -20,7 +20,7 @@ BEGIN
     NEW.execution_state='cancelled';
   END IF;
   RETURN NEW;
-END; $;
+END; $$;
 CREATE TRIGGER pixel_execution_terminal_state_sync
 BEFORE UPDATE OF status ON pixel_identity_test.tasks
 FOR EACH ROW EXECUTE FUNCTION pixel_identity_test.sync_execution_terminal_state();
@@ -192,7 +192,7 @@ END; $$;
 CREATE OR REPLACE FUNCTION pixel_identity_test.release_task(
   p_task_id uuid, p_reason text
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pixel_identity_test AS $
+SET search_path = pg_catalog, pixel_identity_test AS $$
 DECLARE v_res pixel_identity_test.reservations%ROWTYPE; v_execution_state text;
 BEGIN
   IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
@@ -218,13 +218,13 @@ BEGIN
   UPDATE pixel_identity_test.tasks SET status='cancelled' WHERE task_id=p_task_id;
   INSERT INTO pixel_identity_test.budget_ledger(task_id,budget_account_id,entry_type,amount_micros,idempotency_key)
   VALUES(p_task_id,v_res.budget_account_id,'release',v_res.reserved_micros,'pixel-release:'||p_task_id::text);
-END; $;
+END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.get_execution_control(
  p_outbox_id bigint,p_lease_token uuid,p_lease_generation bigint,p_worker_id text
 ) RETURNS TABLE(cancel_requested boolean,execution_state text,execution_idempotency_key text)
 LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pixel_identity_test AS $
+SET search_path = pg_catalog, pixel_identity_test AS $$
 BEGIN
  IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
   RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
@@ -235,12 +235,12 @@ BEGIN
  WHERE o.outbox_id=p_outbox_id AND o.state='leased' AND o.lease_token=p_lease_token
   AND o.lease_generation=p_lease_generation AND o.lease_owner=p_worker_id AND o.lease_until>now();
  IF NOT FOUND THEN RAISE EXCEPTION 'lease lost while reading execution control' USING ERRCODE='55000'; END IF;
-END; $;
+END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.settle_cancelled_task(
  p_task_id uuid,p_provider_key text,p_usage_reference text,p_actual_cost_micros bigint
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pixel_identity_test AS $
+SET search_path = pg_catalog, pixel_identity_test AS $$
 BEGIN
  IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
   RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
@@ -254,7 +254,7 @@ BEGIN
  -- Account for any provider work already performed; never refund an executing task as pre-start.
  PERFORM pixel_identity_test.settle_task(p_task_id,p_provider_key,p_usage_reference,p_actual_cost_micros);
  UPDATE pixel_identity_test.tasks SET status='cancelled' WHERE task_id=p_task_id;
-END; $;
+END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.request_task_cancel(p_task_id uuid)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER
