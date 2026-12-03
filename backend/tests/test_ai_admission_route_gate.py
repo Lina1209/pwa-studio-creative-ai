@@ -2,7 +2,6 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import app
-from app.services import auth
 from app.services.auth import StudioUser, get_current_user
 from app.services.ai_admission_contract import AdmissionDecision, AdmissionRejected, AdmissionStatus
 
@@ -21,14 +20,12 @@ class AdmittingAdapter:
 
 
 def _client(monkeypatch, *, enabled, adapter, provider_calls):
-    import sys
-    # Patch the exact module object that owns the registered route endpoint globals.
+    # Patch the globals dictionary used by the actual registered endpoint function.
     endpoint = next(route.endpoint for route in app.routes if getattr(route, "path", None) == "/api/chat")
-    main_module = sys.modules[endpoint.__module__]
-
-    monkeypatch.setattr(main_module, "settings", Settings(ai_admission_enforcement_enabled=enabled))
-    monkeypatch.setattr(main_module, "ai_admission_adapter", adapter)
-    monkeypatch.setattr(main_module, "ask_ai", lambda *args, **kwargs: provider_calls.append("provider"))
+    endpoint_globals = endpoint.__globals__
+    monkeypatch.setitem(endpoint_globals, "settings", Settings(ai_admission_enforcement_enabled=enabled))
+    monkeypatch.setitem(endpoint_globals, "ai_admission_adapter", adapter)
+    monkeypatch.setitem(endpoint_globals, "ask_ai", lambda *args, **kwargs: provider_calls.append("provider"))
     app.dependency_overrides[get_current_user] = lambda: StudioUser(USER_ID, "creator@example.test", "creator")
     return TestClient(app)
 
