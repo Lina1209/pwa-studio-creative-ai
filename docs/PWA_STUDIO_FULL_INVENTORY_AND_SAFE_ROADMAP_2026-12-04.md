@@ -1,0 +1,258 @@
+# PWA Studio — инвентаризация модулей и безопасная дорожная карта
+
+**Дата среза:** 2026-12-04  
+**Репозиторий:** `Lina1209/pwa-studio-creative-ai`  
+**Базовая ветка этого документа:** `main`  
+**Базовый commit:** `4d27f3a50f6724e8b64e5a46be5ae1799d25711d`  
+**Назначение:** read-only аудит исходников и план интеграции. Этот документ не является подтверждением production-ready состояния.
+
+## 0. Правила безопасности
+
+- Не изменять `main`, production Render service или production Supabase в рамках инвентаризации.
+- Не выполнять production migrations, grants, RLS changes, Storage mutations/deletions или платные provider calls без отдельного плана и явного согласования.
+- Не сливать все открытые PR или всю ветку `integration/canonical-studio-assembly` целиком.
+- Не удалять старые ветки, файлы, таблицы или пользовательские материалы в ходе интеграции.
+- Все переносы делать малыми тематическими PR с тестами, точными SHA и read-back проверкой.
+- Секреты не копировать в GitHub, логи, клиентский код или этот документ.
+
+## 1. Метод и границы аудита
+
+Проверены GitHub metadata и содержимое доступных документов репозитория, ветки `main`, тестовой ветки `feature/unified-generation-foundation`, ветки `feature/studio-generators-foundation`, ряда feature/fix/audit/docs веток, а также PR и интеграционная ветка `integration/canonical-studio-assembly`.
+
+Изучены в частности:
+- `docs/GENERATOR_AND_MEDIA_LIBRARY_IMPLEMENTATION_AUDIT_2026-11-30.md`
+- `docs/GENERATION_RECONCILIATION_PERSISTENCE_CHECKPOINT_2026-12-03.md`
+- `docs/IMPLEMENTATION_ROADMAP.md`
+- `docs/ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md`
+- `docs/RELIABILITY_HARDENING_PLAN.md`
+- PR #88 и его описание интеграционного checkpoint.
+
+**Ограничение:** это аудит репозитория и имеющихся тестовых доказательств. В этой работе не выполнялись вход в реальные аккаунты, реальные Supabase Storage round-trip, production database introspection, платные запросы к AI-провайдерам, тестирование на мобильных устройствах или полный пользовательский E2E. Поэтому статусы «частично» и «не подтверждено» намеренно консервативны.
+
+### Значение статусов
+
+- **ГОТОВО** — реализация и релевантное доказательство работы подтверждены в проверенном контексте.
+- **ЧАСТИЧНО** — код/интерфейс/контракт есть, но полный рабочий цикл не подтверждён.
+- **ОТСУТСТВУЕТ** — законченная реализация не обнаружена в проверенных источниках.
+- **НЕИСПРАВНО** — известная ошибка или отключённый endpoint препятствует заявленной функции.
+- **НЕ ПРОВЕРЕНО** — недостаточно данных для честной оценки.
+
+## 2. Сводная инвентаризация
+
+| Область | Статус | Основание / что требуется |
+|---|---|---|
+| Основной веб-интерфейс и навигация | ЧАСТИЧНО | Основные страницы существуют; полный визуальный и функциональный smoke-test не выполнялся |
+| FastAPI backend и health endpoint | ГОТОВО (health only) | Тестовый API отвечает; это не доказывает готовность всех маршрутов |
+| Supabase Auth | ЧАСТИЧНО | Auth используется; полный цикл guest/user/owner и реальная проверка JWT/JWKS требуют staging |
+| Профили и роли | ЧАСТИЧНО | Есть profile/admin authorization work; production identity alignment не подтверждён |
+| Изоляция данных пользователей | ЧАСТИЧНО | Есть RLS/owner-scoped contracts; нужен реальный двухпользовательский staging test |
+| AI Companion / текстовый чат | ЧАСТИЧНО | Есть AI service и история; нужно проверить все provider fallback, авторизацию и сохранение между аккаунтами |
+| Кати | ОТЛОЖЕНО | В рамках текущей задачи не развивать и не подключать голос |
+| Prompt Studio | ЧАСТИЧНО | Интерфейс и текстовые AI-пути есть; полный E2E и лимиты требуют проверки |
+| Mini Cinema — проекты/сцены | ЧАСТИЧНО | Есть сцены, персонажи, handoff и production-card ветки; сборка конечного видео не подтверждена |
+| Библиотека персонажей и референсы | ЧАСТИЧНО | Несколько feature веток; нужны проверка совместимости, доступа и ссылок на медиа |
+| Генерация изображений | ЧАСТИЧНО | Есть кандидатный provider adapter и generation contracts; нет подтверждённого реального provider + Storage E2E |
+| Генерация видео | ЧАСТИЧНО | Есть задачи/сценарии и интеграционные заготовки; полноценный provider polling, persistence и экспорт не подтверждены |
+| Генерация музыки | ЧАСТИЧНО | Есть кандидатный provider work; реальные вызовы, хранение и стоимость не подтверждены |
+| Звуковые эффекты | НЕ ПРОВЕРЕНО | Отдельный завершённый модуль не подтверждён |
+| TTS / озвучивание | НЕИСПРАВНО В ТЕСТОВОМ API | `/api/voice/speech` описан в OpenAPI, но текущий voice capabilities сообщает browser fallback; серверный TTS не подтверждён и ранее аудитом отмечался как не подключённый |
+| Запись голоса | ЧАСТИЧНО | Локальный browser capture не равен облачному ingestion/обработке/хранению |
+| Realtime voice | ОТЛОЖЕНО | Не входит в текущую работу; тестовый capabilities endpoint сообщает disabled |
+| Медиа-API / приватная медиатека | ЧАСТИЧНО | PR #96/#98 описывают owner-scoped list/detail/upload/download и UI; реальный staging round-trip и cross-owner denial остаются gate |
+| Хранение и скачивание файлов | ЧАСТИЧНО | Private Storage contract есть; реальные подписи URL, RLS, лимиты, expiry и recovery нужно проверить |
+| Аудиомонтаж / сведение | НЕ ПРОВЕРЕНО | Полный рабочий редактор и экспорт не доказаны |
+| Видеоредактор / timeline | ЧАСТИЧНО | Интерфейс/сценарии есть; реальный рендер и экспорт не доказаны |
+| Сборка фильма / MP4 export | НЕ ПРОВЕРЕНО | Полный путь от сцен до готового MP4 не подтверждён |
+| Гостевой режим | ЧАСТИЧНО | Есть guest-chat work; полная guest session, ограничения и миграция в аккаунт не проверены |
+| Личный кабинет пользователя | ЧАСТИЧНО | Профиль/история/медиа work есть; end-to-end и account isolation не проверены |
+| Кабинет владельца | ЧАСТИЧНО | Admin auth и owner operations work существуют; единая завершённая панель не подтверждена |
+| Учёт AI usage | ЧАСТИЧНО | Таблица/телеметрия использовалась; это не полная бухгалтерия и не invoice reconciliation |
+| Кредиты / тарифы / кошелёк | ЧАСТИЧНО | Есть pricing, admission, wallet contracts и тесты; production RPC/schema и реальная оплата требуют отдельных gates |
+| Бухгалтерия, доходы/расходы, возвраты | НЕ ПРОВЕРЕНО | Полноценный бухгалтерский контур и reconciled payment ledger не подтверждены |
+| Таблицы, сводки, отчёты | ЧАСТИЧНО | Есть контрактные/архитектурные разработки; готовые owner dashboards с реальными данными не подтверждены |
+| Помощник владельца | ЧАСТИЧНО | Есть Pixel Work/owner-agent архитектура; production RPC/schema/worker/provider и approval flow отсутствуют |
+| Уведомления, сообщения, модерация | ЧАСТИЧНО | Есть отдельные сервисы и hardening ветки; полный пользовательский тест не выполнен |
+| CI и автоматические тесты | ГОТОВО (часть контрактов) | Есть успешные unit/contract/synthetic PostgreSQL 17 workflows; это не live production proof |
+| Полный production E2E | ОТСУТСТВУЕТ | Нет полного подтверждённого сценария от регистрации до оплаченной генерации, сохранения, экспорта и отчёта |
+
+## 3. Карта ключевых веток
+
+Ветки ниже обнаружены в репозитории на дату среза. Их наличие не означает, что их можно безопасно объединять без проверки diff и зависимостей.
+
+### Базовые / интеграционные
+- `main` — контрольная опубликованная линия.
+- `feature/unified-generation-foundation` — тестовая генерационная основа; head `c3c3a72688c84a6d34df43b60ac57446e3f528eb`.
+- `feature/studio-generators-foundation` — кандидатная сборка генераторов; head `bd608e01040af06fc95cdfd6a3fd8c12ef0bc992`.
+- `integration/canonical-studio-assembly` — широкая интеграционная площадка; не production и не готовый релиз.
+- `integration/creative-core-pg17-contracts`, `integration/ai-admission-contract` — контрактные интеграции/тесты.
+
+### Генерации и жизненный цикл
+- `feature/generation-history-ui-2026-11-30`
+- `feature/generation-job-history-api-2026-11-30`
+- `feature/generation-job-owner-status-api-2026-11-30`
+- `feature/generation-media-atomic-repository-2026-11-30`
+- `feature/generation-media-cleanup-worker-cycle-2026-11-30`
+- `feature/generation-media-cleanup-worker-cycle-v2-2026-11-30`
+- `feature/generation-private-ingestion-adapter-2026-11-30`
+- `fix/image-quote-and-atomic-limits`
+- `feat/atomic-ai-budget-admission-2026-11-29`
+
+### Персонажи, изображения и Mini Cinema
+- `feature/character-library-foundation`, `feature/character-library-v1`
+- `feature/character-prompt-continuity`
+- `feature/character-reference-to-image-video`
+- `feature/image-collection-browser`, `feature/image-favorites`
+- `feature/image-version-history`, `feature/persistent-image-gallery`
+- `feature/private-image-reference-proxy`, `feature/reuse-saved-image-as-reference`
+- `feature/mini-cinema-scene-character-links`
+- `feature/mini-cinema-scene-generator-handoff`
+- `feature/mini-cinema-scene-production-cards`
+- `feature/movie-scene-character-casting`
+
+### Медиа, безопасность и данные
+- `feature/private-media-read-api-2026-11-30`
+- `design/private-media-api-contract-2026-11-30`
+- `feat/media-upload-validation-foundation-2026-11-29`
+- `feat/media-byte-signature-validation-2026-11-29`
+- `feat/storage-quota-ledger-foundation-2026-11-29`
+- `feat/lockdown-direct-storage-writes-2026-11-29`
+- `audit/supabase-migration-baseline-reconciliation`
+- `audit/production-schema-reconciliation-2026-11-30`
+- `audit/private-media-deletion-readiness`
+
+### Кабинет владельца и финансы
+- `docs/owner-operations-office`
+- `audit/finance-integrity-foundation`
+- `docs/finance-credit-source-of-truth-2026-11-30`
+- `docs/pixel-work-budget-architecture`
+- `docs/pixel-work-durable-admission`
+- `docs/pixel-work-isolated-test-plan`
+- `docs/pixel-work-live-schema-mapping`
+- `docs/pixel-work-supabase-reconciliation`
+
+### Кати — только для сохранения, не для текущего этапа
+- `feature/kati-guest-chat-foundation`
+- `feature/kati-bounded-context-2026-12-01`
+- `feature/kati-russian-live-assistant`
+- `feature/kati-browser-voice-test`
+- `fix/kati-realtime-cancel-state`
+
+## 4. Критические release gates, уже отмеченные в интеграционном checkpoint
+
+PR #88 прямо фиксирует, что интеграционная ветка — draft и не является production release. Среди незакрытых условий:
+
+1. Проверить JWT signing algorithm/JWKS и owner identity на целевой Supabase.
+2. Провести реальный изолированный Storage upload/list/download round-trip для двух пользователей и доказать cross-owner denial.
+3. Внедрить согласованные shared atomic upload/download quota и rate limiter.
+4. Завершить media inspection/moderation и явные правила публикации.
+5. Согласовать browser-side direct writes до изменения permission boundary.
+6. Спроектировать новый deletion lifecycle/outbox и отдельный worker; старый deletion prototype признан no-go.
+7. Согласовать зависимости generation jobs/outbox/media ingestion и Pixel Work.
+
+### Pixel Work / финансово-агентная инфраструктура
+
+Контракты и synthetic PostgreSQL 17 tests прошли, но production-ready нет:
+- нужные production schema/RPC не установлены;
+- `PIXEL_WORK_ADMISSION_ENABLED` по умолчанию false;
+- нет production worker deployment;
+- нет реальных provider callbacks;
+- нет полного owner approval/overage flow;
+- нет staging verification.
+
+Успешные synthetic PostgreSQL tests — это доказательство контрактов в изолированной среде, но не доказательство того, что production Supabase готов к этим RPC.
+
+## 5. Безопасная последовательность работ
+
+### Фаза A — зафиксировать инвентаризацию
+1. Сохранить этот документ и SHA базовой ветки.
+2. Составить для каждого кандидата branch/PR: source SHA, base SHA, changed paths, migration files, tests, overlap/conflicts.
+3. Пометить superseded/duplicate ветки только после подтверждения, что уникальные изменения перенесены.
+4. Ничего не удалять и не сливать в main.
+
+**Выход:** проверенная матрица branch → feature → PR → dependency → status.
+
+### Фаза B — Auth, роли, база и приватность
+1. Получить read-only снимок реальных applied Supabase migrations.
+2. Сопоставить его с migrations в main и каждой кандидатной ветке; найти коллизии нумерации и schema drift.
+3. Проверить JWT/JWKS и соответствие owner identity.
+4. В изолированном staging создать guest/пользователя A/пользователя B/owner.
+5. Проверить RLS на проектах, generation jobs, коллекциях, персонажах, media assets и Storage objects.
+6. Проверить приватный bucket: анонимный доступ запрещён, owner доступ разрешён, чужой аккаунт запрещён, signed URL истекает.
+7. Не выполнять production migration/grant/policy mutation до успешной сверки и отдельного approval.
+
+**Выход:** матрица прав и доказательства изоляции.
+
+### Фаза C — единый generation lifecycle
+1. Выбрать один canonical contract для quote → admission → reservation → task → provider execution → output validation → private ingestion → settlement.
+2. Не считать estimate фактическим списанием.
+3. Атомарно резервировать бюджет и idempotency key до платного запроса.
+4. Обрабатывать concurrency, duplicate submit, retry и account switching.
+5. Использовать durable queue/outbox, leases, heartbeat, fencing и bounded retry.
+6. Для неизвестного provider outcome удерживать резерв до reconciliation; не запускать повторно вслепую.
+7. Проверять actual provider cost и освобождение неиспользованного резерва.
+8. Обеспечить orphan recovery между provider success, Storage upload и DB metadata.
+
+**Выход:** один надёжный механизм для всех модальностей.
+
+### Фаза D — реальные provider staging tests по одному
+Для каждого провайдера/модальности: реальный вызов в изолированном staging, polling/status, output validation, private Storage write, read/download, database metadata, actual cost, failure recovery. Сначала изображение, затем музыка, TTS, SFX, видео. Голос Кати и Realtime остаются вне текущего scope.
+
+**Выход:** каждый генератор получает READY только после полного round-trip.
+
+### Фаза E — медиа и производство
+1. Запись/загрузка аудио с проверкой размера, сигнатуры, MIME, duration и безопасного декодирования.
+2. Private media ingestion, list/detail/download и owner-scoped access.
+3. Обработка/нарезка/сведение аудио.
+4. Сценарий → сцены → ассеты → монтажная шкала → рендер → MP4 export.
+5. Проверка resume/retry/cancel и восстановления после перезапуска.
+6. Публикация только через отдельные allowlisted serializers и явные права.
+
+**Выход:** полный production workflow от исходных материалов до готового файла.
+
+### Фаза F — кабинеты, кредиты и бухгалтерия
+1. Разделить provider-cost ledger, user-credit ledger, платежи/возвраты и storage quota.
+2. Сделать единый источник истины для баланса и транзакций.
+3. Добавить тарифы, лимиты, hold/reserve, capture/settlement/refund и reconciliation.
+4. Кабинет пользователя: проекты, история, материалы, расходы/кредиты, тариф.
+5. Гостевой режим: жёсткие квоты и безопасная конвертация в аккаунт.
+6. Кабинет владельца: пользователи, модерация, provider costs, доходы/расходы, ошибки, таблицы и ежедневные/недельные/месячные сводки.
+7. Финансовый помощник владельца — только read-only аналитика сначала; write actions позже и только с approval.
+
+**Выход:** реальные цифры из ledger и событий, не декоративные метрики.
+
+### Фаза G — финальное E2E
+Сценарии:
+- guest → создание ограниченного проекта → регистрация → перенос разрешённых материалов;
+- user A и user B: изоляция всех проектов/jobs/media;
+- изображение → сохранение → повторное открытие → скачивание;
+- музыка/TTS/SFX → сохранение → воспроизведение;
+- видео → polling → приватный результат → монтаж/экспорт;
+- duplicate submit, timeout, provider error, upload error, process restart, cancel;
+- расчёт estimate → reservation → actual settlement → owner report;
+- owner dashboard и помощник используют одни и те же проверяемые ledger/events.
+
+**Выход:** release checklist, скриншоты/логи без секретов, тестовые отчёты и rollback plan.
+
+## 6. Definition of Done
+
+Модуль не получает статус READY, пока:
+- код находится в выбранной интеграционной ветке и review пройден;
+- миграции сверены с фактическим schema baseline;
+- unit/contract tests проходят;
+- реальные staging tests проходят;
+- права доступа и cross-account denial доказаны;
+- идемпотентность, ошибки, retry и восстановление проверены;
+- стоимость подтверждена фактическими provider usage records;
+- медиа сохранены в private storage и доступны только владельцу;
+- мониторинг и rollback/repair plan готовы.
+
+## 7. Что делать первым после этого документа
+
+**Следующая задача — не генераторы и не UI.** Сначала создать read-only branch/PR matrix для всех кандидатов, затем провести production Supabase migration baseline reconciliation и Auth/Storage staging plan. Это самый безопасный фундамент для интеграции без потери пользовательских данных.
+
+## 8. Запись о выполненных изменениях
+
+- Создана отдельная ветка `audit/studio-inventory-and-safe-roadmap` от `main` на commit `4d27f3a50f6724e8b64e5a46be5ae1799d25711d`.
+- Этот документ добавляется только в audit branch.
+- `main`, Render services, Supabase schema/data, Storage files и provider secrets не изменялись.
+- PR пока не создаётся до завершения следующей read-only матрицы зависимостей и проверки полноты документа.
