@@ -100,6 +100,26 @@ class CostEstimate:
         ))
 
 
+def token_usage_from_counts(
+    input_tokens: int | None,
+    output_tokens: int | None,
+    cached_input_tokens: int | None,
+) -> TokenUsage:
+    """Build billable token usage without guessing missing cache metadata.
+
+    Callers for providers without cache billing should pass an explicit zero.
+    For cache-aware providers, an unknown cache count must remain unknown and
+    prevent a pricing estimate rather than silently becoming zero.
+    """
+    if input_tokens is None or output_tokens is None or cached_input_tokens is None:
+        raise PricingUnavailable("input, output, and cached-input token counts are required")
+    return TokenUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cached_input_tokens=cached_input_tokens,
+    )
+
+
 def estimate_token_cost(
     usage: TokenUsage,
     prices: TokenPriceSnapshot,
