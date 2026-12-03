@@ -112,9 +112,9 @@ END $$;
 -- Unknown provider outcome cannot be retried or acknowledged until reconciled.
 SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account',
- 'research','queue-unknown-1','queue-fp-unknown') AS unknown_task_id \\gset
+ 'research','queue-unknown-1','queue-fp-unknown') AS unknown_task_id \gset
 SELECT pixel_identity_test.mark_reconciliation_required(:'unknown_task_id'::uuid,'queue-unknown-event');
-SELECT * FROM pixel_identity_test.claim_next_task('worker-e',30) \\gset e_
+SELECT * FROM pixel_identity_test.claim_next_task('worker-e',30) \gset e_
 INSERT INTO queue_test_claims VALUES
  ('worker-e',:'e_outbox_id'::bigint,:'e_task_id'::uuid,:'e_lease_token'::uuid,:'e_lease_generation'::bigint,:'e_attempts'::integer);
 DO $$ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bigint; BEGIN
