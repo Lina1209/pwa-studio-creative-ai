@@ -21,11 +21,12 @@ class AdmittingAdapter:
 
 
 def _client(monkeypatch, *, enabled, adapter, provider_calls):
-    from app import main
+    import importlib
+    main_module = importlib.import_module("app.main")
 
-    monkeypatch.setattr(main, "settings", Settings(ai_admission_enforcement_enabled=enabled))
-    monkeypatch.setattr(main, "ai_admission_adapter", adapter)
-    monkeypatch.setattr(main, "ask_ai", lambda *args, **kwargs: provider_calls.append("provider"))
+    monkeypatch.setattr(main_module, "settings", Settings(ai_admission_enforcement_enabled=enabled))
+    monkeypatch.setattr(main_module, "ai_admission_adapter", adapter)
+    monkeypatch.setattr(main_module, "ask_ai", lambda *args, **kwargs: provider_calls.append("provider"))
     app.dependency_overrides[get_current_user] = lambda: StudioUser(USER_ID, "creator@example.test", "creator")
     return TestClient(app)
 
