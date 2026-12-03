@@ -92,11 +92,22 @@ class WorkerLease:
     attempt: int
 
     def __post_init__(self) -> None:
-        if not self.job_id.strip() or not self.worker_id.strip():
+        if (
+            not isinstance(self.job_id, str) or not self.job_id.strip()
+            or not isinstance(self.worker_id, str) or not self.worker_id.strip()
+        ):
             raise JobLifecycleError("Job and worker identifiers are required.")
-        if isinstance(self.fencing_token, bool) or self.fencing_token < 1:
+        if (
+            isinstance(self.fencing_token, bool)
+            or not isinstance(self.fencing_token, int)
+            or self.fencing_token < 1
+        ):
             raise JobLifecycleError("Fencing token must be a positive integer.")
-        if isinstance(self.attempt, bool) or self.attempt < 1:
+        if (
+            isinstance(self.attempt, bool)
+            or not isinstance(self.attempt, int)
+            or self.attempt < 1
+        ):
             raise JobLifecycleError("Attempt must be a positive integer.")
 
 
@@ -134,9 +145,17 @@ def validate_settlement_replay(
     existing: SettlementRecord | None,
 ) -> bool:
     """Return True for an exact replay; reject key reuse with changed settlement data."""
-    if not incoming.job_id.strip() or not incoming.settlement_key.strip():
+    if (
+        not isinstance(incoming.job_id, str) or not incoming.job_id.strip()
+        or not isinstance(incoming.settlement_key, str)
+        or not incoming.settlement_key.strip()
+    ):
         raise JobLifecycleError("Job and settlement identifiers are required.")
-    if isinstance(incoming.amount_micros, bool) or incoming.amount_micros < 0:
+    if (
+        isinstance(incoming.amount_micros, bool)
+        or not isinstance(incoming.amount_micros, int)
+        or incoming.amount_micros < 0
+    ):
         raise JobLifecycleError("Settlement amount must be a non-negative integer.")
     if incoming.outcome not in {"capture", "release", "no_charge"}:
         raise JobLifecycleError("Unsupported settlement outcome.")
