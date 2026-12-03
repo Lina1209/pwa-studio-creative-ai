@@ -73,7 +73,7 @@ begin
       select 1 from public.media_assets
       where id=p_media_asset_id
         and owner_id=p_owner_id
-        and storage_path='generation-output:'||p_job_id::text||':'||p_output_sha256
+        and storage_path like 'generated/'||p_owner_id::text||'/'||p_job_id::text||'/'||p_output_sha256||'.%'
         and metadata->>'generation_job_id'=p_job_id::text
         and metadata->>'sha256'=p_output_sha256
     ) then
