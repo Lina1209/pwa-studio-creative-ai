@@ -562,3 +562,30 @@ The private media backend and frontend are now assembled in canonical, but this 
 - The deletion outbox/worker from PR #57 is intentionally not integrated; its schema and lifecycle require separate reconciliation and isolated PostgreSQL acceptance before use.
 
 PR #57 remains a draft source for deletion lifecycle/worker artifacts only. PR #97 was closed as a stale-base duplicate of PR #98. Neither PR #96 nor #98 was merged into `main`.
+
+
+### Deletion worker readiness audit — PR #99 integrated
+
+PR #99 was squash-merged into canonical at `ad032e09abeec479466d39c494655a5d5505339c`. The detailed review is in `docs/PRIVATE_MEDIA_DELETION_WORKER_READINESS_AUDIT_2026-12-03.md`.
+
+Decision: the old PR #57 deletion/outbox prototype is **not ready for integration or activation**. Key blockers:
+- Current media API hides deletion using a JSON metadata predicate, while the proposed schema uses a dedicated status column/lifecycle table; these are inconsistent sources of truth.
+- No durable owner-derived deletion request route/RPC/repository atomically hides the asset and creates exactly one outbox event.
+- The PostgreSQL adapter is hardcoded to the disposable fixture schema and its `object_path` name, not the audited live `media_assets.storage_path` contract.
+- Prototype stores raw lease tokens despite the hash-only security contract.
+- Operator-action failures lack pause/alert behavior; concrete Storage client, worker process, scheduler, lease renewal, kill switch and operational metrics are absent.
+- Synthetic tests do not verify Supabase Auth roles/RLS/grants or real Storage DELETE behavior.
+
+The old PR #57 has been closed after backend API and frontend functionality were integrated via #96/#98. Its deletion prototype remains historical source only. The next safe step is schema/RPC design against a reconciled disposable staging baseline, not enabling the existing worker.
+
+### Runtime dependency correction
+
+The canonical backend requirements now explicitly include `python-multipart`, required by FastAPI's multipart `UploadFile` route at application import/runtime. The admin authorization contract and full backend CI both passed after this dependency was added.
+
+### Current private media state
+
+- PR #96: backend API slice — merged to canonical.
+- PR #98: Media Library + Mini Cinema asset references — merged to canonical.
+- PR #99: deletion-worker readiness audit — merged to canonical.
+- PR #57: closed as a superseded stacked source branch.
+- No media deletion endpoint/worker, production migration, quota limiter, moderation/publishing workflow, real staging Storage roundtrip, Render worker or deployment is active.
