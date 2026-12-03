@@ -56,7 +56,7 @@ SELECT pixel_identity_test.admit_task_with_quotas(
 SELECT pixel_identity_test.record_hold(:'rollback_task_id');
 RESET ROLE;
 CREATE OR REPLACE FUNCTION pixel_identity_test.fail_settlement_ledger_insert()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.entry_type='settlement' THEN RAISE EXCEPTION 'synthetic ledger write failure'; END IF;
  RETURN NEW;
