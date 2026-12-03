@@ -1096,10 +1096,40 @@ const movieHistoryStyle = document.createElement("style");
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
   let assistantRecognition = null;
   let assistantVoiceFinalTranscript = "";
+  let assistantVoiceLatestTranscript = "";
   let assistantVoicePauseTimer = null;
+  let assistantVoiceStopFallbackTimer = null;
   let assistantVoiceShouldSubmit = false;
+  let assistantVoiceSubmitted = false;
   const ASSISTANT_VOICE_PAUSE_MS = 2500;
+  const ASSISTANT_VOICE_STOP_FALLBACK_MS = 1800;
   const setAssistantVoiceStatus = message => { if (assistantVoiceStatus) assistantVoiceStatus.textContent = message; };
+  const clearAssistantVoiceStopFallback = () => {
+    if (assistantVoiceStopFallbackTimer) clearTimeout(assistantVoiceStopFallbackTimer);
+    assistantVoiceStopFallbackTimer = null;
+  };
+  const finishAssistantVoice = () => {
+    clearAssistantVoicePauseTimer();
+    clearAssistantVoiceStopFallback();
+    resetAssistantVoiceButton();
+    if (!assistantVoiceShouldSubmit || assistantVoiceSubmitted) return;
+    const transcript = (assistantVoiceFinalTranscript || assistantVoiceLatestTranscript || $("#assistantInput")?.value || "").trim();
+    assistantVoiceShouldSubmit = false;
+    if (!transcript) {
+      setAssistantVoiceStatus("Речь не распознана. Попробуйте ещё раз и говорите ближе к микрофону.");
+      return;
+    }
+    assistantVoiceSubmitted = true;
+    const input = $("#assistantInput");
+    if (input) input.value = transcript;
+    setAssistantVoiceStatus("Речь распознана. Отправляю текст Кате…");
+    $("#assistantForm").requestSubmit();
+  };
+  const stopAssistantVoiceSafely = () => {
+    try { assistantRecognition.stop(); } catch {}
+    clearAssistantVoiceStopFallback();
+    assistantVoiceStopFallbackTimer = setTimeout(finishAssistantVoice, ASSISTANT_VOICE_STOP_FALLBACK_MS);
+  };
   const resetAssistantVoiceButton = () => {
     if (!assistantMicButton) return;
     assistantMicButton.setAttribute("aria-pressed", "false");
@@ -1122,8 +1152,11 @@ const movieHistoryStyle = document.createElement("style");
       assistantRecognition.maxAlternatives = 1;
       assistantRecognition.onstart = () => {
         assistantVoiceFinalTranscript = "";
+        assistantVoiceLatestTranscript = "";
         assistantVoiceShouldSubmit = false;
+        assistantVoiceSubmitted = false;
         clearAssistantVoicePauseTimer();
+        clearAssistantVoiceStopFallback();
         assistantMicButton.setAttribute("aria-pressed", "true");
         assistantMicButton.textContent = "⏹ Завершить";
         setAssistantVoiceStatus("🔴 Слушаю… Говорите. Ваши слова будут появляться в поле сообщения.");
@@ -1139,15 +1172,16 @@ const movieHistoryStyle = document.createElement("style");
           else interimText += (interimText ? " " : "") + transcript;
         }
         assistantVoiceFinalTranscript = finalText.trim();
+        assistantVoiceLatestTranscript = [assistantVoiceFinalTranscript, interimText.trim()].filter(Boolean).join(" ").trim();
         const input = $("#assistantInput");
-        if (input) input.value = [assistantVoiceFinalTranscript, interimText.trim()].filter(Boolean).join(" ");
+        if (input) input.value = assistantVoiceLatestTranscript;
         if (interimText.trim()) setAssistantVoiceStatus("🔴 Слушаю… Распознаю речь, продолжайте говорить.");
         else if (assistantVoiceFinalTranscript) setAssistantVoiceStatus("🔴 Слушаю… Текст распознан. Говорите дальше или сделайте паузу.");
         clearAssistantVoicePauseTimer();
         assistantVoicePauseTimer = setTimeout(() => {
           assistantVoiceShouldSubmit = true;
           setAssistantVoiceStatus("Пауза обнаружена. Завершаю запись…");
-          try { assistantRecognition.stop(); } catch {}
+          stopAssistantVoiceSafely();
         }, ASSISTANT_VOICE_PAUSE_MS);
       };
       assistantRecognition.onerror = event => {
@@ -1160,21 +1194,12 @@ const movieHistoryStyle = document.createElement("style");
       };
       assistantRecognition.onend = () => {
         clearAssistantVoicePauseTimer();
-        resetAssistantVoiceButton();
-        const transcript = assistantVoiceFinalTranscript.trim();
-        if (assistantVoiceShouldSubmit && transcript) {
-          const input = $("#assistantInput");
-          if (input) input.value = transcript;
-          assistantVoiceShouldSubmit = false;
-          setAssistantVoiceStatus("Речь распознана. Отправляю текст Кате…");
-          $("#assistantForm").requestSubmit();
-        } else if (!transcript && assistantVoiceShouldSubmit) {
-          assistantVoiceShouldSubmit = false;
-          setAssistantVoiceStatus("Не удалось разобрать речь. Попробуйте ещё раз.");
-        } else if (transcript) {
-          setAssistantVoiceStatus("Запись остановлена. Проверьте распознанный текст и нажмите отправку.");
-        } else {
-          setAssistantVoiceStatus("Микрофон выключен. Нажмите «Говорить», чтобы начать.");
+        clearAssistantVoiceStopFallback();
+        if (assistantVoiceShouldSubmit) finishAssistantVoice();
+        else {
+          resetAssistantVoiceButton();
+          if (assistantVoiceLatestTranscript) setAssistantVoiceStatus("Запись остановлена. Проверьте текст и нажмите отправку.");
+          else setAssistantVoiceStatus("Микрофон выключен. Нажмите «Говорить», чтобы начать.");
         }
       };
       assistantMicButton.addEventListener("click", () => {
@@ -1186,10 +1211,12 @@ const movieHistoryStyle = document.createElement("style");
           if (assistantMicButton.getAttribute("aria-pressed") === "true") {
             assistantVoiceShouldSubmit = true;
             setAssistantVoiceStatus("Завершаю запись…");
-            assistantRecognition.stop();
+            stopAssistantVoiceSafely();
           } else {
             assistantVoiceFinalTranscript = "";
+            assistantVoiceLatestTranscript = "";
             assistantVoiceShouldSubmit = false;
+            assistantVoiceSubmitted = false;
             const input = $("#assistantInput");
             if (input) input.value = "";
             assistantRecognition.start();
