@@ -10,9 +10,6 @@ FastAPI backend for PWA Studio — Creative AI.
 - `GET /api/admin/me` — owner-only authorization check
 - `POST /api/chat` — authenticated чат Кати; text safety checks run before provider calls
 - `POST /api/prompts` — authenticated prompt generation; text safety checks run before provider calls
-- `GET /api/voice/capabilities` — reports whether the protected Realtime voice path is actually available
-- `POST /api/voice/realtime-session` — authenticated, quota-gated WebRTC session setup; disabled by default
-- `POST /api/voice/speech` — reserved authenticated speech endpoint; returns `voice_disabled` until a verified server TTS adapter is integrated
 
 ## Accounts and roles
 
@@ -22,11 +19,11 @@ The backend's environment-based owner role and the database `public.is_admin()` 
 
 Guests can browse public studio pages. Creating/saving projects and using AI endpoints requires a signed-in account. Local film drafts are separated by Supabase user ID, but are still browser-local until the cloud project API is implemented.
 
-## Voice status and safety
+## Voice status
 
-Browser speech synthesis and browser speech recognition are device/browser capabilities, not a branded server TTS provider. Microphone access must remain opt-in. The server-side Realtime path is opt-in and must remain disabled until OpenAI billing/spend limits, the private Supabase quota table/RPC, and backend secrets are verified. See [the Russian Realtime enablement runbook](../docs/KATI_REALTIME_ENABLEMENT_RU.md).
+The canonical integration branch currently provides the text-chat endpoint only. It does **not** yet expose server-side voice, speech-to-text, text-to-speech, or Realtime WebRTC API routes. Any browser speech capabilities in experimental feature branches must not be mistaken for a deployed, supported voice service.
 
-Do not claim that server TTS is active: `POST /api/voice/speech` is currently a contract stub that returns `503 voice_disabled`. The separate Realtime WebRTC path is only advertised when its configuration and durable quota store are reachable. A successful capabilities response alone does not prove that microphone permission, audio transport, transcription, or spoken replies work end to end.
+The approved direction is documented in [the Kati voice and presence roadmap](../docs/KATI_VOICE_AND_PRESENCE_ROADMAP.md): microphone access must be user-initiated, provider keys stay on the backend, audio is not retained by default, and paid provider tests require explicit approval. Do not configure or advertise a Realtime voice endpoint until its backend adapter, durable quota enforcement, tests, and operational limits are implemented.
 
 ## Supabase database and storage
 
@@ -39,7 +36,7 @@ Never put a Supabase service-role key or AI provider key in browser code. Only t
 
 ## Safety status
 
-The backend now requires authentication for AI chat and prompt generation and applies a first-layer text pattern guard. This is not a complete moderation system. It does not inspect generated images/video, detect every unsafe request, process reports, suspend accounts, or handle appeals. Those capabilities require dedicated moderation services, admin workflows, audit logging and testing before public launch.
+The backend requires authentication for AI chat and prompt generation and applies a first-layer text pattern guard. This is not a complete moderation system. It does not inspect generated images/video, detect every unsafe request, process reports, suspend accounts, or handle appeals. Those capabilities require dedicated moderation services, admin workflows, audit logging and testing before public launch.
 
 ## Local setup
 
