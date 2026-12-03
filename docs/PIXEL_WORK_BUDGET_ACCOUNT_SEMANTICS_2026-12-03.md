@@ -114,3 +114,12 @@ A separate disposable fixture now models the chosen boundary without relying on 
 **Trust limitation:** PostgreSQL can verify that the call arrived through the privileged service-role path and that a requester value is present, but it cannot independently prove that this UUID came from a valid end-user JWT once the backend has exchanged that JWT for a service-role request. The backend is the identity-verification trust boundary. Therefore the real API must source the value only from `get_current_user`'s verified `StudioUser`, never from the request body. The current helper is a planning-only service; there is not yet a Pixel API route or production RPC adapter.
 
 The test workflow now also runs `test_pixel_work_admission.py` and the new isolated SQL contract. No live schema or Supabase project is modified.
+
+
+## Atomic quota prototype — 2026-12-03
+
+A second disposable PG17-only fixture now models the quota checks under the same studio-account row lock used for budget reservation. It reads server-owned task pricing and policy values, then checks per-user daily and rolling-24-hour task counts, global daily and monthly reserved spend, per-task hard cap, active-task concurrency, and available studio balance before inserting the task and updating the reservation balance. A single account lock serializes competing admissions so two transactions cannot both pass based on the same stale spend snapshot.
+
+The contract tests cover per-user daily rejection, global daily and monthly spend rejection, concurrency rejection, and the invariant that rejected admissions do not create task rows or debit the account. The Python quota helper remains a planning-only precheck; the SQL fixture is the authoritative synthetic transaction contract.
+
+**Important limitations:** this is not a production migration or a live Supabase/PostgREST test. Spend caps conservatively count reserved task amounts in the current day/month; a production ledger must distinguish reservations from measured actual provider cost and handle releases/settlements with idempotent compensating entries. The fixture does not yet implement durable rolling-window indexes, queue-depth limits, approval thresholds, or an atomic multi-row quota counter. The account-row lock is intentionally simple and serializes all Pixel admissions; throughput and lock contention must be measured before production design. No real API route, RPC adapter, worker, provider call, or live schema change is enabled.
