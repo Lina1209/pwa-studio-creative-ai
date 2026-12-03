@@ -49,3 +49,7 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_stage2_fixture.sql
       - name: Verify stage-2 privacy, grants and RLS boundaries
         run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_stage2_contract.sql
+      - name: Add synthetic Storage policy contract (stage 3)
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_storage_fixture.sql
+      - name: Verify Storage privacy and owner-folder isolation
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_storage_contract.sql
