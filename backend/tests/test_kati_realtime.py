@@ -21,10 +21,11 @@ USER = StudioUser(
 
 
 class FakeResponse:
-    def __init__(self, *, content="", payload=None, error=None):
+    def __init__(self, *, content="", payload=None, error=None, headers=None):
         self.text = content
         self._payload = payload
         self._error = error
+        self.headers = headers or {}
 
     def raise_for_status(self):
         if self._error:
@@ -186,7 +187,8 @@ def test_realtime_success_returns_sdp_without_cache(client, monkeypatch):
         monkeypatch,
         [
             FakeResponse(payload=True),
-            FakeResponse(content="v=0\r\no=test-answer\r\n"),
+            FakeResponse(content="v=0\r\no=test-answer\r\n", headers={"Location": "https://api.openai.com/v1/realtime/calls/call_test123"}),
+            FakeResponse(),
         ],
     )
 
@@ -199,6 +201,7 @@ def test_realtime_success_returns_sdp_without_cache(client, monkeypatch):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/sdp")
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-kati-session-id"]
     assert "server-only-test-key" not in response.text
 
 
