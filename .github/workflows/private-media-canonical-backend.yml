@@ -30,4 +30,5 @@ jobs:
             backend.tests.test_media_upload_service \
             backend.tests.test_media_download_service \
             backend.tests.test_upload_body_limit \
-            backend.tests.test_upload_body_limit_integration -v
+            backend.tests.test_upload_body_limit_integration \
+            backend.tests.test_media_frontend_contract -v
