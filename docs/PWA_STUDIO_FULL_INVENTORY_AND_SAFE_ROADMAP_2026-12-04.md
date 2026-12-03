@@ -511,3 +511,30 @@ This section is based on read-only inspection of the live PWA Studio Supabase ca
 
 **No-go:** do not test role escalation or cross-user writes against production accounts. Do not alter grants, policies, functions, Auth settings or trigger definitions in this phase. The next safe step is to confirm the test project's isolation and owner identity configuration, then request explicit approval before creating synthetic test users or writing test rows.
 
+
+
+### 13.6 Policy-by-policy isolation review
+
+A fresh read-only query of all live `public.pg_policies` rows confirms 19 policies. The important boundaries are:
+
+| Data area | Live policy shape | Assessment |
+|---|---|---|
+| `projects`, `characters`, `scenes`, `media_assets`, `studio_prompts`, `voice_profiles` | Owner-scoped ALL policies: row owner UUID must equal `auth.uid()` in both USING and WITH CHECK | Correct ownership pattern at policy level; still requires two-user negative tests |
+| `assistant_conversations` | ALL only where `user_id=auth.uid()` | Correct owner predicate |
+| `assistant_messages` | ALL requires own `user_id` and parent conversation owned by caller | Stronger parent-child ownership check |
+| `conversation_threads`, `direct_messages` | Authenticated SELECT only; participant membership is checked through the thread | Writes remain server-mediated; test participant and non-participant reads |
+| `user_notifications`, `user_blocks` | Authenticated SELECT only for caller-owned rows | Server-mediated writes |
+| `user_reports` | Caller can insert only with own `reporter_user_id`; read only own reports | Appropriate client boundary; moderation writes remain server-side |
+| `profiles` | Own profile read/update; admin policy via `is_admin()` | Role column cannot be updated by authenticated under observed grants |
+| `user_profiles` | Public/listed directory rows or own row; authenticated SELECT only | Backend service-role writes with user UUID derived from verified JWT |
+
+Two live `projects` ALL policies have equivalent owner predicates (`owner_id=auth.uid()` and `auth.uid()=owner_id`). They are redundant but semantically equivalent in the current snapshot. The overlapping `profiles` policies also remain flagged by the advisor; do not remove or rewrite policies until an automated policy-equivalence test is prepared.
+
+The live policy list does not by itself prove that backend service-role requests are scoped correctly: service-role calls bypass RLS. The profile service was inspected and does derive the target self-profile UUID from the verified `StudioUser.user_id`; other service modules still require a complete endpoint-by-endpoint owner-filter review and runtime cross-account tests.
+
+### 13.7 Test-environment gate refresh
+
+A fresh Supabase branch listing still returns one branch, `main`, with a preview project marked `ACTIVE_HEALTHY`, `with_data=false`, and `persistent=false`. This is encouraging for disposable tests, but the branch's intended ownership, lifecycle, and any plan/billing implications have not been confirmed. It has not been modified.
+
+The Render environment values and current production/test health responses were not accessible through the available read-only connections in this pass. Therefore the presence and correctness of `OWNER_USER_ID`, production Auth configuration, and test API Auth readiness remain unverified. Never expose environment values in the audit; verify only variable presence and expected identity through the Render dashboard.
+
