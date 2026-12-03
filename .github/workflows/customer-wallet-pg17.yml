@@ -13,7 +13,6 @@ on:
       - "tests/generation_outbox_worker_pg17.py"
       - "tests/generation_reconciliation_pg17.py"
       - "tests/encrypted_generation_payload_pg17.py"
-      - ".github/workflows/customer-wallet-pg17.yml"
   push:
     branches: ["integration/canonical-studio-assembly"]
     paths:
