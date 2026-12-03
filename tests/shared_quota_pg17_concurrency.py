@@ -139,7 +139,7 @@ def main():
         "SELECT policy_key || '=' || used_units FROM public.quota_rate_counters "
         f"WHERE subject_key='{race_subject}' ORDER BY policy_key;"
     )
-    expected_race_state = "race.requests=7\\nrace.tokens=7"
+    expected_race_state = "race.requests=7\nrace.tokens=7"
     if race_state.returncode != 0 or race_state.stdout.strip() != expected_race_state:
         raise AssertionError(
             f"multi-policy race must keep both counters at 7; got {race_state.stdout!r}"
