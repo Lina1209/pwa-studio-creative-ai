@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/private-media-api-backend-slice
+      - integration/canonical-studio-assembly
   pull_request:
     branches:
       - integration/canonical-studio-assembly
