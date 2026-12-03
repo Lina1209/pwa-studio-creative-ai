@@ -24,9 +24,9 @@ def admit(n):
       "select coalesce(outcome,'')||'|'||coalesce(job_id::text,'')||'|'||"
       "coalesce(hold_id::text,'')||'|'||coalesce(outbox_id::text,'') "
       "from public.admit_generation_atomically("
-      f"'{OWNER}','{n*64}','{'a'*64}',"
-      f"'61000000-0000-4000-8000-{int(n,16):012d}',"
-      f"'62000000-0000-4000-8000-{int(n,16):012d}',"
+      f"'{OWNER}','f{int(n,16):063x}','{'a'*64}',"
+      f"'81000000-0000-4000-8000-{int(n,16):012d}',"
+      f"'82000000-0000-4000-8000-{int(n,16):012d}',"
       f"'settlement-outbox-event-{n}','settlement-quote-{n}','tariff-v1',1,"
       f"'{'c'*64}',20,900)"
     )
@@ -49,7 +49,7 @@ def main():
     _,job,hold,_=admitted.split("|")
     psql(f"update public.customer_generation_jobs set provider_job_id='provider-1',provider_status='succeeded',state='collecting' where id='{job}'")
     out="e"*64
-    asset="71000000-0000-4000-8000-000000000001"
+    asset="91000000-0000-4000-8000-000000000001"
     psql(f"insert into public.media_assets(id,owner_id,storage_path,metadata) values ('{asset}','{OWNER}','generated/{OWNER}/{job}/{out}.png',jsonb_build_object('generation_job_id','{job}','sha256','{out}'))")
     assert settle(job,"succeeded","settlement-success-event-0001",12,350,out,asset)=="captured"
     assert settle(job,"succeeded","settlement-success-event-0001",12,350,out,asset)=="already_settled"
@@ -72,9 +72,20 @@ def main():
     assert bad.startswith("admitted|"), bad
     _,job3,_,_=bad.split("|")
     psql(f"update public.customer_generation_jobs set provider_job_id='provider-3',provider_status='succeeded',state='collecting' where id='{job3}'")
-    psql(f"select public.settle_generation_job('{job3}','{OWNER}','settlement-invalid-estimated-0003','provider-3','succeeded','{'d'*64}',true,'{'c'*64}',5,1,'{'e'*64}','71000000-0000-4000-8000-000000000003')",ok=False)
+    psql(f"select public.settle_generation_job('{job3}','{OWNER}','settlement-invalid-estimated-0003','provider-3','succeeded','{'d'*64}',true,'{'c'*64}',5,1,'{'e'*64}','91000000-0000-4000-8000-000000000003')",ok=False)
     psql(f"select public.settle_generation_job('{job3}','{OWNER}','settlement-invalid-no-output-0003','provider-3','succeeded','{'d'*64}',false,'{'c'*64}',5,1,null,null)",ok=False)
     assert scalar(f"select state from public.customer_generation_jobs where id='{job3}'")=="collecting"
+    assert scalar(f"select count(*)::text from public.generation_settlements where job_id='{job3}'")=="0"
+    # Reject mismatched job, digest and canonical storage path.
+    wrong_job_asset="91000000-0000-4000-8000-000000000013"
+    wrong_sha_asset="91000000-0000-4000-8000-000000000023"
+    wrong_path_asset="91000000-0000-4000-8000-000000000033"
+    psql(f"insert into public.media_assets(id,owner_id,storage_path,metadata) values "
+      f"('{wrong_job_asset}','{OWNER}','generated/{OWNER}/{job3}/{'e'*64}.png',jsonb_build_object('generation_job_id','{job}','sha256','{'e'*64}')), "
+      f"('{wrong_sha_asset}','{OWNER}','generated/{OWNER}/{job3}/{'e'*64}.png',jsonb_build_object('generation_job_id','{job3}','sha256','{'f'*64}')), "
+      f"('{wrong_path_asset}','{OWNER}','generated/{OWNER}/wrong-folder/{'e'*64}.png',jsonb_build_object('generation_job_id','{job3}','sha256','{'e'*64}'))")
+    for idx, bad_asset in enumerate((wrong_job_asset,wrong_sha_asset,wrong_path_asset), start=1):
+        psql(f"select public.settle_generation_job('{job3}','{OWNER}','settlement-invalid-asset-{idx:04d}-0003','provider-3','succeeded','{'d'*64}',false,'{'c'*64}',5,1,'{'e'*64}','{bad_asset}')",ok=False)
     assert scalar(f"select count(*)::text from public.generation_settlements where job_id='{job3}'")=="0"
     print("PASS: atomic capture/release, immutable replay, changed-input conflict, unknown-hold terminal resolution, estimated-usage and missing-output rejection")
 
