@@ -129,7 +129,7 @@ The contract tests cover per-user daily rejection, global daily and monthly spen
 
 The PG17-only ledger fixture extends the isolated identity/quota contract; it is not a production migration or runtime adapter.
 
-- A task hold is recorded separately from provider usage.
+- Task admission, reservation creation, and the initial hold ledger entry now share one outer synthetic transaction; the quota admission routine is called inside that transaction.
 - Settlement records a provider usage reference and actual cost, consumes only the actual amount, and returns the unused portion of the reservation to the studio operating account.
 - Repeated identical settlement callbacks are idempotent; conflicting duplicate settlements are rejected.
 - A confirmed pre-execution provider failure releases the full hold. A release retry is idempotent.
@@ -138,6 +138,6 @@ The PG17-only ledger fixture extends the isolated identity/quota contract; it is
 - A failure-injection contract forces the settlement-ledger insert to fail and checks that provider usage, reservation state, task state, reserved balance, and actual spend all roll back together. The test then cleans up the still-held reservation.
 - Provider usage references are unique per provider, avoiding false collisions between providers that happen to issue the same reference string.
 - All test ledger rows remain attached to the single `studio-pixel-operating-account`; no user wallet or Kati budget is touched.
-- In this fixture, `record_hold` is called after the synthetic admission step to exercise lifecycle accounting. That split is intentionally test scaffolding, **not** an acceptable production transaction boundary: production admission must create the task, hold, ledger entry, and outbox event atomically.
+- A failure-injection test forces the initial hold-ledger insert to fail and verifies the task, reservation, and budget mutation all roll back. An identical admission retry must return the same task without duplicating the hold.
 
 Remaining production gates: durable production ledger schema and RPC review; trusted backend service adapter; provider usage authenticity and callback signature validation; settlement/release crash recovery; owner-approved overage workflow; atomic integration with task lifecycle/outbox; retention/reconciliation policy; staging-only concurrency and rollback tests. None of these tests authorizes live database changes, provider calls, or worker activation.
