@@ -72,6 +72,22 @@ class UploadBodyLimitMiddlewareTests(unittest.TestCase):
         )
         self.assertEqual(sent[0]["status"], 201)
 
+
+    def test_uses_configured_upload_path(self):
+        called = []
+        async def app(scope, receive, send):
+            called.append(scope["path"])
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+        middleware = UploadBodyLimitMiddleware(app, max_bytes=1, upload_path="/v2/media/upload")
+        sent = self.run_asgi(
+            middleware,
+            self.scope([(b"content-length", b"999")], path="/v2/media/upload"),
+            [{"type": "http.request", "body": b"", "more_body": False}],
+        )
+        self.assertEqual(sent[0]["status"], 413)
+        self.assertEqual(called, [])
+
     def test_does_not_limit_other_routes_or_methods(self):
         called = []
         async def app(scope, receive, send):
