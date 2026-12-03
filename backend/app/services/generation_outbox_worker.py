@@ -111,6 +111,8 @@ class RegistryProviderAdapterResolver:
         metadata = self._registry.resolve(provider, model)
         if not metadata.supports_idempotency:
             raise ProviderUnavailable("provider_idempotency_not_supported")
+        if not metadata.asynchronous or not metadata.supports_status_lookup:
+            raise ProviderUnavailable("provider_reconciliation_not_supported")
         adapter = self._adapters.get((provider, model))
         if adapter is None:
             raise ProviderUnavailable("provider_adapter_not_configured")
@@ -204,6 +206,10 @@ class GenerationOutboxWorker:
         except (ProviderOutcomeUnknown, ProviderAdapterError):
             # All other adapter failures are ambiguous by default. Never blind-retry.
             self._repository.mark_unknown(event, reason_code="provider_outcome_unknown")
+            return "unknown"
+
+        if submission.status is ProviderJobStatus.UNKNOWN:
+            self._repository.mark_unknown(event, reason_code="provider_reported_unknown")
             return "unknown"
 
         # Record the provider job before acknowledging the outbox event. If this
