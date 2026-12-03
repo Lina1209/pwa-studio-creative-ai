@@ -111,7 +111,7 @@ SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-b',30) \gset b_
 INSERT INTO execution_test_refs(key,task_id,outbox_id,lease_token,lease_generation,worker)
 VALUES('pending_cancel_lease',:'b_task_id'::uuid,:'b_outbox_id'::bigint,
  :'b_lease_token'::uuid,:'b_lease_generation'::bigint,'exec-worker-b');
-DO $ DECLARE rejected boolean:=false; BEGIN
+DO $$ DECLARE rejected boolean:=false; BEGIN
  BEGIN PERFORM pixel_identity_test.record_execution_checkpoint(
   (SELECT outbox_id FROM execution_test_refs WHERE key='crash_lease'),
   (SELECT lease_token FROM execution_test_refs WHERE key='crash_lease'),
@@ -119,8 +119,8 @@ DO $ DECLARE rejected boolean:=false; BEGIN
   'exec-worker-a','late-checkpoint','{"phase":"late"}'::jsonb);
  EXCEPTION WHEN object_not_in_prerequisite_state THEN rejected:=true; END;
  IF NOT rejected THEN RAISE EXCEPTION 'stale worker wrote a checkpoint after lease expiry'; END IF;
-END $;
-DO $ BEGIN
+END $$;
+DO $$ BEGIN
  IF (SELECT task_id FROM execution_test_refs WHERE key='pending_cancel_lease') <>
     (SELECT task_id FROM execution_test_refs WHERE key='pending_cancel') THEN
   RAISE EXCEPTION 'started task was redelivered after lease expiry';
@@ -224,7 +224,7 @@ SELECT pixel_identity_test.settle_task(
  :'d_task_id'::uuid,'synthetic-provider','exec-success-usage',60);
 SELECT pixel_identity_test.acknowledge_task(
  :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'exec-worker-d');
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT execution_state FROM pixel_identity_test.tasks
      WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='success')) <> 'completed' THEN
   RAISE EXCEPTION 'settlement did not advance durable execution state to completed';
@@ -233,7 +233,7 @@ DO $ BEGIN
      WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='success_lease')) <> 'delivered' THEN
   RAISE EXCEPTION 'successfully settled execution was not acknowledged';
  END IF;
-END $;
+END $$;
 RESET ROLE;
 
 SELECT 'Pixel Work durable execution, checkpoint, cancellation and crash quarantine contracts passed' AS result;
