@@ -57,6 +57,15 @@ def main():
                  f"FROM public.studio_credit_wallets WHERE user_id='{USER}'::uuid;")
     assert scalar(state) == "12000000|8000000", scalar(state)
 
+    # Database independently recomputes the charge from the immutable price snapshot.
+    wrong_quote = psql("SET ROLE service_role; SELECT public.settle_ai_admission_with_credits("
+                       f"'{reservation_id}'::uuid, 'deepseek', 'deepseek-flash', "
+                       "1000000, 200000, 500000, 1234, 'fixture-provider-cost', 5700001);")
+    assert wrong_quote.returncode == 0 and scalar(wrong_quote) == "charge_calculation_mismatch"
+    still_held = psql("SELECT status FROM public.ai_admission_reservations "
+                      f"WHERE id='{reservation_id}'::uuid;")
+    assert scalar(still_held) == "reserved"
+
     # Atomic settle: charge 5.7 credits, return unused 2.3 credits.
     settle = psql("SET ROLE service_role; SELECT public.settle_ai_admission_with_credits("
                   f"'{reservation_id}'::uuid, 'deepseek', 'deepseek-flash', "
