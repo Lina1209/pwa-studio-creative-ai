@@ -48,6 +48,8 @@ class TokenUsage:
     def __post_init__(self) -> None:
         _non_negative_int("input_tokens", self.input_tokens)
         _non_negative_int("output_tokens", self.output_tokens)
+        if self.cached_input_tokens is None:
+            raise PricingError("cached_input_tokens must be a non-negative integer")
         _non_negative_int("cached_input_tokens", self.cached_input_tokens)
         if self.input_tokens is None and self.cached_input_tokens:
             raise PricingError("cached input cannot be reported without input_tokens")
