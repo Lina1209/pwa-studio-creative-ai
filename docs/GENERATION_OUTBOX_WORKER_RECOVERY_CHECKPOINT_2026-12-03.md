@@ -23,7 +23,7 @@ This is a proposed, provider-independent persistence layer for the customer gene
   - `claim_generation_outbox`: atomically claims pending events with `FOR UPDATE SKIP LOCKED`, bounded batch size and lease duration, incrementing attempt and fencing token.
   - Expired-lease reclaim is opt-in via `p_allow_expired_reclaim=true`; the default is false. It must not be enabled for a provider that lacks reliable idempotency.
   - `ack_generation_outbox`: compare-and-swap acknowledgement; stale worker/fencing-token writes are rejected; completed acknowledgement is replay-safe.
-  - `retry_generation_outbox`: bounded retry delay/attempt count and explicit failure classification. Call only for a proven pre-submit transient failure or provider-confirmed non-acceptance.
+  - `retry_generation_outbox`: bounded retry delay/attempt count and explicit failure classification. Safe retries reset the job to `queued`; when the retry cap is reached after a proven pre-submit failure/provider-confirmed non-acceptance, the hold is released and the job is marked failed in the same transaction.
   - `mark_generation_outbox_unknown`: closes the submit event, marks the job `reconciliation_required`, changes the wallet hold outcome to `unknown` without releasing credits, and creates a separate `generation.reconcile` event.
   - RPC execution is service-role-only; direct table access remains revoked.
 - `tests/generation_outbox_worker_pg17.py`
@@ -33,6 +33,8 @@ This is a proposed, provider-independent persistence layer for the customer gene
   - Acknowledgement replay is harmless.
   - Definite retry is delayed and reaches dead-letter after the attempt cap.
   - Ambiguous provider outcome preserves the credit hold and queues reconciliation rather than another submit.
+  - Submit-worker event-type filtering leaves reconciliation events pending for a separate worker.
+  - Exhausted definite pre-submit retries release the held credits and mark the job failed; ambiguous outcomes never take this path.
 - Workflow now applies all three proposed SQL files to a disposable PostgreSQL 17 service and runs wallet, atomic admission, and worker tests. Push path filters include all relevant SQL and test files.
 
 ## Operational invariants
@@ -52,4 +54,4 @@ This is a proposed, provider-independent persistence layer for the customer gene
 
 ## Verification status
 
-An earlier run (workflow run 49) applied both proposed SQL files successfully but failed in the wallet lifecycle test's ledger-row count before reaching atomic-admission or worker tests. The expected count was corrected from 6 to 8 because each reserve/capture/release transition creates its own immutable ledger event. The next matching PostgreSQL 17 run must verify wallet, atomic-admission, and worker tests together. No successful run has yet been observed for the latest commit. Treat all PostgreSQL 17 checks as pending until a matching run reports success. This checkpoint is not a production-readiness claim.
+CI findings and fixes: workflow run 49 failed the wallet lifecycle ledger-row count; the expected count was corrected from 6 to 8 because each reserve/capture/release transition writes its own immutable event. The next run passed wallet lifecycle but exposed an ambiguous `job_id` reference in the atomic-admission replay lookup; the SQL was corrected to qualify the outbox table alias. The retry RPC was also strengthened to reset jobs on safe retry and release held credits only after the definite-failure retry cap. A fresh PostgreSQL 17 run (run 65) is queued for these latest SQL/test changes. Backend worker tests and the latest integration test changes are also queued; do not mark this slice green until those matching runs complete successfully. Treat all PostgreSQL 17 checks as pending until a matching run reports success. This checkpoint is not a production-readiness claim.
