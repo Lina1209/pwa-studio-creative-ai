@@ -5,7 +5,7 @@
 CREATE SCHEMA storage;
 CREATE OR REPLACE FUNCTION storage.foldername(object_name text)
 RETURNS text[] LANGUAGE sql IMMUTABLE AS
-$ SELECT (string_to_array(object_name,'/'))[1:array_length(string_to_array(object_name,'/'),1)-1] $;
+'SELECT (string_to_array(object_name,''/''))[1:array_length(string_to_array(object_name,''/''),1)-1]';
 
 CREATE TABLE storage.buckets (
  id text PRIMARY KEY,
