@@ -81,3 +81,17 @@ The frontend helper fails closed if secure random generation is unavailable. No 
 Added a server-side Supabase RPC adapter and a proposed, unapplied additive SQL migration. The adapter sends only the authenticated user UUID, operation, units, opaque idempotency digest, and canonical reservation fingerprint; it never sends prompt text or chat history to the ledger. The RPC atomically inserts a unique reservation. An exact duplicate is currently rejected as unavailable (no cached result/replay yet), while the same key with a changed fingerprint is rejected as a conflict. RPC/network/schema errors fail closed. The service-role-only function uses a fixed search path and direct table access is revoked from public/anon/authenticated.
 
 Important limits: this slice provides durable duplicate prevention only. It does not enforce user quotas, settle reservations, release failed reservations, cache successful replies, or reconcile ambiguous provider outcomes. The enforcement flag remains disabled by default. The proposed SQL is stored outside the standard Supabase migrations directory because the live project's migration ledger is not reconciled and the existing migration filenames contain a duplicate 0005; do not apply it or enable enforcement until the baseline and rollback plan are reviewed.
+
+
+## Provider usage settlement lifecycle (2026-12-03)
+
+Extended the proposed reservation slice with a settlement adapter and two service-only RPC proposals:
+
+- Successful AI responses attempt an idempotent reservation settlement with provider, actual model, input/cached/output token counts, cost source, and measured provider spend converted from Decimal USD to integer micro-USD.
+- AIConfigurationError is marked failed_no_charge because provider preflight fails before a provider call.
+- Other provider/response errors are marked unknown_outcome; they are not automatically refunded because a timeout or malformed response may occur after the provider accepted and charged the request.
+- Settlement RPC supports exact replay only. A different usage/cost payload for an already-settled reservation conflicts.
+- If settlement persistence is unavailable after a successful provider response, the API still returns the completed response and logs a pending settlement for later reconciliation; it does not silently invent a cost or charge the customer.
+- Provider cost is actual provider spend only. It is not the customer tariff, wallet debit, or credit amount.
+
+The route admission call now occurs after content-safety validation and returns its reservation identity to the settlement step. The enforcement flag remains false by default. The SQL remains under supabase/proposed/ and is not applied. No wallet, customer debit, payment checkout, automatic refund, recovery worker, or provider reconciliation has been implemented. The proposed functions need PostgreSQL integration tests, security review, and baseline/rollback reconciliation before any production use.
