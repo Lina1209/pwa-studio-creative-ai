@@ -42,6 +42,14 @@ def claim(worker, allow_expired=False, event_type=None):
     return rows[0] if rows else None
 
 def main():
+    # The preceding atomic-admission PG17 script shares this disposable database
+    # and intentionally leaves its own submit events pending. Retire only those
+    # fixture leftovers so this worker test exercises the events it creates below.
+    psql(
+        "update public.generation_outbox set state='dead',lease_owner=null,"
+        "lease_expires_at=null,updated_at=now() where state='pending'"
+    )
+
     assert scalar(
         "select public.apply_customer_wallet_credit_event("
         f"'{OWNER}','worker-seed-event-0001','admin_grant',100,null,null,'worker_test_seed')"
