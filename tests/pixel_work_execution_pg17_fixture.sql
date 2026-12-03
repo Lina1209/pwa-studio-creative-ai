@@ -84,7 +84,7 @@ BEGIN
    JOIN pixel_identity_test.tasks t ON t.task_id=r.task_id
    JOIN pixel_identity_test.task_outbox o ON o.task_id=t.task_id
    WHERE t.execution_state='provider_unknown' AND r.state='reconciliation_required'
-  ON CONFLICT(task_id,entry_type) DO NOTHING;
+  ON CONFLICT ON CONSTRAINT budget_ledger_task_id_entry_type_key DO NOTHING;
 
   -- Expired queued leases are reclaimable; executing work is never selected again.
   UPDATE pixel_identity_test.task_outbox o SET state='dead_letter',
