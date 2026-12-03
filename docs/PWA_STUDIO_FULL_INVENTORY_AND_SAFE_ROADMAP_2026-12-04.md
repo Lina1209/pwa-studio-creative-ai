@@ -839,3 +839,13 @@ The compare results show several are nested cumulative checkpoints, not standalo
 Исходная security ветка и PR #56 сохранены без изменений как provenance. Не закрывать PR #56 и не удалять исходную ветку до того, как PR #114 получит зелёный CI и будут выполнены live compatibility gates.
 
 **Критические gates остаются:** подтвердить, что целевой Supabase использует поддерживаемый asymmetric ES256/RS256 signing key в JWKS; приватно сверить OWNER_USER_ID с правильным Auth user; затем выполнить безопасный staging auth test. Эта интеграция не меняет production, Render, Supabase, secrets или main.
+
+
+### 13.1 Результат CI и устранение дублирующего PR
+
+- GitHub Actions run #1055 (47222852285) завершился SUCCESS на PR #114.
+- Успешно завершились все шаги: установка тестовых зависимостей, auth regression suite, JS syntax, Python compile и Kati UI identity checks.
+- Это CI proof для изолированного PR, не live Supabase/JWKS compatibility proof.
+- Старый дублирующий PR #56 закрыт как superseded после переноса того же трёхфайлового среза в #114. В #56 оставлен комментарий со ссылкой на замену.
+- Исходная ветка security/auth-hardening-review-2026-11-30 и её commit history не удалялись и не переписывались. Содержимое сохранено, активный review path один — PR #114.
+- PR #114 остаётся draft, не merged; production rollout запрещён до закрытия live compatibility gates.
