@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - integration/canonical-studio-assembly
 
 jobs:
   validate:
@@ -28,6 +29,10 @@ jobs:
         run: node --check app.js
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
+      - name: Проверить ограничение контекста Кати
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest discover -s backend/tests -p 'test_context_service.py'
       - name: Проверить наличие элементов Кати
         run: |
           python - <<'PY'
