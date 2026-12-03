@@ -13,7 +13,7 @@ UPDATE pixel_identity_test.quota_policy SET
 
 CREATE TEMP TABLE execution_test_refs (
  key text PRIMARY KEY, task_id uuid NOT NULL, outbox_id bigint,
- lease_token uuid, lease_generation bigint, worker text
+ lease_token uuid, lease_generation bigint, worker text, started boolean, checkpoint_id bigint
 );
 GRANT SELECT,INSERT,UPDATE ON execution_test_refs TO service_role;
 
@@ -39,14 +39,16 @@ VALUES('crash_lease',:'a_task_id'::uuid,:'a_outbox_id'::bigint,:'a_lease_token':
  :'a_lease_generation'::bigint,'exec-worker-a');
 SELECT * FROM pixel_identity_test.start_task_execution(
  :'a_outbox_id'::bigint,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,'exec-worker-a') \gset start_
-INSERT INTO execution_test_refs(key,task_id) VALUES('started',:'start_task_id'::uuid);
+INSERT INTO execution_test_refs(key,task_id,started)
+VALUES('started',:'start_task_id'::uuid,:'start_started'::boolean);
 DO $$ BEGIN
  IF (SELECT task_id FROM execution_test_refs WHERE key='started') <>
     (SELECT task_id FROM execution_test_refs WHERE key='crash') THEN
   RAISE EXCEPTION 'execution start returned wrong task';
  END IF;
-END $$;
-DO $$ BEGIN
+ IF (SELECT started FROM execution_test_refs WHERE key='started') IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'first execution start was not admitted';
+ END IF;
  IF (SELECT execution_state FROM pixel_identity_test.tasks
      WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='crash')) <> 'executing'
  OR (SELECT execution_idempotency_key FROM pixel_identity_test.tasks
@@ -55,12 +57,133 @@ DO $$ BEGIN
   RAISE EXCEPTION 'durable execution state or provider idempotency key missing';
  END IF;
 END $$;
+
 -- Duplicate delivery cannot start the provider a second time and returns the same key.
 SELECT * FROM pixel_identity_test.start_task_execution(
  :'a_outbox_id'::bigint,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,'exec-worker-a') \gset duplicate_
-INSERT INTO execution_test_refs(key,task_id) VALUES('duplicate_start',:'duplicate_task_id'::uuid);
+INSERT INTO execution_test_refs(key,task_id,started)
+VALUES('duplicate_start',:'duplicate_task_id'::uuid,:'duplicate_started'::boolean);
 DO $$ BEGIN
- IF :'duplicate_started'::boolean IS DISTINCT FROM false THEN
+ IF (SELECT started FROM execution_test_refs WHERE key='duplicate_start') IS DISTINCT FROM false THEN
   RAISE EXCEPTION 'duplicate delivery started provider execution twice';
  END IF;
+ IF (SELECT execution_idempotency_key FROM pixel_identity_test.tasks
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='crash')) <>
+    'pixel-task:'||(SELECT task_id::text FROM execution_test_refs WHERE key='crash') THEN
+  RAISE EXCEPTION 'provider idempotency key changed on duplicate delivery';
+ END IF;
 END $$;
+
+-- Checkpoints are durable and idempotent; reusing a key with changed content is rejected.
+SELECT pixel_identity_test.record_execution_checkpoint(
+ :'a_outbox_id'::bigint,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,
+ 'exec-worker-a','research-phase-1','{"phase":"search_started","cursor":"c1"}'::jsonb) AS checkpoint_id \gset
+INSERT INTO execution_test_refs(key,task_id,checkpoint_id)
+VALUES('checkpoint',:'a_task_id'::uuid,:'checkpoint_id'::bigint);
+SELECT pixel_identity_test.record_execution_checkpoint(
+ :'a_outbox_id'::bigint,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,
+ 'exec-worker-a','research-phase-1','{"phase":"search_started","cursor":"c1"}'::jsonb) AS checkpoint_retry \gset
+DO $$ BEGIN
+ IF :'checkpoint_retry'::bigint <> (SELECT checkpoint_id FROM execution_test_refs WHERE key='checkpoint') THEN
+  RAISE EXCEPTION 'checkpoint retry created a duplicate checkpoint';
+ END IF;
+END $$;
+DO $$ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.record_execution_checkpoint(
+  (SELECT outbox_id FROM execution_test_refs WHERE key='crash_lease'),
+  (SELECT lease_token FROM execution_test_refs WHERE key='crash_lease'),
+  (SELECT lease_generation FROM execution_test_refs WHERE key='crash_lease'),
+  'exec-worker-a','research-phase-1','{"phase":"different"}'::jsonb);
+ EXCEPTION WHEN unique_violation THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'checkpoint key accepted conflicting payload'; END IF;
+END $$;
+
+-- Simulate crash after execution began but before provider outcome/ack: do not redeliver.
+UPDATE pixel_identity_test.task_outbox SET lease_until=now()-interval '1 second'
+ WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='crash_lease');
+SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-b',30) \gset b_
+INSERT INTO execution_test_refs(key,task_id,outbox_id,lease_token,lease_generation,worker)
+VALUES('pending_cancel_lease',:'b_task_id'::uuid,:'b_outbox_id'::bigint,
+ :'b_lease_token'::uuid,:'b_lease_generation'::bigint,'exec-worker-b');
+DO $$ BEGIN
+ IF (SELECT task_id FROM execution_test_refs WHERE key='pending_cancel_lease') <>
+    (SELECT task_id FROM execution_test_refs WHERE key='pending_cancel') THEN
+  RAISE EXCEPTION 'started task was redelivered after lease expiry';
+ END IF;
+ IF (SELECT execution_state FROM pixel_identity_test.tasks
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='crash')) <> 'provider_unknown' THEN
+  RAISE EXCEPTION 'crashed execution was not quarantined as provider_unknown';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.reservations
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='crash')) <> 'reconciliation_required' THEN
+  RAISE EXCEPTION 'crashed execution reservation was not retained for reconciliation';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.task_outbox
+     WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='crash_lease')) <> 'dead_letter' THEN
+  RAISE EXCEPTION 'uncertain execution was not quarantined from normal delivery';
+ END IF;
+ IF (SELECT count(*) FROM pixel_identity_test.execution_checkpoints
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='crash')) <> 1 THEN
+  RAISE EXCEPTION 'durable execution checkpoint missing after simulated crash';
+ END IF;
+END $$;
+
+-- Cancellation before execution safely releases the hold and closes the queued event.
+SELECT pixel_identity_test.request_task_cancel(
+ (SELECT task_id FROM execution_test_refs WHERE key='pending_cancel'));
+DO $$ BEGIN
+ IF (SELECT execution_state FROM pixel_identity_test.tasks
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='pending_cancel')) <> 'cancelled' THEN
+  RAISE EXCEPTION 'pre-execution cancellation did not cancel task';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.reservations
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='pending_cancel')) <> 'released' THEN
+  RAISE EXCEPTION 'pre-execution cancellation did not release hold';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.task_outbox
+     WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='pending_cancel_lease')) <> 'delivered' THEN
+  RAISE EXCEPTION 'pre-execution cancellation did not close outbox event';
+ END IF;
+END $$;
+
+-- Cancellation after execution start is cooperative; it must not release an uncertain hold.
+SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-c',30) \gset c_
+INSERT INTO execution_test_refs(key,task_id,outbox_id,lease_token,lease_generation,worker)
+VALUES('running_cancel_lease',:'c_task_id'::uuid,:'c_outbox_id'::bigint,
+ :'c_lease_token'::uuid,:'c_lease_generation'::bigint,'exec-worker-c');
+SELECT * FROM pixel_identity_test.start_task_execution(
+ :'c_outbox_id'::bigint,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,'exec-worker-c');
+SELECT pixel_identity_test.request_task_cancel(
+ (SELECT task_id FROM execution_test_refs WHERE key='running_cancel'));
+DO $$ BEGIN
+ IF (SELECT cancel_requested_at IS NULL FROM pixel_identity_test.tasks
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) THEN
+  RAISE EXCEPTION 'running cancellation request was not persisted';
+ END IF;
+ IF (SELECT execution_state FROM pixel_identity_test.tasks
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'executing' THEN
+  RAISE EXCEPTION 'running task was prematurely marked cancelled';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.reservations
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'held' THEN
+  RAISE EXCEPTION 'running task hold was released before provider outcome';
+ END IF;
+END $$;
+
+-- A crash after a running cancellation request is still an unknown provider outcome.
+UPDATE pixel_identity_test.task_outbox SET lease_until=now()-interval '1 second'
+ WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='running_cancel_lease');
+SELECT pixel_identity_test.claim_next_task('exec-worker-d',30);
+DO $$ BEGIN
+ IF (SELECT execution_state FROM pixel_identity_test.tasks
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'provider_unknown' THEN
+  RAISE EXCEPTION 'running cancellation crash was not quarantined';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.reservations
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'reconciliation_required' THEN
+  RAISE EXCEPTION 'running cancellation crash released its financial hold';
+ END IF;
+END $$;
+RESET ROLE;
+
+SELECT 'Pixel Work durable execution, checkpoint, cancellation and crash quarantine contracts passed' AS result;
