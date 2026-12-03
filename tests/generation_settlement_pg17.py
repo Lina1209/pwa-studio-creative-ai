@@ -8,18 +8,21 @@ OWNER = "00000000-0000-4000-8000-000000000004"
 def psql(sql, ok=True):
     r = subprocess.run(["psql","-X","-v","ON_ERROR_STOP=1","-At","-c",sql],
         text=True,capture_output=True,env=os.environ.copy(),check=False)
-    if ok and r.returncode: raise AssertionError(r.stderr+"\n"+sql)
+    if ok and r.returncode: raise AssertionError(r.stderr+"\\n"+sql)
     if not ok and r.returncode == 0: raise AssertionError("expected SQL failure: "+sql)
     return [x.strip() for x in r.stdout.splitlines() if x.strip()]
 
 def scalar(sql):
     rows=psql(sql)
-    assert rows
+    assert rows, "expected scalar output; SQL returned no non-empty rows: "+sql
     return rows[-1]
 
 def admit(n):
+    # COALESCE every return column so NULL IDs on a legitimate refusal remain
+    # visible as an outcome (for example insufficient_balance), not an empty row.
     return scalar(
-      "select outcome||'|'||job_id::text||'|'||hold_id::text||'|'||outbox_id::text "
+      "select coalesce(outcome,'')||'|'||coalesce(job_id::text,'')||'|'||"
+      "coalesce(hold_id::text,'')||'|'||coalesce(outbox_id::text,'') "
       "from public.admit_generation_atomically("
       f"'{OWNER}','{n*64}','{'a'*64}',"
       f"'61000000-0000-4000-8000-{int(n,16):012d}',"
@@ -56,9 +59,9 @@ def main():
     assert scalar(f"select available_credits::text||'|'||held_credits::text||'|'||spent_credits::text from public.customer_wallet_accounts where owner_id='{OWNER}'")=="88|0|12"
 
     failed=admit("2")
+    assert failed.startswith("admitted|"), failed
     _,job2,hold2,_=failed.split("|")
     psql(f"update public.customer_generation_jobs set provider_job_id='provider-2',provider_status='failed',state='reconciliation_required' where id='{job2}'")
-    # Unknown hold is released only after provider-confirmed terminal zero-usage evidence.
     psql(f"update public.customer_wallet_holds set outcome_status='unknown' where id='{hold2}'")
     assert settle(job2,"failed","settlement-failure-event-0002",0,0)=="released"
     assert scalar(f"select state from public.customer_generation_jobs where id='{job2}'")=="failed"
@@ -66,6 +69,7 @@ def main():
     assert scalar(f"select available_credits::text||'|'||held_credits::text||'|'||spent_credits::text from public.customer_wallet_accounts where owner_id='{OWNER}'")=="88|0|12"
 
     bad=admit("3")
+    assert bad.startswith("admitted|"), bad
     _,job3,_,_=bad.split("|")
     psql(f"update public.customer_generation_jobs set provider_job_id='provider-3',provider_status='succeeded',state='collecting' where id='{job3}'")
     psql(f"select public.settle_generation_job('{job3}','{OWNER}','settlement-invalid-estimated-0003','provider-3','succeeded','{'d'*64}',true,'{'c'*64}',5,1,'{'e'*64}','71000000-0000-4000-8000-000000000003')",ok=False)
@@ -73,5 +77,6 @@ def main():
     assert scalar(f"select state from public.customer_generation_jobs where id='{job3}'")=="collecting"
     assert scalar(f"select count(*)::text from public.generation_settlements where job_id='{job3}'")=="0"
     print("PASS: atomic capture/release, immutable replay, changed-input conflict, unknown-hold terminal resolution, estimated-usage and missing-output rejection")
+
 if __name__=="__main__":
     main()
