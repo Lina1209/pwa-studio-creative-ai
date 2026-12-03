@@ -1,9 +1,7 @@
 name: Pixel Work PostgreSQL 17 contract tests
-# Re-run the complete isolated suite for the current compatibility-test head.
+# Disposable synthetic PostgreSQL tests only; never connect to Supabase/production.
 
 on:
-  # Manual dispatch is available for maintainer-triggered verification when
-  # automated commits are created by an integration app/token.
   workflow_dispatch:
   push:
     branches:
@@ -11,18 +9,24 @@ on:
     paths:
       - "tests/pixel_work_pg17_*.sql"
       - "tests/pixel_work_pg17_*.py"
+      - "tests/pixel_work_identity_pg17_*.sql"
       - ".github/workflows/pixel-work-postgres17.yml"
       - "backend/app/services/work_policy.py"
-      - "backend/app/services/work_dispatcher.py"\n      - "backend/app/services/pixel_work_admission.py"\n      - "backend/tests/test_pixel_work_admission.py"
+      - "backend/app/services/work_dispatcher.py"
+      - "backend/app/services/pixel_work_admission.py"
       - "backend/tests/test_work_*.py"
+      - "backend/tests/test_pixel_work_admission.py"
   pull_request:
     paths:
       - "tests/pixel_work_pg17_*.sql"
       - "tests/pixel_work_pg17_*.py"
+      - "tests/pixel_work_identity_pg17_*.sql"
       - ".github/workflows/pixel-work-postgres17.yml"
       - "backend/app/services/work_policy.py"
       - "backend/app/services/work_dispatcher.py"
+      - "backend/app/services/pixel_work_admission.py"
       - "backend/tests/test_work_*.py"
+      - "backend/tests/test_pixel_work_admission.py"
 
 permissions:
   contents: read
@@ -59,14 +63,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-      - name: Run no-provider policy tests
+      - name: Run Pixel Work policy and admission unit tests
         working-directory: backend
-        run: python -m unittest discover -s tests -p "test_work_*.py" -v
+        run: |
+          python -m unittest discover -s tests -p "test_work_*.py" -v
+          python -m unittest discover -s tests -p "test_pixel_work_admission.py" -v
       - name: Create disposable Pixel fixture
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_fixture.sql
       - name: Verify live-schema compatibility fixture
         run: python tests/pixel_work_pg17_live_schema_compat.py
-      - name: Run PostgreSQL 17 contract tests
+      - name: Run PostgreSQL 17 Pixel Work contract tests
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_contract.sql
       - name: Run concurrent budget admission race test
         run: python tests/pixel_work_pg17_concurrency.py
+      - name: Create isolated trusted-identity fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_identity_pg17_fixture.sql
+      - name: Verify trusted requester and studio-account identity contract
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_identity_pg17_contract.sql
