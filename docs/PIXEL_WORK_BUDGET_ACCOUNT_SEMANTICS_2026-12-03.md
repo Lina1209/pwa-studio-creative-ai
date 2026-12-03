@@ -148,6 +148,7 @@ The isolated queue fixture now models the worker handoff without enabling a real
 - Queue-depth admission cap is checked under the studio account lock; an idempotent retry of an already-admitted task remains valid even when the queue is full.
 - Workers claim one pending or expired event using `FOR UPDATE SKIP LOCKED`. Each claim increments attempts and a monotonic lease generation and issues a fresh random lease token.
 - Heartbeats extend only a currently valid lease. Acknowledgement and retry require the matching worker, token, generation, and an unexpired lease; stale workers are fenced out after another worker reclaims the task.
+- Acknowledgement additionally requires the task and reservation to have reached a durable terminal state (settled/completed or released/cancelled). Retry is permitted only while the reservation is still held; an unknown provider outcome cannot be retried or acknowledged before reconciliation.
 - Expired leases are reclaimable. Retry delays can requeue work; reaching the maximum attempt count moves the event to `dead_letter`.
 - The contract simulates a worker crash by expiring its lease, then proves a second worker can reclaim it and the first worker cannot acknowledge it.
 
