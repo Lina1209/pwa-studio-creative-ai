@@ -1,8 +1,10 @@
 from uuid import uuid4
+from time import perf_counter
 import logging
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.requests import Request
 
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.core.config import get_settings
@@ -46,6 +48,16 @@ app = FastAPI(
     title=settings.app_name,
     description="Private API for PWA Studio — Creative AI.",
     version="0.3.0",
+    openapi_tags=[
+        {"name": "Health", "description": "Проверка состояния API."},
+        {"name": "Authentication", "description": "Проверка текущей авторизованной сессии."},
+        {"name": "Assistant", "description": "Кати и создание промптов."},
+        {"name": "Media", "description": "Личная приватная медиатека."},
+        {"name": "Community", "description": "Профили, сообщения, диалоги и блокировки."},
+        {"name": "Notifications", "description": "Личные уведомления."},
+        {"name": "Moderation", "description": "Подача жалоб пользователями."},
+        {"name": "Administration", "description": "Закрытые маршруты владельца и модерации."},
+    ],
 )
 
 app.add_middleware(UploadBodyLimitMiddleware, upload_path=f"{settings.api_prefix.rstrip('/')}/media/upload")
@@ -59,12 +71,50 @@ app.add_middleware(
 )
 
 
-@app.get("/")
+@app.middleware("http")
+async def request_logging_middleware(request: Request, call_next):
+    """Log request metadata only; never log bodies, query strings, tokens or user content."""
+    request_id = uuid4().hex
+    started_at = perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        route = request.scope.get("route")
+        route_template = getattr(route, "path", None) or "unmatched"
+        duration_ms = (perf_counter() - started_at) * 1000
+        logger.exception(
+            "http_request_failed request_id=%s method=%s route=%s error_type=%s duration_ms=%.1f",
+            request_id,
+            request.method,
+            route_template,
+            type(exc).__name__,
+            duration_ms,
+        )
+        raise
+
+    route = request.scope.get("route")
+    route_template = getattr(route, "path", None) or "unmatched"
+    duration_ms = (perf_counter() - started_at) * 1000
+    log_level = logging.WARNING if response.status_code >= 500 else logging.INFO
+    logger.log(
+        log_level,
+        "http_request_completed request_id=%s method=%s route=%s status_code=%s duration_ms=%.1f",
+        request_id,
+        request.method,
+        route_template,
+        response.status_code,
+        duration_ms,
+    )
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
+@app.get("/", tags=["Health"])
 def root():
     return {"name": settings.app_name, "status": "ok", "docs": "/docs"}
 
 
-@app.get(f"{settings.api_prefix}/health")
+@app.get(f"{settings.api_prefix}/health", tags=["Health"])
 def health():
     provider = settings.ai_provider.strip().lower()
     ai_configured = (
@@ -85,28 +135,28 @@ def health():
     }
 
 
-@app.get(f"{settings.api_prefix}/auth/me")
+@app.get(f"{settings.api_prefix}/auth/me", tags=["Authentication"])
 def auth_me(user: StudioUser = Depends(get_current_user)):
     return {"id": user.user_id, "email": user.email, "role": user.role}
 
 
-@app.get(f"{settings.api_prefix}/admin/me")
+@app.get(f"{settings.api_prefix}/admin/me", tags=["Administration"])
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
 
 
 
-@app.post(f"{settings.api_prefix}/reports", response_model=ReportResponse, status_code=201)
+@app.post(f"{settings.api_prefix}/reports", response_model=ReportResponse, status_code=201, tags=["Moderation"])
 def submit_report(payload: ReportCreateRequest, user: StudioUser = Depends(get_current_user)):
     return create_user_report(settings, user.user_id, payload)
 
 
-@app.get(f"{settings.api_prefix}/admin/reports", response_model=list[ReportListItem])
+@app.get(f"{settings.api_prefix}/admin/reports", response_model=list[ReportListItem], tags=["Administration"])
 def admin_reports(user: StudioUser = Depends(require_admin)):
     return list_user_reports(settings)
 
 
-@app.patch(f"{settings.api_prefix}/admin/reports/{{report_id}}")
+@app.patch(f"{settings.api_prefix}/admin/reports/{{report_id}}", tags=["Administration"])
 def review_report(report_id: str, payload: ReportReviewRequest, user: StudioUser = Depends(require_admin)):
     result = review_user_report(settings, report_id, user.user_id, payload)
     try:
@@ -122,29 +172,29 @@ def review_report(report_id: str, payload: ReportReviewRequest, user: StudioUser
     return {"id": result["id"], "status": result["status"], "created_at": result["created_at"]}
 
 
-@app.get(f"{settings.api_prefix}/notifications", response_model=list[NotificationResponse])
+@app.get(f"{settings.api_prefix}/notifications", response_model=list[NotificationResponse], tags=["Notifications"])
 def user_notifications(user: StudioUser = Depends(get_current_user)):
     return list_notifications(settings, user.user_id)
 
 
-@app.post(f"{settings.api_prefix}/notifications/{{notification_id}}/read")
+@app.post(f"{settings.api_prefix}/notifications/{{notification_id}}/read", tags=["Notifications"])
 def read_notification(notification_id: str, user: StudioUser = Depends(get_current_user)):
     return mark_notification_read(settings, user.user_id, notification_id)
 
 
-@app.post(f"{settings.api_prefix}/notifications/read-all")
+@app.post(f"{settings.api_prefix}/notifications/read-all", tags=["Notifications"])
 def read_all_notifications(user: StudioUser = Depends(get_current_user)):
     return mark_all_notifications_read(settings, user.user_id)
 
 
 
-@app.get(f"{settings.api_prefix}/community/profile")
+@app.get(f"{settings.api_prefix}/community/profile", tags=["Community"])
 def own_community_profile(user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return get_own_profile(settings, user.user_id)
 
 
-@app.patch(f"{settings.api_prefix}/community/profile")
+@app.patch(f"{settings.api_prefix}/community/profile", tags=["Community"])
 def update_community_profile(payload: ProfileUpdateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     changes = payload.model_dump(exclude_unset=True, exclude_none=True)
@@ -153,31 +203,31 @@ def update_community_profile(payload: ProfileUpdateRequest, user: StudioUser = D
     return update_own_profile(settings, user.user_id, changes)
 
 
-@app.get(f"{settings.api_prefix}/community/users")
+@app.get(f"{settings.api_prefix}/community/users", tags=["Community"])
 def community_user_search(q: str, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return search_public_profiles(settings, q, user.user_id)
 
 
-@app.get(f"{settings.api_prefix}/community/profiles/{{profile_user_id}}")
+@app.get(f"{settings.api_prefix}/community/profiles/{{profile_user_id}}", tags=["Community"])
 def community_public_profile(profile_user_id: str, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return get_public_profile(settings, profile_user_id, user.user_id)
 
 
-@app.get(f"{settings.api_prefix}/conversations")
+@app.get(f"{settings.api_prefix}/conversations", tags=["Community"])
 def conversations(user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return list_conversations(settings, user.user_id)
 
 
-@app.get(f"{settings.api_prefix}/conversations/{{thread_id}}/messages")
+@app.get(f"{settings.api_prefix}/conversations/{{thread_id}}/messages", tags=["Community"])
 def conversation_messages(thread_id: str, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return list_messages(settings, user.user_id, thread_id)
 
 
-@app.post(f"{settings.api_prefix}/conversations/{{recipient_id}}/messages", status_code=201)
+@app.post(f"{settings.api_prefix}/conversations/{{recipient_id}}/messages", status_code=201, tags=["Community"])
 def create_direct_message(recipient_id: str, payload: DirectMessageCreateRequest,
                           user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
@@ -192,45 +242,45 @@ def create_direct_message(recipient_id: str, payload: DirectMessageCreateRequest
     return result
 
 
-@app.post(f"{settings.api_prefix}/conversations/{{thread_id}}/read")
+@app.post(f"{settings.api_prefix}/conversations/{{thread_id}}/read", tags=["Community"])
 def read_conversation(thread_id: str, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return mark_conversation_read(settings, user.user_id, thread_id)
 
 
-@app.patch(f"{settings.api_prefix}/messages/{{message_id}}")
+@app.patch(f"{settings.api_prefix}/messages/{{message_id}}", tags=["Community"])
 def update_direct_message(message_id: str, payload: DirectMessageEditRequest,
                           user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return edit_message(settings, user.user_id, message_id, payload.body)
 
 
-@app.delete(f"{settings.api_prefix}/messages/{{message_id}}")
+@app.delete(f"{settings.api_prefix}/messages/{{message_id}}", tags=["Community"])
 def remove_direct_message(message_id: str, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return delete_message_for_self(settings, user.user_id, message_id)
 
 
-@app.get(f"{settings.api_prefix}/blocks")
+@app.get(f"{settings.api_prefix}/blocks", tags=["Community"])
 def blocked_users(user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return list_blocked_users(settings, user.user_id)
 
 
-@app.post(f"{settings.api_prefix}/blocks", status_code=201)
+@app.post(f"{settings.api_prefix}/blocks", status_code=201, tags=["Community"])
 def create_user_block(payload: UserBlockRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     ensure_target_not_owner(settings, payload.user_id)
     return block_user(settings, user.user_id, payload.user_id)
 
 
-@app.delete(f"{settings.api_prefix}/blocks")
+@app.delete(f"{settings.api_prefix}/blocks", tags=["Community"])
 def remove_user_block(payload: UserBlockRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "community")
     return unblock_user(settings, user.user_id, payload.user_id)
 
 
-@app.post(f"{settings.api_prefix}/admin/suspensions", response_model=SuspensionResponse, status_code=201)
+@app.post(f"{settings.api_prefix}/admin/suspensions", response_model=SuspensionResponse, status_code=201, tags=["Administration"])
 def suspend_user(payload: SuspensionCreateRequest, user: StudioUser = Depends(require_admin)):
     if payload.user_id == user.user_id:
         raise HTTPException(status_code=400, detail="Administrators cannot suspend their own account.")
@@ -238,17 +288,17 @@ def suspend_user(payload: SuspensionCreateRequest, user: StudioUser = Depends(re
     return create_suspension(settings, user.user_id, payload)
 
 
-@app.get(f"{settings.api_prefix}/admin/suspensions")
+@app.get(f"{settings.api_prefix}/admin/suspensions", tags=["Administration"])
 def admin_suspensions(user: StudioUser = Depends(require_admin)):
     return list_suspensions(settings)
 
 
-@app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
+@app.post(f"{settings.api_prefix}/admin/suspensions/revoke", tags=["Administration"])
 def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
 
 
-@app.post(f"{settings.api_prefix}/media/upload", status_code=201)
+@app.post(f"{settings.api_prefix}/media/upload", status_code=201, tags=["Media"])
 def upload_private_media(
     file: UploadFile = File(...),
     project_id: str | None = None,
@@ -269,7 +319,7 @@ def upload_private_media(
         file.file.close()
 
 
-@app.get(f"{settings.api_prefix}/media")
+@app.get(f"{settings.api_prefix}/media", tags=["Media"])
 def media_library(
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
@@ -280,21 +330,21 @@ def media_library(
     return list_media(settings, user.user_id, limit=limit, offset=offset)
 
 
-@app.post(f"{settings.api_prefix}/media/{{asset_id}}/download")
+@app.post(f"{settings.api_prefix}/media/{{asset_id}}/download", tags=["Media"])
 def download_private_media(asset_id: str, user: StudioUser = Depends(get_current_user)):
     """Stream an owned private object; never expose a signed Storage URL."""
     ensure_user_not_suspended(settings, user.user_id, "media")
     return download_media(settings, user.user_id, asset_id)
 
 
-@app.get(f"{settings.api_prefix}/media/{{asset_id}}")
+@app.get(f"{settings.api_prefix}/media/{{asset_id}}", tags=["Media"])
 def media_asset(asset_id: str, user: StudioUser = Depends(get_current_user)):
     """Read one private media asset; ownership is always derived from the verified JWT."""
     ensure_user_not_suspended(settings, user.user_id, "media")
     return get_media(settings, user.user_id, asset_id)
 
 
-@app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
+@app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse, tags=["Assistant"])
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),
          idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
@@ -335,7 +385,7 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),
         raise HTTPException(status_code=502, detail="The AI provider could not complete the request.") from exc
 
 
-@app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse)
+@app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse, tags=["Assistant"])
 def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user),
                   idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
