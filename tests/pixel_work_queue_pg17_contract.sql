@@ -126,7 +126,7 @@ DO $ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bi
  IF (SELECT state FROM pixel_identity_test.task_outbox WHERE outbox_id=v_id) <> 'leased' THEN
   RAISE EXCEPTION 'rejected unknown-outcome retry changed queue state';
  END IF;
- IF (SELECT state FROM pixel_identity_test.reservations WHERE task_id=:'e_task_id'::uuid) <> 'reconciliation_required' THEN
+ IF (SELECT state FROM pixel_identity_test.reservations WHERE task_id=(SELECT task_id FROM queue_test_claims WHERE worker='worker-e')) <> 'reconciliation_required' THEN
   RAISE EXCEPTION 'unknown provider outcome did not retain reconciliation hold';
  END IF;
 END $;
