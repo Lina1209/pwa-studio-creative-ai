@@ -6,6 +6,19 @@ This is a proposed, provider-independent persistence layer for the customer gene
 
 ## Added
 
+- `backend/app/services/generation_outbox_worker.py`
+  - Injected worker orchestration for bounded `generation.submit` batches.
+  - Explicit provider registry/adapter resolution; disabled or non-idempotent models fail before provider submission.
+  - Persists `submitting` before the provider call, uses the durable event key as provider idempotency key, records provider job identity before acknowledgement.
+  - Only a dedicated `ProviderNotSubmittedRetryable` exception can trigger retry. Generic adapter errors and ambiguous outcomes are routed to reconciliation.
+  - A provider acceptance followed by an unconfirmed persistence/acknowledgement write is routed to reconciliation rather than blindly resubmitted.
+  - Reconciliation events are excluded from this submit worker; they require a separate status-lookup and settlement worker.
+- `backend/app/services/provider_adapter.py`: added explicit `ProviderNotSubmittedRetryable` classification.
+- `backend/tests/test_generation_outbox_worker.py`: fake-only tests for submit ordering, idempotency key use, ambiguous outcomes, safe retry classification, disabled/non-idempotent providers and empty batches.
+- `backend/app/services/generation_payload_crypto.py`: AES-256-GCM payload encryption contract with authenticated binding to job, owner, provider, model and modality. Key must be supplied by server-side secret storage; the module does not generate or persist it.
+- `backend/tests/test_generation_payload_crypto.py`: round-trip, identity-binding, tamper, wrong-key and malformed-payload tests.
+- `backend/requirements.txt`: explicit cryptography dependency.
+
 - `supabase/proposed/20261203_generation_outbox_worker.sql`
   - `claim_generation_outbox`: atomically claims pending events with `FOR UPDATE SKIP LOCKED`, bounded batch size and lease duration, incrementing attempt and fencing token.
   - Expired-lease reclaim is opt-in via `p_allow_expired_reclaim=true`; the default is false. It must not be enabled for a provider that lacks reliable idempotency.
@@ -32,11 +45,11 @@ This is a proposed, provider-independent persistence layer for the customer gene
 
 ## Not implemented
 
-- No real worker process, scheduler, queue consumer, provider adapter, provider submission, status polling, reconciliation adapter, or backend API wiring.
+- No running worker process/scheduler, concrete Supabase repository adapter, provider-specific adapter, status polling, reconciliation worker, output collection/storage, or backend API wiring. The proposed job table also does not yet contain encrypted provider request payload fields or a service-only payload-fetch RPC; the crypto contract is groundwork only.
 - No real customer tariff selection, live wallet, checkout, payments, refunds, chargebacks, or production pricing.
 - No migration ledger reconciliation and no live Supabase changes.
 - No Render deployment and no paid provider calls.
 
 ## Verification status
 
-An earlier run (workflow run 24) failed in the pre-existing wallet lifecycle test before reaching atomic-admission or worker tests: its expected available-credit total was arithmetically incorrect. The expected value was corrected from 100 to 90; the wallet, atomic-admission, and worker test stages still require a fresh matching CI run. No successful run has yet been observed for the latest commit. Treat all PostgreSQL 17 checks as pending until a matching run reports success. This checkpoint is not a production-readiness claim.
+An earlier run (workflow run 49) applied both proposed SQL files successfully but failed in the wallet lifecycle test's ledger-row count before reaching atomic-admission or worker tests. The expected count was corrected from 6 to 8 because each reserve/capture/release transition creates its own immutable ledger event. The next matching PostgreSQL 17 run must verify wallet, atomic-admission, and worker tests together. No successful run has yet been observed for the latest commit. Treat all PostgreSQL 17 checks as pending until a matching run reports success. This checkpoint is not a production-readiness claim.
