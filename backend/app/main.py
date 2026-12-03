@@ -2,6 +2,10 @@ from uuid import uuid4
 import hashlib
 import json
 import logging
+import re
+from urllib.parse import urlparse
+
+import websockets
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import Response
@@ -217,11 +221,102 @@ async def create_kati_realtime_session(request: Request, user: StudioUser = Depe
             detail={"code": "realtime_provider_unavailable", "message": "Не удалось начать голосовой разговор. Попробуйте позже."},
         )
 
+    # Capture the provider call ID server-side; never accept it from the browser.
+    location = upstream.headers.get("Location", "")
+    parsed_location = urlparse(location)
+    match = re.fullmatch(r"/v1/realtime/calls/([A-Za-z0-9_-]{1,200})", parsed_location.path)
+    if parsed_location.scheme != "https" or parsed_location.netloc != "api.openai.com" or not match:
+        logger.warning("Kati Realtime provider response lacked a valid call Location")
+        raise HTTPException(status_code=502, detail={"code": "realtime_session_tracking_unavailable", "message": "Не удалось безопасно зарегистрировать голосовой разговор."})
+
+    provider_call_id = match.group(1)
+    session_id = str(uuid4())
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as session_client:
+            stored = await session_client.post(
+                f"{settings.supabase_url.rstrip('/')}/rest/v1/kati_realtime_sessions",
+                headers={**quota_headers, "Prefer": "return=minimal"},
+                json={"id": session_id, "user_id": user.user_id, "provider_call_id": provider_call_id, "status": "active"},
+            )
+            stored.raise_for_status()
+    except httpx.HTTPError:
+        logger.exception("Could not persist Kati Realtime session ownership")
+        raise HTTPException(status_code=503, detail={"code": "realtime_session_tracking_unavailable", "message": "Не удалось зарегистрировать голосовой разговор. Попробуйте позже."})
+
     return Response(
         content=answer_sdp,
         media_type="application/sdp",
-        headers={"Cache-Control": "no-store"},
+        headers={"Cache-Control": "no-store", "X-Kati-Session-Id": session_id},
     )
+
+
+@app.post(f"{settings.api_prefix}/voice/realtime-session/{{session_id}}/close")
+async def close_kati_realtime_session(session_id: UUID, user: StudioUser = Depends(get_current_user)):
+    """Close only the authenticated user's Realtime call through the server sideband."""
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if not settings.openai_api_key or not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail={"code": "realtime_close_unavailable", "message": "Не удалось безопасно завершить голосовой разговор."})
+
+    headers = {"apikey": settings.supabase_service_role_key, "Accept": "application/json", "Content-Type": "application/json"}
+    if settings.supabase_service_role_key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+    base = f"{settings.supabase_url.rstrip('/')}/rest/v1/kati_realtime_sessions"
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as db:
+            lookup = await db.get(base, params={"select": "id,provider_call_id,status", "id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}", "limit": "1"}, headers=headers)
+            lookup.raise_for_status()
+            rows = lookup.json()
+            if not rows:
+                raise HTTPException(status_code=404, detail={"code": "realtime_session_not_found", "message": "Голосовой разговор не найден."})
+            row = rows[0]
+            if row["status"] == "closed":
+                return {"status": "closed", "already_closed": True}
+            call_id = row.get("provider_call_id")
+            if not call_id:
+                raise HTTPException(status_code=409, detail={"code": "realtime_session_untracked", "message": "Не удалось подтвердить завершение голосового разговора."})
+            patch = await db.patch(base, params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}"}, headers={**headers, "Prefer": "return=minimal"}, json={"status": "closing"})
+            patch.raise_for_status()
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError):
+        logger.warning("Kati Realtime session lookup failed")
+        raise HTTPException(status_code=503, detail={"code": "realtime_session_store_unavailable", "message": "Не удалось проверить голосовой разговор. Попробуйте позже."})
+
+    try:
+        async with websockets.connect(
+            f"wss://api.openai.com/v1/realtime?call_id={call_id}",
+            additional_headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+            open_timeout=8, close_timeout=3,
+        ) as sideband:
+            await sideband.send(json.dumps({"type": "session.close"}))
+            confirmed = False
+            async for raw_event in sideband:
+                event = json.loads(raw_event)
+                if event.get("type") == "session.closed":
+                    confirmed = True
+                    break
+                if event.get("type") == "error":
+                    break
+            if not confirmed:
+                raise RuntimeError("Provider did not confirm session.closed")
+    except Exception:
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as db:
+                await db.patch(base, params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}"}, headers={**headers, "Prefer": "return=minimal"}, json={"status": "incomplete", "close_reason": "sideband_close_unconfirmed"})
+        except httpx.HTTPError:
+            logger.warning("Could not persist incomplete Kati Realtime session status")
+        raise HTTPException(status_code=502, detail={"code": "realtime_close_unconfirmed", "message": "Связь с голосовым сервером прервалась; завершение разговора пока не подтверждено."})
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as db:
+            updated = await db.patch(base, params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}"}, headers={**headers, "Prefer": "return=minimal"}, json={"status": "closed", "closed_at": "now()", "close_reason": "client_requested"})
+            updated.raise_for_status()
+    except httpx.HTTPError:
+        logger.warning("Provider closed Kati Realtime call but DB finalization failed")
+        raise HTTPException(status_code=503, detail={"code": "realtime_close_record_pending", "message": "Разговор завершён, но запись о завершении пока не обновлена."})
+
+    return {"status": "closed", "already_closed": False}
 
 
 @app.post(f"{settings.api_prefix}/voice/speech")
