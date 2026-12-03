@@ -5,6 +5,7 @@ name: Pixel Work PostgreSQL 17 contract tests
 # CI contract revision: durable execution checkpoint and stale-worker rejection coverage.
 # Final durable execution SQL quoting and cancellation-settlement contract revision.
 # Follow-up revision: resolve ambiguous task_id in execution-unknown ledger insertion.
+# Follow-up revision: qualify task_id output-column references in execution start RPC.
 
 on:
   workflow_dispatch:
