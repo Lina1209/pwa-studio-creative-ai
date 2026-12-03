@@ -302,6 +302,13 @@
 
 
 
+
+### Canonical code slice PR #89 — Supabase REST headers
+- Создана отдельная ветка `integration/supabase-rest-header-slice` от канонического integration branch и draft PR #89 в base `integration/canonical-studio-assembly` (не в main).
+- Перенесены только 8 ожидаемых файлов из предпочтительного PR #49: общий helper, пять сервисов, unit tests и backend workflow. PR diff сверён: ровно эти 8 файлов.
+- На head `1908efb3f8cfd074f7f60ebc3aeddad07149f3e3` оба CI запуска #47042309603 и #47042292355 завершились success: установка полных зависимостей, compileall и полный backend unit test suite.
+- PR #89 остаётся draft; GitHub показывает mergeable=true, но base branch продвинулся после создания PR на один документационный commit. Перед интеграцией в canonical нужно обновить base/head relation и повторно проверить diff/checks. В main не переносить без отдельного review/approval.
+
 ## 13. Stage 1 — read-only live Supabase schema reconciliation (target project, 2026-12-03)
 
 Проверка выполнена в целевом проекте `kpfhliahuhdwskldilrl` (PWA Studio Cr AI, eu-central-1). Зеркальный проект не затрагивался. Все запросы в этом этапе были SELECT/read-only; никаких миграций, grants, policy updates или storage writes не выполнялось.
