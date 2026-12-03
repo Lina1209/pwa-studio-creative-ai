@@ -14,6 +14,7 @@ on:
       - "tests/pixel_work_quota_pg17_*.sql"
       - "tests/pixel_work_ledger_pg17_*.sql"
       - "tests/pixel_work_queue_pg17_*.sql"
+      - "tests/pixel_work_execution_pg17_*.sql"
       - ".github/workflows/pixel-work-postgres17.yml"
       - "backend/app/services/work_policy.py"
       - "backend/app/services/work_dispatcher.py"
@@ -104,3 +105,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_queue_pg17_fixture.sql
       - name: Verify Pixel Work queue lease and crash recovery contracts
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_queue_pg17_contract.sql
+      - name: Create isolated Pixel Work durable execution fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_execution_pg17_fixture.sql
+      - name: Verify Pixel Work durable execution and cancellation contracts
+        run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_execution_pg17_contract.sql
