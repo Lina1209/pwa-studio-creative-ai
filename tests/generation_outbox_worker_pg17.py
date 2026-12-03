@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Synthetic PostgreSQL 17 tests for durable outbox worker lease semantics."""
+import os
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+
+OWNER = "00000000-0000-4000-8000-000000000003"
+
+def psql(sql, *, expect_success=True):
+    result = subprocess.run(
+        ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-At", "-c", sql],
+        text=True, capture_output=True, env=os.environ.copy(), check=False,
+    )
+    if expect_success and result.returncode:
+        raise AssertionError(result.stderr + "\nSQL: " + sql)
+    if not expect_success and result.returncode == 0:
+        raise AssertionError("Expected SQL failure: " + sql)
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+def scalar(sql):
+    rows = psql(sql)
+    assert rows, "expected scalar output"
+    return rows[-1]
+
+def admit(suffix, credits=10):
+    return scalar(
+        "select outcome||'|'||job_id::text||'|'||hold_id::text||'|'||outbox_id::text "
+        "from public.admit_generation_atomically("
+        f"'{OWNER}','{suffix*64}','{'a'*64}',"
+        f"'51000000-0000-4000-8000-{int(suffix,16):012d}',"
+        f"'52000000-0000-4000-8000-{int(suffix,16):012d}',"
+        f"'worker-test-event-{suffix}','worker-quote-{suffix}','tariff-v1',1,"
+        f"'{'c'*64}',{credits},500)"
+    )
+
+def claim(worker):
+    rows = psql(
+        "select outbox_id::text||'|'||job_id::text||'|'||event_type||'|'||"
+        "event_key||'|'||lease_owner||'|'||fencing_token::text||'|'||attempt::text "
+        f"from public.claim_generation_outbox('{worker}',1,30)"
+    )
+    return rows[0] if rows else None
+
+def main():
+    # Two concurrent workers must not receive the same pending event.
+    a = admit("1")
+    b = admit("2")
+    assert a.startswith("admitted|") and b.startswith("admitted|")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = list(pool.map(claim, ["worker-A", "worker-B"]))
+    assert all(claims) and claims[0].split("|")[0] != claims[1].split("|")[0], claims
+
+    # Expired lease is reclaimed with a strictly larger fencing token.
+    first = claims[0].split("|")
+    outbox_id, old_worker, old_token = first[0], first[4], int(first[5])
+    psql(f"update public.generation_outbox set lease_expires_at=now()-interval '1 second' where id='{outbox_id}'")
+    reclaimed = claim("worker-C")
+    assert reclaimed, "expired lease was not reclaimed"
+    current = reclaimed.split("|")
+    assert current[0] == outbox_id and int(current[5]) == old_token + 1, (first, current)
+    stale = scalar(
+        f"select public.ack_generation_outbox('{outbox_id}','{old_worker}',{old_token})"
+    )
+    assert stale == "stale_lease", stale
+    ack = scalar(
+        f"select public.ack_generation_outbox('{outbox_id}','worker-C',{old_token+1})"
+    )
+    assert ack == "delivered", ack
+    assert scalar(
+        f"select public.ack_generation_outbox('{outbox_id}','worker-C',{old_token+1})"
+    ) == "already_delivered"
+
+    # A definite retry is delayed; subsequent attempt can be terminally dead-lettered.
+    second = claims[1].split("|")
+    second_id = second[0]
+    assert scalar(
+        f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},1,2)"
+    ) == "retry_scheduled"
+    psql(f"update public.generation_outbox set available_at=now()-interval '1 second' where id='{second_id}'")
+    retry_claim = claim("worker-D").split("|")
+    assert retry_claim[0] == second_id and int(retry_claim[6]) == 2, retry_claim
+    assert scalar(
+        f"select public.retry_generation_outbox('{second_id}','worker-D',{retry_claim[5]},1,2)"
+    ) == "dead"
+
+    # Ambiguous provider outcome preserves held credits and creates reconciliation only.
+    c = admit("3")
+    _, job_id, hold_id, unknown_id = c.split("|")
+    unknown_claim = claim("worker-E").split("|")
+    assert unknown_claim[0] == unknown_id, unknown_claim
+    transition = scalar(
+        "select public.mark_generation_outbox_unknown("
+        f"'{unknown_id}','worker-E',{unknown_claim[5]},"
+        "'53000000-0000-4000-8000-000000000003','worker-reconcile-event-0003')"
+    )
+    assert transition == "reconciliation_queued", transition
+    assert scalar(f"select state from public.customer_generation_jobs where id='{job_id}'") == "reconciliation_required"
+    assert scalar(f"select state||'|'||outcome_status from public.customer_wallet_holds where id='{hold_id}'") == "held|unknown"
+    assert scalar(
+        f"select state from public.generation_outbox where id='{unknown_id}'"
+    ) == "dead"
+    assert scalar(
+        f"select event_type||'|'||state from public.generation_outbox where job_id='{job_id}' and event_type='generation.reconcile'"
+    ) == "generation.reconcile|pending"
+    assert scalar(
+        f"select available_credits::text||'|'||held_credits::text from public.customer_wallet_accounts where owner_id='{OWNER}'"
+    ) == "70|30"
+
+    print("PASS: concurrent claim exclusivity, expired-lease fencing, stale ack rejection, ack replay, bounded retry/dead-letter, unknown-outcome hold preservation and reconciliation enqueue")
+
+if __name__ == "__main__":
+    main()
