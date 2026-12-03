@@ -6,7 +6,7 @@ UPDATE pixel_identity_test.quota_policy SET user_daily_task_cap=10, user_rolling
   global_daily_spend_cap_micros=2000, global_monthly_spend_cap_micros=5000, global_concurrency_cap=2;
 -- Inject a hold-ledger failure: task, reservation, and budget mutation must all roll back.
 CREATE OR REPLACE FUNCTION pixel_identity_test.fail_hold_ledger_insert()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.entry_type='hold' THEN RAISE EXCEPTION 'synthetic hold-ledger failure'; END IF;
  RETURN NEW;
@@ -16,17 +16,17 @@ BEFORE INSERT ON pixel_identity_test.budget_ledger
 FOR EACH ROW EXECUTE FUNCTION pixel_identity_test.fail_hold_ledger_insert();
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
-DO $ DECLARE rejected boolean:=false; BEGIN
+DO $$ DECLARE rejected boolean:=false; BEGIN
  BEGIN PERFORM pixel_identity_test.admit_task_with_ledger(
    '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account',
    'research','ledger-admission-fail','ledger-fp-admission-fail');
  EXCEPTION WHEN raise_exception THEN rejected:=true; END;
  IF NOT rejected THEN RAISE EXCEPTION 'injected hold-ledger failure did not abort admission'; END IF;
-END $;
+END $$;
 RESET ROLE;
 DROP TRIGGER pixel_hold_failure_injection ON pixel_identity_test.budget_ledger;
 DROP FUNCTION pixel_identity_test.fail_hold_ledger_insert();
-DO $ BEGIN
+DO $$ BEGIN
  IF EXISTS (SELECT 1 FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-admission-fail')
  OR EXISTS (SELECT 1 FROM pixel_identity_test.reservations r JOIN pixel_identity_test.tasks t USING(task_id) WHERE t.idempotency_key='ledger-admission-fail')
  OR EXISTS (SELECT 1 FROM pixel_identity_test.budget_ledger l JOIN pixel_identity_test.tasks t USING(task_id) WHERE t.idempotency_key='ledger-admission-fail') THEN
@@ -36,7 +36,7 @@ DO $ BEGIN
  OR (SELECT reserved_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 300 THEN
    RAISE EXCEPTION 'budget changed despite failed atomic admission';
  END IF;
-END $;
+END $$;
 
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
