@@ -1,4 +1,9 @@
+from pathlib import Path
+import sys
 from types import SimpleNamespace
+
+# Ensure backend/ is importable when pytest is launched from any working directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import httpx
 import pytest
