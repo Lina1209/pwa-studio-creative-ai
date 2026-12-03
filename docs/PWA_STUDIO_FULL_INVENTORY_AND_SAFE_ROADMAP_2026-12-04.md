@@ -590,3 +590,77 @@ Status: **APPROVED BY USER, BLOCKED ON VERIFIED PREVIEW PROJECT REF**. No produc
 3. Сначала объединять только узкие проверенные Kati slices на согласованную актуальную integration base, не переносить старые большие ветки целиком.
 4. Отдельно провести read-only review backend lifecycle и UI flow, затем isolated test E2E. Никаких production deploy, Supabase migrations, paid Realtime activation или merge в main без отдельного согласия.
 5. Сохранять исходные документы, аватар SVG, демо, тесты и все полезные образцы; не удалять материалы Кати при cleanup/branch consolidation.
+
+
+## 9. Branch comparison findings — read-only pass, 2026-12-04
+
+A REST branch snapshot confirms 121 branches including `main`. This pass compared the following additional groups against `main`; it is not yet a completed per-file review of all 121 branches.
+
+### 9.1 Audit branch family: related checkpoints, not independent full implementations
+
+- `audit/ai-cost-settlement-recovery`, `audit/ai-usage-cache-schema-contract`, and `audit/modality-cost-accounting-contract` share the same 52-commit / 59-file integration base (each 4 commits behind main). Pairwise comparisons show each latter branch differs from `audit/ai-cost-settlement-recovery` by exactly one additional document commit:
+  - `docs/AI_USAGE_CACHE_TOKEN_SCHEMA_CONTRACT_2026-12-03.md`
+  - `docs/MODALITY_AWARE_AI_COST_ACCOUNTING_CONTRACT_2026-12-03.md`
+- `audit/private-media-deletion-readiness` shares the same broad base but has its own deletion-readiness document; it is not a separate independent backend implementation.
+- `audit/shared-quota-rate-limit-design` is a later checkpoint (69 ahead / 4 behind main, 65 changed files) adding shared-quota workflow, concurrency fixture and design document. Treat as a candidate checkpoint to inspect, not a merge-ready PR.
+- `audit/supabase-migration-baseline-reconciliation` is a 54-ahead / 4-behind checkpoint with provenance, live-catalog and grants/storage audit docs. Its evidence is important; it does not authorize schema changes.
+- `audit/mainline-followup-2026-11-29` is a small documentation-only branch (5 ahead / 7 behind main).
+- `audit/current-project-review-2026-12-01` is a separate 22-commit documentation review focused on Graphify, token economy, generation recovery and payments.
+
+**Disposition:** retain these as evidence/checkpoints while extracting the unique latest documents into one canonical audit register later. Do not merge sibling audit branches wholesale; that would duplicate large shared ancestry and create avoidable conflicts.
+
+### 9.2 Oversized historical branches: do not use as merge bases
+
+- `audit/finance-integrity-foundation`: 798 ahead / 168 behind main, 283 changed files, including many backend services, tests and migrations through `0103`. This is a large historical line, not a safe patch to merge.
+- `audit/full-project-review`: 1,037 ahead / 170 behind main, 162 changed files; overlaps much of the same broad historical implementation. Pairwise comparison against finance branch shows substantial divergence (1,037 vs 800 commits in opposite directions).
+- `integration/canonical-studio-assembly`: 472 ahead / 4 behind main at the recorded head, 259 changed files in PR #88; draft and not mergeable at last read. It is an integration checkpoint, not production-ready.
+- These ahead/behind counts are Git graph counts, not a measure of unique useful features or code quality.
+
+**Disposition:** keep for forensic reference and selective extraction only. Any migration in these branches requires separate provenance review against the actual applied Supabase migration ledger. Never apply their migrations merely because they are numbered or tests pass.
+
+### 9.3 Design and generator foundation
+
+- `design/atomic-generation-credit-reserve-2026-11-30`: 288 ahead / 7 behind main, 74 changed files, including provider implementations, quote/reservation design, migration drafts and compatibility tests. High-value source material, but broad and migration-sensitive; selective extraction only.
+- `docs/generation-jobs-lifecycle-2026-11-29` and `docs/generator-studios-architecture-2026-11-29` are near-identical siblings: 56 vs 55 ahead / 7 behind, with the same security, media validation, quota and moderation foundation. Their difference is one generation-lifecycle document.
+- `docs/media-upload-api-contract-2026-11-29` is an earlier 46-ahead / 7-behind checkpoint of the same media/security family.
+- `design/private-media-api-contract-2026-11-30` and `docs/canonical-community-data-contract-2026-11-30` are isolated single-document additions.
+- `docs/finance-credit-source-of-truth-2026-11-30` is 16 ahead / 6 behind and contains a focused finance/creator permission and unified generator integration audit.
+- `docs/ai-content-presenter-studio-2026-12-01` contains a concise product architecture addition for the AI content presenter/social studio direction.
+- `diagnostics/storage-auth-audit-2026-11-23` is 95 commits behind main with no unique changed files in the compare result; mark as stale candidate, but preserve until branch/PR references are checked.
+
+**Disposition:** generator and media work should be decomposed into contracts, backend slices, tests and migrations. Do not merge the large design branch or old media branch as a single unit.
+
+### 9.4 Pixel Work lineage
+
+The Pixel Work docs branches form a staged progression rather than unrelated features:
+- `docs/pixel-work-budget-architecture`: 7 commits / 7 changed files beyond main.
+- `docs/pixel-work-durable-admission`: 8 commits / 8 files, adding durable admission design.
+- `docs/pixel-work-live-schema-mapping`: 10 commits / 10 files, mapping production schema.
+- `docs/pixel-work-isolated-test-plan`: 11 commits / 11 files, includes isolated test plan and schema reconciliation.
+- `docs/pixel-work-live-schema-snapshot` and `docs/pixel-work-migration-baseline-audit`: later 18-commit checkpoints with workflow and live-schema/migration evidence.
+- `docs/pixel-work-agent-spec` is a small 2-commit documentation checkpoint.
+- `docs/owner-operations-office` has owner-office spec and consolidation plan (16 ahead / 6 behind).
+
+This confirms useful staged work, but PR #88 records Pixel Work as synthetic PostgreSQL 17 tested only; production schema/RPC and worker rollout remain disabled/not deployed. Keep planning, policy and isolated test artifacts. Do not enable production admission or deploy a worker based on CI alone.
+
+### 9.5 Kati: preservation and dependency map refinement
+
+All Kati branches remain protected from cleanup. Pairwise comparisons show that their differences are real and should not be flattened into one arbitrary branch:
+
+- `feature/kati-bounded-context-2026-12-01` vs `feature/kati-bounded-context-clean-2026-12-01`: the clean branch contains 7 commits not in the earlier branch, while the earlier branch has 27 commits not in clean. The clean branch is a targeted context-service/UI update; preserve both until unique changes are reviewed.
+- `integration/kati-context-and-identity` is a later shared integration checkpoint but contains broader auth/schema/test material too; do not copy it wholesale into the isolated voice branch.
+- `feature/kati-explicit-memory-stacked-2026-12-01`, `feature/kati-user-controlled-memory-2026-12-01`, and `proposal/kati-explicit-memory-2026-12-01` are distinct memory-design/implementation artifacts. The user-controlled-memory branch adds UI/schema/test and a migration draft; proposal branch adds a standalone architecture document. Preserve and review privacy, consent, deletion and data-boundary semantics before any migration.
+- `feature/kati-guest-chat-foundation` and `fix/kati-guest-chat-rebased` are separate historical lines with substantial divergence; preserve both and compare their actual feature intent before consolidation.
+- `feature/kati-russian-live-assistant` is an older broader Kati implementation line; the later isolated test CORS/Realtime branch is based on `feature/unified-generation-foundation`, not a direct continuation of that old branch.
+- `docs/kati-voice-and-presence-roadmap` is a single-document roadmap; it should be retained as product context, not merged as a code feature.
+- PR #111 is based on `feature/unified-generation-foundation`, while PR #112 is based on `fix/movie-sync-account-guards`. Their current PR bases differ; do not retarget or merge them without checking the dependency graph and testing on a common isolated base.
+
+**Kati safety rule:** preserve every avatar asset, demo, spec, voice-provider contract, lifecycle test, memory design, branch and PR. Only consolidate after an explicit file-level diff and tests. Realtime remains opt-in/disabled by default; no paid voice E2E or production changes are implied by this inventory.
+
+## 10. Inventory status and next pass
+
+- Branch count verified: 121.
+- Branches compared against `main` in this pass: audit family, design/media/generation docs, owner-office and Pixel Work stages, and the Kati branch family described above, plus selected generator/media/security branches from the prior pass.
+- Not yet fully compared: remaining feature, fix, feat, integration, proposal, security and test branches. The 121-branch inventory is therefore still in progress.
+- No branch was deleted, renamed, force-updated, merged or closed. No PR base was changed. No Supabase, Render, production secret or provider setting was modified.
+- Next pass: compare remaining branches in small batches; inspect PR ownership and changed-file overlap; identify unique migration files and duplicate migration numbers; build the final branch → PR → feature → dependencies → test evidence → disposition matrix.
