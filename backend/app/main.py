@@ -295,7 +295,8 @@ def media_asset(asset_id: str, user: StudioUser = Depends(get_current_user)):
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
-def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),\n         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),
+         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     enforce_ai_admission(user.user_id, "chat", idempotency_key)
     check_content(payload.message)
@@ -335,7 +336,8 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),\n  
 
 
 @app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse)
-def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user),\n                  idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user),
+                  idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     enforce_ai_admission(user.user_id, "prompts", idempotency_key)
     check_content(payload.idea)
