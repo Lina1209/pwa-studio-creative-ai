@@ -24,9 +24,9 @@ DO $$ DECLARE a boolean; b boolean; c boolean; BEGIN
  b:=public.consume_kati_realtime_session('00000000-0000-4000-8000-000000000001',2,3);
  c:=public.consume_kati_realtime_session('00000000-0000-4000-8000-000000000001',2,3);
  IF NOT a OR NOT b OR c THEN RAISE EXCEPTION 'Kati hourly quota enforcement failed'; END IF;
-END $;
+END $$;
 RESET ROLE;
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT hourly_sessions FROM public.kati_realtime_voice_usage WHERE user_id='00000000-0000-4000-8000-000000000001')<>2 THEN RAISE EXCEPTION 'Kati hourly usage counter incorrect'; END IF;
-END $;
+END $$;
 SELECT 'creative-core trigger and Kati quota checks passed' AS result;
