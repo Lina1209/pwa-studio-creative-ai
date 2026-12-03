@@ -10,6 +10,7 @@ from app.services.ai_pricing import (
     TokenUsage,
     estimate_token_cost,
     resolve_cost,
+    token_usage_from_counts,
 )
 
 
@@ -88,6 +89,21 @@ class CostResolutionTests(unittest.TestCase):
     def test_no_cost_source_fails_closed(self):
         with self.assertRaises(PricingUnavailable):
             resolve_cost(None, None)
+
+
+class ProviderUsageAdapterTests(unittest.TestCase):
+    def test_builds_usage_from_explicit_provider_counts(self):
+        usage = token_usage_from_counts(120, 20, 45)
+        self.assertEqual(usage, TokenUsage(120, 20, 45))
+
+    def test_unknown_cache_count_does_not_become_zero(self):
+        with self.assertRaises(PricingUnavailable):
+            token_usage_from_counts(120, 20, None)
+
+    def test_missing_input_or_output_count_fails_closed(self):
+        for counts in ((None, 20, 0), (120, None, 0)):
+            with self.subTest(counts=counts), self.assertRaises(PricingUnavailable):
+                token_usage_from_counts(*counts)
 
 
 if __name__ == "__main__":
