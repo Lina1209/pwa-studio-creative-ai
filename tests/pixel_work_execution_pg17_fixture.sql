@@ -10,6 +10,21 @@ ALTER TABLE pixel_identity_test.tasks
   ADD COLUMN IF NOT EXISTS cancel_requested_at timestamptz,
   ADD COLUMN IF NOT EXISTS last_checkpoint_at timestamptz;
 
+CREATE OR REPLACE FUNCTION pixel_identity_test.sync_execution_terminal_state()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pixel_identity_test AS $ 
+BEGIN
+  IF NEW.status='completed' THEN
+    NEW.execution_state='completed';
+  ELSIF NEW.status='cancelled' THEN
+    NEW.execution_state='cancelled';
+  END IF;
+  RETURN NEW;
+END; $;
+CREATE TRIGGER pixel_execution_terminal_state_sync
+BEFORE UPDATE OF status ON pixel_identity_test.tasks
+FOR EACH ROW EXECUTE FUNCTION pixel_identity_test.sync_execution_terminal_state();
+
 CREATE TABLE pixel_identity_test.execution_checkpoints (
   checkpoint_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   task_id uuid NOT NULL REFERENCES pixel_identity_test.tasks(task_id),
