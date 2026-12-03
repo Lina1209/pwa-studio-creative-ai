@@ -28,7 +28,7 @@ app = FastAPI(
     version="0.3.0",
 )
 
-app.add_middleware(UploadBodyLimitMiddleware)
+app.add_middleware(UploadBodyLimitMiddleware, upload_path=f"{settings.api_prefix.rstrip('/')}/media/upload")
 
 app.add_middleware(
     CORSMiddleware,
