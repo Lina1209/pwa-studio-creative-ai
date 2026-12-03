@@ -1,0 +1,50 @@
+name: Proposed AI admission RPC PostgreSQL 17 contract
+on:
+  pull_request:
+    paths:
+      - "supabase/proposed/20261203_ai_admission_reservations.sql"
+      - "tests/ai_admission_rpc_pg17_*"
+      - ".github/workflows/ai-admission-rpc-pg17.yml"
+  push:
+    branches: ["integration/canonical-studio-assembly"]
+    paths:
+      - "supabase/proposed/20261203_ai_admission_reservations.sql"
+      - "tests/ai_admission_rpc_pg17_*"
+      - ".github/workflows/ai-admission-rpc-pg17.yml"
+permissions:
+  contents: read
+jobs:
+  proposed-rpc-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pwa_ai_rpc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_ai_rpc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: pwa_ai_rpc_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Prepare synthetic auth roles
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/ai_admission_rpc_pg17_fixture.sql
+      - name: Apply proposed SQL to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_ai_admission_reservations.sql
+      - name: Verify concurrent reservation and settlement lifecycle
+        run: python tests/ai_admission_rpc_pg17_lifecycle.py
