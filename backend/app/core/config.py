@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     # Dedicated server-only AES-256-GCM key (base64-encoded 32 bytes).
     # Leave unset until a secret manager / rotation procedure is configured.
     generation_payload_encryption_key: str | None = None
+    # Pixel Work is deliberately disabled until a reviewed RPC migration and staging test exist.
+    pixel_work_admission_enabled: bool = False
+    pixel_work_budget_account_id: str | None = None
+    pixel_work_payload_encryption_key: str | None = None
+    pixel_work_payload_key_id: str | None = None
     # Prefer immutable Supabase auth user UUID for production admin assignment.
     owner_user_id: str | None = None
     # Transitional fallback for deployments that have not configured owner_user_id.
