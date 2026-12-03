@@ -66,6 +66,8 @@ class AdmissionDecision:
     retry_after_seconds: int | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.status, AdmissionStatus):
+            raise AdmissionError("status must be a valid AdmissionStatus")
         if self.status is AdmissionStatus.ADMITTED and self.reason_code is not None:
             raise AdmissionError("an admitted decision cannot include a rejection reason")
         if self.retry_after_seconds is not None and self.retry_after_seconds < 0:
