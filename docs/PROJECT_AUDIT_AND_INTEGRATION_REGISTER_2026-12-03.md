@@ -444,3 +444,10 @@ The live schema provenance report now includes exact live constraints and RLS po
 A fresh read-only catalog capture is recorded in [LIVE_CATALOG_SNAPSHOT_AND_PG17_FIXTURE_PLAN_2026-12-03.md](LIVE_CATALOG_SNAPSHOT_AND_PG17_FIXTURE_PLAN_2026-12-03.md). It records 19 public tables, 151 columns, 89 constraints, 48 indexes, 19 RLS policies, three triggers and six public functions, with no application row contents. All 19 public tables have RLS enabled. The report also records core creative table definitions, current policy/grant observations, and Storage bucket boundaries.
 
 PR #86 already supplies a disposable PostgreSQL 17 runner for Pixel Work's own contract; its small creative-context schema is not a full live-schema replica. The new plan explicitly keeps that fixture unchanged and calls for a separate synthetic creative-core fixture in a separate test-only branch. The production database was queried read-only; no SQL writes, migrations, Storage changes, secrets, Render settings, or deployments occurred. Migration execution remains blocked pending provenance and history reconciliation.
+
+
+## Creative-core PostgreSQL 17 fixture — Stage 1 CI success (2026-12-03)
+
+PR #90's dedicated PostgreSQL 17 workflow completed successfully: run [47055698010](https://github.com/Lina1209/pwa-studio-creative-ai/actions/runs/47055698010), commit `107a7e0a0399dba1674fcdb9409ef504c009003d`. Schema creation and owner-isolation/RLS contract checks passed for the seven-table synthetic creative-core fixture. This is a bounded test result only, not full live-schema parity or production readiness.
+
+A second metadata-only catalog capture recorded all 151 public columns, 89 constraints, 19 RLS policies and role/table grants. Stage-2 coverage is planned for assistant history, community/DM, moderation, notifications, usage/audit and Kati voice quota. The new report [PG17_CREATIVE_CORE_STAGE1_CI_AND_STAGE2_PLAN_2026-12-03.md](PG17_CREATIVE_CORE_STAGE1_CI_AND_STAGE2_PLAN_2026-12-03.md) documents exact security boundaries and sequencing. PR #90 remains draft and unmerged. No production changes were made.
