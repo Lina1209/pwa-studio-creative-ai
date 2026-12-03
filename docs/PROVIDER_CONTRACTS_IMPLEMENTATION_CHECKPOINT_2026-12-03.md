@@ -27,10 +27,18 @@
 - Separate `ProviderOutcomeUnknown` error so an ambiguous submit is not treated as a definitive failure or safe retry.
 - Output is returned as bytes for server-side validation; provider URLs and credentials are not part of the shared interface.
 
+### `backend/app/services/provider_unit_pricing.py`
+
+- Versioned per-unit USD price snapshots for modality-specific units.
+- Exact Decimal arithmetic and integer micro-USD ledger conversion.
+- Missing or duplicate rates fail closed; no missing unit is silently treated as free.
+- No provider rates are embedded; rates must come from verified provider documentation.
+
 ### Deterministic tests
 
 - `backend/tests/test_provider_contract.py` checks disabled-by-default capability discovery, duplicate rejection, async status/cancel invariants, typed usage and cached-token bounds.
 - `backend/tests/test_provider_adapter.py` supplies a fake image adapter with no HTTP, secrets or external side effects and exercises submit → status → collect.
+- `backend/tests/test_provider_unit_pricing.py` covers mixed image/video unit calculation, missing prices, duplicate rates, negative rates and fail-closed unknown usage.
 
 ## Deliberate non-implementation
 
@@ -42,4 +50,4 @@
 
 ## CI evidence
 
-The latest branch head is `ee2adb573a660e34eda9cdc855e4d105e33ab4d3`. At the time of this checkpoint, GitHub Actions had created 15 runs for that exact SHA: Kati PR check had completed successfully; the other 14 were queued or in progress. Full backend unit tests, backend contract tests and pricing tests were still running. Do not treat this commit as green until those exact-head runs complete successfully.
+The last fully inspected code checkpoint `ee2adb573a660e34eda9cdc855e4d105e33ab4d3` had 15 GitHub Actions runs: Kati PR check completed successfully; the other 14 were queued or in progress at the time of inspection. After that, provider-unit-pricing code and tests were added, followed by this documentation update. Exact-head CI for the newest commit has not yet appeared in the Actions API. Do not treat the new pricing code or latest branch head as green until exact-head checks complete successfully.
