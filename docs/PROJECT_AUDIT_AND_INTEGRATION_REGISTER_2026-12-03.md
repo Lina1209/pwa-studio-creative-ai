@@ -333,6 +333,13 @@
 - Новый PR #57 head `8004a30f4785e6ca4954d8de3863eaae04c3b25e` прошёл CI: `media-api`, `postgres-invariants` и `Проверка Кати` — success. GitHub сейчас показывает `mergeable=true`.
 - Compare `main...feature/private-media-read-api-2026-11-30`: ветка отстаёт от main на 1 commit и ahead на 145 commits. Несмотря на mergeable=true, это большой stacked diff. Нужна отдельная проверка dependency chain и выделение минимальных срезов; не переносить весь PR целиком и не выполнять автоматический rebase без diff review.
 
+
+### PR #9 vs #49: exact overlap comparison
+- Compared all five service implementations: `messaging_service.py`, `moderation_service.py`, `notification_service.py`, `profile_service.py`, `usage_service.py` are byte-identical between the two branch heads.
+- `supabase_rest.py` implements the same behavior in both; differences are documentation comments only. `test_supabase_rest.py` is byte-identical.
+- Workflow differs materially: #9 runs unittest without installing the complete backend requirements; #49 installs `backend/requirements.txt` + pytest, compiles backend and runs the full pytest suite. Both branches have green recorded CI, but #49 has stronger validation.
+- Preliminary decision: prefer PR #49 as the canonical Supabase header change; mark #9 as duplicate/superseded, do not merge both. Before integration, verify no consumers remain with duplicate hand-built headers and consolidate the media upload/download helper introduced by #57.
+
 ### Проверка CI PR #86
 - Установлено по job logs: no-provider policy tests, disposable fixture creation и live-schema compatibility test прошли.
 - SQL contract остановился на первой вставке: synthetic users создаются предыдущим шагом `pixel_work_pg17_live_schema_compat.py`, а contract повторно вставлял те же UUID → duplicate primary key. Исправление уже внесено в PR #86: повторная вставка удалена из contract; workflow дополнен `workflow_dispatch`. Новый head `bd4470242840ebc63013ccae0ab5c65ac6a78f2f`. Исправление подтверждено двумя успешными GitHub Actions runs #47041776621 и #47041771444 на head `bd4470242840ebc63013ccae0ab5c65ac6a78f2f`: policy tests, fixture creation, live-schema compatibility, PostgreSQL 17 contract и concurrency race test прошли. Это только disposable PG17 test evidence, не production readiness; PR #86 остаётся draft из-за stacked dependency chain.
