@@ -39,7 +39,6 @@ _FORMATS: tuple[OutputFormat, ...] = (
     OutputFormat("audio/flac", "flac", frozenset({Modality.AUDIO, Modality.SPEECH, Modality.MUSIC}), 100 * 1024 * 1024, (b"fLaC",)),
     OutputFormat("video/mp4", "mp4", frozenset({Modality.VIDEO}), 500 * 1024 * 1024, (b"ftyp",)),
     OutputFormat("video/webm", "webm", frozenset({Modality.VIDEO}), 500 * 1024 * 1024, (b"\x1a\x45\xdf\xa3",)),
-    OutputFormat("model/gltf-binary", "glb", frozenset({Modality.MODEL_3D}), 100 * 1024 * 1024, (b"glTF",)),
 )
 
 _MIME_ALIASES: Mapping[str, str] = {
