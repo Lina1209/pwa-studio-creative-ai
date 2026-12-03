@@ -14,6 +14,8 @@ This is a proposed, provider-independent persistence layer for the customer gene
   - A provider acceptance followed by an unconfirmed persistence/acknowledgement write is routed to reconciliation rather than blindly resubmitted.
   - Reconciliation events are excluded from this submit worker; they require a separate status-lookup and settlement worker.
 - `backend/app/services/provider_adapter.py`: added explicit `ProviderNotSubmittedRetryable` classification.
+- `backend/app/services/supabase_generation_outbox_repository.py`: service-role RPC adapter for claim, job load via injected trusted loader, fenced state transitions, acknowledgement, safe retry, unknown-outcome enqueue and pre-submit failure. It deliberately does not fetch plaintext prompts; an encrypted payload loader must be supplied.
+- `backend/tests/test_supabase_generation_outbox_repository.py`: fake-RPC tests for claim mapping, strict lease counters, RPC mapping and normalized transport failures.
 - `backend/tests/test_generation_outbox_worker.py`: fake-only tests for submit ordering, idempotency key use, ambiguous outcomes, safe retry classification, disabled/non-idempotent providers and empty batches.
 - `backend/app/services/generation_payload_crypto.py`: AES-256-GCM payload encryption contract with authenticated binding to job, owner, provider, model and modality. Key must be supplied by server-side secret storage; the module does not generate or persist it.
 - `backend/tests/test_generation_payload_crypto.py`: round-trip, identity-binding, tamper, wrong-key and malformed-payload tests.
@@ -25,6 +27,8 @@ This is a proposed, provider-independent persistence layer for the customer gene
   - `ack_generation_outbox`: compare-and-swap acknowledgement; stale worker/fencing-token writes are rejected; completed acknowledgement is replay-safe.
   - `retry_generation_outbox`: bounded retry delay/attempt count and explicit failure classification. Safe retries reset the job to `queued`; when the retry cap is reached after a proven pre-submit failure/provider-confirmed non-acceptance, the hold is released and the job is marked failed in the same transaction.
   - `mark_generation_outbox_unknown`: closes the submit event, marks the job `reconciliation_required`, changes the wallet hold outcome to `unknown` without releasing credits, and creates a separate `generation.reconcile` event.
+  - `mark_generation_job_submitting` and `record_generation_job_submission`: require the current worker/fencing token and persist provider job identity before outbox acknowledgement.
+  - `fail_generation_before_submit`: releases a still-pending hold only when provider resolution failed before any submit attempt.
   - RPC execution is service-role-only; direct table access remains revoked.
 - `tests/generation_outbox_worker_pg17.py`
   - Two concurrent workers do not claim the same pending event.
@@ -47,7 +51,7 @@ This is a proposed, provider-independent persistence layer for the customer gene
 
 ## Not implemented
 
-- No running worker process/scheduler, concrete Supabase repository adapter, provider-specific adapter, status polling, reconciliation worker, output collection/storage, or backend API wiring. The proposed job table also does not yet contain encrypted provider request payload fields or a service-only payload-fetch RPC; the crypto contract is groundwork only.
+- No running worker process/scheduler, provider-specific adapter, status polling/reconciliation worker, output collection/storage, or backend API wiring. The Supabase repository adapter covers outbox/job state RPCs but still requires a trusted encrypted job-payload loader. The proposed job table does not yet contain encrypted provider request payload fields or a service-only payload-fetch RPC; the AES-GCM crypto contract is groundwork only.
 - No real customer tariff selection, live wallet, checkout, payments, refunds, chargebacks, or production pricing.
 - No migration ledger reconciliation and no live Supabase changes.
 - No Render deployment and no paid provider calls.
