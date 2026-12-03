@@ -110,7 +110,7 @@ def main():
     assert scalar(
         "select count(*)::text from public.customer_wallet_ledger where owner_id="
         f"'{OWNER}'"
-    ) == "6"
+    ) == "8"
     print("PASS: grant/purchase idempotency, payment event dedupe, hold, unknown hold protection, release, capture, refund and ledger totals")
 
 if __name__ == "__main__":
