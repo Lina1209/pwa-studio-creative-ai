@@ -300,6 +300,37 @@
 5. Выбрать одну функциональную вертикаль для первой сборки — рекомендуется auth/security + private media API, поскольку медиатека нужна всем генераторам.
 6. После каждого этапа обновлять статус PR и acceptance evidence.
 
+
+## 12. Diff-level review: security/auth and private media (обновлено 2026-12-03)
+
+### PR #56 — Supabase JWT hardening
+- Изменения: ограничение bearer-токена 8192 символами; JWKS timeout/cache; обязательные claims `exp/sub/iss/aud/role`; проверка `role=authenticated`; UUID subject canonicalization; тесты.
+- Предварительная оценка: сильный security-кандидат, но не готов к интеграции без проверки реальных access tokens целевого Supabase (ES256/RS256, claim role, формат sub), теста owner UUID с конфигурацией и полного CI. Workflow запускает весь `backend/tests`, но устанавливает только минимальный набор зависимостей — проверить, что этого достаточно для всего набора.
+- Статус: NEEDS-COMPATIBILITY-TESTS, не merge-ready.
+
+### PR #57 — Private media vertical
+- Это не маленький API PR, а большая вертикаль: upload/list/read/download, frontend, лимит тела запроса, удаление/outbox/worker, PostgreSQL tests и большой пакет архитектурных/security-документов.
+- Положительное: backend определяет владельца из JWT; upload проверяет размер и file signature, использует случайный storage path; download делает owner-scoped lookup и проксирует private object без выдачи signed URL браузеру; есть body limit middleware и lifecycle tests.
+- Обязательная проверка до интеграции:
+  1. Полный путь upload → media_assets → private Storage → list/read/download/delete; проверить cleanup/rollback при сбое между Storage и metadata.
+  2. Совместимость миграций/политик с фактическими bucket limits и текущей таблицей `media_assets`; не применять предложенные миграции автоматически.
+  3. Проверить project ownership, MIME/signature edge cases, multipart без Content-Length, streaming timeout/disconnect и корректное закрытие upstream.
+  4. Сверить три workflow: сейчас они привязаны к конкретным feature branches/разным PR base filters, что может приводить к пропуску тестов на итоговой интеграционной ветке.
+  5. Проверить, что все media endpoints и frontend используют единый API prefix и не конфликтуют с существующим app.js.
+- Статус: HIGH-VALUE, но SPLIT-BEFORE-INTEGRATION; отдельные upload/read/delete slices должны пройти самостоятельные проверки. Не переносить PR целиком.
+
+### PR #9 и #49 — общий Supabase REST helper
+- Сравнение changed-file lists: одинаковые 8 путей; обе реализации добавляют `service_role_headers` и заменяют дублированные заголовки в messaging/moderation/notifications/profiles/usage.
+- Основная логика helper совпадает: opaque `sb_secret_*` только в `apikey`; JWT-shaped legacy key также в `Authorization: Bearer`; опциональный Prefer.
+- Отличия главным образом в CI: #9 — unittest с минимальными зависимостями; #49 — установка backend requirements + pytest/compileall, но workflow триггеры/ветки тоже нужно проверить на переносимость.
+- Решение: считать конкурирующими вариантами одного изменения, не интегрировать оба. Предварительный предпочтительный кандидат — реализация helper из #9/#49 после сравнения точных commits и проверки всех сервисов, особенно upload/download services, которые пока имеют собственные header helpers.
+- Статус: DUPLICATE/OVERLAP; выбрать один канонический commit и добавить тесты для secret/JWT/blank key и всех вызовов.
+
+### Проверка CI PR #86
+- Установлено по job logs: no-provider policy tests, disposable fixture creation и live-schema compatibility test прошли.
+- SQL contract остановился на первой вставке: synthetic users уже создаются fixture-скриптом, а contract повторно вставляет те же UUID → duplicate primary key. Concurrency test был skipped вследствие раннего падения.
+- Исправление: единый владелец fixture lifecycle (предпочтительно создавать synthetic users только в fixture, а contract не должен дублировать их), затем повторить весь workflow и проверить race test. Это тестовая среда PostgreSQL 17; никакого подключения к Supabase нет.
+
 ## 11. Что сделано при закреплении аудита
 
 - Создана ветка `integration/canonical-studio-assembly` от проверенного `main` SHA.
