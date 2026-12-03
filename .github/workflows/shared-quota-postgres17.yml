@@ -1,0 +1,54 @@
+name: Shared quota PostgreSQL 17 tests
+
+on:
+  push:
+    branches:
+      - "audit/shared-quota-rate-limit-design"
+    paths:
+      - "tests/shared_quota_pg17_*"
+      - ".github/workflows/shared-quota-postgres17.yml"
+  pull_request:
+    paths:
+      - "tests/shared_quota_pg17_*"
+      - ".github/workflows/shared-quota-postgres17.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shared-quota-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: quota-test-only
+          POSTGRES_DB: quota_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d quota_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: quota-test-only
+      PGDATABASE: quota_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Create disposable test schema
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/shared_quota_pg17_fixture.sql
+      - name: Run concurrent admission tests
+        run: python tests/shared_quota_pg17_concurrency.py
