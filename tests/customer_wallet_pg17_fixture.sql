@@ -17,3 +17,9 @@ insert into auth.users(id) values
  ('00000000-0000-4000-8000-000000000003'),
  ('00000000-0000-4000-8000-000000000004')
 on conflict do nothing;
+
+-- Minimal owner-scoped media metadata table for settlement contract tests.
+create table if not exists public.media_assets (
+  id uuid primary key,
+  owner_id uuid not null references auth.users(id)
+);
