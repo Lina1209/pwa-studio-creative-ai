@@ -119,7 +119,8 @@ SET search_path = public
 AS $$ SELECT EXISTS (
   SELECT 1 FROM public.profiles
   WHERE id = auth.uid() AND role = 'admin'
-) $$;
+) $;
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, service_role;
 
 CREATE FUNCTION public.consume_kati_realtime_session() RETURNS boolean
