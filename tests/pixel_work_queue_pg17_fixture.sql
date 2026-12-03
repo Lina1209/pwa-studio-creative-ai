@@ -120,7 +120,7 @@ END; $$;
 CREATE OR REPLACE FUNCTION pixel_identity_test.acknowledge_task(
   p_outbox_id bigint, p_lease_token uuid, p_lease_generation bigint, p_worker_id text
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pixel_identity_test AS $
+SET search_path = pg_catalog, pixel_identity_test AS $$
 DECLARE v_outbox pixel_identity_test.task_outbox%ROWTYPE;
 BEGIN
   IF current_setting('request.jwt.claim.role', true) IS DISTINCT FROM 'service_role' THEN
@@ -145,7 +145,7 @@ BEGIN
   UPDATE pixel_identity_test.task_outbox SET state='delivered',
     lease_token=NULL,lease_owner=NULL,lease_until=NULL
    WHERE outbox_id=p_outbox_id;
-END; $;
+END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.retry_task(
   p_outbox_id bigint, p_lease_token uuid, p_lease_generation bigint,
