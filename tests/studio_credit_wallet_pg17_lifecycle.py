@@ -99,6 +99,24 @@ def main():
                          f"FROM public.studio_credit_wallets WHERE user_id='{USER}'::uuid;")
     assert scalar(unknown_state) == "15300000|2000000", scalar(unknown_state)
 
+
+    # Insufficient balance fails admission before provider work and creates no hold.
+    poor = reserve_admission("1" * 64, "2" * 64)
+    poor_id = scalar(poor).split("|", 1)[1]
+    poor_hold = hold(poor_id, 999999999)
+    assert poor_hold.returncode == 0 and scalar(poor_hold) == "insufficient_funds"
+    poor_state = psql("SELECT status || '|' || failure_code FROM public.ai_admission_reservations "
+                      f"WHERE id='{poor_id}'::uuid;")
+    assert scalar(poor_state) == "failed_no_charge|insufficient_studio_credits"
+    missing_hold = psql("SELECT count(*) FROM public.studio_credit_holds "
+                        f"WHERE reservation_id='{poor_id}'::uuid;")
+    assert scalar(missing_hold) == "0"
+
+    # Published price snapshots and ledger rows reject mutation.
+    immutable_price = psql("UPDATE public.studio_credit_price_snapshots SET version='tampered' "
+                           f"WHERE id='{SNAPSHOT}'::uuid;")
+    assert immutable_price.returncode != 0
+
     # Double-entry-style delta invariant and one event of each type per reservation.
     invariant = psql("SELECT count(*) FROM public.studio_credit_ledger "
                      "WHERE available_delta + held_delta + spent_delta <> 0;")
