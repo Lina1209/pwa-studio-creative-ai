@@ -87,6 +87,40 @@ class SupabaseAdmissionAdapterTests(unittest.TestCase):
         self.assertEqual(_micro_usd(Decimal("0.0000005")), 1)
         self.assertIsNone(_micro_usd(Decimal("-1")))
 
+    @patch.object(SupabaseAdmissionReservationAdapter, "_rpc")
+    def test_wallet_hold_is_reserved_by_rpc_and_insufficient_balance_rejects(self, rpc):
+        rpc.return_value = "held"
+        self.adapter.reserve_credit_hold("reservation-1", self.request.user_id, 8_000_000, "price-v1")
+        self.assertEqual(rpc.call_args.args[0], "reserve_studio_credit_hold")
+        self.assertEqual(rpc.call_args.args[1]["p_held_microcredits"], 8_000_000)
+        rpc.return_value = "insufficient_funds"
+        with self.assertRaisesRegex(AdmissionRejected, "insufficient_studio_credits"):
+            self.adapter.reserve_credit_hold("reservation-2", self.request.user_id, 9, "price-v1")
+
+    @patch.object(SupabaseAdmissionReservationAdapter, "_rpc")
+    def test_combined_settlement_sends_actual_credit_charge_and_provider_cost(self, rpc):
+        rpc.return_value = "settled"
+        result = AIResult("answer", 120, 20, 140, Decimal("0.001234"),
+                          "provider_usage", "deepseek-flash", 60)
+        self.adapter.settle_with_credits("reservation-1", "deepseek", result, 5_700_000)
+        function, payload = rpc.call_args.args
+        self.assertEqual(function, "settle_ai_admission_with_credits")
+        self.assertEqual(payload["p_actual_charge_microcredits"], 5_700_000)
+        self.assertEqual(payload["p_provider_cost_micro_usd"], 1234)
+        self.assertNotIn("prompt", payload)
+        self.assertNotIn("text", payload)
+
+    @patch.object(SupabaseAdmissionReservationAdapter, "_rpc")
+    def test_wallet_unknown_outcome_uses_hold_preserving_rpc(self, rpc):
+        rpc.return_value = "marked"
+        self.adapter.mark_outcome_with_credits("reservation-1", "unknown_outcome", "provider_timeout")
+        self.assertEqual(rpc.call_args.args[0], "mark_ai_admission_outcome_with_credits")
+        self.assertEqual(rpc.call_args.args[1]["p_status"], "unknown_outcome")
+
+    def test_wallet_hold_rejects_boolean_amount(self):
+        with self.assertRaises(AdmissionUnavailable):
+            self.adapter.reserve_credit_hold("r", self.request.user_id, True, "price-v1")
+
     def test_missing_credentials_fail_closed(self):
         with self.assertRaises(AdmissionUnavailable):
             SupabaseAdmissionReservationAdapter(Settings()).reserve(self.request)
