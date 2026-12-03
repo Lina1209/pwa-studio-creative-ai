@@ -13,7 +13,7 @@ UPDATE pixel_identity_test.quota_policy SET
 
 CREATE TEMP TABLE execution_test_refs (
  key text PRIMARY KEY, task_id uuid NOT NULL, outbox_id bigint,
- lease_token uuid, lease_generation bigint, worker text, started boolean, checkpoint_id bigint
+ lease_token uuid, lease_generation bigint, worker text, started boolean, checkpoint_id bigint, retry_checkpoint_id bigint
 );
 GRANT SELECT,INSERT,UPDATE ON execution_test_refs TO service_role;
 
@@ -83,8 +83,10 @@ VALUES('checkpoint',:'a_task_id'::uuid,:'checkpoint_id'::bigint);
 SELECT pixel_identity_test.record_execution_checkpoint(
  :'a_outbox_id'::bigint,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,
  'exec-worker-a','research-phase-1','{"phase":"search_started","cursor":"c1"}'::jsonb) AS checkpoint_retry \gset
-DO $$ BEGIN
- IF :'checkpoint_retry'::bigint <> (SELECT checkpoint_id FROM execution_test_refs WHERE key='checkpoint') THEN
+UPDATE execution_test_refs SET retry_checkpoint_id=:'checkpoint_retry'::bigint WHERE key='checkpoint';
+DO $ BEGIN
+ IF (SELECT retry_checkpoint_id FROM execution_test_refs WHERE key='checkpoint') <>
+    (SELECT checkpoint_id FROM execution_test_refs WHERE key='checkpoint') THEN
   RAISE EXCEPTION 'checkpoint retry created a duplicate checkpoint';
  END IF;
 END $$;
