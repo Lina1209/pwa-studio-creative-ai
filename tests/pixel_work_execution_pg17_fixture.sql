@@ -134,8 +134,8 @@ BEGIN
     OR v_outbox.lease_until IS NULL OR v_outbox.lease_until<=now() THEN
     RAISE EXCEPTION 'lease lost before execution start' USING ERRCODE='55000';
   END IF;
-  SELECT * INTO v_task FROM pixel_identity_test.tasks
-   WHERE task_id=v_outbox.task_id FOR UPDATE;
+  SELECT t.* INTO v_task FROM pixel_identity_test.tasks AS t
+   WHERE t.task_id=v_outbox.task_id FOR UPDATE;
   IF v_task.execution_state='executing' THEN
     RETURN QUERY SELECT false,v_task.task_id,v_task.execution_idempotency_key;
     RETURN;
@@ -143,10 +143,10 @@ BEGIN
   IF v_task.execution_state<>'queued' OR v_task.cancel_requested_at IS NOT NULL THEN
     RAISE EXCEPTION 'task is not eligible to start execution' USING ERRCODE='23514';
   END IF;
-  UPDATE pixel_identity_test.tasks SET execution_state='executing',
-    execution_started_at=COALESCE(execution_started_at,now()),
-    execution_idempotency_key=COALESCE(execution_idempotency_key,'pixel-task:'||task_id::text)
-   WHERE task_id=v_task.task_id;
+  UPDATE pixel_identity_test.tasks AS t SET execution_state='executing',
+    execution_started_at=COALESCE(t.execution_started_at,now()),
+    execution_idempotency_key=COALESCE(t.execution_idempotency_key,'pixel-task:'||t.task_id::text)
+   WHERE t.task_id=v_task.task_id;
   RETURN QUERY SELECT true,v_task.task_id,'pixel-task:'||v_task.task_id::text;
 END; $$;
 
