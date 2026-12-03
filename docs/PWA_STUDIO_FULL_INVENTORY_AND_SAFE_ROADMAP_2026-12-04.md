@@ -304,3 +304,65 @@ Git compare branch-level выполнен для перечисленных ка
 - Добавлены оценки divergence, перекрывающихся файлов и рисков интеграции.
 - Уточнены приоритеты: сначала Auth/schema baseline, затем media security и canonical generation lifecycle.
 - Изменена только эта audit-ветка; production main, Render и Supabase не менялись.
+
+
+## 11. PR-level inventory and migration baseline review (2026-12-04)
+
+### 11.1 Pull request state and dependency findings
+
+Read-only review of the repository PR list and selected PR metadata:
+
+| PR | State | Base → head | Scope / finding | Decision |
+|---|---|---|---|---|
+| #24 | Open, draft | generation foundation → main (see branch inventory; verify current refs before action) | 24 files, ~2.6k additions; generation pipeline plus Kati-related changes | Do not merge as-is; split Kati and validate migration/API contracts |
+| #26 | Open, draft | generators foundation → main (see branch inventory; verify current refs before action) | 34 files, ~3.4k additions; shared provider/generator foundation | Review adapter-by-adapter; not a release-ready provider validation |
+| #48 | Open, draft | owner-office work → main (see branch inventory; verify current refs before action) | 3 files, ~1.1k additions; design/spec material | Documentation/spec only; not a deployed owner console |
+| #88 | Open, draft, reported non-mergeable | `integration/canonical-studio-assembly` → `main` | 259 files, ~28.1k additions; very broad integration assembly | Do not merge wholesale; resolve divergence and split into domain slices |
+| #57 | Closed, not merged | `feature/private-media-read-api-2026-11-30` → main | 50 files, ~4.9k additions; private media API proposal | Closed without merge; branch remains candidate only, not mainline implementation |
+| #58 | Open, draft | main → `proposal/generation-jobs-outbox-postgres17-2026-11-30` | 17 files; owner-scoped jobs and transactional outbox proposal | Foundational dependency for #63/#64; review schema and worker contract before implementation |
+| #63 | Open, draft | outbox proposal → owner-status API | 5 files; owner-scoped generation status | Stacked on #58; do not treat as independently mergeable into main |
+| #64 | Open, draft | owner-status API → history API | 5 files; bounded job history | Stacked after #63; merge only as a reviewed sequence |
+| #65 | Open, draft | job-history API → history UI | 4 files; private generation history UI | Depends on #64 and its API contract |
+| #108 | Closed, merged | `audit/supabase-migration-baseline-reconciliation` → `integration/canonical-studio-assembly` | 3 documentation/audit files; baseline reconciliation and read-only catalog/security review | Merged into integration branch only, not main. Use as evidence, not as production migration approval |
+
+PR status is not equivalent to deployment status. Closed-but-unmerged PRs are not incorporated merely because their branches or commits exist. The selected PR metadata did not prove production runtime behavior.
+
+### 11.2 Canonical migration directory inventory
+
+The `main` branch and `audit/supabase-migration-baseline-reconciliation` branch have identical file names and blob SHAs in `supabase/migrations/` at the time of inspection:
+
+- `0001_initial_schema.sql`
+- `0002_storage_and_moderation.sql`
+- `0003_ai_usage_metering.sql`
+- `0004_assistant_chat_history.sql`
+- `0005_cloud_projects_and_storage.sql`
+- `0005_moderation_admin.sql`
+- `0006_notifications.sql`
+- `0007_direct_messages.sql`
+- `0008_user_blocks.sql`
+- `0009_user_profiles.sql`
+- `0010_unique_profile_display_names.sql`
+- `0011_allow_direct_message_notifications.sql`
+
+**Important defect in migration packaging:** there are two different files numbered `0005`. This makes a numeric migration ledger ambiguous and can break ordered migration tooling or cause one script to be skipped/treated as a duplicate. Do not rename or replay either file against the live project until the live migration ledger and deployed schema are reconciled.
+
+The main branch also contains `supabase/proposed/20261203_generation_reconciliation.sql`. It is explicitly marked PROPOSED ONLY and refers to `customer_generation_jobs`, `generation_outbox`, and provider-state columns. It is not in the canonical migration directory and must not be applied to production based on its presence in the repository.
+
+### 11.3 Migration safety and dependency conclusions
+
+1. PR #108 is an audit artifact merged into the integration branch; it does not make the integration branch or main production-ready.
+2. The reconciliation SQL is a proposal, not an approved migration. Its referenced objects must first be proven to exist in the canonical schema and tested in a disposable PostgreSQL 17 baseline.
+3. The duplicate `0005` prefix is a release blocker for automated migration sequencing until resolved with a forward-only, ledger-aware plan.
+4. The two migration directories inspected (`main` and the reconciliation branch) match byte-for-byte by Git blob SHA; this is not proof that the live Supabase migration ledger matches either directory.
+5. No production SQL, migration ledger, RLS policy, grant, Storage setting, or Supabase data was changed during this review.
+
+### 11.4 Updated dependency order
+
+- **Gate A — Schema truth:** obtain/verify the live Supabase migration ledger and catalog snapshot; compare with all 12 canonical SQL files and the two `0005` scripts. Do not execute migrations.
+- **Gate B — Auth and isolation:** review Auth trigger/profile ownership, RLS, grants, Storage bucket/policies, and run two-user isolation tests in a disposable environment.
+- **Gate C — Private media:** only then re-open the closed #57 branch and its security follow-ups; verify upload/read/delete lifecycle and worker cleanup independently.
+- **Gate D — Generation lifecycle:** review #58 → #63 → #64 → #65 as a dependency chain, deduplicate overlapping history branches, and test outbox lease/fencing/retry semantics.
+- **Gate E — Providers:** bring in one adapter at a time from the generators foundation, with provider sandbox tests and usage-cost reconciliation.
+- **Gate F — Owner/finance:** keep #48 as design input; do not enable wallet/credit writes until schema, admission, settlement, and audit invariants are proven.
+- **Kati voice/realtime remains postponed**, per current scope.
+
