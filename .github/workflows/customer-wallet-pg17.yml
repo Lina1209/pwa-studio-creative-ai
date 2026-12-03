@@ -1,3 +1,4 @@
+# Includes wallet lifecycle and atomic job/hold/outbox rollback coverage.
 name: Proposed customer wallet PostgreSQL 17 contract
 on:
   pull_request:
