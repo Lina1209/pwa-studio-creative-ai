@@ -131,8 +131,7 @@ begin
       and v_job.price_snapshot_id=p_price_snapshot_id
       and v_job.price_snapshot_version=p_price_snapshot_version
       and v_job.price_snapshot_digest=p_price_snapshot_digest
-      and v_job.provider_budget_micro_usd=p_provider_budget_micro_usd
-      and found is not null then
+      and v_job.provider_budget_micro_usd=p_provider_budget_micro_usd then
       -- Re-fetch records explicitly; FOUND is overwritten by each SELECT.
       if v_hold.id is not null
         and v_hold.owner_id=p_owner_id
