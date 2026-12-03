@@ -379,3 +379,75 @@ The integration-branch catalog report contains an important correction to an ear
 - Both `studio-media` and `studio-exports` were reported private. User-scoped object policies applied only to `studio-media`; `studio-exports` remained server-only. The old `0002_storage_and_moderation.sql` conflicts with this boundary and is unsafe to replay.
 - The catalog/security reports are documentation merged into the integration branch by PR #108. They are not a new live query performed in this audit turn; live facts should be re-captured before any schema change.
 
+
+
+## 12. Direct read-only Supabase baseline and security re-check (2026-12-04)
+
+**Target confirmed:** project `kpfhliahuhdwskldilrl`, “Lina1209's Project PWA Studio Cr AI”, region `eu-central-1`, PostgreSQL 17.12, status `ACTIVE_HEALTHY`. The linked project list also exposed a separate “Mirror AI Studio” project; it was not queried for this audit. All following database checks targeted the PWA Studio project only.
+
+### 12.1 Migration ledger — current finding
+
+- Supabase `list_migrations` returned an empty migration list.
+- A direct catalog lookup found no `supabase_migrations.schema_migrations` relation.
+- The separate `storage.migrations` relation contains 82 rows (latest observed Storage migration timestamp: 2026-11-25). This is the Storage subsystem's internal migration history, **not** the application's Supabase CLI migration ledger.
+- Therefore the earlier concern is confirmed: the application repository has no verifiable Supabase migration history in the canonical project. Do not stamp the repository files as applied and do not replay them.
+
+### 12.2 Live public schema snapshot
+
+Read-only catalog query and verbose table inventory returned:
+
+| Check | Result |
+|---|---:|
+| Public base tables | 19 |
+| Public tables with RLS enabled | 19 |
+| Public tables without RLS | 0 |
+| Public RLS policies | 19 |
+| Storage object policies | 4 |
+| Total policies across public + storage | 23 |
+
+The 19 public tables are: `admin_audit_log`, `ai_usage`, `assistant_conversations`, `assistant_messages`, `characters`, `conversation_threads`, `direct_messages`, `kati_realtime_voice_usage`, `media_assets`, `profiles`, `projects`, `scenes`, `studio_prompts`, `user_blocks`, `user_notifications`, `user_profiles`, `user_reports`, `user_suspensions`, and `voice_profiles`.
+
+Observed application row counts are small (for example, 7 projects, 16 AI usage rows, 7 assistant conversations, 24 assistant messages). Counts are diagnostic only; no row contents or user identifiers were read.
+
+### 12.3 Grants and access boundaries
+
+- No direct `anon` table grants were returned for `public`.
+- `authenticated` has grants on 15 application-facing public tables.
+- `service_role` has grants on all 19 public tables.
+- `admin_audit_log`, `ai_usage`, `kati_realtime_voice_usage`, and `user_suspensions` remain server-managed: no authenticated grants were observed.
+- All 19 public tables have RLS enabled. This is positive baseline evidence, but it does not replace two-user adversarial isolation tests.
+
+### 12.4 Storage snapshot
+
+Both buckets are private:
+
+| Bucket | Public | Limit | MIME allowlist |
+|---|---:|---:|---|
+| `studio-media` | false | 100 MiB | image, audio and video types |
+| `studio-exports` | false | 1 GiB | MP4/QuickTime video, MP3/WAV audio and SRT |
+
+Exactly four authenticated `storage.objects` policies were observed, all restricted to `studio-media` and the first path segment matching the caller's `auth.uid()`: SELECT, INSERT, UPDATE and DELETE. No direct authenticated object policy for `studio-exports` was observed. Preserve the server-only export boundary.
+
+### 12.5 Current advisor findings
+
+The live project issue report returned these warnings/information items:
+
+| Finding | Count | Assessment |
+|---|---:|---|
+| SECURITY DEFINER callable to anon | 2 functions | `handle_new_user()` and `rls_auto_enable()` have default EXECUTE ACLs; both return trigger/event_trigger and are registered for trigger use. Advisor flags the RPC surface; verify the direct RPC behavior and harden ACLs only after a disposable trigger test. |
+| SECURITY DEFINER callable to authenticated | 3 functions | Same two trigger-only functions plus `is_admin()`. The latter is intentionally used by RLS and is restricted to authenticated/service roles; inspect its body and caller identity before any change. |
+| Leaked-password protection disabled | 1 Auth setting | Security improvement recommended; dashboard setting change requires owner approval. |
+| Auth RLS init-plan | 18 policies | Performance warning: wrap stable auth calls as `(select auth.uid())` where semantically correct; preserve policy predicates and test. |
+| Multiple permissive policies | 6 findings | Two on `profiles`, four on `projects`. The two project ALL policies have equivalent owner predicates and are redundant; do not drop until policy/behavior tests confirm equivalence. |
+
+The four RLS-enabled/no-policy tables remain consistent with the service-managed design. Unused-index notices were also returned; do not drop indexes based only on a low-traffic snapshot.
+
+### 12.6 Current security conclusion
+
+**Positive:** RLS is enabled on every public table; no direct anon table grants were observed; sensitive operational tables are not granted to authenticated; both Storage buckets are private; exports have no direct user object policy.
+
+**Needs work:** duplicate permissive policies, 18 auth init-plan warnings, trigger-function EXECUTE ACL review, and disabled leaked-password protection.
+
+**Not yet proven:** actual user-to-user isolation over authenticated API calls, signup trigger behavior under real Auth flows, upload/download/delete round trips with two users, server export authorization, and complete media ownership cleanup. These require controlled test identities and non-production test data.
+
+No DDL, DML, grants, policies, Auth settings, Storage settings, migration history, secrets, or deployments were changed. All SQL issued in this stage was read-only SELECT/catalog inspection.
