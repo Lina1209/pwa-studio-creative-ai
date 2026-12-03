@@ -22,7 +22,20 @@ DO $$ BEGIN
  IF (SELECT spent_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 60 THEN RAISE EXCEPTION 'actual spend mismatch'; END IF;
  IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 140 THEN RAISE EXCEPTION 'unused reservation was not released'; END IF;
  IF (SELECT reserved_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 300 THEN RAISE EXCEPTION 'reserved balance mismatch after settlement'; END IF;
-END $$;
+END $;
+-- A second, conflicting provider settlement must be rejected and must not alter spend.
+SET ROLE service_role;
+DO $ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.settle_task(
+   (SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-settle-1'),
+   'different-provider','usage-ref-conflict',70);
+ EXCEPTION WHEN unique_violation THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'conflicting duplicate settlement was accepted'; END IF;
+END $;
+RESET ROLE;
+DO $ BEGIN
+ IF (SELECT spent_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 60 THEN RAISE EXCEPTION 'conflicting settlement changed actual spend'; END IF;
+END $;
 -- A confirmed pre-execution failure releases the entire hold; retries are idempotent.
 SET ROLE service_role;
 SELECT pixel_identity_test.admit_task_with_quotas(
