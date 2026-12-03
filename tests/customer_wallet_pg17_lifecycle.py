@@ -55,6 +55,30 @@ def main():
     assert scalar(f"select public.capture_customer_wallet_hold('{unknown}'::uuid,20)") == "conflict"
     assert scalar(f"select public.release_customer_wallet_hold('{unknown}'::uuid,'preflight_failed')") == "conflict"
 
+    # Exact reservation replay returns the same hold; changed quote conflicts.
+    replay = scalar(
+        "select outcome||'|'||hold_id::text from public.reserve_customer_wallet_credits("
+        f"'{OWNER}','{'a'*64}','{'b'*64}','quote-unknown','tariff-v1',1,30)"
+    )
+    assert replay == "duplicate|" + unknown
+    changed = scalar(
+        "select outcome from public.reserve_customer_wallet_credits("
+        f"'{OWNER}','{'a'*64}','{'b'*64}','changed-quote','tariff-v1',1,30)"
+    )
+    assert changed == "conflict"
+
+    # A different account cannot reserve more credits than it owns.
+    other = "00000000-0000-4000-8000-000000000002"
+    assert scalar(
+        "select public.apply_customer_wallet_credit_event("
+        f"'{other}','small-grant-event-01','admin_grant',2,null,null,'test_seed')"
+    ) == "applied"
+    insufficient = scalar(
+        "select outcome from public.reserve_customer_wallet_credits("
+        f"'{other}','{'1'*64}','{'2'*64}','quote-too-large','tariff-v1',1,3)"
+    )
+    assert insufficient == "insufficient_balance"
+
     # Preflight failure returns all held credits.
     released = scalar(
         "select outcome||'|'||hold_id::text from public.reserve_customer_wallet_credits("
