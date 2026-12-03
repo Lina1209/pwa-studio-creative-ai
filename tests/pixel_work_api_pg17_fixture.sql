@@ -59,7 +59,7 @@ BEGIN
     RAISE EXCEPTION 'invalid Pixel Work admission metadata' USING ERRCODE='22023';
   END IF;
   IF p_payload_envelope IS NULL OR jsonb_typeof(p_payload_envelope)<>'object'
-     OR jsonb_object_length(p_payload_envelope)<>4
+     OR (SELECT count(*) FROM jsonb_object_keys(p_payload_envelope))<>4
      OR NOT (p_payload_envelope ?& ARRAY['version','key_id','nonce','ciphertext'])
      OR p_payload_envelope->'version' IS DISTINCT FROM '1'::jsonb
      OR length(coalesce(p_payload_envelope->>'key_id','')) NOT BETWEEN 1 AND 128
