@@ -49,7 +49,7 @@ class AdmissionRequestTests(unittest.TestCase):
 
 
 class AdmissionFlowTests(unittest.TestCase):
-    def test_admitted_decision_is_returned(self):
+    def test_invalid_status_cannot_become_an_implicit_admission(self):\n        with self.assertRaises(AdmissionError):\n            AdmissionDecision("unknown")\n\n    def test_admitted_decision_is_returned(self):
         decision = AdmissionDecision(AdmissionStatus.ADMITTED, reservation_id="reservation-1")
         adapter = FakeAdapter(decision)
         request = AdmissionRequest("user-1", "req-1", "image")
