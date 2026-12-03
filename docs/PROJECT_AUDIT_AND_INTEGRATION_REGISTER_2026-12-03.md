@@ -510,3 +510,8 @@ The canonical integration branch remains `integration/canonical-studio-assembly`
 - PR #88 remains the documentation checkpoint from canonical to `main`.
 - No feature bundle has been merged into `main`; no production Supabase migrations/writes, grants, RLS changes, Storage mutations, Render changes, secrets access, provider spending or deployment occurred in this checkpoint.
 - Synthetic PostgreSQL tests, mocked API contracts, configuration comparisons and prior UI scenario tests must remain clearly distinguished from live production acceptance evidence.
+
+
+### Duplicate source closure addendum — 2026-12-03
+
+After PR #93 landed, the original Supabase REST header source branches PR #9 and PR #49 were also closed as superseded. The canonical implementation is now the helper in `backend/app/services/supabase_rest.py`, its unit tests, and the five updated backend services in the canonical integration branch. Do not reopen or merge either duplicate source PR unless a new regression is discovered.
