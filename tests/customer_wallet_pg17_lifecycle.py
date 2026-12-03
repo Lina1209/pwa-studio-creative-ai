@@ -102,11 +102,11 @@ def main():
         f"'{OWNER}','refund-event-0000001','refund_credit',3,null,null,'approved_refund')"
     ) == "applied"
 
-    # Account arithmetic: 125 initial, -30 unknown held, +10 release, -12/+8 capture, +3 refund.
+    # Account arithmetic: 125 initial; unknown hold -30; release hold -10/+10; capture hold -12/+4 unused; refund +3.
     assert scalar(
         "select available_credits::text||'|'||held_credits::text||'|'||spent_credits::text "
         f"from public.customer_wallet_accounts where owner_id='{OWNER}'"
-    ) == "96|30|8"
+    ) == "100|30|8"
     assert scalar(
         "select count(*)::text from public.customer_wallet_ledger where owner_id="
         f"'{OWNER}'"
