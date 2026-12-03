@@ -899,3 +899,87 @@ Keep all source branches and their unique tests/docs intact. Treat `fix/media-do
 3. Keep deletion lifecycle/outbox and generation-media commit/worker SQL out of that first tranche.
 4. Add an explicit frontend integration plan; do not claim the Media Library is complete until list/upload/download are wired and tested.
 5. Use a disposable Supabase-compatible environment for schema, RLS, private bucket, upload/read/delete and cleanup recovery tests. Production Supabase, Render, secrets and `main` remain untouched.
+
+
+## 15. Creator profiles, Character Library, 3D and video generation audit — 2026-12-04
+
+### Creator / author accounts
+
+Current `main` contains the foundation for community profiles: username, display name, bio, public/private visibility, directory visibility, public profile lookup, and profile update routes. This is a useful starting point, but it is not yet a complete creator/author product.
+
+The larger `feature/character-library-foundation` branch adds profile discovery/search and a richer profile/avatar catalogue, but it is a large divergent branch (1,657 ahead / 7 behind main; 253 changed paths) and must not be merged wholesale.
+
+Not verified as a complete author platform on main:
+- creator-specific role/permissions and onboarding distinct from ordinary community profiles;
+- creator portfolio/showcase with published works and per-asset rights;
+- public creator media pages with safe preview derivatives and owner-controlled visibility;
+- follow/subscription relationships and creator notifications;
+- creator commissions, tips, boosts, earnings and payout/accounting;
+- public author search/ranking/moderation workflow tied to published works.
+
+Decision: retain community profiles as the account identity layer; implement creator capabilities as an explicit, permissioned layer on top. Do not duplicate profile identities or make every registered user a public author by default.
+
+### Character Library
+
+The character family contains substantial work in `feature/character-library-foundation` and related branches:
+- authenticated owner-scoped character CRUD API and repository;
+- private reference-image upload/attachment and verification workflow;
+- nine 2D profile avatar SVGs and the shared catalogue;
+- Katty's canonical identity passport and eight static expression illustrations;
+- local Mini Movie Studio picker and immutable project passport snapshots.
+
+However, the branch's own contracts mark some integrations as local-only or proposal-only: cloud project-character join, cross-device character reuse, automatic reference-image delivery to generation providers, and end-to-end scene generation continuity are not all complete. Profile avatars, reusable Character Library records, and film-cast snapshots are separate entities by design and must remain separate while linked through explicit references.
+
+### Real 3D characters and 3D avatar runtime
+
+No real 3D model generation or runtime was found in the inspected source:
+- no GLB/GLTF model assets;
+- no declared Three.js/Babylon.js/model-viewer runtime in the audited branch contract;
+- no enabled 3D picker;
+- profile API explicitly rejects `avatar_representation != "2d"`;
+- Katty's 3D representation is marked `not_created`.
+
+The 3D architecture is a design contract only. It specifies a future safe GLB/glTF catalogue, renderer proof-of-concept, Android performance, accessibility, reduced-motion behavior, and 2D fallback. Do not describe 2D SVGs, perspective effects, or static portraits as 3D models.
+
+### Video generation and 3D video
+
+The current `main` route/service tree does not contain the verified end-to-end video generation provider pipeline. The generator branch family contains a candidate asynchronous Gemini video adapter/service with text-to-video and reference-image-to-video paths, quote checks and job/status handling. This is candidate branch code, not proof that a live provider is configured, that real videos have been generated, or that the generated results are linked to the canonical private media library.
+
+No 3D video generation pipeline was found. In particular, there is no verified pipeline that:
+1. creates or imports a real rigged 3D character;
+2. applies motion/animation or mocap;
+3. renders a 3D scene with camera, lighting and environment;
+4. composites dialogue, voice, music and effects;
+5. exports the result and records it as an owned media asset.
+
+The video provider candidate's image-reference input is not equivalent to 3D scene generation or character animation. The creative generation contract also says talking-avatar video needs separate speech, image/character and video capabilities; do not simulate lip-sync or 3D animation when the provider has not returned it.
+
+### Media architecture decision: one canonical media system, not one giant feature branch
+
+All modalities should converge on one canonical asset and ownership model:
+- one owner/project/character relationship contract;
+- one private media asset registry and access policy;
+- one upload, validation, preview, download, deletion and retention lifecycle;
+- one quota/usage/cost accounting boundary;
+- one moderation, consent, licensing and provenance record;
+- modality-specific metadata and processing adapters for image, video, audio, 3D models, thumbnails, subtitles and exports.
+
+But image, video, audio, 3D, Character Library, creator publishing and editor work should not be forced into one enormous Git branch or one monolithic service. Develop them as small vertical feature branches against a shared, versioned media contract, then integrate in a controlled assembly branch. Keep provider adapters and 3D renderer optional and independently testable.
+
+Recommended logical domains:
+1. **Media Core** — asset IDs, owner/project links, private storage, validation, lifecycle, access and cleanup.
+2. **Generation Jobs** — provider-neutral job state, idempotency, leases, retries, cancellation and usage settlement.
+3. **Modality adapters** — image, video, audio/TTS/music and future 3D generation/rendering.
+4. **Character & Creator** — profile identity, creator permissions, character passports, reference assets, publication rights and public derivatives.
+5. **Studio experiences** — Mini Movie Studio, social/ad presenter studio, editor, audio studio and 3D preview.
+
+### Recommended implementation order
+
+1. Reconcile and implement the private Media Core against current main; preserve the 50 MB download cap and ambiguous-upload cleanup fixes as dependent deltas.
+2. Bring in the owner-scoped Character Library and explicit project-character snapshot/link contract; reconcile table naming/schema before any migration.
+3. Complete creator profile/author capabilities on top of existing community profiles, with separate publishing permissions and privacy-safe public media projections.
+4. Integrate image/video/audio generation jobs one modality at a time, with real staging provider and Storage tests.
+5. Add 3D character assets and a mobile-safe viewer only after at least one approved/licensed real GLB model exists.
+6. Add 3D animation/video as a distinct pipeline after rigged models, animation/motion, renderer, export and media lifecycle are validated.
+
+No source code was transplanted in this review. No branches were deleted, no PRs merged, and no production Supabase, Storage, Render, secrets or deployments were changed.
