@@ -33,7 +33,7 @@ INSERT INTO execution_test_refs(key,task_id) VALUES
  ('running_cancel',:'running_cancel_task_id'::uuid);
 SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account',
- 'research','exec-success','exec-fp-4') AS success_task_id \\gset
+ 'research','exec-success','exec-fp-4') AS success_task_id \gset
 INSERT INTO execution_test_refs(key,task_id) VALUES('success',:'success_task_id'::uuid);
 
 -- First task crosses the durable execution-start boundary exactly once.
