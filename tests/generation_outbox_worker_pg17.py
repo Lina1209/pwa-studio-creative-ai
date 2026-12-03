@@ -33,11 +33,11 @@ def admit(suffix, credits=10):
         f"'{'c'*64}',{credits},500)"
     )
 
-def claim(worker, allow_expired=False):
+def claim(worker, allow_expired=False, event_type=None):
     rows = psql(
         "select outbox_id::text||'|'||job_id::text||'|'||event_type||'|'||"
         "event_key||'|'||lease_owner||'|'||fencing_token::text||'|'||attempt::text "
-        f"from public.claim_generation_outbox('{worker}',1,30,{str(allow_expired).lower()})"
+        f"from public.claim_generation_outbox('{worker}',1,30,{str(allow_expired).lower()},{'null' if event_type is None else chr(39)+event_type+chr(39)})"
     )
     return rows[0] if rows else None
 
@@ -110,6 +110,11 @@ def main():
     assert scalar(
         f"select available_credits::text||'|'||held_credits::text from public.customer_wallet_accounts where owner_id='{OWNER}'"
     ) == "70|30"
+    # The submit worker must not consume reconciliation events.
+    assert claim("worker-submit-filter", event_type="generation.submit") is None
+    assert scalar(
+        f"select state from public.generation_outbox where job_id='{job_id}' and event_type='generation.reconcile'"
+    ) == "pending"
 
     print("PASS: concurrent claim exclusivity, expired-lease fencing, stale ack rejection, ack replay, bounded retry/dead-letter, unknown-outcome hold preservation and reconciliation enqueue")
 
