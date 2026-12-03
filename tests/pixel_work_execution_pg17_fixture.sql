@@ -241,7 +241,7 @@ CREATE OR REPLACE FUNCTION pixel_identity_test.settle_executed_task(
  p_outbox_id bigint,p_lease_token uuid,p_lease_generation bigint,p_worker_id text,
  p_provider_key text,p_usage_reference text,p_actual_cost_micros bigint
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pixel_identity_test AS $
+SET search_path = pg_catalog, pixel_identity_test AS $$
 DECLARE v_task_id uuid;
 BEGIN
  IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
@@ -259,7 +259,7 @@ BEGIN
   WHERE task_id=v_task_id AND execution_state='executing' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'task is not in executing state' USING ERRCODE='23514'; END IF;
  PERFORM pixel_identity_test.settle_task(v_task_id,p_provider_key,p_usage_reference,p_actual_cost_micros);
-END; $;
+END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.settle_cancelled_task(
  p_outbox_id bigint,p_lease_token uuid,p_lease_generation bigint,p_worker_id text,
