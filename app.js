@@ -273,6 +273,34 @@ const movieHistoryStyle = document.createElement("style");
     return data;
   };
 
+  // One explicit AI action gets one stable key. Retry only a transport failure.
+  const createAiIdempotencyKey = () => {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    if (!globalThis.crypto?.getRandomValues) throw new Error("Безопасная генерация ключа запроса недоступна. Обновите браузер и повторите попытку.");
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+    return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
+  };
+  const apiRequestWithIdempotency = async (path, options = {}) => {
+    const idempotencyKey = createAiIdempotencyKey();
+    const requestOptions = {
+      ...options,
+      headers: { ...(options.headers || {}), "Idempotency-Key": idempotencyKey }
+    };
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await apiRequest(path, requestOptions);
+      } catch (error) {
+        // Never retry a received HTTP response, abort, or provider error.
+        if (attempt > 0 || !(error instanceof TypeError)) throw error;
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+    }
+  };
+
   // Private Media Library: all file operations use the authenticated backend proxy.
   let mediaItems = [];
   let mediaOffset = 0;
@@ -591,7 +619,7 @@ const movieHistoryStyle = document.createElement("style");
         "Если исходник короткий или неясный, развей его творчески и отметь придуманные детали как художественные.",
         "\nМатериал пользователя:\n" + clean
       ].join("\n");
-      const result = await apiRequest("/api/chat", { method:"POST", body:JSON.stringify({message:prompt,history:[]}) });
+      const result = await apiRequestWithIdempotency("/api/chat", { method:"POST", body:JSON.stringify({message:prompt,history:[]}) });
       return result.reply;
     },
     createMovie({ title, story, sourceLabel }) {
@@ -1243,7 +1271,7 @@ const movieHistoryStyle = document.createElement("style");
     button.textContent = "✦ AI готовит промт…";
     $("#promptFeedback").textContent = "Отправляем запрос на backend. Ключ AI-провайдера остаётся на сервере.";
     try {
-      const result = await apiRequest("/api/prompts", {
+      const result = await apiRequestWithIdempotency("/api/prompts", {
         method: "POST",
         body: JSON.stringify({ idea, purpose: $("#promptType").value, language: $("#promptLanguage").value, style: "Cinematic, coherent, detailed" })
       });
@@ -1443,7 +1471,7 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory }) });
+      const result = await apiRequestWithIdempotency("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory }) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
@@ -1955,7 +1983,7 @@ const movieHistoryStyle = document.createElement("style");
           ].join("\n");
         }
         try{
-          const result=await apiRequest("/api/chat",{method:"POST",body:JSON.stringify({message:prompt,history:[]})});
+          const result=await apiRequestWithIdempotency("/api/chat",{method:"POST",body:JSON.stringify({message:prompt,history:[]})});
           const generated=String(result.reply||"").trim();
           if(!generated)throw new Error("Studio AI вернул пустой ответ.");
           if(stage.key==="story"){
