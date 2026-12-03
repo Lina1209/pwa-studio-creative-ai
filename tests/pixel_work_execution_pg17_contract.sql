@@ -111,7 +111,16 @@ SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-b',30) \gset b_
 INSERT INTO execution_test_refs(key,task_id,outbox_id,lease_token,lease_generation,worker)
 VALUES('pending_cancel_lease',:'b_task_id'::uuid,:'b_outbox_id'::bigint,
  :'b_lease_token'::uuid,:'b_lease_generation'::bigint,'exec-worker-b');
-DO $$ BEGIN
+DO $ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.record_execution_checkpoint(
+  (SELECT outbox_id FROM execution_test_refs WHERE key='crash_lease'),
+  (SELECT lease_token FROM execution_test_refs WHERE key='crash_lease'),
+  (SELECT lease_generation FROM execution_test_refs WHERE key='crash_lease'),
+  'exec-worker-a','late-checkpoint','{"phase":"late"}'::jsonb);
+ EXCEPTION WHEN object_not_in_prerequisite_state THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'stale worker wrote a checkpoint after lease expiry'; END IF;
+END $;
+DO $ BEGIN
  IF (SELECT task_id FROM execution_test_refs WHERE key='pending_cancel_lease') <>
     (SELECT task_id FROM execution_test_refs WHERE key='pending_cancel') THEN
   RAISE EXCEPTION 'started task was redelivered after lease expiry';
