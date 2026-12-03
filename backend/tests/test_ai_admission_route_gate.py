@@ -4,7 +4,7 @@ from app.core.config import Settings
 from app.main import app
 from app.services import auth
 from app.services.auth import StudioUser, get_current_user
-from app.services.ai_admission_contract import AdmissionDecision, AdmissionStatus
+from app.services.ai_admission_contract import AdmissionDecision, AdmissionRejected, AdmissionStatus
 
 
 USER_ID = "22222222-2222-4222-8222-222222222222"
@@ -80,5 +80,21 @@ def test_disabled_feature_flag_preserves_existing_route_behavior(monkeypatch):
         response = client.post("/api/chat", json={"message": "hello"})
         assert calls == ["provider"]
         assert response.status_code == 502
+    finally:
+        app.dependency_overrides.clear()
+
+
+class RejectingAdapter:
+    def reserve(self, request):
+        raise AdmissionRejected("daily_limit")
+
+
+def test_rejected_admission_returns_429_without_provider_call(monkeypatch):
+    calls = []
+    client = _client(monkeypatch, enabled=True, adapter=RejectingAdapter(), provider_calls=calls)
+    try:
+        response = client.post("/api/chat", json={"message": "hello"}, headers={"Idempotency-Key": "req-1"})
+        assert response.status_code == 429
+        assert calls == []
     finally:
         app.dependency_overrides.clear()
