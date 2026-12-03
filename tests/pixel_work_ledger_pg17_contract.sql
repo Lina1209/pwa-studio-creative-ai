@@ -4,13 +4,47 @@
 UPDATE pixel_identity_test.tasks SET status='completed';
 UPDATE pixel_identity_test.quota_policy SET user_daily_task_cap=10, user_rolling_24h_task_cap=10,
   global_daily_spend_cap_micros=2000, global_monthly_spend_cap_micros=5000, global_concurrency_cap=2;
+-- Inject a hold-ledger failure: task, reservation, and budget mutation must all roll back.
+CREATE OR REPLACE FUNCTION pixel_identity_test.fail_hold_ledger_insert()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF NEW.entry_type='hold' THEN RAISE EXCEPTION 'synthetic hold-ledger failure'; END IF;
+ RETURN NEW;
+END; $;
+CREATE TRIGGER pixel_hold_failure_injection
+BEFORE INSERT ON pixel_identity_test.budget_ledger
+FOR EACH ROW EXECUTE FUNCTION pixel_identity_test.fail_hold_ledger_insert();
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
--- Successful admission reserves 100; record the matching hold once.
-SELECT pixel_identity_test.admit_task_with_quotas(
+DO $ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.admit_task_with_ledger(
+   '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account',
+   'research','ledger-admission-fail','ledger-fp-admission-fail');
+ EXCEPTION WHEN raise_exception THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'injected hold-ledger failure did not abort admission'; END IF;
+END $;
+RESET ROLE;
+DROP TRIGGER pixel_hold_failure_injection ON pixel_identity_test.budget_ledger;
+DROP FUNCTION pixel_identity_test.fail_hold_ledger_insert();
+DO $ BEGIN
+ IF EXISTS (SELECT 1 FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-admission-fail')
+ OR EXISTS (SELECT 1 FROM pixel_identity_test.reservations r JOIN pixel_identity_test.tasks t USING(task_id) WHERE t.idempotency_key='ledger-admission-fail')
+ OR EXISTS (SELECT 1 FROM pixel_identity_test.budget_ledger l JOIN pixel_identity_test.tasks t USING(task_id) WHERE t.idempotency_key='ledger-admission-fail') THEN
+   RAISE EXCEPTION 'partial task/hold state survived failed atomic admission';
+ END IF;
+ IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 200
+ OR (SELECT reserved_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 300 THEN
+   RAISE EXCEPTION 'budget changed despite failed atomic admission';
+ END IF;
+END $;
+
+SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
+-- Successful admission creates task, reservation, and hold ledger in one transaction.
+SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-settle-1','ledger-fp-1') AS settle_task_id \gset
-SELECT pixel_identity_test.record_hold(:'settle_task_id');
-SELECT pixel_identity_test.record_hold(:'settle_task_id');
+SELECT pixel_identity_test.admit_task_with_ledger(
+ '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-settle-1','ledger-fp-1');
 -- Provider reports actual cost 60: unused 40 returns to available; 60 becomes spend.
 SELECT pixel_identity_test.settle_task(:'settle_task_id','synthetic-provider','usage-ref-1',60);
 SELECT pixel_identity_test.settle_task(:'settle_task_id','synthetic-provider','usage-ref-1',60);
@@ -38,9 +72,8 @@ DO $$ BEGIN
 END $$;
 -- A confirmed pre-execution failure releases the entire hold; retries are idempotent.
 SET ROLE service_role;
-SELECT pixel_identity_test.admit_task_with_quotas(
+SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-release-1','ledger-fp-release') AS release_task_id \gset
-SELECT pixel_identity_test.record_hold(:'release_task_id');
 SELECT pixel_identity_test.release_task(:'release_task_id','provider_failed_before_execution');
 SELECT pixel_identity_test.release_task(:'release_task_id','provider_failed_before_execution');
 RESET ROLE;
@@ -51,9 +84,8 @@ DO $$ BEGIN
 END $$;
 -- Inject a settlement-ledger write failure. The entire settlement transaction must roll back.
 SET ROLE service_role;
-SELECT pixel_identity_test.admit_task_with_quotas(
+SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-rollback-1','ledger-fp-rollback') AS rollback_task_id \gset
-SELECT pixel_identity_test.record_hold(:'rollback_task_id');
 RESET ROLE;
 CREATE OR REPLACE FUNCTION pixel_identity_test.fail_settlement_ledger_insert()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -97,9 +129,8 @@ SELECT pixel_identity_test.release_task(
 RESET ROLE;
 -- Unknown provider outcome remains reserved and cannot be refunded prematurely.
 SET ROLE service_role;
-SELECT pixel_identity_test.admit_task_with_quotas(
+SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-unknown-1','ledger-fp-unknown') AS unknown_task_id \gset
-SELECT pixel_identity_test.record_hold(:'unknown_task_id');
 SELECT pixel_identity_test.mark_reconciliation_required(:'unknown_task_id','pixel-unknown-event-1');
 SELECT pixel_identity_test.mark_reconciliation_required(:'unknown_task_id','pixel-unknown-event-2');
 DO $$ DECLARE rejected boolean:=false; BEGIN
