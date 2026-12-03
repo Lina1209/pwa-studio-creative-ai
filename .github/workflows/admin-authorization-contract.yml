@@ -33,4 +33,4 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ""
           OWNER_USER_ID: ""
           OWNER_EMAIL: ""
-        run: python -m pytest -q tests/test_admin_authorization.py
+        run: python -m pytest -q tests/test_admin_authorization.py tests/test_admin_identity_resolution.py
