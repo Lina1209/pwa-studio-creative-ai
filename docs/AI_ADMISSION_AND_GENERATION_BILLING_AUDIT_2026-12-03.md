@@ -1,0 +1,69 @@
+# AI admission and generation billing audit — 2026-12-03
+
+**Scope:** source-level review of the canonical integration branch after PRs #101 and #102. Read-only review plus this documentation record. No production database, payment, provider, Render setting, secret, balance, or deployment was changed.
+
+## Executive result
+
+The safety foundation is materially better, but there is **no production-ready billing/reservation path yet**.
+
+- PR #101 adds a provider-independent admission contract and gates `/api/chat` and `/api/prompts`.
+- The default adapter is `DisabledAdmissionAdapter`, which always returns `unavailable`.
+- `AI_ADMISSION_ENFORCEMENT_ENABLED` defaults to `false`. If enabled without a real adapter, routes fail closed with HTTP 503 before calling the provider.
+- PR #102 proves a synthetic PostgreSQL 17 reserve/replay/settle lifecycle under concurrency. Its SQL exists only in disposable test fixtures; it is not a Supabase migration or production adapter.
+- The separate generation admission contract is pure validation logic. It does not persist a job, reserve a wallet, or invoke a worker.
+- The customer credit wallet/ledger and payment/refund implementation remain candidate architecture, not a verified live application feature.
+
+## Verified gaps and risks
+
+### A. Admission is not yet wired to persistence
+
+In `backend/app/main.py`, `ai_admission_adapter` is instantiated as `DisabledAdmissionAdapter()`. No production adapter, Supabase RPC, transaction, or durable reservation repository is present in the reviewed route path.
+
+The returned admission decision is currently used only as a gate; no reservation ID is carried into provider usage settlement. This is safe while the adapter is disabled, but it is not a complete reserve → provider → settle lifecycle.
+
+### B. Frontend does not yet send idempotency headers
+
+The backend requires `Idempotency-Key` when admission enforcement is enabled. The shared frontend `apiRequest` helper supports custom headers, but the inspected `/api/chat` and `/api/prompts` call sites do not send an `Idempotency-Key`.
+
+Therefore enabling the flag now would cause existing browser flows to receive HTTP 400. Do not enable it until client request IDs are generated once per user action, retained across transport retries, and replaced for a genuinely new action.
+
+### C. AI idempotency contract does not bind key to payload
+
+`AdmissionRequest.idempotency_key` hashes user ID, operation and caller request ID. It does not include a request fingerprint. The separate generation contract has a payload fingerprint, but it is not a persistent adapter and is not wired into these routes.
+
+A future persistence adapter must bind the key to a canonical fingerprint of all billable/output-affecting inputs. Same key + same payload must replay the same job; same key + changed payload must be rejected.
+
+### D. Generation admission is a domain contract, not a transactional implementation
+
+`generation_admission_contract.py` correctly models quote ownership/expiry, request fingerprints, replay semantics and hold states. Its module documentation explicitly requires the caller to run checks inside an atomic database transaction protected by unique constraints and row locks. No such production repository was found in the canonical route implementation.
+
+### E. Recovery and ambiguous provider outcomes remain unimplemented
+
+The design document correctly requires `unknown_outcome` rather than automatic refund after timeout, plus provider reconciliation, lease/heartbeat, fencing generation, bounded retry and operator review. There is no scheduler/recovery worker or provider-specific reconciliation adapter in the reviewed integration implementation.
+
+### F. Provider usage and user credits are separate accounting dimensions
+
+Keep provider/model/modality usage and provider USD cost separate from user-facing studio credits and studio-wide provider exposure reservations. Text tokens must not be used as a proxy for image/audio/video units. Pricing snapshots must be immutable per accepted job.
+
+## What passed and what it proves
+
+- CI for integration head `09e6218241689536f612436493cbb8575a49c3e7`: 10 workflow runs completed successfully, including AI admission PG17 lifecycle, AI pricing, backend tests, Supabase access baseline and Kati checks.
+- The PG17 lifecycle test exercises 40 concurrent independent reservation calls against a synthetic quota, idempotent replay, settlement replay and conflicting-settlement rejection.
+- These are valuable contract and fixture results. They do **not** prove the live Supabase schema, production grants/RLS, real provider billing, durable queue recovery or customer wallet behavior.
+
+## Required next implementation sequence
+
+1. Keep admission enforcement off. Do not enable it in Render.
+2. Agree one canonical billing authority for text AI and one for multimodal generation; eliminate overlapping provider-budget reservations.
+3. Reconcile migration provenance before creating any production migration. Do not replay candidate finance migrations.
+4. Implement a production persistence adapter with a single transaction for request identity, job, customer-credit hold (when applicable), provider-budget reservation and outbox.
+5. Add a unique constraint on owner + idempotency key and store a request fingerprint; same-key/different-payload must fail.
+6. Add frontend idempotency keys, preserving the same key across retries and creating a new key for a new user action.
+7. Carry reservation IDs through provider submission and settlement; record immutable provider usage/cost evidence.
+8. Implement recovery worker with leases, heartbeats, fencing, provider status reconciliation, bounded retries and an operator queue for unresolved outcomes.
+9. Add real isolated-staging tests with two users, including provider failure, timeout after submit, process restart, duplicate submit, storage failure and actual usage reconciliation.
+10. Enable one low-risk route gradually only after explicit approval and with a kill switch.
+
+## Release decision
+
+**NO-GO for real customer credit charging, payment checkout, or paid multimodal generation.** Keep existing provider usage telemetry separate from the not-yet-deployed customer wallet. No claim of fixed token-cost reduction or fixed subscription-to-generation equivalence is supported without workload benchmarks and verified provider pricing.
