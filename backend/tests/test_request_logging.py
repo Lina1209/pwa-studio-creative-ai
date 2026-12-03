@@ -61,3 +61,29 @@ def test_browser_can_read_request_id_header():
         headers={"Origin": "https://lina1209.github.io"},
     )
     assert "x-request-id" in response.headers.get("access-control-expose-headers", "").lower()
+
+
+def test_unhandled_server_error_keeps_cors_and_request_id():
+    path = "/__test/request-id-cors-error"
+    origin = "https://lina1209.github.io"
+
+    def fail_without_safe_details():
+        raise RuntimeError("private exception payload")
+
+    app.add_api_route(path, fail_without_safe_details, methods=["GET"])
+    try:
+        response = TestClient(app, raise_server_exceptions=False).get(
+            path,
+            headers={"Origin": origin},
+        )
+    finally:
+        app.router.routes[:] = [
+            route for route in app.router.routes
+            if getattr(route, "path", None) != path
+        ]
+
+    assert response.status_code == 500
+    assert response.headers.get("access-control-allow-origin") == origin
+    assert "x-request-id" in response.headers.get("access-control-expose-headers", "").lower()
+    assert response.headers.get("x-request-id")
+    assert "private exception payload" not in response.text

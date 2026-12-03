@@ -63,14 +63,6 @@ app = FastAPI(
 
 app.add_middleware(UploadBodyLimitMiddleware, upload_path=f"{settings.api_prefix.rstrip('/')}/media/upload")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.allowed_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
-    expose_headers=["X-Request-ID"],
-)
 
 
 @app.middleware("http")
@@ -115,6 +107,15 @@ async def request_logging_middleware(request: Request, call_next):
     response.headers["X-Request-ID"] = request_id
     return response
 
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
+    expose_headers=["X-Request-ID"],
+)
 
 @app.get("/", tags=["Health"])
 def root():
@@ -174,8 +175,8 @@ def review_report(report_id: str, payload: ReportReviewRequest, user: StudioUser
             body += " Ответ модерации: " + note
         create_notification(settings, result["reporter_user_id"], "report_update",
             "Обновление по обращению", body, {"report_id": result["id"], "status": result["status"]})
-    except Exception:
-        logger.exception("Could not deliver report status notification")
+    except Exception as exc:
+        logger.error("Could not deliver report status notification error_type=%s", type(exc).__name__)
     return {"id": result["id"], "status": result["status"], "created_at": result["created_at"]}
 
 
@@ -244,8 +245,8 @@ def create_direct_message(recipient_id: str, payload: DirectMessageCreateRequest
         create_notification(settings, recipient_id, "direct_message", "Новое личное сообщение",
             "Вам пришло новое сообщение: " + preview,
             {"thread_id": result["thread_id"], "message_id": result["id"]})
-    except Exception:
-        logger.exception("Could not deliver direct message notification")
+    except Exception as exc:
+        logger.error("Could not deliver direct message notification error_type=%s", type(exc).__name__)
     return result
 
 
