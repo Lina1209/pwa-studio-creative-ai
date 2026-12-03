@@ -90,7 +90,13 @@ create or replace function public.retry_generation_outbox(
 language plpgsql security definer
 set search_path=pg_catalog,public,pg_temp
 as $$
-declare v_attempt integer;
+declare
+  v_attempt integer;
+  v_job_id uuid;
+  v_owner_id uuid;
+  v_hold_id uuid;
+  v_release_result text;
+  v_release_reason text;
 begin
   if p_outbox_id is null or p_worker_id is null or p_fencing_token is null or p_fencing_token<1
     or p_delay_seconds is null or p_delay_seconds<1 or p_delay_seconds>3600
@@ -98,11 +104,35 @@ begin
     or p_failure_class is null or p_failure_class not in ('pre_submit_transient','provider_confirmed_not_accepted') then
     raise exception 'invalid outbox retry parameters' using errcode='22023';
   end if;
-  select attempt into v_attempt from public.generation_outbox
+  select attempt,job_id into v_attempt,v_job_id from public.generation_outbox
   where id=p_outbox_id and state='leased'
     and lease_owner=p_worker_id and fencing_token=p_fencing_token
   for update;
   if not found then return 'stale_lease'; end if;
+
+  select owner_id into v_owner_id from public.customer_generation_jobs where id=v_job_id;
+  if v_owner_id is null then raise exception 'generation job is missing'; end if;
+  perform 1 from public.customer_wallet_accounts where owner_id=v_owner_id for update;
+  perform 1 from public.customer_generation_jobs
+    where id=v_job_id and state in ('queued','submitting') for update;
+  if not found then raise exception 'job is not in a retryable pre-submit state'; end if;
+
+  if v_attempt>=p_max_attempts then
+    select id into v_hold_id from public.customer_wallet_holds
+      where generation_job_id=v_job_id and state='held' and outcome_status='pending';
+    if v_hold_id is null then raise exception 'retryable wallet hold is missing'; end if;
+    v_release_reason:=case when p_failure_class='provider_confirmed_not_accepted'
+      then 'provider_confirmed_failure' else 'preflight_failed' end;
+    v_release_result:=public.release_customer_wallet_hold(v_hold_id,v_release_reason);
+    if v_release_result not in ('released','already_released') then
+      raise exception 'wallet hold could not be safely released';
+    end if;
+    update public.customer_generation_jobs set state='failed',updated_at=now()
+      where id=v_job_id and state in ('queued','submitting');
+  else
+    update public.customer_generation_jobs set state='queued',updated_at=now()
+      where id=v_job_id and state in ('queued','submitting');
+  end if;
 
   update public.generation_outbox
   set state=case when v_attempt>=p_max_attempts then 'dead' else 'pending' end,
