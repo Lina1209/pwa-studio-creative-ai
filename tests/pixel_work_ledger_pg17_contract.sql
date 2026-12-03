@@ -4,7 +4,7 @@
 UPDATE pixel_identity_test.tasks SET status='completed';
 UPDATE pixel_identity_test.quota_policy SET user_daily_task_cap=10, user_rolling_24h_task_cap=10,
   global_daily_spend_cap_micros=2000, global_monthly_spend_cap_micros=5000, global_concurrency_cap=2;
--- Inject a outbox insert failure: task, reservation, and budget mutation must all roll back.
+-- Inject an outbox insert failure: task, reservation, and budget mutation must all roll back.
 CREATE OR REPLACE FUNCTION pixel_identity_test.fail_outbox_insert()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -46,7 +46,7 @@ SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-settle-1','ledger-fp-1') AS settle_task_id \gset
 SELECT pixel_identity_test.admit_task_with_ledger(
  '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-settle-1','ledger-fp-1');
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT count(*) FROM pixel_identity_test.task_outbox
    WHERE task_id=(SELECT task_id FROM pixel_identity_test.tasks WHERE idempotency_key='ledger-settle-1')
      AND event_type='pixel.task.requested' AND state='pending') <> 1 THEN
@@ -57,7 +57,7 @@ DO $ BEGIN
      AND entry_type='hold') <> 1 THEN
    RAISE EXCEPTION 'atomic admission did not persist exactly one hold entry';
  END IF;
-END $;
+END $$;
 -- Provider reports actual cost 60: unused 40 returns to available; 60 becomes spend.
 SELECT pixel_identity_test.settle_task(:'settle_task_id','synthetic-provider','usage-ref-1',60);
 SELECT pixel_identity_test.settle_task(:'settle_task_id','synthetic-provider','usage-ref-1',60);
