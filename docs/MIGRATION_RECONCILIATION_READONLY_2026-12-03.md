@@ -95,3 +95,18 @@ Safe next work is repository-wide provenance search and construction of the obje
 - Supabase target: `kpfhliahuhdwskldilrl` only.
 - All live queries were metadata/SELECT only.
 - The absence of migration records is reported as an observation, not proof of a clean database.
+
+## 7. Cross-branch provenance check
+
+A repository-wide Git tree scan found two additional pieces of migration evidence:
+
+- The open draft PR #2 branch `integration/clean-review` carries a separate, much larger migration chain through `0098_direct_message_edit_delete.sql`. It is not the same migration history as current `main`; it is a candidate implementation branch, not evidence of production application.
+- That branch's early generation migrations still include `0011_link_generation_jobs_to_movie_scenes.sql` and `0012_create_scene_generation_job_rpc.sql`, which explicitly depend on legacy `studio_projects`, `studio_scenes`, and `studio_media`. The live project uses `projects`, `scenes`, and `media_assets`. The branch therefore cannot be treated as a ready-to-apply production chain.
+- PR #2 remains draft and GitHub reports it unmergeable/dirty; it changes 273 files and is not an acceptable one-step migration delivery.
+- The existing `docs/PIXEL_WORK_MIGRATION_BASELINE_AUDIT.md`, `docs/PIXEL_WORK_SUPABASE_RECONCILIATION.md`, and `docs/PRODUCTION_SCHEMA_RECONCILIATION_AUDIT_2026-11-30.md` independently record the same central blocker: the live schema cannot be reconstructed by replaying the current migration files.
+
+### Migration ledger clarification
+
+A prior live snapshot also found `storage.migrations` exists. That is the Storage subsystem's own migration ledger, not the application's `supabase_migrations.schema_migrations` history. The app migration listing remains empty. Do not interpret the Storage ledger as proof that app migrations were applied.
+
+This cross-branch review strengthens the decision: do not cherry-pick or replay the PR #2 chain wholesale. Any reusable migration must be extracted as a small additive slice, remapped to the current canonical tables, and validated against an exact disposable baseline.
