@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/kati-russian-live-assistant
+      - integration/kati-context-and-identity
   pull_request:
     branches:
       - main
