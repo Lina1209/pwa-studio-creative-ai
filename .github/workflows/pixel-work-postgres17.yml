@@ -27,11 +27,16 @@ on:
       - "backend/app/services/pixel_work_admission.py"
       - "backend/app/services/pixel_work_quotas.py"
       - "backend/app/services/pixel_work_api.py"
+      - "backend/app/services/pixel_work_supabase_adapter.py"
+      - "backend/app/services/pixel_work_payload_crypto.py"
+      - "backend/app/core/config.py"
       - "backend/app/main.py"
       - "backend/tests/test_work_*.py"
       - "backend/tests/test_pixel_work_admission.py"
       - "backend/tests/test_pixel_work_quotas.py"
       - "backend/tests/test_pixel_work_api.py"
+      - "backend/tests/test_pixel_work_supabase_adapter.py"
+      - "backend/tests/test_pixel_work_payload_crypto.py"
   pull_request:
     paths:
       - "tests/pixel_work_pg17_*.sql"
@@ -48,6 +53,12 @@ on:
       - "backend/tests/test_work_*.py"
       - "backend/tests/test_pixel_work_admission.py"
       - "backend/tests/test_pixel_work_quotas.py"
+      - "backend/tests/test_pixel_work_api.py"
+      - "backend/tests/test_pixel_work_supabase_adapter.py"
+      - "backend/tests/test_pixel_work_payload_crypto.py"
+      - "backend/app/services/pixel_work_supabase_adapter.py"
+      - "backend/app/services/pixel_work_payload_crypto.py"
+      - "backend/app/core/config.py"
 
 permissions:
   contents: read
@@ -81,7 +92,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install minimal backend auth test dependencies
-        run: python -m pip install 'fastapi>=0.115,<1.0' 'pydantic-settings>=2.5,<3.0' 'PyJWT[crypto]>=2.10,<3.0' 'httpx>=0.27,<1.0' pytest
+        run: python -m pip install 'fastapi>=0.115,<1.0' 'pydantic-settings>=2.5,<3.0' 'PyJWT[crypto]>=2.10,<3.0' 'httpx>=0.27,<1.0' 'cryptography>=42,<47' pytest
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
@@ -92,7 +103,7 @@ jobs:
           python -m unittest discover -s tests -p "test_work_*.py" -v
           python -m unittest discover -s tests -p "test_pixel_work_admission.py" -v
           python -m unittest discover -s tests -p "test_pixel_work_quotas.py" -v
-          python -m pytest -q tests/test_pixel_work_api.py
+          python -m pytest -q tests/test_pixel_work_api.py tests/test_pixel_work_supabase_adapter.py tests/test_pixel_work_payload_crypto.py
       - name: Create disposable Pixel fixture
         run: psql -v ON_ERROR_STOP=1 -f tests/pixel_work_pg17_fixture.sql
       - name: Verify live-schema compatibility fixture
