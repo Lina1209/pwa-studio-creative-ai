@@ -59,6 +59,30 @@ revoke all on table public.studio_credit_wallets, public.studio_credit_price_sna
     public.studio_credit_holds, public.studio_credit_ledger
     from public, anon, authenticated, service_role;
 
+
+-- Price cards and ledger evidence are append-only.
+create or replace function public.reject_studio_credit_record_mutation()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $
+begin
+    raise exception 'studio credit pricing snapshots and ledger entries are immutable'
+        using errcode = '55000';
+end;
+$;
+
+create trigger studio_credit_price_snapshots_immutable
+before update or delete on public.studio_credit_price_snapshots
+for each row execute function public.reject_studio_credit_record_mutation();
+
+create trigger studio_credit_ledger_immutable
+before update or delete on public.studio_credit_ledger
+for each row execute function public.reject_studio_credit_record_mutation();
+
+revoke all on function public.reject_studio_credit_record_mutation() from public, anon, authenticated, service_role;
+
 create or replace function public.reserve_studio_credit_hold(
     p_reservation_id uuid,
     p_user_id uuid,
@@ -90,6 +114,10 @@ begin
     select * into price from public.studio_credit_price_snapshots
      where id = p_price_snapshot_id;
     if not found or price.operation <> admission.operation then
+        update public.ai_admission_reservations
+           set status = 'failed_no_charge', failure_code = 'price_snapshot_mismatch',
+               finished_at = now()
+         where id = p_reservation_id;
         return 'price_snapshot_mismatch';
     end if;
 
@@ -108,6 +136,10 @@ begin
     select * into wallet from public.studio_credit_wallets
      where user_id = p_user_id for update;
     if not found or wallet.available_microcredits < p_held_microcredits then
+        update public.ai_admission_reservations
+           set status = 'failed_no_charge', failure_code = 'insufficient_studio_credits',
+               finished_at = now()
+         where id = p_reservation_id;
         return 'insufficient_funds';
     end if;
 
