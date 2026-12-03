@@ -1,4 +1,5 @@
 -- PROPOSED ONLY. Apply only to a disposable PostgreSQL 17 fixture.
+-- Submit workers claim only generation.submit; reconciliation events are isolated for a separate worker.
 -- Durable worker leases are not permission to blindly repeat a provider request:
 -- the worker must use provider idempotency and route ambiguous outcomes to reconciliation.
 
