@@ -53,3 +53,7 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_storage_fixture.sql
       - name: Verify Storage privacy and owner-folder isolation
         run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_storage_contract.sql
+      - name: Add trigger and Kati quota contracts (stage 4)
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_trigger_fixture.sql
+      - name: Verify trigger side effects and Kati quota boundaries
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/creative_core_pg17_trigger_contract.sql
