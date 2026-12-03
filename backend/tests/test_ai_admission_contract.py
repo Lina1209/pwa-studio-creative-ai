@@ -8,6 +8,7 @@ from app.services.ai_admission_contract import (
     AdmissionStatus,
     AdmissionUnavailable,
     DisabledAdmissionAdapter,
+    fingerprint_payload,
     require_admission,
 )
 
@@ -46,6 +47,29 @@ class AdmissionRequestTests(unittest.TestCase):
         self.assertNotEqual(first.idempotency_key, other_request.idempotency_key)
         self.assertNotEqual(first.idempotency_key, other_operation.idempotency_key)
         self.assertEqual(len(first.idempotency_key), 64)
+        self.assertNotEqual(first.reservation_fingerprint, replay.reservation_fingerprint)
+
+    def test_payload_fingerprint_is_canonical_and_unicode_normalized(self):
+        first = fingerprint_payload({"idea": "café", "options": {"b": 2, "a": 1}})
+        replay = fingerprint_payload({"options": {"a": 1, "b": 2}, "idea": "cafe\u0301"})
+        changed = fingerprint_payload({"idea": "different", "options": {"a": 1, "b": 2}})
+        self.assertEqual(first, replay)
+        self.assertNotEqual(first, changed)
+        self.assertEqual(len(first), 64)
+
+    def test_payload_fingerprint_rejects_non_json_values(self):
+        for payload in ({1: "bad-key"}, {"value": float("nan")}, {"value": object()}):
+            with self.subTest(payload=payload), self.assertRaises(AdmissionError):
+                fingerprint_payload(payload)
+
+    def test_reservation_fingerprint_binds_payload_units_and_identity(self):
+        digest_a = fingerprint_payload({"prompt": "one", "model": "m1"})
+        digest_b = fingerprint_payload({"prompt": "two", "model": "m1"})
+        base = AdmissionRequest("user-1", "req-1", "image", 1, digest_a)
+        self.assertNotEqual(base.reservation_fingerprint,
+                            AdmissionRequest("user-1", "req-1", "image", 1, digest_b).reservation_fingerprint)
+        self.assertNotEqual(base.reservation_fingerprint,
+                            AdmissionRequest("user-1", "req-1", "image", 2, digest_a).reservation_fingerprint)
 
 
 class AdmissionFlowTests(unittest.TestCase):
