@@ -50,6 +50,7 @@
       activeMessageThreadId = null;
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
+      window.PWAStudioResetMediaLibrary?.();
       authContextVersion += 1;
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
@@ -60,6 +61,7 @@
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
     }
     authSession = session;
+    if ($("#view-library")?.classList.contains("active")) window.PWAStudioLoadMediaLibrary?.();
     const user = session && session.user;
     authGate.hidden = true;
     $("#openLogin").hidden = !!user;
@@ -262,6 +264,307 @@ const movieHistoryStyle = document.createElement("style");
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
   };
+
+  // Private Media Library: all file operations use the authenticated backend proxy.
+  let mediaItems = [];
+  let mediaOffset = 0;
+  const mediaPageSize = 30;
+  let mediaFilter = "all";
+  let mediaSearchQuery = "";
+  let mediaSort = "newest";
+  let mediaProjectFilter = "";
+  let mediaBusy = false;
+  let mediaListRequestId = 0;
+  let mediaListAbortController = null;
+  const mediaPreviewUrls = new Set();
+  const clearMediaPreviewUrls = () => { mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url)); mediaPreviewUrls.clear(); };
+  window.PWAStudioResetMediaLibrary = () => {
+    clearMediaPreviewUrls();
+    mediaItems = [];
+    mediaOffset = 0;
+    // Invalidate and abort any request started for the previous account.
+    // Its finally block must not unlock a newer account's in-flight request.
+    mediaListRequestId += 1;
+    mediaListAbortController?.abort();
+    mediaListAbortController = null;
+    mediaBusy = false;
+    const grid = $("#mediaLibraryGrid");
+    if (grid) {
+      grid.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "media-library-empty";
+      empty.textContent = "Войдите в аккаунт, чтобы увидеть личные материалы.";
+      grid.appendChild(empty);
+    }
+    mediaStatus("Личная медиатека доступна после входа в аккаунт.");
+  };
+  const mediaApiRequest = async (path, options = {}) => {
+    if (!authSession?.user || !authSession.access_token) throw new Error("Войдите в аккаунт, чтобы работать с личными файлами.");
+    const headers = { Authorization: "Bearer " + authSession.access_token, ...(options.headers || {}) };
+    if (!(options.body instanceof FormData) && options.body !== undefined && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+    const response = await fetch(getApiBase() + path, { ...options, headers });
+    if (!response.ok) {
+      let data = {};
+      try { data = await response.json(); } catch {}
+      throw new Error(data.detail || "Не удалось выполнить операцию с медиатекой (" + response.status + ").");
+    }
+    return response;
+  };
+  const mediaCategory = item => {
+    const type = String(item.file_type || "");
+    if (type.startsWith("image/")) return "image";
+    if (type.startsWith("video/")) return "video";
+    if (type.startsWith("audio/")) return "audio";
+    return "other";
+  };
+  const mediaStatus = message => { const node = $("#mediaLibraryStatus"); if (node) node.textContent = message; };
+  const mediaProjectOptions = () => {
+    try {
+      if (typeof movieRead !== "function") return [];
+      return movieRead().filter(project => project && isUuid(project.id)).map(project => ({
+        id: project.id, title: String(project.name || "Без названия")
+      }));
+    } catch { return []; }
+  };
+  const refreshMediaProjectControls = () => {
+    const projects = mediaProjectOptions();
+    const uploadSelect = $("#mediaProjectSelect");
+    const filterSelect = $("#mediaProjectFilter");
+    const update = (select, firstLabel, selected) => {
+      if (!select) return;
+      const fragment = document.createDocumentFragment();
+      const first = document.createElement("option");
+      first.value = ""; first.textContent = firstLabel; fragment.appendChild(first);
+      if (select === filterSelect) {
+        const unassigned = document.createElement("option");
+        unassigned.value = "__unassigned"; unassigned.textContent = "Без проекта"; fragment.appendChild(unassigned);
+      }
+      projects.forEach(project => {
+        const option = document.createElement("option");
+        option.value = project.id; option.textContent = project.title;
+        fragment.appendChild(option);
+      });
+      select.replaceChildren(fragment);
+      if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    };
+    update(uploadSelect, "Без привязки к проекту", uploadSelect?.value || "");
+    update(filterSelect, "Все проекты", mediaProjectFilter);
+  };
+  window.PWAStudioRefreshMediaProjectControls = () => {
+    if ($("#view-library")?.classList.contains("active")) renderMediaLibrary();
+    else refreshMediaProjectControls();
+  };
+  const renderMediaLibrary = () => {
+    const grid = $("#mediaLibraryGrid");
+    if (!grid) return;
+    refreshMediaProjectControls();
+    const query = mediaSearchQuery.trim().toLocaleLowerCase();
+    const visible = mediaItems.filter(item =>
+      (mediaFilter === "all" || mediaCategory(item) === mediaFilter) &&
+      (!query || String(item.file_name || "").toLocaleLowerCase().includes(query)) &&
+      (!mediaProjectFilter || (mediaProjectFilter === "__unassigned" ? !item.project_id : item.project_id === mediaProjectFilter))
+    );
+    visible.sort((a, b) => {
+      if (mediaSort === "name") return String(a.file_name || "").localeCompare(String(b.file_name || ""), "ru");
+      if (mediaSort === "largest") return Number(b.metadata?.size_bytes || 0) - Number(a.metadata?.size_bytes || 0);
+      const aDate = Date.parse(a.created_at || "") || 0, bDate = Date.parse(b.created_at || "") || 0;
+      return mediaSort === "oldest" ? aDate - bDate : bDate - aDate;
+    });
+    clearMediaPreviewUrls();
+    grid.replaceChildren();
+    if (!visible.length) {
+      const empty = document.createElement("div");
+      empty.className = "media-library-empty";
+      empty.textContent = query ? "По вашему запросу ничего не найдено." : mediaItems.length ? "В этой категории пока нет файлов." : "Здесь пока нет материалов. Загрузите первый файл.";
+      grid.appendChild(empty);
+    } else {
+      visible.forEach(item => {
+        const card = document.createElement("article");
+        card.className = "media-asset-card";
+        const icon = document.createElement("div");
+        icon.className = "media-asset-icon";
+        icon.textContent = mediaCategory(item) === "image" ? "▧" : mediaCategory(item) === "video" ? "▶" : mediaCategory(item) === "audio" ? "♫" : "▤";
+        const info = document.createElement("div");
+        info.className = "media-asset-info";
+        const title = document.createElement("b");
+        title.textContent = item.file_name || "Без названия";
+        const meta = document.createElement("small");
+        const date = item.created_at ? new Date(item.created_at).toLocaleDateString() : "";
+        const size = Number(item.metadata?.size_bytes || 0);
+        const sizeLabel = size ? (size >= 1048576 ? (size / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(size / 1024)) + " КБ") : "";
+        const linkedProject = item.project_id ? mediaProjectOptions().find(project => project.id === item.project_id) : null;
+        meta.textContent = [item.file_type || "Файл", sizeLabel, date, item.project_id ? ("Проект: " + (linkedProject?.title || "привязан")) : "Без проекта"].filter(Boolean).join(" · ");
+        info.append(title, meta);
+        const actions = document.createElement("div");
+        actions.className = "media-asset-actions";
+        const category = mediaCategory(item);
+        if (["image", "video", "audio"].includes(category)) {
+          const preview = document.createElement("button");
+          preview.type = "button";
+          preview.className = "secondary-button media-preview-button";
+          preview.textContent = category === "image" ? "Просмотр" : "Воспроизвести";
+          preview.addEventListener("click", () => previewMediaAsset(item, card, preview));
+          actions.appendChild(preview);
+        }
+        const download = document.createElement("button");
+        download.type = "button";
+        download.className = "secondary-button media-download-button";
+        download.textContent = "Скачать";
+        download.addEventListener("click", () => downloadMediaAsset(item, download));
+        actions.appendChild(download);
+        card.append(icon, info, actions);
+        grid.appendChild(card);
+      });
+    }
+    const more = $("#mediaLoadMore");
+    if (more) more.hidden = mediaItems.length < mediaPageSize;
+  };
+  window.PWAStudioLoadMediaLibrary = () => loadMediaLibrary();
+  const loadMediaLibrary = async ({ append = false } = {}) => {
+    const grid = $("#mediaLibraryGrid");
+    if (!authSession?.user) {
+      mediaItems = []; mediaOffset = 0;
+      if (grid) { grid.replaceChildren(); const empty=document.createElement("div"); empty.className="media-library-empty"; empty.textContent="Войдите в аккаунт, чтобы увидеть личные материалы."; grid.appendChild(empty); }
+      mediaStatus("Личная медиатека доступна после входа в аккаунт.");
+      $("#mediaUploadInput") && ($("#mediaUploadInput").disabled = true);
+      $("#mediaLoadMore") && ($("#mediaLoadMore").hidden = true);
+      return false;
+    }
+    if (mediaBusy) return false;
+    mediaBusy = true;
+    const requestId = ++mediaListRequestId;
+    const controller = new AbortController();
+    mediaListAbortController = controller;
+    const userId = authSession.user.id, version = authContextVersion;
+    mediaStatus("Загружаем ваши материалы…");
+    try {
+      const response = await mediaApiRequest(
+        "/api/media?limit=" + mediaPageSize + "&offset=" + (append ? mediaOffset : 0),
+        { signal: controller.signal }
+      );
+      const data = await response.json();
+      if (requestId !== mediaListRequestId || version !== authContextVersion || authSession?.user?.id !== userId) return;
+      const items = Array.isArray(data.items) ? data.items : [];
+      mediaItems = append ? [...mediaItems, ...items] : items;
+      mediaOffset = mediaItems.length;
+      renderMediaLibrary();
+      mediaStatus("Материалов: " + mediaItems.length + (items.length === mediaPageSize ? " · можно загрузить ещё" : ""));
+      $("#mediaUploadInput") && ($("#mediaUploadInput").disabled = false);
+      $("#mediaLoadMore") && ($("#mediaLoadMore").hidden = items.length < mediaPageSize);
+      return true;
+    } catch (error) {
+      if (error.name === "AbortError" || requestId !== mediaListRequestId) return false;
+      if (version === authContextVersion && authSession?.user?.id === userId) {
+        mediaStatus("Не удалось загрузить медиатеку: " + error.message);
+        if (grid) { grid.replaceChildren(); const empty=document.createElement("div"); empty.className="media-library-empty"; empty.textContent="Проверьте подключение и попробуйте обновить список."; grid.appendChild(empty); }
+      }
+      return false;
+    } finally {
+      if (requestId === mediaListRequestId) {
+        mediaBusy = false;
+        mediaListAbortController = null;
+      }
+    }
+  };
+  const previewMediaAsset = async (item, card, button) => {
+    const existing = card.querySelector(".media-asset-preview");
+    if (existing) {
+      const url = existing.dataset.objectUrl;
+      if (url) { URL.revokeObjectURL(url); mediaPreviewUrls.delete(url); }
+      existing.remove();
+      button.textContent = mediaCategory(item) === "image" ? "Просмотр" : "Воспроизвести";
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Загружаем…";
+    const previewUserId = authSession?.user?.id, previewVersion = authContextVersion;
+    try {
+      const response = await mediaApiRequest("/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST" });
+      const blob = await response.blob();
+      if (previewVersion !== authContextVersion || authSession?.user?.id !== previewUserId) return;
+      const url = URL.createObjectURL(blob);
+      mediaPreviewUrls.add(url);
+      const preview = document.createElement("div");
+      preview.className = "media-asset-preview";
+      preview.dataset.objectUrl = url;
+      let player;
+      const category = mediaCategory(item);
+      if (category === "image") {
+        player = document.createElement("img");
+        player.alt = item.file_name || "Предпросмотр изображения";
+        player.loading = "lazy";
+      } else {
+        player = document.createElement(category === "video" ? "video" : "audio");
+        player.controls = true;
+        player.preload = "metadata";
+        if (category === "video") player.playsInline = true;
+      }
+      player.src = url;
+      preview.appendChild(player);
+      card.appendChild(preview);
+      button.textContent = "Скрыть";
+      mediaStatus("Предпросмотр загружен. Файл остаётся приватным.");
+    } catch (error) {
+      mediaStatus("Не удалось открыть предпросмотр: " + error.message);
+      button.textContent = mediaCategory(item) === "image" ? "Просмотр" : "Воспроизвести";
+    } finally { button.disabled = false; }
+  };
+  const downloadMediaAsset = async (item, button) => {
+    if (button) { button.disabled = true; button.textContent = "Готовим…"; }
+    const downloadUserId = authSession?.user?.id, downloadVersion = authContextVersion;
+    try {
+      const response = await mediaApiRequest("/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST" });
+      const blob = await response.blob();
+      if (downloadVersion !== authContextVersion || authSession?.user?.id !== downloadUserId) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = item.file_name || "media-file";
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      mediaStatus("Файл подготовлен для скачивания.");
+    } catch (error) { mediaStatus("Не удалось скачать файл: " + error.message); }
+    finally { if (button) { button.disabled = false; button.textContent = "Скачать"; } }
+  };
+  $("#mediaUploadInput")?.addEventListener("change", async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) { mediaStatus("Файл больше 50 МБ. Выберите файл меньшего размера."); event.target.value = ""; return; }
+    const form = new FormData(); form.append("file", file, file.name);
+    const input = event.target; input.disabled = true;
+    const uploadUserId = authSession?.user?.id, uploadVersion = authContextVersion;
+    mediaStatus("Загружаем «" + file.name + "»…");
+    try {
+      const selectedProject = $("#mediaProjectSelect")?.value || "";
+      const uploadPath = "/api/media/upload" + (selectedProject ? "?project_id=" + encodeURIComponent(selectedProject) : "");
+      const response = await mediaApiRequest(uploadPath, { method: "POST", body: form });
+      const saved = await response.json();
+      if (uploadVersion !== authContextVersion || authSession?.user?.id !== uploadUserId) return;
+      mediaItems = [saved, ...mediaItems.filter(item => item.id !== saved.id)];
+      mediaOffset = Math.max(mediaOffset, mediaItems.length);
+      renderMediaLibrary();
+      mediaStatus("Файл «" + (saved.file_name || file.name) + "» загружен в личную медиатеку.");
+    } catch (error) { mediaStatus("Не удалось загрузить файл: " + error.message); }
+    finally { input.disabled = false; input.value = ""; }
+  });
+  $("#mediaRefresh")?.addEventListener("click", () => loadMediaLibrary());
+  $("#mediaSearchInput")?.addEventListener("input", event => {
+    mediaSearchQuery = event.target.value || "";
+    renderMediaLibrary();
+  });
+  $("#mediaSortSelect")?.addEventListener("change", event => {
+    mediaSort = event.target.value || "newest";
+    renderMediaLibrary();
+  });
+  $("#mediaProjectFilter")?.addEventListener("change", event => {
+    mediaProjectFilter = event.target.value || "";
+    renderMediaLibrary();
+  });
+  $("#mediaLoadMore")?.addEventListener("click", () => loadMediaLibrary({ append: true }));
+  $(".media-filter").forEach(button => button.addEventListener("click", () => {
+    mediaFilter = button.dataset.mediaFilter || "all";
+    $(".media-filter").forEach(node => node.classList.toggle("active", node === button));
+    renderMediaLibrary();
+  }));
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
@@ -867,6 +1170,7 @@ const movieHistoryStyle = document.createElement("style");
     $("#sidebar").classList.remove("open");
     window.location.hash = view === "home" ? "" : view;
     if(view==="guestspace" && typeof renderGuestSpace==="function")renderGuestSpace();
+    if(view==="library") loadMediaLibrary();
     window.scrollTo({top:0,behavior:"smooth"});
   }
 
@@ -1331,6 +1635,7 @@ const movieHistoryStyle = document.createElement("style");
     try {
       localStorage.setItem(movieStorageKey(), JSON.stringify(projects));
       scheduleMovieCloudSync();
+      window.PWAStudioRefreshMediaProjectControls?.();
       return true;
     } catch (error) {
       console.error("Movie project storage failed:", error);
