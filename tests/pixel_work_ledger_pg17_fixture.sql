@@ -85,7 +85,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'reservation not found' USING ERRCODE='P0002'; END IF;
   IF v_res.state='settled' THEN
     IF EXISTS (SELECT 1 FROM pixel_identity_test.provider_usage
-      WHERE task_id=p_task_id AND usage_reference=p_usage_reference AND actual_cost_micros=p_actual_cost_micros) THEN RETURN; END IF;
+      WHERE task_id=p_task_id AND provider_key=p_provider_key AND usage_reference=p_usage_reference AND actual_cost_micros=p_actual_cost_micros) THEN RETURN; END IF;
     RAISE EXCEPTION 'conflicting duplicate settlement' USING ERRCODE='23505';
   END IF;
   IF v_res.state='released' THEN RAISE EXCEPTION 'released reservation cannot be settled' USING ERRCODE='23514'; END IF;
