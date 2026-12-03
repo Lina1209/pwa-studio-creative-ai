@@ -3,7 +3,9 @@ on:
   pull_request:
     paths:
       - "supabase/proposed/20261203_customer_wallet_ledger.sql"
+      - "supabase/proposed/20261203_atomic_generation_admission.sql"
       - "tests/customer_wallet_pg17_*"
+      - "tests/atomic_generation_admission_pg17.py"
       - ".github/workflows/customer-wallet-pg17.yml"
   push:
     branches: ["integration/canonical-studio-assembly"]
@@ -46,5 +48,9 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f tests/customer_wallet_pg17_fixture.sql
       - name: Apply proposed wallet SQL to disposable PostgreSQL only
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_customer_wallet_ledger.sql
+      - name: Apply proposed atomic admission SQL to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_atomic_generation_admission.sql
       - name: Verify wallet lifecycle
         run: python tests/customer_wallet_pg17_lifecycle.py
+      - name: Verify atomic generation admission
+        run: python tests/atomic_generation_admission_pg17.py
