@@ -25,12 +25,13 @@ async def _reject(send: Callable[..., Awaitable[None]]) -> None:
 class UploadBodyLimitMiddleware:
     """Bound upload request bodies before multipart parsing/spooling."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int = MAX_UPLOAD_BODY_BYTES):
+    def __init__(self, app: ASGIApp, max_bytes: int = MAX_UPLOAD_BODY_BYTES, upload_path: str = UPLOAD_PATH):
         self.app = app
         self.max_bytes = max_bytes
+        self.upload_path = upload_path
 
     async def __call__(self, scope: dict[str, Any], receive: Callable[..., Awaitable[dict[str, Any]]], send: Callable[..., Awaitable[None]]) -> None:
-        if scope.get("type") != "http" or scope.get("method") != "POST" or scope.get("path") != UPLOAD_PATH:
+        if scope.get("type") != "http" or scope.get("method") != "POST" or scope.get("path") != self.upload_path:
             await self.app(scope, receive, send)
             return
 
