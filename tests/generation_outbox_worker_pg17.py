@@ -98,11 +98,15 @@ def main():
     ) == "already_delivered"
 
     # A definite retry is delayed; subsequent attempt can be terminally dead-lettered.
+    # Keep the admitted bundle as the source of truth; independently verify
+    # the claimed event points to that exact job and hold.
+    second_admission = b.split("|")
+    assert len(second_admission) == 4 and second_admission[0] == "admitted", second_admission
+    _, second_job_id, second_hold_id, second_id = second_admission
     second = claims[1].split("|")
-    second_id = second[0]
-    second_job_id = second[1]
+    assert second[0] == second_id and second[1] == second_job_id, (second_admission, second)
     linked_holds = scalar(
-        f"select count(*)::text from public.customer_wallet_holds where generation_job_id='{second_job_id}' and state='held' and outcome_status='pending'"
+        f"select count(*)::text from public.customer_wallet_holds where id='{second_hold_id}' and generation_job_id='{second_job_id}' and state='held' and outcome_status='pending'"
     )
     if linked_holds != "1":
         job_debug = scalar(
