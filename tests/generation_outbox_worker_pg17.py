@@ -87,6 +87,16 @@ def main():
     assert scalar(
         f"select public.retry_generation_outbox('{second_id}','worker-D',{retry_claim[5]},'pre_submit_transient',1,2)"
     ) == "dead"
+    second_job_id = second[1]
+    second_hold_id = scalar(
+        f"select id::text from public.customer_wallet_holds where generation_job_id='{second_job_id}'"
+    )
+    assert scalar(
+        f"select state from public.customer_generation_jobs where id='{second_job_id}'"
+    ) == "failed"
+    assert scalar(
+        f"select state from public.customer_wallet_holds where id='{second_hold_id}'"
+    ) == "released"
 
     # Ambiguous provider outcome preserves held credits and creates reconciliation only.
     c = admit("3")
@@ -109,7 +119,7 @@ def main():
     ) == "generation.reconcile|pending"
     assert scalar(
         f"select available_credits::text||'|'||held_credits::text from public.customer_wallet_accounts where owner_id='{OWNER}'"
-    ) == "70|30"
+    ) == "80|20"
     # The submit worker must not consume reconciliation events.
     assert claim("worker-submit-filter", event_type="generation.submit") is None
     assert scalar(
