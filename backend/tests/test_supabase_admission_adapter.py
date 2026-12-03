@@ -3,7 +3,9 @@ from unittest.mock import Mock, patch
 import httpx
 from app.core.config import Settings
 from app.services.ai_admission_contract import AdmissionRequest, AdmissionStatus, AdmissionUnavailable, AdmissionRejected, require_admission
-from app.services.supabase_admission_adapter import SupabaseAdmissionReservationAdapter
+from decimal import Decimal
+from app.services.ai_service import AIResult
+from app.services.supabase_admission_adapter import SupabaseAdmissionReservationAdapter, _micro_usd
 
 class SupabaseAdmissionAdapterTests(unittest.TestCase):
     def setUp(self):
@@ -52,6 +54,38 @@ class SupabaseAdmissionAdapterTests(unittest.TestCase):
         client_cls.return_value = client
         with self.assertRaises(AdmissionUnavailable):
             self.adapter.reserve(self.request)
+
+    @patch.object(SupabaseAdmissionReservationAdapter, "_rpc")
+    def test_settlement_persists_measured_cost_as_integer_micro_usd(self, rpc):
+        rpc.return_value = "settled"
+        result = AIResult("ok", 120, 20, 140, Decimal("0.0012345"),
+                          "litellm_response_cost", "deepseek/test", 60)
+        self.adapter.settle("reservation-1", "deepseek", result)
+        payload = rpc.call_args.args[1]
+        self.assertEqual(rpc.call_args.args[0], "settle_ai_admission")
+        self.assertEqual(payload["p_provider_cost_micro_usd"], 1235)
+        self.assertEqual(payload["p_cached_input_tokens"], 60)
+        self.assertNotIn("text", payload)
+        self.assertNotIn("prompt", payload)
+
+    @patch.object(SupabaseAdmissionReservationAdapter, "_rpc")
+    def test_settlement_replay_is_idempotent(self, rpc):
+        rpc.return_value = "already_settled"
+        result = AIResult("ok", 1, 1, 2, None, None, "model", None)
+        self.adapter.settle("reservation-1", "deepseek", result)
+        self.assertEqual(rpc.call_args.args[0], "settle_ai_admission")
+
+    @patch.object(SupabaseAdmissionReservationAdapter, "_rpc")
+    def test_unknown_outcome_is_not_refunded(self, rpc):
+        rpc.return_value = "marked"
+        self.adapter.mark_outcome("reservation-1", "unknown_outcome", "provider_or_response_error")
+        self.assertEqual(rpc.call_args.args[0], "mark_ai_admission_outcome")
+        self.assertEqual(rpc.call_args.args[1]["p_status"], "unknown_outcome")
+
+    def test_micro_usd_conversion_is_integer_and_non_negative(self):
+        self.assertEqual(_micro_usd(Decimal("0.000001")), 1)
+        self.assertEqual(_micro_usd(Decimal("0.0000005")), 1)
+        self.assertIsNone(_micro_usd(Decimal("-1")))
 
     def test_missing_credentials_fail_closed(self):
         with self.assertRaises(AdmissionUnavailable):
