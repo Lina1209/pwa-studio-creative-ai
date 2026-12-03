@@ -66,12 +66,12 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public, pg_temp
-as $
+as $immutable$
 begin
     raise exception 'studio credit pricing snapshots and ledger entries are immutable'
         using errcode = '55000';
 end;
-$;
+$immutable$;
 
 create trigger studio_credit_price_snapshots_immutable
 before update or delete on public.studio_credit_price_snapshots
