@@ -1,6 +1,7 @@
 name: Private media API tests
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/private-media-read-api-2026-11-30
