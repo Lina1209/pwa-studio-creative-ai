@@ -123,3 +123,18 @@ A second disposable PG17-only fixture now models the quota checks under the same
 The contract tests cover per-user daily rejection, global daily and monthly spend rejection, concurrency rejection, and the invariant that rejected admissions do not create task rows or debit the account. The Python quota helper remains a planning-only precheck; the SQL fixture is the authoritative synthetic transaction contract.
 
 **Important limitations:** this is not a production migration or a live Supabase/PostgREST test. Spend caps conservatively count reserved task amounts in the current day/month; a production ledger must distinguish reservations from measured actual provider cost and handle releases/settlements with idempotent compensating entries. The fixture does not yet implement durable rolling-window indexes, queue-depth limits, approval thresholds, or an atomic multi-row quota counter. The account-row lock is intentionally simple and serializes all Pixel admissions; throughput and lock contention must be measured before production design. No real API route, RPC adapter, worker, provider call, or live schema change is enabled.
+
+
+## Synthetic reservation and actual-cost settlement prototype
+
+The PG17-only ledger fixture extends the isolated identity/quota contract; it is not a production migration or runtime adapter.
+
+- A task hold is recorded separately from provider usage.
+- Settlement records a provider usage reference and actual cost, consumes only the actual amount, and returns the unused portion of the reservation to the studio operating account.
+- Repeated identical settlement callbacks are idempotent; conflicting duplicate settlements are rejected.
+- A confirmed pre-execution provider failure releases the full hold. A release retry is idempotent.
+- An unknown provider outcome moves the reservation to `reconciliation_required`; the hold remains reserved and cannot be released as if failure were confirmed.
+- Actual cost above the approved per-task reservation is rejected. There is no automatic overage or owner top-up path.
+- All test ledger rows remain attached to the single `studio-pixel-operating-account`; no user wallet or Kati budget is touched.
+
+Remaining production gates: durable production ledger schema and RPC review; trusted backend service adapter; provider usage authenticity and callback signature validation; settlement/release crash recovery; owner-approved overage workflow; atomic integration with task lifecycle/outbox; retention/reconciliation policy; staging-only concurrency and rollback tests. None of these tests authorizes live database changes, provider calls, or worker activation.
