@@ -123,8 +123,8 @@ begin
   if found then
     select * into v_hold from public.customer_wallet_holds
       where generation_job_id=v_job.id;
-    select * into v_outbox from public.generation_outbox
-      where job_id=v_job.id and event_type='generation.submit';
+    select o.* into v_outbox from public.generation_outbox as o
+      where o.job_id=v_job.id and o.event_type='generation.submit';
     if v_job.id=p_job_id
       and v_job.request_fingerprint=p_request_fingerprint
       and v_job.quote_id=p_quote_id
