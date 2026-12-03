@@ -589,3 +589,54 @@ The canonical backend requirements now explicitly include `python-multipart`, re
 - PR #99: deletion-worker readiness audit — merged to canonical.
 - PR #57: closed as a superseded stacked source branch.
 - No media deletion endpoint/worker, production migration, quota limiter, moderation/publishing workflow, real staging Storage roundtrip, Render worker or deployment is active.
+
+
+## 7. Повторный проход после снимка: интеграция и проверки
+
+**Текущая рабочая линия:** `integration/canonical-studio-assembly`. На момент этого обновления ветка содержит последние интеграционные коммиты до `dfbafefdfd43df242f11d181c8efad5364546646`. Сравнение с `main` показывает diverged history: integration на 329 коммитов впереди и на 4 позади относительно общего предка `3274c19184e7d23362423cd8773feb047392d3aa`. Не выполнять массовый merge/перебазирование вслепую; четыре новых main-коммита и пересекающиеся файлы проверять отдельно.
+
+### 7.1 Подтверждённые объёмы
+
+- GitHub показывает 65 открытых PR и 118 веток. Это не означает, что все 65 PR независимы: многие являются stacked PR и зависят от родительских feature/doc веток.
+- PR #88 остаётся единым черновым release-gate в `main`; он не объединён.
+- PR #2 остаётся крупным (273 файла по описанию) и merge-conflicted; использовать его как источник решений, не переносить целиком.
+- PR #111 — небольшой Kati voice-cancellation fix относительно своей экспериментальной базы, но его исходная ветка содержит отдельный голосовой стек. Не переносить всю ветку в canonical assembly.
+
+### 7.2 Durable generation и финансы — повторная проверка
+
+В канонической ветке уже есть последовательность предложенных (не production-applied) контрактов: customer wallet → atomic generation admission → encrypted payload → outbox worker → generation settlement → generation reconciliation.
+
+- Workflow PG17 run #144 дошёл до нового reconciliation test и выявил загрязнение fixture: после предыдущих шагов оставались pending `generation.submit` события, поэтому тест захватывал старую задачу.
+- Исправлена только изоляция disposable fixture: перед тестом reconciliation закрываются оставшиеся pending `generation.submit` и `generation.reconcile` события.
+- Повторный workflow PG17 run #145 завершился **SUCCESS**; все шаги wallet, atomic admission, encrypted payload, outbox, settlement и reconciliation прошли.
+- Этот результат относится только к синтетическому PostgreSQL 17 CI. SQL в `supabase/proposed/` не применялся к live Supabase; реальные provider calls, capture/refund и workers не включались.
+
+### 7.3 Pixel Work — что проверено и что уже перенесено
+
+- Текущий head PR #86 (`bd4470242840ebc63013ccae0ab5c65ac6a78f2f`) имеет успешный PostgreSQL 17 workflow: no-provider policy tests, live-schema compatibility fixture, SQL contract и concurrency race. Проверка конкурентности: 8 параллельных попыток, ожидаемо 4 допуска и 4 отказа с согласованными балансом/резервами/ledger/outbox. Только синтетическая база.
+- PR #87 остаётся документацией/readiness gate; он не создаёт runtime Pixel и не применяет миграции.
+- В canonical integration перенесены только безопасные Python-модули планирования `work_policy.py`, `work_dispatcher.py` и их unit tests. Они создают `planned_not_queued`, разрешают только read_repository/search_web/analyze_files и не подключены к FastAPI, Supabase, LiteLLM, GitHub write или внешним инструментам.
+- На commit `b86cbb6d71e5cdabda9ae365133995a8a1f1918b` Backend unit tests (#557), Backend contract tests (#268), Kati, Admin authorization и Private media workflows завершились SUCCESS.
+- В canonical branch также сохранены Pixel PG17 fixture/contract/concurrency tests и отдельный workflow. Они остаются тестовыми артефактами; отдельный запуск на canonical head требует ручного workflow dispatch, поскольку коммиты интеграционного приложения не всегда запускают этот workflow автоматически.
+- **Не готово:** Pixel runtime/API, реальный durable Pixel budget ledger, task worker, provider/tool adapters, реальный settlement. Текущая тестовая схема — не production migration. Перед runtime нужно решить, является ли Pixel budget единым studio operating account или аккаунтом на пользователя; отделить `requested_by` от владельца budget account и не полагаться на `auth.uid()` внутри service-role RPC без подтверждённого user-claim handoff.
+
+### 7.4 Kati voice — статус без преувеличения
+
+- Текущая canonical frontend не содержит `stopKatiRealtime`; значит realtime voice implementation не следует считать интегрированной.
+- PR #111 CI проверяет отмену старта/освобождение busy-lock и stale microphone stream, но это исправление относится к отдельному voice feature stack. Сначала нужно проверить и перенести совместимую голосовую вертикаль, затем применить fix и тест.
+- Текстовый чат Кати остаётся независимым и не должен зависеть от доступности Pixel или voice provider.
+
+### 7.5 Новые запреты на интеграцию целиком
+
+- Не переносить PR #2, PR #24/#26 и генераторную ветку целыми пакетами: их модели jobs, schema, provider calls и billing не совпадают с текущей canonical durable pipeline.
+- Не объединять Pixel budget с customer wallet или Kati usage telemetry. Нужен отдельный Pixel account namespace/ledger и отдельная книга фактических расходов.
+- Не включать платные provider calls, auto top-up, payments/refunds, workers, live migrations, Render deploy или production settings в рамках этой интеграционной фазы.
+
+### 7.6 Следующий порядок
+
+1. Продолжить diff-level triage оставшихся 65 PR и 118 branches; сначала определить parent/base chain, затем выбрать минимальные файлы/коммиты, а не переносить ветки wholesale.
+2. Спроектировать Pixel budget account semantics (studio-wide vs per-user) и доверенный owner handoff; на основе прошедшего synthetic PG17 контракта подготовить отдельную proposed migration и backend service, не включать worker до проверки.
+3. Интегрировать Kati realtime voice как отдельную вертикаль с provider cost/quota, consent, Android Chrome lifecycle и cancellation tests.
+4. Только после этих основ подключать генераторы через общий quote → explicit confirmation → atomic reservation → outbox/worker → private ingest → verified settlement pipeline.
+
+**Безопасность:** на этом проходе изменялась только canonical integration branch. Live Supabase, Render, `main`, secrets, provider balances и платежи не изменялись.
