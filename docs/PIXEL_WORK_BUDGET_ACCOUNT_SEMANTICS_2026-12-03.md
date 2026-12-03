@@ -129,7 +129,7 @@ The contract tests cover per-user daily rejection, global daily and monthly spen
 
 The PG17-only ledger fixture extends the isolated identity/quota contract; it is not a production migration or runtime adapter.
 
-- Task admission, reservation creation, and the initial hold ledger entry now share one outer synthetic transaction; the quota admission routine is called inside that transaction.
+- Task admission, reservation creation, the initial hold ledger entry, and a durable `pixel.task.requested` outbox event now share one outer synthetic transaction; the quota admission routine is called inside that transaction.
 - Settlement records a provider usage reference and actual cost, consumes only the actual amount, and returns the unused portion of the reservation to the studio operating account.
 - Repeated identical settlement callbacks are idempotent; conflicting duplicate settlements are rejected.
 - A confirmed pre-execution provider failure releases the full hold. A release retry is idempotent.
@@ -138,6 +138,6 @@ The PG17-only ledger fixture extends the isolated identity/quota contract; it is
 - A failure-injection contract forces the settlement-ledger insert to fail and checks that provider usage, reservation state, task state, reserved balance, and actual spend all roll back together. The test then cleans up the still-held reservation.
 - Provider usage references are unique per provider, avoiding false collisions between providers that happen to issue the same reference string.
 - All test ledger rows remain attached to the single `studio-pixel-operating-account`; no user wallet or Kati budget is touched.
-- A failure-injection test forces the initial hold-ledger insert to fail and verifies the task, reservation, and budget mutation all roll back. An identical admission retry must return the same task without duplicating the hold.
+- A failure-injection test forces the outbox insert to fail after task, reservation, and hold creation, then verifies the entire admission and budget mutation roll back. An identical admission retry must return the same task without duplicating the hold or pending outbox event. A committed pending outbox event represents a recoverable dispatch after a process crash; no Pixel worker is enabled yet.
 
 Remaining production gates: durable production ledger schema and RPC review; trusted backend service adapter; provider usage authenticity and callback signature validation; settlement/release crash recovery; owner-approved overage workflow; atomic integration with task lifecycle/outbox; retention/reconciliation policy; staging-only concurrency and rollback tests. None of these tests authorizes live database changes, provider calls, or worker activation.
