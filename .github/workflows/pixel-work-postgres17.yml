@@ -13,7 +13,7 @@ on:
       - "tests/pixel_work_pg17_*.py"
       - ".github/workflows/pixel-work-postgres17.yml"
       - "backend/app/services/work_policy.py"
-      - "backend/app/services/work_dispatcher.py"
+      - "backend/app/services/work_dispatcher.py"\n      - "backend/app/services/pixel_work_admission.py"\n      - "backend/tests/test_pixel_work_admission.py"
       - "backend/tests/test_work_*.py"
   pull_request:
     paths:
