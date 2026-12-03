@@ -127,3 +127,132 @@ class GenerationAdmissionContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class CustomerCreditContractTests(unittest.TestCase):
+    def setUp(self):
+        from app.services.generation_admission_contract import (
+            CustomerCreditBalance, CustomerCreditQuote, CustomerPriceSnapshot,
+        )
+        self.Balance = CustomerCreditBalance
+        self.Quote = CustomerCreditQuote
+        self.Snapshot = CustomerPriceSnapshot
+        self.snapshot = self.Snapshot("tariff-v1", 1, "CREDIT", "policy-digest-v1")
+        self.quote = self.Quote(
+            "credit-quote-1", "owner-1", "fingerprint-1", self.snapshot,
+            12, datetime.now(timezone.utc) + timedelta(minutes=5),
+        )
+        self.balance = self.Balance(30, 0, 0)
+
+    def reserve(self):
+        from app.services.generation_admission_contract import reserve_customer_credits
+        return reserve_customer_credits(
+            owner_id="owner-1", idempotency_key="idem-1",
+            request_fingerprint_value="fingerprint-1", quote=self.quote,
+            balance=self.balance, now=datetime.now(timezone.utc),
+        )
+
+    def test_reservation_moves_available_to_held(self):
+        hold, balance, created = self.reserve()
+        self.assertTrue(created)
+        self.assertEqual((balance.available, balance.held, balance.captured), (18, 12, 0))
+        self.assertEqual(hold.price_snapshot_version, 1)
+
+    def test_exact_replay_does_not_reserve_twice(self):
+        from app.services.generation_admission_contract import reserve_customer_credits
+        hold, balance, _ = self.reserve()
+        replay, after, created = reserve_customer_credits(
+            owner_id="owner-1", idempotency_key="idem-1",
+            request_fingerprint_value="fingerprint-1", quote=self.quote,
+            balance=balance, now=datetime.now(timezone.utc), existing=hold,
+        )
+        self.assertFalse(created)
+        self.assertEqual(replay, hold)
+        self.assertEqual(after, balance)
+
+    def test_changed_tariff_snapshot_on_replay_is_rejected(self):
+        from app.services.generation_admission_contract import (
+            CustomerCreditError, reserve_customer_credits,
+        )
+        hold, balance, _ = self.reserve()
+        changed = self.Quote(
+            "credit-quote-1", "owner-1", "fingerprint-1",
+            self.Snapshot("tariff-v2", 2, "CREDIT", "policy-digest-v2"),
+            12, datetime.now(timezone.utc) + timedelta(minutes=5),
+        )
+        with self.assertRaises(CustomerCreditError):
+            reserve_customer_credits(
+                owner_id="owner-1", idempotency_key="idem-1",
+                request_fingerprint_value="fingerprint-1", quote=changed,
+                balance=balance, now=datetime.now(timezone.utc), existing=hold,
+            )
+
+    def test_insufficient_balance_and_expired_quote_fail_closed(self):
+        from app.services.generation_admission_contract import (
+            CustomerCreditError, reserve_customer_credits,
+        )
+        with self.assertRaises(CustomerCreditError):
+            reserve_customer_credits(
+                owner_id="owner-1", idempotency_key="idem-1",
+                request_fingerprint_value="fingerprint-1", quote=self.quote,
+                balance=self.Balance(11, 0, 0), now=datetime.now(timezone.utc),
+            )
+        expired = self.Quote(
+            "expired", "owner-1", "fingerprint-1", self.snapshot, 1,
+            datetime.now(timezone.utc) - timedelta(seconds=1),
+        )
+        with self.assertRaises(CustomerCreditError):
+            reserve_customer_credits(
+                owner_id="owner-1", idempotency_key="idem-1",
+                request_fingerprint_value="fingerprint-1", quote=expired,
+                balance=self.balance, now=datetime.now(timezone.utc),
+            )
+
+    def test_success_captures_actual_and_releases_unused(self):
+        from app.services.generation_admission_contract import capture_customer_credits
+        hold, reserved, _ = self.reserve()
+        captured, final = capture_customer_credits(hold, reserved, 8)
+        self.assertEqual(captured.state, HoldState.CAPTURED)
+        self.assertEqual((final.available, final.held, final.captured), (22, 0, 8))
+        replay, replay_balance = capture_customer_credits(captured, final, 8)
+        self.assertEqual(replay, captured)
+        self.assertEqual(replay_balance, final)
+
+    def test_capture_above_hold_or_conflicting_replay_is_rejected(self):
+        from app.services.generation_admission_contract import (
+            CustomerCreditError, capture_customer_credits,
+        )
+        hold, reserved, _ = self.reserve()
+        with self.assertRaises(CustomerCreditError):
+            capture_customer_credits(hold, reserved, 13)
+        captured, final = capture_customer_credits(hold, reserved, 8)
+        with self.assertRaises(CustomerCreditError):
+            capture_customer_credits(captured, final, 7)
+
+    def test_preflight_failure_releases_all_held_credits(self):
+        from app.services.generation_admission_contract import release_customer_credits
+        hold, reserved, _ = self.reserve()
+        released, final = release_customer_credits(hold, reserved)
+        self.assertEqual(released.state, HoldState.RELEASED)
+        self.assertEqual((final.available, final.held, final.captured), (30, 0, 0))
+        replay, replay_balance = release_customer_credits(released, final)
+        self.assertEqual(replay, released)
+        self.assertEqual(replay_balance, final)
+
+    def test_unknown_provider_outcome_keeps_hold(self):
+        from app.services.generation_admission_contract import required_hold_state
+        hold, reserved, _ = self.reserve()
+        self.assertEqual(required_hold_state(JobState.UNKNOWN), HoldState.HELD)
+        self.assertEqual(hold.state, HoldState.HELD)
+        self.assertEqual((reserved.available, reserved.held), (18, 12))
+
+    def test_bool_float_and_negative_capture_values_are_rejected(self):
+        from app.services.generation_admission_contract import (
+            CustomerCreditError, capture_customer_credits,
+        )
+        hold, reserved, _ = self.reserve()
+        for invalid in (True, 1.5, -1):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(CustomerCreditError):
+                    capture_customer_credits(hold, reserved, invalid)
