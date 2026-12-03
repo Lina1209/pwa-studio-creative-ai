@@ -535,3 +535,30 @@ PR #96 was squash-merged into the canonical integration branch at `ad396753c8b2f
 Included: owner-scoped media list/detail/download routes, backend-proxied upload, private Storage path checks, 50 MiB file limit, bounded multipart middleware, metadata redaction, deletion-visibility filtering, and reuse of the canonical Supabase REST header helper. Focused CI run #47063514807 passed on exact head `a5b674ab9414e582e166e1a7c385954415d898ce` (30 focused tests; all passed).
 
 PR #57 remains a draft source for its frontend Media Library changes and deletion lifecycle work. Its large UI diff was not copied wholesale because it predates newer canonical UI changes. No live Supabase/Storage roundtrip was performed; this backend slice remains subject to the staging and abuse-control gates in `docs/PRIVATE_MEDIA_CANONICAL_BACKEND_SLICE_2026-12-03.md`.
+
+
+### Private Media Library + Mini Cinema frontend — PR #98 integrated
+
+PR #98 was squash-merged into the canonical integration branch at `fa747702ae410a26ad03f334042f98c52cd20223`.
+
+The frontend now replaces the empty Media Library placeholder with authenticated list/upload/preview/download controls that call only the backend proxy. It includes media-type and project filters, filename search, sorting, pagination, account-switch request invalidation, and object-URL cleanup. Mini Cinema stages can attach existing library assets by ID; references and minimal display snapshots are saved for both drafts and completed stages.
+
+Exact-head checks on PR #98 all passed:
+- Kati JavaScript/Python/UI checks.
+- Focused private-media backend + frontend contract suite.
+- Full backend unit tests and compile.
+- Admin authorization contract.
+
+The focused frontend contract test verifies required library controls, backend-only media routes (no direct Storage URL helper), stale request cancellation/object URL cleanup, and persistence of media assignments in both draft and completion handlers.
+
+### Media integration remaining gates
+
+The private media backend and frontend are now assembled in canonical, but this is not yet a production release:
+- Real isolated-staging Supabase Storage upload/list/download roundtrip with two users and cross-owner denial remains unperformed.
+- Failed metadata insert compensation/orphan verification must be exercised against staging.
+- Upload quotas and shared atomic rate limiting are not implemented.
+- Malware/media inspection, moderation approval and public publishing remain disabled/not implemented.
+- Legacy browser-side direct writes to media tables/Storage must be audited before any permission cutover.
+- The deletion outbox/worker from PR #57 is intentionally not integrated; its schema and lifecycle require separate reconciliation and isolated PostgreSQL acceptance before use.
+
+PR #57 remains a draft source for deletion lifecycle/worker artifacts only. PR #97 was closed as a stale-base duplicate of PR #98. Neither PR #96 nor #98 was merged into `main`.
