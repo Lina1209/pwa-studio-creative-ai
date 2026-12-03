@@ -13,8 +13,7 @@ create table if not exists public.ai_admission_reservations (
     unique (user_id, operation, idempotency_key)
 );
 alter table public.ai_admission_reservations enable row level security;
-revoke all on table public.ai_admission_reservations from public, anon, authenticated;
-grant select, insert, update, delete on table public.ai_admission_reservations to service_role;
+revoke all on table public.ai_admission_reservations from public, anon, authenticated, service_role;
 
 create or replace function public.reserve_ai_admission(
     p_user_id uuid, p_idempotency_key text, p_request_fingerprint text,
