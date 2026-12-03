@@ -301,6 +301,41 @@
 6. После каждого этапа обновлять статус PR и acceptance evidence.
 
 
+
+## 13. Stage 1 — read-only live Supabase schema reconciliation (target project, 2026-12-03)
+
+Проверка выполнена в целевом проекте `kpfhliahuhdwskldilrl` (PWA Studio Cr AI, eu-central-1). Зеркальный проект не затрагивался. Все запросы в этом этапе были SELECT/read-only; никаких миграций, grants, policy updates или storage writes не выполнялось.
+
+### Подтверждённая структура
+- В `public` найдено 19 таблиц; RLS включён на всех 19.
+- Подтверждены актуальные имена рабочих таблиц: `projects`, `scenes`, `media_assets`; legacy `studio_projects/studio_scenes/studio_media` не используются как canonical schema.
+- Дополнительные текущие таблицы включают `characters`, `voice_profiles`, `assistant_conversations`, `assistant_messages`, `ai_usage`, `user_reports`, `user_suspensions`, `admin_audit_log`, community/DM tables и `kati_realtime_voice_usage`.
+- Bucket `studio-media`: private, 100 MiB configured limit, разрешены image/audio/video типы. Bucket `studio-exports`: private, 1 GiB, разрешены MP4/QuickTime/MP3/WAV/SRT. Для `studio-media` есть owner-folder RLS policies на SELECT/INSERT/UPDATE/DELETE; для `studio-exports` прямые пользовательские policies не обнаружены (похоже на server-only design; подтвердить контрактом экспорта).
+- 4 таблицы с RLS без policy: `admin_audit_log`, `ai_usage`, `kati_realtime_voice_usage`, `user_suspensions`. Это не публичная дыра: проверка table grants показала отсутствие доступа anon/authenticated; доступ ограничен postgres/service_role (в соответствии с backend-managed data model).
+
+### Критический migration baseline gap
+- `supabase_migrations.schema_migrations` в целевом проекте отсутствует; Supabase MCP также возвращает пустой migration list.
+- В GitHub на main найдены 12 migration files, но два файла имеют один и тот же prefix `0005`: `0005_cloud_projects_and_storage.sql` и `0005_moderation_admin.sql`.
+- Поэтому автоматическое применение migration chain сейчас запрещено: нет надёжной applied-history, duplicate prefix может ломать упорядочивание/сверку, а часть schema могла создаваться вручную.
+- Следующий шаг: собрать schema baseline из read-only catalog и сопоставить каждую migration с фактическим состоянием; затем оформить baseline/repair plan отдельно. Не запускать `db push`, `apply_migration` или повторное применение существующих SQL.
+
+### Security advisor findings (не меняли)
+- Advisor отмечает leaked-password protection выключенной. Рекомендуется включить после отдельного согласования в Auth settings.
+- Advisor помечает `handle_new_user()` и `rls_auto_enable()` как SECURITY DEFINER с PUBLIC EXECUTE. Read-only проверка показала, что первая — trigger function на `auth.users`, вторая — event-trigger function `ensure_rls`; обычные роли не имеют CREATE на public. Это не доказательство эксплуатируемого RPC endpoint, но стоит явно отозвать лишний PUBLIC/anon/authenticated EXECUTE в проверенной миграции, сохранив trigger/event-trigger execution.
+- `is_admin()` — SECURITY DEFINER, но EXECUTE только у authenticated/service_role; функция без параметров проверяет `auth.uid()` против текущего профиля и используется RLS. Не удалять её без перепроектирования policy.
+- 4 таблицы без policies остаются закрытыми для anon/authenticated по grants; не добавлять широкие policies только ради устранения INFO advisor.
+
+### Performance advisor findings (не меняли)
+- 18 RLS policies повторно вычисляют `auth.uid()` на каждую строку; рекомендуемая оптимизация — `(select auth.uid())` после тестов.
+- 8 FK constraints без covering indexes (включая admin audit target, assistant messages user, DM sender, media_assets project, reports и suspensions). Добавлять индексы только после проверки существующих индексов и нагрузки.
+- Дублирующиеся permissive policies на `projects` и `profiles`; особенно на `projects` две ALL policies выражают один owner check. Свести к одному policy после regression tests.
+- 12 неиспользованных индексов отмечены advisor; не удалять сейчас — проект малонагружен, отсутствие использования пока не доказывает ненужность.
+
+### Итог этапа 1
+- Live schema snapshot подтверждён, основные сущности согласуются с архитектурой студии.
+- Migration history отсутствует и дублирующийся prefix 0005 делает migration baseline главным блокером перед любыми schema changes.
+- Все текущие данные и настройки оставлены без изменений.
+
 ## 12. Diff-level review: security/auth and private media (обновлено 2026-12-03)
 
 ### PR #56 — Supabase JWT hardening
