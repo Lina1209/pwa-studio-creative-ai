@@ -106,7 +106,7 @@ def main():
         "SELECT policy_key || '=' || used_units FROM public.quota_rate_counters "
         f"WHERE subject_key='{multi_subject}' ORDER BY policy_key;"
     )
-    expected_state = "chat.request.multi=2\\nchat.tokens.multi=2"
+    expected_state = "chat.request.multi=2\nchat.tokens.multi=2"
     if multi_state.returncode != 0 or multi_state.stdout.strip() != expected_state:
         raise AssertionError(
             f"multi-policy rejection must leave both counters at 2; "
