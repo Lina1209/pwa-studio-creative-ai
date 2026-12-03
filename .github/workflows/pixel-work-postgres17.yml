@@ -26,9 +26,12 @@ on:
       - "backend/app/services/work_dispatcher.py"
       - "backend/app/services/pixel_work_admission.py"
       - "backend/app/services/pixel_work_quotas.py"
+      - "backend/app/services/pixel_work_api.py"
+      - "backend/app/main.py"
       - "backend/tests/test_work_*.py"
       - "backend/tests/test_pixel_work_admission.py"
       - "backend/tests/test_pixel_work_quotas.py"
+      - "backend/tests/test_pixel_work_api.py"
   pull_request:
     paths:
       - "tests/pixel_work_pg17_*.sql"
