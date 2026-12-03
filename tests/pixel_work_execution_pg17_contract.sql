@@ -31,6 +31,10 @@ SELECT pixel_identity_test.admit_task_with_ledger(
 INSERT INTO execution_test_refs(key,task_id) VALUES
  ('crash',:'crash_task_id'::uuid),('pending_cancel',:'pending_cancel_task_id'::uuid),
  ('running_cancel',:'running_cancel_task_id'::uuid);
+SELECT pixel_identity_test.admit_task_with_ledger(
+ '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account',
+ 'research','exec-success','exec-fp-4') AS success_task_id \\gset
+INSERT INTO execution_test_refs(key,task_id) VALUES('success',:'success_task_id'::uuid);
 
 -- First task crosses the durable execution-start boundary exactly once.
 SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-a',30) \gset a_
@@ -175,8 +179,11 @@ END $$;
 -- A crash after a running cancellation request is still an unknown provider outcome.
 UPDATE pixel_identity_test.task_outbox SET lease_until=now()-interval '1 second'
  WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='running_cancel_lease');
-SELECT pixel_identity_test.claim_next_task('exec-worker-d',30);
-DO $$ BEGIN
+SELECT * FROM pixel_identity_test.claim_next_task('exec-worker-d',30) \\gset d_
+INSERT INTO execution_test_refs(key,task_id,outbox_id,lease_token,lease_generation,worker)
+VALUES('success_lease',:'d_task_id'::uuid,:'d_outbox_id'::bigint,:'d_lease_token'::uuid,
+ :'d_lease_generation'::bigint,'exec-worker-d');
+DO $ BEGIN
  IF (SELECT execution_state FROM pixel_identity_test.tasks
      WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'provider_unknown' THEN
   RAISE EXCEPTION 'running cancellation crash was not quarantined';
@@ -185,7 +192,25 @@ DO $$ BEGIN
      WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='running_cancel')) <> 'reconciliation_required' THEN
   RAISE EXCEPTION 'running cancellation crash released its financial hold';
  END IF;
-END $$;
+END $;
+
+-- The next independent task may execute normally and closes only after actual-cost settlement.
+SELECT * FROM pixel_identity_test.start_task_execution(
+ :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'exec-worker-d');
+SELECT pixel_identity_test.settle_task(
+ :'d_task_id'::uuid,'synthetic-provider','exec-success-usage',60);
+SELECT pixel_identity_test.acknowledge_task(
+ :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'exec-worker-d');
+DO $ BEGIN
+ IF (SELECT execution_state FROM pixel_identity_test.tasks
+     WHERE task_id=(SELECT task_id FROM execution_test_refs WHERE key='success')) <> 'completed' THEN
+  RAISE EXCEPTION 'settlement did not advance durable execution state to completed';
+ END IF;
+ IF (SELECT state FROM pixel_identity_test.task_outbox
+     WHERE outbox_id=(SELECT outbox_id FROM execution_test_refs WHERE key='success_lease')) <> 'delivered' THEN
+  RAISE EXCEPTION 'successfully settled execution was not acknowledged';
+ END IF;
+END $;
 RESET ROLE;
 
 SELECT 'Pixel Work durable execution, checkpoint, cancellation and crash quarantine contracts passed' AS result;
