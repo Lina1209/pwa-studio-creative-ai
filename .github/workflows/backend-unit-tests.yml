@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - integration/supabase-rest-header-slice-v2
+      - integration/canonical-studio-assembly
   pull_request:
     branches:
       - main
