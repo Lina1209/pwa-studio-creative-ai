@@ -238,22 +238,33 @@ BEGIN
 END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.settle_cancelled_task(
- p_task_id uuid,p_provider_key text,p_usage_reference text,p_actual_cost_micros bigint
+ p_outbox_id bigint,p_lease_token uuid,p_lease_generation bigint,p_worker_id text,
+ p_provider_key text,p_usage_reference text,p_actual_cost_micros bigint
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pixel_identity_test AS $$
+DECLARE v_task_id uuid;
 BEGIN
  IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
   RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
  END IF;
+ -- Keep lock ordering aligned with claim/ack: outbox, reservation, then task.
+ SELECT task_id INTO v_task_id FROM pixel_identity_test.task_outbox
+  WHERE outbox_id=p_outbox_id AND state='leased' AND lease_token=p_lease_token
+   AND lease_generation=p_lease_generation AND lease_owner=p_worker_id AND lease_until>now()
+  FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'lease lost before cancellation settlement' USING ERRCODE='55000'; END IF;
+ PERFORM 1 FROM pixel_identity_test.reservations
+  WHERE task_id=v_task_id AND state='held' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'active reservation not found for cancelled execution' USING ERRCODE='23514'; END IF;
  PERFORM 1 FROM pixel_identity_test.tasks
-  WHERE task_id=p_task_id AND execution_state='executing' AND cancel_requested_at IS NOT NULL
+  WHERE task_id=v_task_id AND execution_state='executing' AND cancel_requested_at IS NOT NULL
   FOR UPDATE;
  IF NOT FOUND THEN
   RAISE EXCEPTION 'task has no active cooperative cancellation request' USING ERRCODE='23514';
  END IF;
- -- Account for any provider work already performed; never refund an executing task as pre-start.
- PERFORM pixel_identity_test.settle_task(p_task_id,p_provider_key,p_usage_reference,p_actual_cost_micros);
- UPDATE pixel_identity_test.tasks SET status='cancelled' WHERE task_id=p_task_id;
+ -- Account for provider work already performed; never refund as pre-start.
+ PERFORM pixel_identity_test.settle_task(v_task_id,p_provider_key,p_usage_reference,p_actual_cost_micros);
+ UPDATE pixel_identity_test.tasks SET status='cancelled' WHERE task_id=v_task_id;
 END; $$;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.request_task_cancel(p_task_id uuid)
@@ -290,7 +301,7 @@ REVOKE ALL ON pixel_identity_test.execution_checkpoints FROM PUBLIC,anon,authent
 GRANT SELECT,INSERT ON pixel_identity_test.execution_checkpoints TO service_role;
 GRANT USAGE,SELECT ON SEQUENCE pixel_identity_test.execution_checkpoints_checkpoint_id_seq TO service_role;
 REVOKE ALL ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
-  pixel_identity_test.settle_cancelled_task(uuid,text,text,bigint) FROM PUBLIC,anon,authenticated;
+  pixel_identity_test.settle_cancelled_task(bigint,uuid,bigint,text,text,text,bigint) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
   pixel_identity_test.settle_cancelled_task(uuid,text,text,bigint) TO service_role;
 REVOKE ALL ON FUNCTION pixel_identity_test.start_task_execution(bigint,uuid,bigint,text),
