@@ -456,3 +456,58 @@ No DDL, DML, grants, policies, Auth settings, Storage settings, migration histor
 ### 12.7 Supabase development branch availability
 
 The linked project currently lists one Supabase development branch named `main` with a preview project marked `ACTIVE_HEALTHY`, `with_data=false`, and status `FUNCTIONS_DEPLOYED`. This is a possible place to investigate a disposable test workflow, but it is not assumed to be a safe test target until its purpose, billing/branch behavior, and isolation from production are confirmed. No branch was created, reset, rebased, merged, or modified during this audit.
+
+
+## 13. Auth, registration, profile and role review (2026-12-04)
+
+This section is based on read-only inspection of the live PWA Studio Supabase catalog and the current `main` source. No test users were created and no writes were made.
+
+### 13.1 Registration and session flow
+
+- The browser uses Supabase Auth `signUp()` with email, password and `display_name` user metadata. When Supabase returns no session, the UI explicitly asks the user to check email and confirm the address before signing in.
+- Sign-in uses `signInWithPassword()`; password recovery uses `resetPasswordForEmail()`.
+- The Auth state listener refreshes the UI and reloads account-scoped features after session changes.
+- Live database catalog confirms an `AFTER INSERT` trigger on `auth.users`: `on_auth_user_created` invokes `public.handle_new_user()`.
+- The live `handle_new_user()` inserts `NEW.id`, `NEW.email` and the optional `display_name` metadata into `public.profiles`, with `ON CONFLICT (id) DO NOTHING`. The profile ID is therefore tied to the Auth user UUID. This is a positive structural finding; the real email-confirmation/signup transaction still needs a controlled staging test.
+
+### 13.2 Profile ownership and public directory
+
+- `public.profiles.id` is the primary key and a foreign key to `auth.users(id)` with `ON DELETE CASCADE`.
+- Live RLS policies on `profiles` permit authenticated users to read their own row (or admins), update their own row, and permit the admin policy through `is_admin()`.
+- Important privilege check: authenticated has table-level SELECT only on `profiles`; its column-level UPDATE grants are limited to `avatar_url` and `display_name`. There is no authenticated UPDATE grant on `role`, `id`, `email`, or timestamps. The role column is SELECT-only for authenticated. Together with the row policy, this prevents a normal client from promoting itself through direct table update under the inspected grants.
+- The live role constraint allows only `admin` or `creator`.
+- `public.user_profiles` is a separate, minimal public-directory profile table. Authenticated users have SELECT only; writes are performed through the backend using the server-only service-role key. Its RLS allows reading public/listed profiles or the caller's own profile.
+- The backend profile service derives the profile owner UUID from the verified request identity, validates username/display-name/bio/visibility fields, and returns a restricted public projection for other users. It does not accept an arbitrary owner UUID for self-update.
+- Public directory defaults in the current schema are `visibility='public'` and `show_in_directory=true`. This is intentional for a public creator directory but should be clearly disclosed in the UI and verified against product privacy expectations before launch.
+
+### 13.3 Backend JWT and administrator identity
+
+- `get_current_user()` validates bearer JWTs using the Supabase JWKS endpoint, allowed asymmetric algorithms ES256/RS256, audience `authenticated`, issuer `<SUPABASE_URL>/auth/v1`, and required `exp/sub/iss/aud` claims.
+- The server derives the user UUID from the verified `sub` claim. Admin authorization is not taken from browser-supplied role metadata.
+- Role assignment prefers immutable `OWNER_USER_ID` (verified user UUID). If it is unset, code falls back to matching the verified email claim against `OWNER_EMAIL`. The fallback is explicitly transitional in source comments.
+- The source review cannot establish which owner variable is currently configured in Render because environment values were not read. Do not print or share secret values. Confirm only the presence of `OWNER_USER_ID` and whether it matches the intended owner UUID using the Render environment dashboard; do not rely on `OWNER_EMAIL` as the long-term identity anchor.
+- `/api/auth/me` and `/api/admin/me` use the same verified dependency; admin routes use `require_admin`.
+
+### 13.4 Profile function and trigger ACL notes
+
+- The live `is_admin()` function is SECURITY DEFINER with a fixed `search_path='public'` and checks `profiles.id=auth.uid()` plus `role='admin'`. It is used by the profile RLS policy; retain its caller-identity semantics when reviewing ACL changes.
+- The live `handle_new_user()` is a SECURITY DEFINER trigger function with fixed `search_path='public'`; it inserts the Auth-generated UUID and metadata, not a browser-supplied ID.
+- The `user_profiles` display-name uniqueness trigger serializes normalized names with an advisory transaction lock. Its source migration revokes EXECUTE from PUBLIC/anon/authenticated and grants service_role; current live advisor findings about trigger-only function ACLs must still be assessed against exact live ACLs before any hardening change.
+- The `rls_auto_enable()` event-trigger function is unrelated to user registration and should be reviewed separately as a database hardening item.
+
+### 13.5 Status and remaining verification
+
+| Check | Status | Evidence / next step |
+|---|---|---|
+| Browser registration/sign-in/recovery implementation | **PARTIAL — source confirmed** | UI calls Supabase Auth; staging email-confirmation test remains |
+| Auth-to-profile trigger | **STRUCTURALLY READY; runtime not tested** | Live trigger and function definition confirmed; run a synthetic signup only in an approved disposable environment |
+| Profile UUID ownership | **READY at schema level** | FK and trigger both use Auth UUID |
+| Self-promotion through `profiles.role` | **BLOCKED by inspected grants** | Authenticated has no UPDATE grant on role; keep this boundary |
+| Public directory profile writes | **SERVER-MANAGED** | Authenticated SELECT only; backend service derives caller UUID |
+| Backend JWT validation | **IMPLEMENTED in main source** | JWKS, issuer, audience, expiry and subject checks present; live token tests remain |
+| Owner identity configuration | **NOT VERIFIED** | Confirm presence of `OWNER_USER_ID` in Render without exposing values |
+| Two-user cross-account isolation | **NOT TESTED** | Requires disposable environment and synthetic accounts |
+| Email confirmation / recovery delivery | **NOT TESTED** | Requires controlled mailbox test and Auth configuration review |
+
+**No-go:** do not test role escalation or cross-user writes against production accounts. Do not alter grants, policies, functions, Auth settings or trigger definitions in this phase. The next safe step is to confirm the test project's isolation and owner identity configuration, then request explicit approval before creating synthetic test users or writing test rows.
+
