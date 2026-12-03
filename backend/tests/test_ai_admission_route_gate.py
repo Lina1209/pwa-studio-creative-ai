@@ -21,8 +21,10 @@ class AdmittingAdapter:
 
 
 def _client(monkeypatch, *, enabled, adapter, provider_calls):
-    import importlib
-    main_module = importlib.import_module("app.main")
+    import sys
+    # Patch the exact module object that owns the registered route endpoint globals.
+    endpoint = next(route.endpoint for route in app.routes if getattr(route, "path", None) == "/api/chat")
+    main_module = sys.modules[endpoint.__module__]
 
     monkeypatch.setattr(main_module, "settings", Settings(ai_admission_enforcement_enabled=enabled))
     monkeypatch.setattr(main_module, "ai_admission_adapter", adapter)
