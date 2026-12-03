@@ -32,3 +32,5 @@ The frontend workflow checks JavaScript syntax and existing Kati UI contracts. B
 - Verify upload/download in isolated staging with two users and cross-owner denial.
 - Implement shared atomic quota/rate limiting, inspection/moderation and publishing gates before broad upload availability.
 - Reconcile and remove any legacy browser-side direct writes only after a separately reviewed permission cutover.
+
+The canonical backend requirements now declare `python-multipart`, required by FastAPI's multipart `UploadFile` route at application import/runtime. The private media backend workflow installs it explicitly; the full backend and admin-auth CI now run against the updated canonical dependency set.
