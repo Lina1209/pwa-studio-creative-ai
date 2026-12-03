@@ -432,3 +432,8 @@ Cross-branch provenance check added: PR #2's `integration/clean-review` carries 
 ## Live schema provenance follow-up — 2026-12-03
 
 A read-only object-level comparison now records partial and conflicting migration matches, including the live `projects` default drift, unattributed `scenes`/`studio_prompts`/`voice_profiles`/`kati_realtime_voice_usage`, the structural match of `characters` to feature-branch migration 0012, and the incompatible `media_assets` definitions in feature migrations 0012 vs 0013. See [LIVE_SCHEMA_PROVENANCE_READONLY_2026-12-03.md](LIVE_SCHEMA_PROVENANCE_READONLY_2026-12-03.md). Migration execution remains blocked; no production changes were made.
+
+
+### Provenance follow-up update
+
+The live schema provenance report now includes exact live constraints and RLS policies, plus deeper comparison of PR #1, PR #7 and PR #39 migration definitions. Key correction: live `characters` matches the core columns of PR #7 migration 0012, but live `media_assets` lacks the `character_id` and composite owner FK that migration would add; PR #39 creates a different `studio_characters` model and is not the source for live `characters`. `scenes`, `studio_prompts`, `voice_profiles` and `kati_realtime_voice_usage` remain unattributed. Do not apply either character-library migration chain to production.
