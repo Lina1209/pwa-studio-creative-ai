@@ -16,9 +16,10 @@ CREATE TABLE pixel_identity_test.reservations (
 CREATE TABLE pixel_identity_test.provider_usage (
   task_id uuid PRIMARY KEY REFERENCES pixel_identity_test.tasks(task_id),
   provider_key text NOT NULL,
-  usage_reference text NOT NULL UNIQUE,
+  usage_reference text NOT NULL,
   actual_cost_micros bigint NOT NULL CHECK (actual_cost_micros >= 0),
-  recorded_at timestamptz NOT NULL DEFAULT now()
+  recorded_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(provider_key, usage_reference)
 );
 
 CREATE TABLE pixel_identity_test.budget_ledger (
