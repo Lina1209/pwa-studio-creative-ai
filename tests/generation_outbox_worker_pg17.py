@@ -73,6 +73,15 @@ def main():
     )
     assert stale == "stale_lease", stale
     assert scalar(
+        "select public.mark_generation_job_submitting("
+        f"'{first_job_id}','{outbox_id}','{old_worker}',{old_token})"
+    ) == "stale_lease_or_invalid_state"
+    assert scalar(
+        "select public.record_generation_job_submission("
+        f"'{first_job_id}','{outbox_id}','{old_worker}',{old_token},"
+        "'provider-job-stale','accepted')"
+    ) == "stale_lease_or_conflict"
+    assert scalar(
         "select public.record_generation_job_submission("
         f"'{first_job_id}','{outbox_id}','worker-C',{old_token+1},"
         "'provider-job-worker-test','accepted')"
