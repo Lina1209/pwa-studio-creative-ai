@@ -136,5 +136,6 @@ The PG17-only ledger fixture extends the isolated identity/quota contract; it is
 - An unknown provider outcome moves the reservation to `reconciliation_required`; the hold remains reserved and cannot be released as if failure were confirmed.
 - Actual cost above the approved per-task reservation is rejected. There is no automatic overage or owner top-up path.
 - All test ledger rows remain attached to the single `studio-pixel-operating-account`; no user wallet or Kati budget is touched.
+- In this fixture, `record_hold` is called after the synthetic admission step to exercise lifecycle accounting. That split is intentionally test scaffolding, **not** an acceptable production transaction boundary: production admission must create the task, hold, ledger entry, and outbox event atomically.
 
 Remaining production gates: durable production ledger schema and RPC review; trusted backend service adapter; provider usage authenticity and callback signature validation; settlement/release crash recovery; owner-approved overage workflow; atomic integration with task lifecycle/outbox; retention/reconciliation policy; staging-only concurrency and rollback tests. None of these tests authorizes live database changes, provider calls, or worker activation.
