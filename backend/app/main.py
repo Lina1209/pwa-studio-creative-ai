@@ -92,7 +92,7 @@ async def voice_capabilities():
             logger.info("Kati Realtime capability hidden because the quota store is not reachable.")
     realtime_enabled = base_configured and quota_store_ready
     return {
-        "enabled": False,
+        "enabled": realtime_enabled,
         "realtime_enabled": realtime_enabled,
         "mode": "realtime_webrtc" if realtime_enabled else "browser_fallback",
         "locale": "ru-RU",
