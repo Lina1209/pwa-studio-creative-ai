@@ -296,7 +296,7 @@
 1. На интеграционной ветке завершить этот реестр по полным diff всех 83 PR: changed files, conflicts, test evidence, commit ancestry, parent PR и migration impact.
 2. Составить dependency graph; первыми рассматривать независимые безопасные исправления и schema/auth baseline.
 3. Снять актуальный Supabase schema snapshot read-only и оформить migration ledger; не применять миграции.
-4. Исправить PR #86: тесты должны использовать один согласованный fixture lifecycle; добавить явный запуск `tests/pixel_work_pg17_live_schema_compat.py` в workflow и добиться зелёного CI на актуальном SHA.
+4. Исправить PR #86: тесты должны использовать один согласованный fixture lifecycle; добавить явный запуск `tests/pixel_work_pg17_live_schema_compat.py` в workflow и добиться зелёного CI на актуальном SHA. Последний доступный failing run #46949841438 теперь разобран: шаги policy tests, создание fixture и live-schema compatibility прошли; SQL contract упал на повторной вставке двух synthetic `auth.users` (fixture уже создаёт их), поэтому concurrency test был пропущен. Исправление должно убрать повторное создание пользователей или сделать fixture ownership однозначным, затем повторить полный workflow.
 5. Выбрать одну функциональную вертикаль для первой сборки — рекомендуется auth/security + private media API, поскольку медиатека нужна всем генераторам.
 6. После каждого этапа обновлять статус PR и acceptance evidence.
 
@@ -305,6 +305,9 @@
 - Создана ветка `integration/canonical-studio-assembly` от проверенного `main` SHA.
 - README обновлён: описывает реальный статус, ограничения, канонические правила интеграции и план запуска.
 - Этот документ предназначен стать единым реестром аудита и интеграции.
+- Последний commit канонической ветки `4c18b7dd41d5aa343362dc87a9f6923323c50771` получил успешный GitHub Actions run #47041377933 («Проверка Кати»). Это подтверждает только документационный commit, не продуктовые end-to-end тесты.
+- Draft PR #88 остаётся открытым; изменений в `main` нет.
+- PR #86 остаётся draft и не проходит контрактный этап: точная причина — повторная вставка synthetic users в `tests/pixel_work_pg17_contract.sql`; concurrency race test ещё не запускался в failing run.
 - Изменения пока не объединены в `main`; Supabase, Render и production не затрагивались.
 
 ---
