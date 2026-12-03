@@ -303,7 +303,7 @@ GRANT USAGE,SELECT ON SEQUENCE pixel_identity_test.execution_checkpoints_checkpo
 REVOKE ALL ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
   pixel_identity_test.settle_cancelled_task(bigint,uuid,bigint,text,text,text,bigint) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
-  pixel_identity_test.settle_cancelled_task(uuid,text,text,bigint) TO service_role;
+  pixel_identity_test.settle_cancelled_task(bigint,uuid,bigint,text,text,text,bigint) TO service_role;
 REVOKE ALL ON FUNCTION pixel_identity_test.start_task_execution(bigint,uuid,bigint,text),
   pixel_identity_test.record_execution_checkpoint(bigint,uuid,bigint,text,text,jsonb),
   pixel_identity_test.request_task_cancel(uuid) FROM PUBLIC,anon,authenticated;
