@@ -55,9 +55,14 @@ def main():
         claims = list(pool.map(claim, ["worker-A", "worker-B"]))
     assert all(claims) and claims[0].split("|")[0] != claims[1].split("|")[0], claims
 
-    # Expired lease is reclaimed with a strictly larger fencing token.
+    # Persist SUBMITTING before provider submit, then verify the new lease can persist
+    # the provider identity before acknowledging the outbox event.
     first = claims[0].split("|")
-    outbox_id, old_worker, old_token = first[0], first[4], int(first[5])
+    outbox_id, first_job_id, old_worker, old_token = first[0], first[1], first[4], int(first[5])
+    assert scalar(
+        "select public.mark_generation_job_submitting("
+        f"'{first_job_id}','{outbox_id}','{old_worker}',{old_token})"
+    ) == "submitting"
     psql(f"update public.generation_outbox set lease_expires_at=now()-interval '1 second' where id='{outbox_id}'")
     reclaimed = claim("worker-C", allow_expired=True)
     assert reclaimed, "expired lease was not reclaimed"
@@ -67,10 +72,18 @@ def main():
         f"select public.ack_generation_outbox('{outbox_id}','{old_worker}',{old_token})"
     )
     assert stale == "stale_lease", stale
+    assert scalar(
+        "select public.record_generation_job_submission("
+        f"'{first_job_id}','{outbox_id}','worker-C',{old_token+1},"
+        "'provider-job-worker-test','accepted')"
+    ) == "recorded"
     ack = scalar(
         f"select public.ack_generation_outbox('{outbox_id}','worker-C',{old_token+1})"
     )
     assert ack == "delivered", ack
+    assert scalar(
+        f"select state||'|'||provider_job_id||'|'||provider_status from public.customer_generation_jobs where id='{first_job_id}'"
+    ) == "submitted|provider-job-worker-test|accepted"
     assert scalar(
         f"select public.ack_generation_outbox('{outbox_id}','worker-C',{old_token+1})"
     ) == "already_delivered"
@@ -117,6 +130,27 @@ def main():
     assert scalar(
         f"select event_type||'|'||state from public.generation_outbox where job_id='{job_id}' and event_type='generation.reconcile'"
     ) == "generation.reconcile|pending"
+
+    # A provider that is disabled/unavailable fails before submit: the job is
+    # terminally failed and the untouched customer hold is released atomically.
+    d = admit("4")
+    _, failed_job_id, failed_hold_id, failed_outbox_id = d.split("|")
+    failed_claim = claim("worker-F", event_type="generation.submit").split("|")
+    assert failed_claim[0] == failed_outbox_id, failed_claim
+    assert scalar(
+        "select public.fail_generation_before_submit("
+        f"'{failed_job_id}','{failed_outbox_id}','worker-F',{failed_claim[5]})"
+    ) == "failed_no_charge"
+    assert scalar(
+        f"select state from public.customer_generation_jobs where id='{failed_job_id}'"
+    ) == "failed"
+    assert scalar(
+        f"select state from public.customer_wallet_holds where id='{failed_hold_id}'"
+    ) == "released"
+    assert scalar(
+        f"select state from public.generation_outbox where id='{failed_outbox_id}'"
+    ) == "dead"
+
     assert scalar(
         f"select available_credits::text||'|'||held_credits::text from public.customer_wallet_accounts where owner_id='{OWNER}'"
     ) == "80|20"
