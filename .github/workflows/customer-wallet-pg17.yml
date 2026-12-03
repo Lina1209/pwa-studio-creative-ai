@@ -1,5 +1,5 @@
 # Disposable PostgreSQL 17 coverage: wallet lifecycle, atomic admission, worker leases and recovery.
-name: Proposed customer wallet PostgreSQL 17 contract
+name: Proposed wallet and generation outbox PostgreSQL 17 contract
 on:
   pull_request:
     paths:
