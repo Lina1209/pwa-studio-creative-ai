@@ -41,3 +41,10 @@ Before wiring a paid route, implement and verify all of the following:
 ## Explicit safety boundary
 
 No payment processor, card, Google Pay, refund API, production wallet balance, real price snapshot, provider credit, Supabase schema, Render environment, or deployment was changed. Do not enable paid generation until the migration baseline is reconciled, SQL security-reviewed, price policy approved, rollback prepared, and a real staging end-to-end test passes.
+
+
+## Additional hardening
+
+The proposed settlement RPC now independently recomputes the customer credit charge inside PostgreSQL using the exact immutable price snapshot attached to the hold. It verifies provider/model/operation match, requires complete input/output/cache usage, uses numeric intermediate arithmetic and ceiling to microcredits, and rejects a caller-supplied amount that differs from the database calculation. A missing cache price or unknown usage does not silently become zero. An insufficient wallet balance marks the admission as a confirmed no-charge failure before any provider call.
+
+A first CI attempt caught a malformed dollar-quote delimiter in the append-only trigger function. That delimiter was corrected. The latest wallet PostgreSQL 17 workflow is queued, not yet confirmed successful; therefore the SQL proposal must still be treated as unverified until the rerun completes. Backend unit/adapter tests are also queued for the latest changes.
