@@ -252,6 +252,39 @@ async def create_kati_realtime_session(request: Request, user: StudioUser = Depe
     )
 
 
+@app.post(f"{settings.api_prefix}/voice/realtime-session/{{session_id}}/active")
+async def activate_kati_realtime_session(session_id: UUID, user: StudioUser = Depends(get_current_user)):
+    """Mark the authenticated user's session active after the browser applies the SDP answer."""
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    headers = {"apikey": settings.supabase_service_role_key, "Accept": "application/json", "Content-Type": "application/json"}
+    if settings.supabase_service_role_key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+    base = f"{settings.supabase_url.rstrip('/')}/rest/v1/kati_realtime_sessions"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as db:
+            lookup = await db.get(base, params={"select": "id,status", "id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}", "limit": "1"}, headers=headers)
+            lookup.raise_for_status()
+            rows = lookup.json()
+            if not rows:
+                raise HTTPException(status_code=404, detail={"code": "realtime_session_not_found", "message": "Голосовой разговор не найден."})
+            if rows[0]["status"] == "closed":
+                raise HTTPException(status_code=409, detail={"code": "realtime_session_already_closed", "message": "Голосовой разговор уже завершён."})
+            if rows[0]["status"] == "pending":
+                updated = await db.patch(
+                    base,
+                    params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}", "status": "eq.pending"},
+                    headers={**headers, "Prefer": "return=minimal"},
+                    json={"status": "active", "connected_at": datetime.now(timezone.utc).isoformat()},
+                )
+                updated.raise_for_status()
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError):
+        logger.warning("Kati Realtime activation record failed")
+        raise HTTPException(status_code=503, detail={"code": "realtime_session_store_unavailable", "message": "Не удалось обновить состояние голосового разговора."})
+    return {"status": "active"}
+
+
 @app.post(f"{settings.api_prefix}/voice/realtime-session/{{session_id}}/close")
 async def close_kati_realtime_session(session_id: UUID, user: StudioUser = Depends(get_current_user)):
     """Close only the authenticated user's Realtime call through the server sideband."""
@@ -266,7 +299,7 @@ async def close_kati_realtime_session(session_id: UUID, user: StudioUser = Depen
 
     try:
         async with httpx.AsyncClient(timeout=8.0) as db:
-            lookup = await db.get(base, params={"select": "id,provider_call_id,status", "id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}", "limit": "1"}, headers=headers)
+            lookup = await db.get(base, params={"select": "id,provider_call_id,status,created_at", "id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}", "limit": "1"}, headers=headers)
             lookup.raise_for_status()
             rows = lookup.json()
             if not rows:
@@ -312,7 +345,7 @@ async def close_kati_realtime_session(session_id: UUID, user: StudioUser = Depen
 
     try:
         async with httpx.AsyncClient(timeout=8.0) as db:
-            updated = await db.patch(base, params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}"}, headers={**headers, "Prefer": "return=minimal"}, json={"status": "closed", "closed_at": datetime.now(timezone.utc).isoformat(), "close_reason": "client_requested"})
+            updated = await db.patch(base, params={"id": f"eq.{session_id}", "user_id": f"eq.{user.user_id}"}, headers={**headers, "Prefer": "return=minimal"}, json={"status": "closed", "closed_at": datetime.now(timezone.utc).isoformat(), "duration_seconds": max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))).total_seconds())), "close_reason": "client_requested"})
             updated.raise_for_status()
     except httpx.HTTPError:
         logger.warning("Provider closed Kati Realtime call but DB finalization failed")
