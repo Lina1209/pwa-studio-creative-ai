@@ -180,3 +180,78 @@ def test_invalid_rs256_signature_is_rejected(monkeypatch):
     with pytest.raises(HTTPException) as error:
         auth.get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
     assert error.value.status_code == 401
+
+
+def test_expired_rs256_jwt_is_rejected(monkeypatch):
+    import time
+
+    import jwt
+    import pytest
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from fastapi import HTTPException
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    class KeyedJwksClient:
+        def get_signing_key_from_jwt(self, token):
+            return SimpleNamespace(key=private_key.public_key())
+
+    monkeypatch.setattr(
+        auth,
+        "get_settings",
+        lambda: Settings(supabase_url="https://unit-test.supabase.co", owner_user_id=OWNER_ID),
+    )
+    monkeypatch.setattr(auth, "_jwks_client", lambda url: KeyedJwksClient())
+    token = jwt.encode(
+        {
+            "sub": OWNER_ID,
+            "iss": "https://unit-test.supabase.co/auth/v1",
+            "aud": "authenticated",
+            "exp": int(time.time()) - 60,
+        },
+        private_key,
+        algorithm="RS256",
+    )
+
+    with pytest.raises(HTTPException) as error:
+        auth.get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+    assert error.value.status_code == 401
+
+
+def test_wrong_issuer_and_audience_are_rejected(monkeypatch):
+    import time
+
+    import jwt
+    import pytest
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from fastapi import HTTPException
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    class KeyedJwksClient:
+        def get_signing_key_from_jwt(self, token):
+            return SimpleNamespace(key=private_key.public_key())
+
+    monkeypatch.setattr(
+        auth,
+        "get_settings",
+        lambda: Settings(supabase_url="https://unit-test.supabase.co", owner_user_id=OWNER_ID),
+    )
+    monkeypatch.setattr(auth, "_jwks_client", lambda url: KeyedJwksClient())
+
+    for claim, wrong_value in (
+        ("iss", "https://attacker.example/auth/v1"),
+        ("aud", "other-service"),
+    ):
+        claims = {
+            "sub": OWNER_ID,
+            "iss": "https://unit-test.supabase.co/auth/v1",
+            "aud": "authenticated",
+            "exp": int(time.time()) + 3600,
+        }
+        claims[claim] = wrong_value
+        token = jwt.encode(claims, private_key, algorithm="RS256")
+
+        with pytest.raises(HTTPException) as error:
+            auth.get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+        assert error.value.status_code == 401
