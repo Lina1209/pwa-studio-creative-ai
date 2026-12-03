@@ -34,7 +34,7 @@ def admit(*, nonce=NONCE, ciphertext=CIPHERTEXT, provider="test-provider", model
         "from public.admit_generation_with_encrypted_payload("
         f"'{OWNER}','{KEY}','{FINGERPRINT}','{JOB}','{OUTBOX}',"
         "'encrypted-payload-event-0001','payload-quote','tariff-v1',1,"
-        f"'{ 'c'*64 }',10,500,'{provider}','{model}','{modality}',1,"
+        f"'{ 'c'*64 }',10,500,'{provider}','{model}','{modality}',1::smallint,"
         f"'{nonce}','{ciphertext}')"
     )
 
@@ -95,7 +95,7 @@ def main():
         "'61000000-0000-4000-8000-000000000002',"
         "'62000000-0000-4000-8000-000000000002','encrypted-invalid-event-0002',"
         "'payload-quote-2','tariff-v1',1,'{'c'*64}',10,500,"
-        "'test-provider','test-model','image',1,'bad-base64!','{CIPHERTEXT}')",
+        "'test-provider','test-model','image',1::smallint,'bad-base64!','{CIPHERTEXT}')",
         expect_success=False,
     )
     after = scalar(
