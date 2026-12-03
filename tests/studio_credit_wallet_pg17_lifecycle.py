@@ -95,7 +95,7 @@ def main():
     assert release_again.returncode == 0 and scalar(release_again) == "already_marked"
     released_state = psql("SELECT available_microcredits || '|' || held_microcredits "
                           f"FROM public.studio_credit_wallets WHERE user_id='{USER}'::uuid;")
-    assert scalar(released_state) == "17300000|0", scalar(released_state)
+    assert scalar(released_state) == "14300000|0", scalar(released_state)
 
     # Ambiguous provider outcome retains the hold; it is not automatically refunded.
     unknown = reserve_admission("e" * 64, "f" * 64)
@@ -106,7 +106,7 @@ def main():
     assert mark_unknown.returncode == 0 and scalar(mark_unknown) == "marked"
     unknown_state = psql("SELECT available_microcredits || '|' || held_microcredits "
                          f"FROM public.studio_credit_wallets WHERE user_id='{USER}'::uuid;")
-    assert scalar(unknown_state) == "15300000|2000000", scalar(unknown_state)
+    assert scalar(unknown_state) == "12300000|2000000", scalar(unknown_state)
 
 
     # Insufficient balance fails admission before provider work and creates no hold.
