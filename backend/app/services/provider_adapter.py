@@ -16,6 +16,10 @@ class ProviderAdapterError(RuntimeError):
     """Safe, normalized provider failure."""
 
 
+class ProviderNotSubmittedRetryable(ProviderAdapterError):
+    """A transient failure proven to have happened before provider acceptance."""
+
+
 class ProviderOutcomeUnknown(ProviderAdapterError):
     """Submission may have reached the provider; reconcile before retry/refund."""
 
