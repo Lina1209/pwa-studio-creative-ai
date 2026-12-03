@@ -1093,6 +1093,9 @@ const movieHistoryStyle = document.createElement("style");
       katiRealtimeTimeout = null;
     }
     katiRealtimeActive = false;
+    // A canceled async startup has a stale runId, so its finally block will not clear this flag.
+    // Reset it here to allow an immediate retry after permission/session setup is canceled.
+    katiRealtimeBusy = false;
     if (katiRealtimeChannel) {
       try { katiRealtimeChannel.close(); } catch {}
       katiRealtimeChannel = null;
