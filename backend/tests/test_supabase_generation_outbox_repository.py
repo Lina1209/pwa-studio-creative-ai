@@ -79,7 +79,7 @@ class SupabaseGenerationOutboxRepositoryTests(unittest.TestCase):
             worker_id="worker-a", limit=1, lease_seconds=60,
             allow_expired_reclaim=False, event_type="generation.submit",
         )
-        self.assertEqual(event, [])
+        self.assertEqual(event, ())
         from app.services.generation_outbox_worker import ClaimedGenerationEvent
         from app.services.outbox_worker_contract import OutboxLease
         claimed = ClaimedGenerationEvent(
