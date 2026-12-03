@@ -108,11 +108,14 @@ def main():
     # A definite retry is delayed; subsequent attempt can be terminally dead-lettered.
     # Keep the admitted bundle as the source of truth; independently verify
     # the claimed event points to that exact job and hold.
+    admissions = {tuple(item.split("|")[1:4]) for item in (a, b)}
+    claimed_bundles = {(row.split("|")[0], row.split("|")[1]) for row in claims}
+    assert claimed_bundles == {(bundle[2], bundle[0]) for bundle in admissions}, (admissions, claims)
     second_admission = b.split("|")
     assert len(second_admission) == 4 and second_admission[0] == "admitted", second_admission
     _, second_job_id, second_hold_id, second_id = second_admission
-    second = claims[1].split("|")
-    assert second[0] == second_id and second[1] == second_job_id, (second_admission, second)
+    second = next(row.split("|") for row in claims if row.split("|")[0] == second_id)
+    assert second[1] == second_job_id, (second_admission, second)
     linked_holds = scalar(
         f"select count(*)::text from public.customer_wallet_holds where id='{second_hold_id}' and generation_job_id='{second_job_id}' and state='held' and outcome_status='pending'"
     )
