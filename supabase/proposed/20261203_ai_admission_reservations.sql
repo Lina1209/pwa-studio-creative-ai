@@ -30,6 +30,8 @@ declare
     existing_fingerprint text;
 begin
     if p_user_id is null
+       or p_idempotency_key is null
+       or p_request_fingerprint is null
        or p_idempotency_key !~ '^[0-9a-f]{64}$'
        or p_request_fingerprint !~ '^[0-9a-f]{64}$'
        or p_operation is null or length(p_operation) not between 1 and 96
