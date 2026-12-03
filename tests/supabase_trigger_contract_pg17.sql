@@ -56,18 +56,20 @@ BEGIN
   END IF;
 END $$;
 
--- Duplicate identity must be idempotent: ON CONFLICT DO NOTHING.
-UPDATE auth.users SET email='changed@example.test'
-WHERE id='11111111-1111-4111-8111-111111111111';
+-- A profile may pre-exist for an identity (for example, provisioned by an
+-- trusted workflow). The signup trigger must preserve it via ON CONFLICT DO NOTHING.
+INSERT INTO public.profiles(id,email,display_name)
+VALUES ('22222222-2222-4222-8222-222222222222','preexisting@example.test','Pre-existing');
 INSERT INTO auth.users(id,email,raw_user_meta_data)
-VALUES ('11111111-1111-4111-8111-111111111111','duplicate@example.test','{"display_name":"Changed"}');
-DO $$
+VALUES ('22222222-2222-4222-8222-222222222222','auth@example.test','{"display_name":"From Auth"}');
+DO $
 BEGIN
-  IF (SELECT count(*) FROM public.profiles WHERE id='11111111-1111-4111-8111-111111111111') <> 1
-     OR (SELECT email FROM public.profiles WHERE id='11111111-1111-4111-8111-111111111111') <> 'owner@example.test' THEN
-    RAISE EXCEPTION 'handle_new_user conflict handling is not idempotent';
+  IF (SELECT count(*) FROM public.profiles WHERE id='22222222-2222-4222-8222-222222222222') <> 1
+     OR (SELECT email FROM public.profiles WHERE id='22222222-2222-4222-8222-222222222222') <> 'preexisting@example.test'
+     OR (SELECT display_name FROM public.profiles WHERE id='22222222-2222-4222-8222-222222222222') <> 'Pre-existing' THEN
+    RAISE EXCEPTION 'handle_new_user did not preserve the pre-existing profile on conflict';
   END IF;
-END $$;
+END $;
 
 -- Body copied from the read-only live catalog inspection.
 CREATE OR REPLACE FUNCTION public.rls_auto_enable()
@@ -141,4 +143,4 @@ BEGIN
   END;
 END $$;
 
-SELECT 'PASS: signup profile trigger, duplicate idempotency, public-table RLS event trigger, non-public exclusion, non-RPC trigger semantics' AS result;
+SELECT 'PASS: signup profile trigger, pre-existing profile conflict handling, public-table RLS event trigger, non-public exclusion, non-RPC trigger semantics' AS result;
