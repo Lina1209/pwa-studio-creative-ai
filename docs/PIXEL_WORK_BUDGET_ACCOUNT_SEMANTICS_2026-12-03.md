@@ -141,3 +141,14 @@ The PG17-only ledger fixture extends the isolated identity/quota contract; it is
 - A failure-injection test forces the outbox insert to fail after task, reservation, and hold creation, then verifies the entire admission and budget mutation roll back. An identical admission retry must return the same task without duplicating the hold or pending outbox event. A committed pending outbox event represents a recoverable dispatch after a process crash; no Pixel worker is enabled yet.
 
 Remaining production gates: durable production ledger schema and RPC review; trusted backend service adapter; provider usage authenticity and callback signature validation; settlement/release crash recovery; owner-approved overage workflow; atomic integration with task lifecycle/outbox; retention/reconciliation policy; staging-only concurrency and rollback tests. None of these tests authorizes live database changes, provider calls, or worker activation.
+
+## Queue leases and crash recovery — synthetic PostgreSQL 17 contract
+
+The isolated queue fixture now models the worker handoff without enabling a real worker:
+- Queue-depth admission cap is checked under the studio account lock; an idempotent retry of an already-admitted task remains valid even when the queue is full.
+- Workers claim one pending or expired event using `FOR UPDATE SKIP LOCKED`. Each claim increments attempts and a monotonic lease generation and issues a fresh random lease token.
+- Heartbeats extend only a currently valid lease. Acknowledgement and retry require the matching worker, token, generation, and an unexpired lease; stale workers are fenced out after another worker reclaims the task.
+- Expired leases are reclaimable. Retry delays can requeue work; reaching the maximum attempt count moves the event to `dead_letter`.
+- The contract simulates a worker crash by expiring its lease, then proves a second worker can reclaim it and the first worker cannot acknowledge it.
+
+This is an **at-least-once delivery** design, not exactly-once execution. A worker can perform an external side effect and crash before acknowledging; the task runner must use provider idempotency keys where supported and reconcile uncertain outcomes before retrying non-idempotent operations. Dead-letter review/replay, durable execution checkpoints, owner alerting, real worker authentication, and production adapter/monitoring remain future gates. No production worker is started.
