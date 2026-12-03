@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import base64
 import os
-
-import pytest
+import unittest
 
 from app.services.encrypted_generation_payload_loader import (
     EncryptedGenerationPayloadLoader,
@@ -48,81 +47,63 @@ def record_for(*, job_id: str = JOB, owner_id: str = OWNER, payload=None):
     )
 
 
-def test_loader_decrypts_and_builds_provider_request():
-    record = record_for()
-    loader = EncryptedGenerationPayloadLoader(
-        encoded_key=KEY_B64,
-        fetch_record=lambda requested_job: record if requested_job == JOB else None,
-    )
+class EncryptedGenerationPayloadLoaderTests(unittest.TestCase):
+    def test_loader_decrypts_and_builds_provider_request(self):
+        record = record_for()
+        loader = EncryptedGenerationPayloadLoader(
+            encoded_key=KEY_B64,
+            fetch_record=lambda requested_job: record if requested_job == JOB else None,
+        )
 
-    envelope = loader(JOB)
+        envelope = loader(JOB)
 
-    assert envelope.job_id == JOB
-    assert envelope.provider == PROVIDER
-    assert envelope.model == MODEL
-    assert envelope.request.modality is Modality.IMAGE
-    assert envelope.request.request_id == "request-0001"
-    assert envelope.request.prompt == "A quiet mountain lake at sunrise"
-    assert envelope.request.parameters == {"size": "1024x1024", "steps": 20}
+        self.assertEqual(envelope.job_id, JOB)
+        self.assertEqual(envelope.provider, PROVIDER)
+        self.assertEqual(envelope.model, MODEL)
+        self.assertIs(envelope.request.modality, Modality.IMAGE)
+        self.assertEqual(envelope.request.request_id, "request-0001")
+        self.assertEqual(envelope.request.prompt, "A quiet mountain lake at sunrise")
+        self.assertEqual(envelope.request.parameters, {"size": "1024x1024", "steps": 20})
 
+    def test_loader_rejects_record_for_another_job(self):
+        record = record_for(job_id="job-other")
+        loader = EncryptedGenerationPayloadLoader(encoded_key=KEY_B64, fetch_record=lambda _: record)
 
-def test_loader_rejects_record_for_another_job():
-    record = record_for(job_id="job-other")
-    loader = EncryptedGenerationPayloadLoader(
-        encoded_key=KEY_B64,
-        fetch_record=lambda _: record,
-    )
+        with self.assertRaisesRegex(GenerationPayloadLoadError, "identity mismatch"):
+            loader(JOB)
 
-    with pytest.raises(GenerationPayloadLoadError, match="identity mismatch"):
-        loader(JOB)
+    def test_loader_fails_closed_when_ciphertext_is_missing(self):
+        record = record_for()
+        missing = EncryptedGenerationPayloadRecord(
+            job_id=record.job_id, owner_id=record.owner_id, provider=record.provider,
+            model=record.model, modality=record.modality,
+            encryption_version=record.encryption_version, nonce_b64=record.nonce_b64,
+            ciphertext_b64="",
+        )
+        loader = EncryptedGenerationPayloadLoader(encoded_key=KEY_B64, fetch_record=lambda _: missing)
 
+        with self.assertRaisesRegex(GenerationPayloadLoadError, "ciphertext is missing"):
+            loader(JOB)
 
-def test_loader_fails_closed_when_ciphertext_is_missing():
-    record = record_for()
-    missing = EncryptedGenerationPayloadRecord(
-        job_id=record.job_id,
-        owner_id=record.owner_id,
-        provider=record.provider,
-        model=record.model,
-        modality=record.modality,
-        encryption_version=record.encryption_version,
-        nonce_b64=record.nonce_b64,
-        ciphertext_b64="",
-    )
-    loader = EncryptedGenerationPayloadLoader(
-        encoded_key=KEY_B64,
-        fetch_record=lambda _: missing,
-    )
+    def test_loader_rejects_ciphertext_bound_to_another_owner(self):
+        record = record_for(owner_id="owner-other")
+        forged = EncryptedGenerationPayloadRecord(
+            job_id=record.job_id, owner_id=OWNER, provider=record.provider,
+            model=record.model, modality=record.modality,
+            encryption_version=record.encryption_version, nonce_b64=record.nonce_b64,
+            ciphertext_b64=record.ciphertext_b64,
+        )
+        loader = EncryptedGenerationPayloadLoader(encoded_key=KEY_B64, fetch_record=lambda _: forged)
 
-    with pytest.raises(GenerationPayloadLoadError, match="ciphertext is missing"):
-        loader(JOB)
+        with self.assertRaisesRegex(GenerationPayloadLoadError, "validation failed"):
+            loader(JOB)
 
-
-def test_loader_rejects_ciphertext_bound_to_another_owner():
-    record = record_for(owner_id="owner-other")
-    # The row's owner is part of AES-GCM AAD. Re-labeling it must not decrypt.
-    forged = EncryptedGenerationPayloadRecord(
-        job_id=record.job_id,
-        owner_id=OWNER,
-        provider=record.provider,
-        model=record.model,
-        modality=record.modality,
-        encryption_version=record.encryption_version,
-        nonce_b64=record.nonce_b64,
-        ciphertext_b64=record.ciphertext_b64,
-    )
-    loader = EncryptedGenerationPayloadLoader(
-        encoded_key=KEY_B64,
-        fetch_record=lambda _: forged,
-    )
-
-    with pytest.raises(GenerationPayloadLoadError, match="validation failed"):
-        loader(JOB)
+    def test_loader_rejects_missing_or_invalid_server_key(self):
+        with self.assertRaisesRegex(GenerationPayloadLoadError, "encryption is unavailable"):
+            EncryptedGenerationPayloadLoader(encoded_key="", fetch_record=lambda _: record_for())
+        with self.assertRaisesRegex(GenerationPayloadLoadError, "encryption is unavailable"):
+            EncryptedGenerationPayloadLoader(encoded_key="not-base64", fetch_record=lambda _: record_for())
 
 
-def test_loader_rejects_missing_or_invalid_server_key():
-    with pytest.raises(GenerationPayloadLoadError, match="encryption is unavailable"):
-        EncryptedGenerationPayloadLoader(encoded_key="", fetch_record=lambda _: record_for())
-
-    with pytest.raises(GenerationPayloadLoadError, match="encryption is unavailable"):
-        EncryptedGenerationPayloadLoader(encoded_key="not-base64", fetch_record=lambda _: record_for())
+if __name__ == "__main__":
+    unittest.main()
