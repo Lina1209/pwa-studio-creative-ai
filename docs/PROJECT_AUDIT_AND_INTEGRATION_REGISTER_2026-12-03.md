@@ -326,6 +326,13 @@
 - Решение: считать конкурирующими вариантами одного изменения, не интегрировать оба. Предварительный предпочтительный кандидат — реализация helper из #9/#49 после сравнения точных commits и проверки всех сервисов, особенно upload/download services, которые пока имеют собственные header helpers.
 - Статус: DUPLICATE/OVERLAP; выбрать один канонический commit и добавить тесты для secret/JWT/blank key и всех вызовов.
 
+
+### Дополнительная проверка PR #57: upload guard и состояние ветки
+- Обнаружено: middleware body limit сравнивал URL с константой `/api/media/upload`, хотя FastAPI route строится из конфигурируемого `settings.api_prefix`. При нестандартном префиксе защита не срабатывала бы на фактическом upload route.
+- Исправлено в ветке PR #57: middleware принимает `upload_path`, приложение передаёт путь из `settings.api_prefix`, добавлен unit test для нестандартного префикса. Добавлен `workflow_dispatch` в Private media API tests.
+- Новый PR #57 head после этих изменений требует CI. На момент проверки workflow run для нового head не найден.
+- Compare `main...feature/private-media-read-api-2026-11-30`: ветка отстаёт от main на 1 commit, ahead на 144 commits; GitHub PR показывает `mergeable=false`. Нужна отдельная проверка конфликта/обновления базы. Не выполнять автоматический rebase и не переносить весь PR.
+
 ### Проверка CI PR #86
 - Установлено по job logs: no-provider policy tests, disposable fixture creation и live-schema compatibility test прошли.
 - SQL contract остановился на первой вставке: synthetic users создаются предыдущим шагом `pixel_work_pg17_live_schema_compat.py`, а contract повторно вставлял те же UUID → duplicate primary key. Исправление уже внесено в PR #86: повторная вставка удалена из contract; workflow дополнен `workflow_dispatch`. Новый head `bd4470242840ebc63013ccae0ab5c65ac6a78f2f`. GitHub Actions пока не создал run для этого commit (0 runs по API), поэтому fix НЕ подтверждён; требуется вручную запустить workflow `Pixel Work PostgreSQL 17 contract tests` в Actions и проверить, что concurrency race test завершился успешно.
