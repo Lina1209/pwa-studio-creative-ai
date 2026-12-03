@@ -451,3 +451,21 @@ PR #86 already supplies a disposable PostgreSQL 17 runner for Pixel Work's own c
 PR #90's dedicated PostgreSQL 17 workflow completed successfully: run [47055698010](https://github.com/Lina1209/pwa-studio-creative-ai/actions/runs/47055698010), commit `107a7e0a0399dba1674fcdb9409ef504c009003d`. Schema creation and owner-isolation/RLS contract checks passed for the seven-table synthetic creative-core fixture. This is a bounded test result only, not full live-schema parity or production readiness.
 
 A second metadata-only catalog capture recorded all 151 public columns, 89 constraints, 19 RLS policies and role/table grants. Stage-2 coverage is planned for assistant history, community/DM, moderation, notifications, usage/audit and Kati voice quota. The new report [PG17_CREATIVE_CORE_STAGE1_CI_AND_STAGE2_PLAN_2026-12-03.md](PG17_CREATIVE_CORE_STAGE1_CI_AND_STAGE2_PLAN_2026-12-03.md) documents exact security boundaries and sequencing. PR #90 remains draft and unmerged. No production changes were made.
+
+
+## Authentication hardening — compatibility and release gates (2026-12-03)
+
+PR #56 (`security/auth-hardening-review-2026-11-30`) adds meaningful protections: an 8 KiB bearer-token cap before JWKS lookup, bounded JWKS timeout/cache, required `role=authenticated`, pinned issuer/audience/algorithms, and canonical UUID validation for `sub`. Its unit suite uses mocked JWKS and mocked JWT decoding; this proves application branching, not compatibility with the target project's active signing-key configuration.
+
+**Critical compatibility gate:** the implementation currently allows only `ES256` and `RS256` and obtains keys from the asymmetric JWKS endpoint. Supabase documents that the JWKS endpoint contains asymmetric public keys and returns no keys when the project is still using legacy symmetric HS256 signing. Therefore, before adopting PR #56, verify in the target project's Auth → JWT Signing Keys settings that the active and any still-trusted previous signing keys are asymmetric and discoverable, and confirm the corresponding `kid` values are served by JWKS. Do not assume this from a successful mocked test. Do not add HS256 by reusing or exposing the legacy JWT secret as a shortcut.
+
+**Owner identity gate:** the PR deliberately preserves `OWNER_USER_ID` and a transitional `OWNER_EMAIL` fallback. The actual production `OWNER_USER_ID` value has not been independently verified in this audit, and no Render environment variable or secret was read or changed. Before owner/admin authorization is accepted, confirm the configured immutable UUID against the intended Supabase Auth user through an authorized private procedure; never place the JWT, service-role key, or other secret in chat, logs, GitHub issues, or source control. If the UUID is not configured, the email fallback remains a release risk and must be treated as transitional.
+
+**Additional validation gates before production adoption:**
+1. Privately verify one fresh, ordinary authenticated user access token end-to-end against the active signing key; do not share the token itself.
+2. Verify a service-role token is rejected as a user session, and confirm admin routes return 403 for a non-owner and 200 only for the confirmed owner.
+3. Confirm JWKS rotation behavior: current and still-trusted previous keys work; revoked keys stop working within the documented cache window.
+4. Confirm the backend's actual PyJWT version supports the configured JWKS timeout/cache options; the PR's dependency range is `PyJWT[crypto]>=2.10,<3.0`.
+5. Keep the owner identity source immutable; do not rely on mutable email when the UUID is available.
+
+**Decision:** PR #56 remains draft. Its code-level hardening is promising, but it is not production-ready until the active signing algorithm/JWKS and owner UUID are verified. No production resources or secrets were accessed or modified for this review.
