@@ -31,7 +31,7 @@ Therefore enabling the flag now would cause existing browser flows to receive HT
 
 `AdmissionRequest.idempotency_key` hashes user ID, operation and caller request ID. It does not include a request fingerprint. The separate generation contract has a payload fingerprint, but it is not a persistent adapter and is not wired into these routes.
 
-A future persistence adapter must bind the key to a canonical fingerprint of all billable/output-affecting inputs. Same key + same payload must replay the same job; same key + changed payload must be rejected.
+The provider-independent contract now exposes `fingerprint_payload()` (stable JSON key ordering, compact UTF-8 encoding and NFC Unicode normalization) and `AdmissionRequest.reservation_fingerprint`, which binds the idempotency identity to both the payload digest and requested units. The `/api/chat` and `/api/prompts` gates compute the digest from the complete validated request model; raw prompt/history text is not stored in the fingerprint. A future persistence adapter must persist and compare this reservation fingerprint atomically: same key + same payload/units must replay the same reservation, while same key + changed payload or units must reject. This remains a contract only; no durable adapter or reservation storage has been added.
 
 ### D. Generation admission is a domain contract, not a transactional implementation
 
