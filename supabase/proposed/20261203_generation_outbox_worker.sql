@@ -242,7 +242,12 @@ begin
     and o.state='leased' and o.lease_owner=p_worker_id
     and o.fencing_token=p_fencing_token;
   if found then return 'submitting'; end if;
-  select state into v_state from public.customer_generation_jobs where id=p_job_id;
+  select j.state into v_state
+  from public.customer_generation_jobs j
+  join public.generation_outbox o on o.job_id=j.id
+  where j.id=p_job_id and o.id=p_outbox_id and o.event_type='generation.submit'
+    and o.state='leased' and o.lease_owner=p_worker_id
+    and o.fencing_token=p_fencing_token;
   if v_state='submitting' then return 'already_submitting'; end if;
   return 'stale_lease_or_invalid_state';
 end;
@@ -277,9 +282,13 @@ begin
     and o.fencing_token=p_fencing_token;
   if found then return 'recorded'; end if;
 
-  select provider_job_id,provider_status,state
+  select j.provider_job_id,j.provider_status,j.state
     into v_existing_id,v_existing_status,v_state
-  from public.customer_generation_jobs where id=p_job_id;
+  from public.customer_generation_jobs j
+  join public.generation_outbox o on o.job_id=j.id
+  where j.id=p_job_id and o.id=p_outbox_id and o.event_type='generation.submit'
+    and o.state='leased' and o.lease_owner=p_worker_id
+    and o.fencing_token=p_fencing_token;
   if v_state='submitted' and v_existing_id=p_provider_job_id
     and v_existing_status=p_provider_status then
     return 'already_recorded';
