@@ -106,3 +106,10 @@ GitHub Actions completed successfully for the proposed RPC implementation at com
 - Backend contract tests, shared-quota PostgreSQL 17 tests, prior AI reservation lifecycle PostgreSQL 17 tests, DeepSeek cache normalization, AI pricing tests, and Kati JavaScript/Python checks passed.
 
 These are CI results against disposable PostgreSQL and test doubles only. The migration has not been applied to the live Supabase project, no live JWT or provider request was used, and no paid customer-credit ledger or automatic refund path is active.
+
+
+## Studio credit wallet implementation checkpoint (2026-12-03)
+
+Added an integer-only wallet domain contract, versioned customer credit pricing snapshot, and a proposed private wallet/append-only ledger SQL design. Reservation moves available credits to held; successful settlement charges actual credits and releases unused remainder; confirmed no-charge failure releases the full hold; unknown outcome retains the hold. The proposal has service-only RPCs and no direct table grants. A dedicated disposable PostgreSQL 17 workflow tests 40-way concurrent holds, idempotent settlement, remainder release, overcharge rejection, insufficient balance, no-charge release, unknown-outcome retention, immutable pricing/ledger records, and ledger delta invariants. See docs/STUDIO_CREDIT_WALLET_IMPLEMENTATION_CHECKPOINT_2026-12-03.md.
+
+This is not connected to the customer-facing routes: no price card is published, no credits are debited, and no payment/top-up/refund integration exists. Both SQL proposals remain unapplied; the feature flag remains disabled.
