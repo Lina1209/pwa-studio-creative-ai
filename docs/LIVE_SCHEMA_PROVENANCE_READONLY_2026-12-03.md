@@ -43,3 +43,26 @@ The live schema is not a clean application of the migrations currently in `main`
 ## Safety boundary
 
 No SQL writes, DDL, DML, migration execution/repair, Storage changes, Auth settings, secret reads, provider calls, Render changes, deployment, or merge were performed.
+
+
+## Follow-up: PR and live constraint/policy comparison
+
+A further source pass inspected PR #1's SQL migration filenames/content (the older `audit/full-project-review` branch), PR #7's character-library migrations, PR #39's separate character-library proposal, and live catalog constraints/policies.
+
+### More precise findings
+
+- **Live `characters`** exactly matches the core columns in PR #7 migration `0012_character_library_media_links.sql` (id, owner_id, name, description, avatar_url, reference_data, created_at). Its live constraints are only PK and owner FK. The migration would additionally add `media_assets.character_id`, composite owner-safe FK, index, grants and owner policies. **Live media_assets has no character_id and no composite character FK**, so the live database is not at the complete post-0012 state.
+- **Live `media_assets`** matches the older 0012 shape (file_name, file_type, storage_path, metadata) but not the newer generator migration 0013 shape (kind, bucket_id, object_path, mime_type, file_size_bytes, generation_job_id). This confirms two incompatible contracts coexist in candidate branches.
+- **PR #39** migration `0022_character_library.sql` creates `studio_characters` and `studio_character_references`, not the live `characters` table. Treat it as a separate/legacy design, not the source for the live character table.
+- **Live `projects`** has owner FK and PK only; its owner policies are duplicated: `Users manage own studio projects` and `projects_owner`. The live default `project_type='video'` differs from the main/PR #1 migration `0005_cloud_projects_and_storage.sql` default `movie`.
+- **Live `scenes`** has PK, project FK with cascade, owner FK, and one owner-only ALL policy. No matching table-creation statement was found in the inspected migration files; PR #1 includes later scene-generation RPC migrations that reference scene records, but that does not establish who created the table.
+- **Live `studio_prompts`** and **`voice_profiles`** each have PK, owner FK and an owner-only ALL policy. No creation migration was found in the inspected main, PR #1, PR #7, PR #39 or Kati/TTS branch material reviewed so far.
+- **Live `kati_realtime_voice_usage`** has PK on user_id, user FK, non-negative hourly/daily counters and no direct authenticated policy. Its exact creation source remains unidentified.
+- PR #7 is a very large stacked feature PR with many later migrations (0012–0028); it is not a safe source bundle. Only its individual migration definitions are useful for provenance comparison.
+- The live catalog confirms RLS owner policies on projects, scenes, media_assets, characters, studio_prompts and voice_profiles. No policy was returned for kati_realtime_voice_usage, consistent with its service-only access posture in the earlier grant review.
+
+### Updated disposition
+
+The likely historical path for `characters` and the legacy metadata shape of `media_assets` is the PR #7 migration 0012 family, but the live state is incomplete relative to that migration. The separate PR #39 `studio_characters` design must not be layered on top. The live `scenes`, `studio_prompts`, `voice_profiles`, and `kati_realtime_voice_usage` objects remain unattributed.
+
+The next safe deliverable is a sanitized, reproducible catalog snapshot and disposable-database fixture. Do not apply PR #7 migrations, PR #39 migrations, or any candidate chain to the live Supabase project.
