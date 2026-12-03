@@ -659,3 +659,13 @@ The canonical backend requirements now explicitly include `python-multipart`, re
 - The existing `WorkBudget` is still an in-memory prototype allowance. It does **not** implement daily/rolling per-user quotas, global daily/monthly spend caps, per-task monetary hard caps, concurrency limits, approval workflow, or actual-cost settlement. Token estimates remain heuristics, not billing measurements.
 - CI was queried for the latest push commit and returned no workflow runs. Therefore these new tests are **not yet CI-verified**.
 - This work changes only the canonical integration branch; no production service, live database, provider, billing, or worker was touched.
+
+
+### 7.9 Pixel Work trusted identity contract — 2026-12-03
+
+- Added isolated synthetic PG17 fixture and contract: `tests/pixel_work_identity_pg17_fixture.sql` and `tests/pixel_work_identity_pg17_contract.sql`.
+- The new contract stores `requested_by_user_id` separately from the single `studio-pixel-operating-account`; it does not use `auth.uid()` inside the service-role function.
+- The RPC requires the privileged service-role claim, a non-null known requester, and the fixed studio account key. It rejects direct authenticated-role invocation, requester omission, account substitution, and verifies idempotent retry and one shared account balance.
+- Workflow updated to include the authenticated Python planning tests and the new SQL fixture/contract. A workflow-dispatch action is not available through the current GitHub connection; automated commit-triggered runs have previously been absent. Do not mark this as passed until a fresh Actions run is observed.
+- Trust boundary is explicitly limited: after backend JWT verification, PostgREST service-role RPC cannot independently prove the explicit requester UUID's JWT provenance. The API must derive it exclusively from verified `StudioUser`; no Pixel API route or DB adapter has been wired yet.
+- This is a synthetic contract only, not a production migration or proof of live Supabase/PostgREST behavior.
