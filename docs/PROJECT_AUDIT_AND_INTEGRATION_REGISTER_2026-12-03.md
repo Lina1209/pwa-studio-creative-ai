@@ -635,8 +635,17 @@ The canonical backend requirements now explicitly include `python-multipart`, re
 ### 7.6 Следующий порядок
 
 1. Продолжить diff-level triage оставшихся 65 PR и 118 branches; сначала определить parent/base chain, затем выбрать минимальные файлы/коммиты, а не переносить ветки wholesale.
-2. Спроектировать Pixel budget account semantics (studio-wide vs per-user) и доверенный owner handoff; на основе прошедшего synthetic PG17 контракта подготовить отдельную proposed migration и backend service, не включать worker до проверки.
+2. Зафиксировать Pixel как единый studio-wide operating account (решение принято в `docs/PIXEL_WORK_BUDGET_ACCOUNT_SEMANTICS_2026-12-03.md`), отдельно от пользовательских кредитов и бюджета Кати. В планировщике переименовано поле `owner_user_id` в `requested_by_user_id`, чтобы requester не смешивался с владельцем бюджетного счёта. Следом перепроектировать PG17 fixture/RPC с явным trusted identity handoff; не переносить текущий `auth.uid()` + service_role паттерн в production.
 3. Интегрировать Kati realtime voice как отдельную вертикаль с provider cost/quota, consent, Android Chrome lifecycle и cancellation tests.
 4. Только после этих основ подключать генераторы через общий quote → explicit confirmation → atomic reservation → outbox/worker → private ingest → verified settlement pipeline.
 
 **Безопасность:** на этом проходе изменялась только canonical integration branch. Live Supabase, Render, `main`, secrets, provider balances и платежи не изменялись.
+
+
+### 7.7 Pixel budget decision — 2026-12-03
+
+- Принят вариант одного studio-wide Pixel Work operating account; per-user money wallets не создаются. Отдельные user quotas/rate caps ограничивают злоупотребления, но не превращаются в индивидуальные бюджеты.
+- Зафиксировано в `docs/PIXEL_WORK_BUDGET_ACCOUNT_SEMANTICS_2026-12-03.md`.
+- В non-executing plan builder requester identity теперь называется `requested_by_user_id`; это только поле плана, не авторизация и не DB ledger.
+- Обнаружено, что synthetic PG17 RPC полагается на `auth.uid()` при service-role исполнении, а тест подставляет JWT subject вручную. Этого недостаточно для production trust boundary. Следующая задача — явный, проверяемый backend-to-DB identity handoff и тесты против подмены requester ID.
+- Unit/CI для последних двух переименованных файлов ещё не подтверждены; не считать этот небольшой refactor прошедшим CI, пока workflow не запущен и не завершён.
