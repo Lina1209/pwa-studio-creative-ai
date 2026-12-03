@@ -21,6 +21,11 @@ def psql(sql: str):
     )
 
 
+def last_output(result):
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    return lines[-1].lower() if lines else ""
+
+
 def attempt(index: int):
     # Each subprocess owns a separate PostgreSQL connection; independent
     # pools are simulated by separate client processes.
@@ -42,8 +47,8 @@ def main():
     if errors:
         raise AssertionError(f"PostgreSQL admission calls failed: {errors[:5]}")
 
-    admitted = sum(r.stdout.strip().lower() == "t" for _, r in results)
-    denied = sum(r.stdout.strip().lower() == "f" for _, r in results)
+    admitted = sum(last_output(r) == "t" for _, r in results)
+    denied = sum(last_output(r) == "f" for _, r in results)
     if admitted != LIMIT or denied != ATTEMPTS - LIMIT:
         raise AssertionError(
             f"expected {LIMIT} admitted and {ATTEMPTS-LIMIT} denied; "
@@ -67,7 +72,7 @@ def main():
         "'chat.request', 'synthetic-independent-user-0002', "
         f"'{WINDOW}'::timestamptz, {LIMIT});"
     )
-    if independent.returncode != 0 or independent.stdout.strip().lower() != "t":
+    if independent.returncode != 0 or last_output(independent) != "t":
         raise AssertionError("independent subject was incorrectly throttled")
 
     # Invalid policy/limit arguments must be rejected, not treated as admission.
