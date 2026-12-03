@@ -62,3 +62,10 @@ The canonical live schema has no verified Pixel task/budget ledger tables or mig
 5. Run two-user isolation, idempotency, concurrent overspend, rollback, ciphertext integrity, and RPC permission tests in isolated staging.
 
 No live Supabase SQL, DDL/DML, RLS/grants, Storage changes, Render settings/deploy, secret access, provider calls, worker launch, payments, or top-ups are part of this slice.
+
+
+## Synthetic API RPC contract checkpoint
+
+A disposable PostgreSQL 17 fixture now mirrors the RPC input/output shape and verifies the atomic task/reservation/hold-ledger/outbox transaction, requester/account separation, strict encrypted-envelope validation and key-ID allowlist, duplicate/conflict idempotency, per-user quota and queue-depth rejection, no financial mutation on rejected requests, service-only function grants, and requester-scoped status reads. The fixture is executed after the existing durable-execution fixture in the Pixel Work CI workflow.
+
+This is still only a synthetic contract. It does not establish the actual Supabase/PostgREST service-role identity handoff, production schema compatibility, live grants, production rate-card values, key management, or staging readiness. The backend setting remains false by default and no RPC is installed or called in the canonical project.
