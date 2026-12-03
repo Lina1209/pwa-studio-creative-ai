@@ -135,6 +135,8 @@ The PG17-only ledger fixture extends the isolated identity/quota contract; it is
 - A confirmed pre-execution provider failure releases the full hold. A release retry is idempotent.
 - An unknown provider outcome moves the reservation to `reconciliation_required`; the hold remains reserved and cannot be released as if failure were confirmed.
 - Actual cost above the approved per-task reservation is rejected. There is no automatic overage or owner top-up path.
+- A failure-injection contract forces the settlement-ledger insert to fail and checks that provider usage, reservation state, task state, reserved balance, and actual spend all roll back together. The test then cleans up the still-held reservation.
+- Provider usage references are unique per provider, avoiding false collisions between providers that happen to issue the same reference string.
 - All test ledger rows remain attached to the single `studio-pixel-operating-account`; no user wallet or Kati budget is touched.
 - In this fixture, `record_hold` is called after the synthetic admission step to exercise lifecycle accounting. That split is intentionally test scaffolding, **not** an acceptable production transaction boundary: production admission must create the task, hold, ledger entry, and outbox event atomically.
 
