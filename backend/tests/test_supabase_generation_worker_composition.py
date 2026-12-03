@@ -83,9 +83,7 @@ class SupabaseGenerationWorkerCompositionTests(unittest.TestCase):
         settings = Settings(
             generation_payload_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii")
         )
-        repository = build_supabase_generation_outbox_repository(
-            settings, rpc_call=lambda _name, _payload: []
-        )
+        repository = build_supabase_generation_outbox_repository(settings)
         with self.assertRaises(GenerationOutboxPersistenceError):
             repository.claim(
                 worker_id="test-worker",
