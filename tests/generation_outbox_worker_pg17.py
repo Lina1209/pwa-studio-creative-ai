@@ -111,7 +111,8 @@ def main():
     admissions = {tuple(item.split("|")[1:4]) for item in (a, b)}
     claimed_bundles = {(row.split("|")[0], row.split("|")[1]) for row in claims}
     assert claimed_bundles == {(bundle[2], bundle[0]) for bundle in admissions}, (admissions, claims)
-    second_admission = b.split("|")
+    # The concurrent claim order is nondeterministic; select the bundle that was not acknowledged above.
+    second_admission = next(item.split("|") for item in (a, b) if item.split("|")[3] != outbox_id)
     assert len(second_admission) == 4 and second_admission[0] == "admitted", second_admission
     _, second_job_id, second_hold_id, second_id = second_admission
     second = next(row.split("|") for row in claims if row.split("|")[0] == second_id)
