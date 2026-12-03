@@ -5,9 +5,12 @@
 ### Provider output validation
 - Validates file signatures rather than trusting provider MIME declarations or filenames.
 - Checks signature, declared MIME, requested modality, and modality-specific byte caps.
-- Supports PNG/JPEG/GIF/WebP, MPEG/WAV/OGG/FLAC, MP4/WebM, and binary glTF.
+- Supports current private-media formats PNG/JPEG/GIF/WebP, MPEG/WAV/OGG/FLAC, and MP4/WebM. 2D/3D model files are rejected until Storage allowlists are explicitly reviewed.
 - Generates deterministic owner/job-scoped object keys from SHA-256; provider filenames never become storage paths.
 - Does not create public URLs or write to Storage.
+- Added an injected persistence orchestrator: validated bytes are uploaded to a private object key first, then media metadata is recorded with the same idempotency key.
+- Storage receipts must match exact object key, SHA-256, size and MIME before metadata insertion.
+- If metadata persistence fails, the private object is retained for safe idempotent retry; no eager deletion or job-success transition occurs.
 
 ### Exact-usage settlement calculation
 - Requires a provider-confirmed terminal state and non-estimated usage.
@@ -22,7 +25,7 @@
 ## Deliberately not connected
 
 - No concrete provider adapter or output downloader.
-- No Storage upload, bucket policy, signed URL, media_assets insert, or public access.
+- No concrete Supabase Storage uploader, bucket policy change, signed URL, or live media_assets insert. The persistence layer is a port contract with injected storage/repository implementations.
 - No Supabase settlement repository/RPC or transactional DB implementation.
 - No wallet mutation, payment, refund, tariff activation, or customer price selection.
 - No worker runner, FastAPI route, Render deploy, or provider invocation.
