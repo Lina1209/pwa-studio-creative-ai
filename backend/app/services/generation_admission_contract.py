@@ -221,6 +221,7 @@ class CustomerCreditHold:
     held_credits: int
     captured_credits: int = 0
     state: HoldState = HoldState.HELD
+    price_snapshot_digest: str = ""
 
     def __post_init__(self):
         if not all((self.owner_id, self.idempotency_key, self.request_fingerprint,
@@ -232,6 +233,8 @@ class CustomerCreditHold:
             raise CustomerCreditError("Held credits must be a non-negative integer.")
         if type(self.captured_credits) is not int or not 0 <= self.captured_credits <= self.held_credits:
             raise CustomerCreditError("Captured credits must not exceed the hold.")
+        if not isinstance(self.price_snapshot_digest, str) or not self.price_snapshot_digest:
+            raise CustomerCreditError("Immutable price snapshot digest is required.")
 
 
 def reserve_customer_credits(*, owner_id: str, idempotency_key: str,
@@ -253,6 +256,7 @@ def reserve_customer_credits(*, owner_id: str, idempotency_key: str,
         if (existing.quote_id != quote.quote_id
                 or existing.price_snapshot_id != quote.price_snapshot.snapshot_id
                 or existing.price_snapshot_version != quote.price_snapshot.version
+                or existing.price_snapshot_digest != quote.price_snapshot.policy_digest
                 or existing.held_credits != quote.credits_to_hold):
             raise CustomerCreditError("Replay changed quote or immutable tariff snapshot.")
         return existing, balance, False
@@ -265,7 +269,7 @@ def reserve_customer_credits(*, owner_id: str, idempotency_key: str,
     hold = CustomerCreditHold(
         owner_id, idempotency_key, request_fingerprint_value, quote.quote_id,
         quote.price_snapshot.snapshot_id, quote.price_snapshot.version,
-        quote.credits_to_hold,
+        quote.credits_to_hold, price_snapshot_digest=quote.price_snapshot.policy_digest,
     )
     next_balance = CustomerCreditBalance(
         balance.available - quote.credits_to_hold,
@@ -294,6 +298,7 @@ def capture_customer_credits(hold: CustomerCreditHold,
         hold.owner_id, hold.idempotency_key, hold.request_fingerprint,
         hold.quote_id, hold.price_snapshot_id, hold.price_snapshot_version,
         hold.held_credits, actual_credits, HoldState.CAPTURED,
+        hold.price_snapshot_digest,
     )
     updated = CustomerCreditBalance(
         balance.available + released, balance.held - hold.held_credits,
@@ -316,6 +321,7 @@ def release_customer_credits(hold: CustomerCreditHold,
         hold.owner_id, hold.idempotency_key, hold.request_fingerprint,
         hold.quote_id, hold.price_snapshot_id, hold.price_snapshot_version,
         hold.held_credits, 0, HoldState.RELEASED,
+        hold.price_snapshot_digest,
     )
     updated = CustomerCreditBalance(
         balance.available + hold.held_credits, balance.held - hold.held_credits,
