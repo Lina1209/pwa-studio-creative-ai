@@ -120,27 +120,32 @@ END; $$;
 CREATE OR REPLACE FUNCTION pixel_identity_test.acknowledge_task(
   p_outbox_id bigint, p_lease_token uuid, p_lease_generation bigint, p_worker_id text
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pixel_identity_test AS $$
+SET search_path = pg_catalog, pixel_identity_test AS $
+DECLARE v_outbox pixel_identity_test.task_outbox%ROWTYPE;
 BEGIN
   IF current_setting('request.jwt.claim.role', true) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
   END IF;
-  -- A worker acknowledges only after durable terminal task state and financial settlement/release.
+  -- Fence stale workers first, then require durable terminal task and ledger state.
+  SELECT * INTO v_outbox FROM pixel_identity_test.task_outbox
+   WHERE outbox_id=p_outbox_id FOR UPDATE;
+  IF NOT FOUND OR v_outbox.state<>'leased' OR v_outbox.lease_token IS DISTINCT FROM p_lease_token
+     OR v_outbox.lease_generation<>p_lease_generation OR v_outbox.lease_owner IS DISTINCT FROM p_worker_id
+     OR v_outbox.lease_until IS NULL OR v_outbox.lease_until<=now() THEN
+    RAISE EXCEPTION 'lease lost or stale worker cannot acknowledge' USING ERRCODE='55000';
+  END IF;
   IF NOT EXISTS (
-    SELECT 1 FROM pixel_identity_test.task_outbox o
-    JOIN pixel_identity_test.tasks t ON t.task_id=o.task_id
-    JOIN pixel_identity_test.reservations r ON r.task_id=o.task_id
-    WHERE o.outbox_id=p_outbox_id AND t.status IN ('completed','cancelled')
+    SELECT 1 FROM pixel_identity_test.tasks t
+    JOIN pixel_identity_test.reservations r ON r.task_id=t.task_id
+    WHERE t.task_id=v_outbox.task_id AND t.status IN ('completed','cancelled')
       AND r.state IN ('settled','released')
   ) THEN
     RAISE EXCEPTION 'task must reach a durable terminal state before acknowledgement' USING ERRCODE='23514';
   END IF;
   UPDATE pixel_identity_test.task_outbox SET state='delivered',
     lease_token=NULL,lease_owner=NULL,lease_until=NULL
-   WHERE outbox_id=p_outbox_id AND state='leased' AND lease_token=p_lease_token
-     AND lease_generation=p_lease_generation AND lease_owner=p_worker_id AND lease_until>now();
-  IF NOT FOUND THEN RAISE EXCEPTION 'lease lost or stale worker cannot acknowledge' USING ERRCODE='55000'; END IF;
-END; $$;
+   WHERE outbox_id=p_outbox_id;
+END; $;
 
 CREATE OR REPLACE FUNCTION pixel_identity_test.retry_task(
   p_outbox_id bigint, p_lease_token uuid, p_lease_generation bigint,
