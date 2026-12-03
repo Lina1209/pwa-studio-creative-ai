@@ -1,0 +1,61 @@
+-- Synthetic PG17 ledger tests; run after Pixel identity + quota contracts.
+\set ON_ERROR_STOP on
+SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
+-- Successful admission reserves 100; record the matching hold once.
+SELECT pixel_identity_test.admit_task_with_quotas(
+ '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-settle-1','ledger-fp-1') AS settle_task_id \gset
+SELECT pixel_identity_test.record_hold(:'settle_task_id');
+SELECT pixel_identity_test.record_hold(:'settle_task_id');
+-- Provider reports actual cost 60: unused 40 returns to available; 60 becomes spend.
+SELECT pixel_identity_test.settle_task(:'settle_task_id','synthetic-provider','usage-ref-1',60);
+SELECT pixel_identity_test.settle_task(:'settle_task_id','synthetic-provider','usage-ref-1',60);
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT state FROM pixel_identity_test.reservations WHERE task_id=:'settle_task_id') <> 'settled' THEN RAISE EXCEPTION 'settlement state missing'; END IF;
+ IF (SELECT actual_cost_micros FROM pixel_identity_test.provider_usage WHERE task_id=:'settle_task_id') <> 60 THEN RAISE EXCEPTION 'actual provider cost not recorded'; END IF;
+ IF (SELECT count(*) FROM pixel_identity_test.budget_ledger WHERE task_id=:'settle_task_id' AND entry_type='settlement') <> 1 THEN RAISE EXCEPTION 'duplicate settlement ledger entry'; END IF;
+ IF (SELECT spent_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 60 THEN RAISE EXCEPTION 'actual spend mismatch'; END IF;
+ IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 140 THEN RAISE EXCEPTION 'unused reservation was not released'; END IF;
+ IF (SELECT reserved_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 300 THEN RAISE EXCEPTION 'reserved balance mismatch after settlement'; END IF;
+END $$;
+-- A confirmed pre-execution failure releases the entire hold; retries are idempotent.
+SET ROLE service_role;
+SELECT pixel_identity_test.admit_task_with_quotas(
+ '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-release-1','ledger-fp-release') AS release_task_id \gset
+SELECT pixel_identity_test.record_hold(:'release_task_id');
+SELECT pixel_identity_test.release_task(:'release_task_id','provider_failed_before_execution');
+SELECT pixel_identity_test.release_task(:'release_task_id','provider_failed_before_execution');
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT state FROM pixel_identity_test.reservations WHERE task_id=:'release_task_id') <> 'released' THEN RAISE EXCEPTION 'failed task hold not released'; END IF;
+ IF (SELECT count(*) FROM pixel_identity_test.budget_ledger WHERE task_id=:'release_task_id' AND entry_type='release') <> 1 THEN RAISE EXCEPTION 'duplicate release entry'; END IF;
+ IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 140 THEN RAISE EXCEPTION 'failed task did not restore reservation'; END IF;
+END $$;
+-- Unknown provider outcome remains reserved and cannot be refunded prematurely.
+SET ROLE service_role;
+SELECT pixel_identity_test.admit_task_with_quotas(
+ '00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','ledger-unknown-1','ledger-fp-unknown') AS unknown_task_id \gset
+SELECT pixel_identity_test.record_hold(:'unknown_task_id');
+SELECT pixel_identity_test.mark_reconciliation_required(:'unknown_task_id','pixel-unknown-event-1');
+SELECT pixel_identity_test.mark_reconciliation_required(:'unknown_task_id','pixel-unknown-event-2');
+DO $$ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.release_task(:'unknown_task_id','unknown_outcome');
+ EXCEPTION WHEN check_violation THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'unknown outcome was released without reconciliation'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT state FROM pixel_identity_test.reservations WHERE task_id=:'unknown_task_id') <> 'reconciliation_required' THEN RAISE EXCEPTION 'unknown outcome not retained for reconciliation'; END IF;
+ IF (SELECT count(*) FROM pixel_identity_test.budget_ledger WHERE task_id=:'unknown_task_id' AND entry_type='unknown') <> 1 THEN RAISE EXCEPTION 'unknown event not idempotent'; END IF;
+ IF (SELECT reserved_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account') <> 400 THEN RAISE EXCEPTION 'unknown outcome reservation was released'; END IF;
+END $$;
+-- A cost above the approved reserve is rejected without mutation.
+SET ROLE service_role;
+DO $$ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.settle_task(:'unknown_task_id','synthetic-provider','usage-ref-over-cap',101);
+ EXCEPTION WHEN numeric_value_out_of_range THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'provider overage exceeded reservation cap'; END IF;
+END $$;
+RESET ROLE;
+SELECT 'Pixel Work reservation, settlement, release and unknown-outcome contracts passed' AS result;
