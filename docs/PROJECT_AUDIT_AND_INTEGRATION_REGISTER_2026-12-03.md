@@ -328,7 +328,7 @@
 
 ### Проверка CI PR #86
 - Установлено по job logs: no-provider policy tests, disposable fixture creation и live-schema compatibility test прошли.
-- SQL contract остановился на первой вставке: synthetic users уже создаются fixture-скриптом, а contract повторно вставляет те же UUID → duplicate primary key. Concurrency test был skipped вследствие раннего падения.
+- SQL contract остановился на первой вставке: synthetic users создаются предыдущим шагом `pixel_work_pg17_live_schema_compat.py`, а contract повторно вставлял те же UUID → duplicate primary key. Исправление уже внесено в PR #86: повторная вставка удалена из contract; workflow дополнен `workflow_dispatch`. Новый head `bd4470242840ebc63013ccae0ab5c65ac6a78f2f`. GitHub Actions пока не создал run для этого commit (0 runs по API), поэтому fix НЕ подтверждён; требуется вручную запустить workflow `Pixel Work PostgreSQL 17 contract tests` в Actions и проверить, что concurrency race test завершился успешно.
 - Исправление: единый владелец fixture lifecycle (предпочтительно создавать synthetic users только в fixture, а contract не должен дублировать их), затем повторить весь workflow и проверить race test. Это тестовая среда PostgreSQL 17; никакого подключения к Supabase нет.
 
 ## 11. Что сделано при закреплении аудита
