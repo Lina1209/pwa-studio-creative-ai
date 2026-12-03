@@ -237,6 +237,30 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'lease lost while reading execution control' USING ERRCODE='55000'; END IF;
 END; $$;
 
+CREATE OR REPLACE FUNCTION pixel_identity_test.settle_executed_task(
+ p_outbox_id bigint,p_lease_token uuid,p_lease_generation bigint,p_worker_id text,
+ p_provider_key text,p_usage_reference text,p_actual_cost_micros bigint
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pixel_identity_test AS $
+DECLARE v_task_id uuid;
+BEGIN
+ IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
+  RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
+ END IF;
+ SELECT task_id INTO v_task_id FROM pixel_identity_test.task_outbox
+  WHERE outbox_id=p_outbox_id AND state='leased' AND lease_token=p_lease_token
+   AND lease_generation=p_lease_generation AND lease_owner=p_worker_id AND lease_until>now()
+  FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'lease lost before execution settlement' USING ERRCODE='55000'; END IF;
+ PERFORM 1 FROM pixel_identity_test.reservations
+  WHERE task_id=v_task_id AND state='held' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'active reservation not found for execution settlement' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM pixel_identity_test.tasks
+  WHERE task_id=v_task_id AND execution_state='executing' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'task is not in executing state' USING ERRCODE='23514'; END IF;
+ PERFORM pixel_identity_test.settle_task(v_task_id,p_provider_key,p_usage_reference,p_actual_cost_micros);
+END; $;
+
 CREATE OR REPLACE FUNCTION pixel_identity_test.settle_cancelled_task(
  p_outbox_id bigint,p_lease_token uuid,p_lease_generation bigint,p_worker_id text,
  p_provider_key text,p_usage_reference text,p_actual_cost_micros bigint
@@ -300,6 +324,8 @@ END; $$;
 REVOKE ALL ON pixel_identity_test.execution_checkpoints FROM PUBLIC,anon,authenticated;
 GRANT SELECT,INSERT ON pixel_identity_test.execution_checkpoints TO service_role;
 GRANT USAGE,SELECT ON SEQUENCE pixel_identity_test.execution_checkpoints_checkpoint_id_seq TO service_role;
+REVOKE ALL ON FUNCTION pixel_identity_test.settle_executed_task(bigint,uuid,bigint,text,text,text,bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION pixel_identity_test.settle_executed_task(bigint,uuid,bigint,text,text,text,bigint) TO service_role;
 REVOKE ALL ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
   pixel_identity_test.settle_cancelled_task(bigint,uuid,bigint,text,text,text,bigint) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION pixel_identity_test.get_execution_control(bigint,uuid,bigint,text),
