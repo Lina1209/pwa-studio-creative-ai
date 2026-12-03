@@ -1,9 +1,8 @@
 -- PostgreSQL contract tests. Run only against the disposable PG17 service.
 \set ON_ERROR_STOP on
 
-INSERT INTO auth.users(id) VALUES
- ('00000000-0000-4000-8000-000000000001'),
- ('00000000-0000-4000-8000-000000000002');
+-- auth.users synthetic owners are created once by the preceding
+-- pixel_work_pg17_live_schema_compat.py step. Do not insert them again here.
 
 INSERT INTO public.pixel_work_task_pricing(task_kind,reserve_micros) VALUES
  ('research',100),('repository_audit',250);
