@@ -437,3 +437,10 @@ A read-only object-level comparison now records partial and conflicting migratio
 ### Provenance follow-up update
 
 The live schema provenance report now includes exact live constraints and RLS policies, plus deeper comparison of PR #1, PR #7 and PR #39 migration definitions. Key correction: live `characters` matches the core columns of PR #7 migration 0012, but live `media_assets` lacks the `character_id` and composite owner FK that migration would add; PR #39 creates a different `studio_characters` model and is not the source for live `characters`. `scenes`, `studio_prompts`, `voice_profiles` and `kati_realtime_voice_usage` remain unattributed. Do not apply either character-library migration chain to production.
+
+
+## Reproducible catalog snapshot and PostgreSQL 17 fixture plan — 2026-12-03
+
+A fresh read-only catalog capture is recorded in [LIVE_CATALOG_SNAPSHOT_AND_PG17_FIXTURE_PLAN_2026-12-03.md](LIVE_CATALOG_SNAPSHOT_AND_PG17_FIXTURE_PLAN_2026-12-03.md). It records 19 public tables, 151 columns, 89 constraints, 48 indexes, 19 RLS policies, three triggers and six public functions, with no application row contents. All 19 public tables have RLS enabled. The report also records core creative table definitions, current policy/grant observations, and Storage bucket boundaries.
+
+PR #86 already supplies a disposable PostgreSQL 17 runner for Pixel Work's own contract; its small creative-context schema is not a full live-schema replica. The new plan explicitly keeps that fixture unchanged and calls for a separate synthetic creative-core fixture in a separate test-only branch. The production database was queried read-only; no SQL writes, migrations, Storage changes, secrets, Render settings, or deployments occurred. Migration execution remains blocked pending provenance and history reconciliation.
