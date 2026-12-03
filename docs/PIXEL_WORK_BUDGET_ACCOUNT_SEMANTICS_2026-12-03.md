@@ -99,3 +99,18 @@ Never call an estimate actual cost. If the provider does not return reliable usa
 ## Explicit non-goals
 
 This decision does not authorize production DDL/DML, enabling Pixel, provider calls, automatic top-ups, customer billing, Kati budget changes, GitHub write actions, deployment, or data deletion.
+
+
+## PG17 trusted-handoff contract — 2026-12-03
+
+A separate disposable fixture now models the chosen boundary without relying on `auth.uid()` inside a service-role `SECURITY DEFINER` function:
+
+- The RPC accepts an explicit `p_verified_requester_id` and a fixed `p_budget_account_id`.
+- The only permitted account key is `studio-pixel-operating-account`; it is not derived from the requester and is not supplied by browser input.
+- The RPC is executable only by the synthetic `service_role`; `anon` and `authenticated` cannot invoke it.
+- The task row stores `requested_by_user_id` and `budget_account_id` separately. Idempotency is scoped to requester + agent + key.
+- The fixture checks missing requester rejection, account substitution rejection, client-role denial, distinct requester/account persistence, and idempotent retry.
+
+**Trust limitation:** PostgreSQL can verify that the call arrived through the privileged service-role path and that a requester value is present, but it cannot independently prove that this UUID came from a valid end-user JWT once the backend has exchanged that JWT for a service-role request. The backend is the identity-verification trust boundary. Therefore the real API must source the value only from `get_current_user`'s verified `StudioUser`, never from the request body. The current helper is a planning-only service; there is not yet a Pixel API route or production RPC adapter.
+
+The test workflow now also runs `test_pixel_work_admission.py` and the new isolated SQL contract. No live schema or Supabase project is modified.
