@@ -23,7 +23,7 @@ Guests can browse public studio pages. Creating/saving projects and using AI end
 
 The canonical integration branch currently provides the text-chat endpoint only. It does **not** yet expose server-side voice, speech-to-text, text-to-speech, or Realtime WebRTC API routes. Any browser speech capabilities in experimental feature branches must not be mistaken for a deployed, supported voice service.
 
-The approved direction is documented in [the Kati voice and presence roadmap](../docs/KATI_VOICE_AND_PRESENCE_ROADMAP.md): microphone access must be user-initiated, provider keys stay on the backend, audio is not retained by default, and paid provider tests require explicit approval. Do not configure or advertise a Realtime voice endpoint until its backend adapter, durable quota enforcement, tests, and operational limits are implemented.
+The approved direction is documented in [the Kati voice and presence roadmap](../docs/KATI_VOICE_AND_PRESENCE_ROADMAP.md). The separate experimental Render deployment and its current limitations are recorded in [the Kati test voice audit](../docs/KATI_TEST_VOICE_AUDIT_2026-12-03.md). Microphone access must be user-initiated, provider keys stay on the backend, audio is not retained by default, and paid provider tests require explicit approval. Do not configure or advertise a Realtime voice endpoint in the canonical integration until its backend adapter, durable quota enforcement, tests, and operational limits are implemented.
 
 ## Supabase database and storage
 
