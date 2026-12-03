@@ -21,5 +21,7 @@ on conflict do nothing;
 -- Minimal owner-scoped media metadata table for settlement contract tests.
 create table if not exists public.media_assets (
   id uuid primary key,
-  owner_id uuid not null references auth.users(id)
+  owner_id uuid not null references auth.users(id),
+  storage_path text not null,
+  metadata jsonb not null default '{}'::jsonb
 );
