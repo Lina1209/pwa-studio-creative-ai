@@ -180,6 +180,8 @@ as $$
 declare
     admission public.ai_admission_reservations%rowtype;
     hold public.studio_credit_holds%rowtype;
+    price public.studio_credit_price_snapshots%rowtype;
+    expected_charge numeric;
 begin
     if p_reservation_id is null
        or p_provider is null or length(p_provider) not between 1 and 64
@@ -216,6 +218,29 @@ begin
     end if;
     if admission.status <> 'reserved' or hold.status <> 'held' then
         return 'conflict';
+    end if;
+    select * into price from public.studio_credit_price_snapshots
+     where id = hold.price_snapshot_id;
+    if not found or price.provider <> p_provider or price.model <> p_model
+       or price.operation <> admission.operation then
+        return 'price_snapshot_mismatch';
+    end if;
+    if p_input_tokens is null or p_output_tokens is null or p_cached_input_tokens is null then
+        return 'usage_unavailable';
+    end if;
+    if p_cached_input_tokens > 0 and price.cached_input_microcredits_per_million is null then
+        return 'usage_unpriced';
+    end if;
+    expected_charge := ceil((
+        ((p_input_tokens - p_cached_input_tokens)::numeric * price.input_microcredits_per_million)
+        + (p_cached_input_tokens::numeric * coalesce(price.cached_input_microcredits_per_million, 0))
+        + (p_output_tokens::numeric * price.output_microcredits_per_million)
+    ) / 1000000);
+    if expected_charge > 9223372036854775807 then
+        return 'charge_overflow';
+    end if;
+    if p_actual_charge_microcredits <> expected_charge::bigint then
+        return 'charge_calculation_mismatch';
     end if;
     if p_actual_charge_microcredits > hold.held_microcredits then
         return 'charge_exceeds_hold';
