@@ -38,4 +38,20 @@ DO $$ BEGIN
  IF (SELECT count(*) FROM pixel_identity_test.tasks) <> 3 THEN RAISE EXCEPTION 'rejected tasks leaked into task table'; END IF;
  IF (SELECT available_micros FROM pixel_identity_test.studio_budget_accounts WHERE budget_account_id='studio-pixel-operating-account' ) <> 200 THEN RAISE EXCEPTION 'rejected quota admission changed budget balance'; END IF;
 END $$;
+-- Monthly cap is independently enforced when the daily cap is relaxed.
+SET ROLE service_role;
+UPDATE pixel_identity_test.quota_policy SET global_daily_spend_cap_micros=1000, global_monthly_spend_cap_micros=350;
+DO $ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.admit_task_with_quotas('00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','quota-b-monthly','quota-fp-b-monthly');
+ EXCEPTION WHEN raise_exception THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'global monthly spend cap was not enforced'; END IF;
+END $;
+-- Concurrency cap is independently enforced against active tasks.
+UPDATE pixel_identity_test.quota_policy SET global_monthly_spend_cap_micros=1000, global_concurrency_cap=2;
+DO $ DECLARE rejected boolean:=false; BEGIN
+ BEGIN PERFORM pixel_identity_test.admit_task_with_quotas('00000000-0000-4000-8000-000000000002','studio-pixel-operating-account','research','quota-b-concurrency','quota-fp-b-concurrency');
+ EXCEPTION WHEN raise_exception THEN rejected:=true; END;
+ IF NOT rejected THEN RAISE EXCEPTION 'global concurrency cap was not enforced'; END IF;
+END $;
+RESET ROLE;
 SELECT 'Pixel Work atomic quota contract checks passed' AS result;
