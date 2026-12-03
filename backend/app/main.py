@@ -54,8 +54,8 @@ def settle_ai_admission(decision, provider: str, result, endpoint: str) -> None:
     try:
         ai_admission_adapter.settle(decision.reservation_id, provider, result)
     except Exception as exc:
-        logger.error("AI reservation settlement pending request_type=%s endpoint=%s error_type=%s",
-                     type(exc).__name__, endpoint, type(exc).__name__)
+        logger.error("AI reservation settlement pending endpoint=%s error_type=%s",
+                     endpoint, type(exc).__name__)
 
 
 def mark_ai_admission_outcome(decision, status: str, failure_code: str) -> None:
