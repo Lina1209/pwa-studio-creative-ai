@@ -1,0 +1,292 @@
+# PWA Studio — углублённый аудит и реестр интеграции
+
+**Дата снимка:** 2026-12-03  
+**Репозиторий:** `Lina1209/pwa-studio-creative-ai`  
+**Проверенная основная ветка:** `main` @ `3274c19184e7d23362423cd8773feb047392d3aa`  
+**Каноническая интеграционная ветка:** `integration/canonical-studio-assembly` (создана от указанного HEAD; не production и не deploy target).
+
+> Этот документ фиксирует проверенное состояние и план сборки. «Есть в ветке», «описано в документации», «есть API» и «готово для пользователя» — разные статусы. Ничего из незавершённых PR не объявляется готовым без проверки diff, зависимостей и end-to-end сценария.
+
+## 1. Краткий итог
+
+На момент снимка GitHub API вернул **83 открытых Pull Request**. Основная ветка содержит PWA frontend, FastAPI backend, Supabase integration, базовые функции Кати, сообщества и Миникиностудии. Значительная часть новых возможностей находится в stacked PR и отдельных ветках.
+
+Главный риск — не отсутствие идей или кода, а фрагментация интеграции: ряд PR направлен не в `main`, а в родительские feature/doc ветки. Нельзя считать их независимыми и нельзя переносить нижний PR в обход родительской цепочки.
+
+**Решение:** использовать `integration/canonical-studio-assembly` как единственную временную интеграционную линию. Собирать функциональные вертикали по одной, после проверки полного сценария. В `main` ничего не переносить до прохождения релизных ворот и отдельного подтверждения.
+
+## 2. Объём и метод проверки
+
+Проверены:
+- GitHub repository metadata, HEAD основной ветки и recursive tree;
+- README и основные roadmap/security/finance/generator документы;
+- список открытых PR (83 записи), их заголовки, head/base ветки, SHA, draft status и даты обновления;
+- текущие backend routes из `backend/app/main.py`;
+- workflow `.github/workflows/kati-checks.yml`;
+- имена миграций и структура основной ветки;
+- ранее полученные read-only сведения о целевой Supabase схеме.
+
+Ограничение: этот проход не является полным построчным review diff всех 83 PR и не доказывает прохождение CI каждого head SHA. Поэтому первичная классификация PR ниже — **триаж по метаданным и зависимости**, а не окончательное техническое одобрение.
+
+## 3. Проверенное состояние основной ветки
+
+### 3.1 Структура
+На снимке recursive tree содержит 68 entries (включая каталоги/объекты дерева); 56 файловых объектов было отражено в предыдущем сводном подсчёте. Основные части: `index.html`, `app.js`, `styles.css`, `audio-lab.js`, `backend/app`, `supabase/migrations`, `docs`, `.github/workflows`.
+
+### 3.2 Подтверждено кодом основной ветки
+- PWA оболочка, навигация, адаптивный интерфейс, темы и service worker.
+- Supabase Auth frontend flows.
+- FastAPI backend, health endpoint, JWT verification через Supabase JWKS.
+- Текстовый endpoint Кати и endpoint работы с prompts.
+- LiteLLM provider adapter (OpenAI, DeepSeek, Anthropic, Ollama при наличии серверных credentials).
+- AI usage telemetry с token/cost metadata; тексты prompt/response и секреты не должны попадать в telemetry.
+- Основные маршруты сообщества: профили, личные сообщения, блокировки, уведомления, жалобы и административная модерация.
+- UI/логика локальных черновиков Mini Cinema и миграционная основа облачных проектов.
+
+### 3.3 Не считать завершённым без дополнительных проверок
+- Сквозную генерацию image/video/music/speech реальными провайдерами.
+- Полный приватный upload/read/delete media round-trip.
+- Синхронизацию проектов между устройствами и восстановление конфликтов.
+- Полноценную библиотеку персонажей, повторное использование reference в генераторах и непрерывность персонажа.
+- Durable generation queue, transactional outbox, retry/idempotency, recovery и cleanup.
+- Монтажную timeline, рендер и MP4 export.
+- Живой voice conversation Кати (speech-to-text → assistant → TTS).
+- Маркетинговую/аватарную студию как законченный продукт.
+- Пользовательский wallet/ledger, покупки, подписки, refunds и creator payouts.
+- Production-grade anti-bot/load controls и завершённый Owner Office.
+- Автономный Pixel Work с подтверждённым бюджетом и безопасным исполнением.
+
+## 4. Риски и несовместимости, требующие обязательного закрытия
+
+1. **Дублирующий номер миграции:** в `main` присутствуют две миграции с префиксом `0005` — `0005_cloud_projects_and_storage.sql` и `0005_moderation_admin.sql`. Нужен единый migration ledger/порядок и сверка уже применённых миграций. Не переименовывать/переигрывать миграции без плана для существующей базы.
+2. **Различие legacy и live schema:** часть старых PR/миграций ориентирована на `studio_projects`, `studio_scenes`, `studio_media`; проверенная целевая схема использует `public.projects`, `public.scenes`, `public.media_assets`. Не создавать legacy-таблицы ради удовлетворения старого кода.
+3. **Финансовая изоляция:** Pixel Work, запросы Кати и пользовательские генерации должны иметь независимые бюджеты/ledger и явно ограниченные policy. Не переносить глобальные cap/seed migrations, способные неожиданно ограничить обычный трафик.
+4. **PR #2:** большой draft integration с большим количеством файлов и миграций; ранее зафиксирована несовместимость с текущей схемой и риск воздействия общих лимитов. Не использовать как единый merge bundle.
+5. **Тестовый пробел:** основной workflow проверяет JS syntax, Python compile и наличие UI элементов Кати. Он не заменяет интеграционные тесты API, RLS, owner isolation, billing, storage и генераций.
+6. **CI PR #86:** актуальный SHA `acfde4c85264cd8fbba1694aa7168d62bdfad32b` ранее запускался и завершился ошибкой в SQL contract stage: повторная вставка synthetic users после предыдущего fixture/schema test. Это тестовая последовательность; пока не исправлено и не получен зелёный run на актуальном SHA, concurrency tests нельзя считать пройденными.
+7. **Защита основной ветки:** до релизной фазы включить branch protection/ruleset, обязательный CI и review; не полагаться на ручную дисциплину.
+
+## 5. Канонический порядок интеграции
+
+### 5.1 Правило веток
+- `main` — только проверенная релизная линия.
+- `integration/canonical-studio-assembly` — единственная временная интеграционная линия для функциональных вертикалей.
+- Feature branches — исходники изменений; их не объединять в main напрямую.
+- Docs/proposal branches — архитектурные решения и контракты; они не считаются реализацией.
+- Stacked PR сначала распутываются по цепочке base/head. Если родительская ветка не принята, дочерняя ветка не интегрируется отдельно.
+- Не удалять ветки, файлы, изображения, примеры и ассеты в рамках чистки без отдельной проверки и разрешения.
+
+### 5.2 Классификация
+Каждый PR получает одну первичную категорию:
+- **READY-CANDIDATE** — независим, diff просмотрен, тесты пройдены; только тогда допускается интеграционный PR.
+- **DEPENDENT** — зависит от parent PR/ветки; сначала интегрировать/перебазировать родителя.
+- **DUPLICATE/OVERLAP** — дублирует или конфликтует с другим решением; выбрать canonical implementation.
+- **STALE** — заменён более актуальной веткой/контрактом; закрытие только после подтверждения, что нужный код перенесён или не нужен.
+- **NEEDS-WORK** — ошибки, отсутствующие тесты, схема несовместима или контракт не завершён.
+- **DOC/PROPOSAL** — документация/предложение; принять как источник решения, но не считать runtime-кодом.
+
+Статус PR в реестре ниже предварительный, основан на его назначении и base branch. Он не равен разрешению на merge.
+
+## 6. Реестр 83 открытых PR
+
+Формат: **PR — направление — head → base — предварительный триаж**.
+
+### Pixel Work и база (PR #75–87)
+| PR | Содержание | Зависимость / base | Триаж |
+|---|---|---|---|
+| #87 | Readiness against live schema | head `pixel-work-live-compatibility-plan` → main | DOC/PROPOSAL; использовать как архитектурный gate |
+| #86 | PostgreSQL 17 contracts | `test/pixel-work-postgres17-fixture` → `docs/pixel-work-schema-snapshot` | DEPENDENT + NEEDS-WORK; исправить SQL contract и добиться зелёного CI |
+| #85 | Live schema metadata snapshot | `docs/pixel-work-schema-snapshot` → `docs/pixel-work-migration-baseline-audit` | DEPENDENT; часть цепочки #83–86 |
+| #84 | Schema/advisor snapshot | `docs/pixel-work-live-schema-snapshot` → `docs/pixel-work-migration-baseline-audit` | DOC; сверить с #85, исключить дублирование |
+| #83 | Migration baseline gaps | `docs/pixel-work-migration-baseline-audit` → `test/pixel-work-policy-ci` | DEPENDENT; документальный слой |
+| #82 | No-provider policy CI | `test/pixel-work-policy-ci` → `docs/pixel-work-isolated-test-plan` | DEPENDENT; проверить CI на текущем SHA |
+| #81 | Isolated PostgreSQL test plan | `docs/pixel-work-isolated-test-plan` → `docs/pixel-work-live-schema-mapping` | DOC/DEPENDENT |
+| #80 | Live schema mapping | `docs/pixel-work-live-schema-mapping` → `docs/pixel-work-supabase-reconciliation` | DOC/DEPENDENT |
+| #79 | Supabase reconciliation | `docs/pixel-work-supabase-reconciliation` → `docs/pixel-work-durable-admission` | DOC/DEPENDENT |
+| #78 | Durable task admission design | `docs/pixel-work-durable-admission` → `docs/pixel-work-budget-architecture` | DOC/DEPENDENT |
+| #77 | Isolated budget architecture | `docs/pixel-work-budget-architecture` → `pixel-work-policy-prototype` | DOC/DEPENDENT |
+| #76 | Safe policy prototype | `pixel-work-policy-prototype` → `docs/pixel-work-agent-spec` | NEEDS-WORK/DEPENDENT; runtime prototype требует отдельного review |
+| #75 | Pixel agent specification | `docs/pixel-work-agent-spec` → main | DOC/PROPOSAL |
+
+**Вывод по Pixel:** не включать в пользовательский релиз до успешных PG17 contract/concurrency tests, изолированного бюджета, same-owner checks, idempotency и явного human approval для действий с побочными эффектами.
+
+### Кати, память и голос (PR #28, #31–32, #47, #71–74)
+| PR | Содержание | Зависимость / base | Триаж |
+|---|---|---|---|
+| #74 | TTS provider strategy | head `docs/tts-provider-strategy-2026-12-01` → main | DOC/PROPOSAL |
+| #73 | Explicit user-controlled memory implementation | `feature/kati-explicit-memory-stacked-2026-12-01` → `feature/kati-bounded-context-clean-2026-12-01` | DEPENDENT; stacked on #71 |
+| #72 | Explicit long-term memory proposal | `proposal/kati-explicit-memory-2026-12-01` → main | DOC/PROPOSAL; compare with #73 |
+| #71 | Bounded conversation context | `feature/kati-bounded-context-clean-2026-12-01` → main | READY-CANDIDATE after diff/test/privacy review |
+| #47 | Canonical Kati name | `fix/kati-canonical-name` → main | READY-CANDIDATE; verify all aliases/strings and tests |
+| #31 | Gemini TTS API integration fix | `fix/gemini-tts-interactions-api` → `feature/studio-generators-foundation` | DEPENDENT; do not merge without provider contract and no-cost test |
+| #28 | Voice/emotion/presence roadmap | `docs/kati-voice-and-presence-roadmap` → main | DOC/PROPOSAL |
+| #32 | Restore guest chat on current foundation | `fix/kati-guest-chat-rebased` → `feature/unified-generation-foundation` | DEPENDENT; compare with #25 |
+| #25 | Secure guest chat foundation | `feature/kati-guest-chat-foundation` → `feature/unified-generation-foundation` | DEPENDENT/OVERLAP with #32 |
+
+### Медиа, генерация и durable jobs (PR #54, #57–69)
+| PR | Содержание | Зависимость / base | Триаж |
+|---|---|---|---|
+| #69 | Cleanup ambiguous media upload failures | `fix/media-upload-ambiguous-failure-cleanup-2026-12-01` → `feature/private-media-read-api-2026-11-30` | DEPENDENT; child of #57 |
+| #68 | Bound private media download streams | `fix/media-download-byte-cap-2026-12-01` → `feature/private-media-read-api-2026-11-30` | DEPENDENT; child of #57 |
+| #67 | Shared API rate limits / anti-bot design | `security/shared-abuse-controls-design-2026-11-30` → main | DOC/PROPOSAL; implement after policy review |
+| #66 | Atomic private generated media repository | `feature/generation-media-atomic-repository-2026-11-30` → `feature/generation-media-cleanup-worker-cycle-v2-2026-11-30` | DEPENDENT; deep child chain |
+| #65 | Private generation history UI | `feature/generation-history-ui-2026-11-30` → `feature/generation-job-history-api-2026-11-30` | DEPENDENT; requires #64/#63/#58 |
+| #64 | Owner-scoped generation history API | `feature/generation-job-history-api-2026-11-30` → `feature/generation-job-owner-status-api-2026-11-30` | DEPENDENT; requires #63 |
+| #63 | Owner-scoped generation job status API | `feature/generation-job-owner-status-api-2026-11-30` → `proposal/generation-jobs-outbox-postgres17-2026-11-30` | DEPENDENT; requires #58 contract |
+| #62 | Generated media cleanup worker | `feature/generation-media-cleanup-worker-cycle-v2-2026-11-30` → `feature/generation-private-ingestion-adapter-2026-11-30` | DEPENDENT; requires #59 |
+| #60 | Atomic media asset commit proposal | `proposal/generation-media-asset-commit-2026-11-30` → main | DOC/PROPOSAL; reconcile with #59/#66 |
+| #59 | Private generated media ingestion adapter | `feature/generation-private-ingestion-adapter-2026-11-30` → #57 branch | DEPENDENT; child of #57 |
+| #58 | Owner-scoped jobs + transactional outbox proposal | `proposal/generation-jobs-outbox-postgres17-2026-11-30` → main | DOC/PROPOSAL; foundational contract |
+| #57 | Private media API / validated upload | `feature/private-media-read-api-2026-11-30` → main | READY-CANDIDATE only after full storage round-trip/security tests |
+| #55 | Reconcile generation quotes with finance | `design/atomic-generation-credit-reserve-2026-11-30` → #54 branch | DEPENDENT/NEEDS-WORK; compare against canonical finance ledger |
+| #54 | Preserve legacy media compatibility | `fix/generator-media-legacy-compat-2026-11-30` → `feature/studio-generators-foundation` | DEPENDENT; test against live canonical schema |
+
+### Общая интеграция, безопасность и финансовая архитектура (PR #2–23, #48–53, #56)
+| PR | Содержание | Зависимость / base | Триаж |
+|---|---|---|---|
+| #56 | Supabase auth hardening | `security/auth-hardening-review-2026-11-30` → main | READY-CANDIDATE after auth regression suite |
+| #53 | Production schema reconciliation audit | `audit/production-schema-reconciliation-2026-11-30` → main | DOC; compare with latest live snapshot |
+| #52 | Generator backend contract test baseline | `integration/generators-current-main-2026-11-30` → main | READY-CANDIDATE for tests only after review |
+| #51 | Finance/credit/provider-cost source of truth | `docs/finance-credit-source-of-truth-2026-11-30` → main | DOC/PROPOSAL; canonical finance reference |
+| #50 | Canonical community data contract | `docs/canonical-community-data-contract-2026-11-30` → main | DOC/PROPOSAL |
+| #49 | Centralize Supabase service-role headers | `integration/reconciliation-2026-11-30` → main | READY-CANDIDATE after secret-key regression tests |
+| #48 | Owner Operations Office / Finance Guardian design | `docs/owner-operations-office` → main | DOC/PROPOSAL |
+| #10 | Atomic AI budget admission | `feat/atomic-ai-budget-admission-2026-11-29` → #9 branch | DEPENDENT; isolate Pixel vs Kati budgets |
+| #9 | Supabase secret API key headers | `fix/supabase-secret-headers` → main | READY-CANDIDATE after provider/auth tests |
+| #8 | Mainline security/release checkpoint | `audit/mainline-followup-2026-11-29` → main | DOC/AUDIT |
+| #4 | Supabase REST auth compatibility | `fix/supabase-key-compat-2026-11-23` → main | OVERLAP with #9/#49; choose one canonical fix |
+| #3 | Read-only finance/integrity audit | `audit/finance-integrity-foundation` → #2 branch | DEPENDENT; read-only audit, not runtime finance |
+| #2 | Large security/reliability/finance integration bundle | `integration/clean-review` → main | NEEDS-WORK; do not merge wholesale; schema and global cap risks |
+| #1 | Foundation audit and hardening | `audit/full-project-review` → main | AUDIT; harvest findings, not blanket merge |
+
+### Сообщество, хранение, модерация (PR #11–21)
+| PR | Содержание | Зависимость / base | Триаж |
+|---|---|---|---|
+| #21 | Atomic moderation and audit records | `fix/atomic-moderation-audit-2026-11-29` → #20 branch | DEPENDENT |
+| #20 | Message self-delete participant ownership | `fix/atomic-message-self-delete-authorization-2026-11-29` → #19 branch | DEPENDENT |
+| #19 | Read-only Storage rollout audit | `docs/storage-rollout-readonly-audit-2026-11-29` → #18 branch | DEPENDENT/DOC |
+| #18 | Secure media upload API contract | `docs/media-upload-api-contract-2026-11-29` → #17 branch | DEPENDENT/DOC |
+| #17 | Lock down legacy direct storage writes | `feat/lockdown-direct-storage-writes-2026-11-29` → #16 branch | DEPENDENT |
+| #16 | Server-owned storage quota ledger | `feat/storage-quota-ledger-foundation-2026-11-29` → #15 branch | DEPENDENT |
+| #15 | Media byte-signature validation | `feat/media-byte-signature-validation-2026-11-29` → #14 branch | DEPENDENT |
+| #14 | Secure media upload validation foundation | `feat/media-upload-validation-foundation-2026-11-29` → #13 branch | DEPENDENT |
+| #13 | Duplicate report cooldown | `feat/report-duplicate-cooldown-2026-11-29` → #12 branch | DEPENDENT |
+| #12 | Atomic community action rate limits | `feat/community-action-rate-limits-2026-11-29` → #11 branch | DEPENDENT |
+| #11 | Atomic DM rate limit | `feat/atomic-direct-message-rate-limit-2026-11-29` → #9 branch | DEPENDENT |
+
+### Миникиностудия, персонажи, галерея и генераторы (PR #6–46)
+| PR | Содержание | Зависимость / base | Триаж |
+|---|---|---|---|
+| #46 | Authenticated private image reference proxy | `feature/private-image-reference-proxy` → #45 branch | DEPENDENT |
+| #45 | Scene cards → image/video generator handoff | `feature/mini-cinema-scene-generator-handoff` → #44 branch | DEPENDENT |
+| #44 | Link scenes to saved characters | `feature/mini-cinema-scene-character-links` → #43 branch | DEPENDENT |
+| #43 | Scene production cards | `feature/mini-cinema-scene-production-cards` → #42 branch | DEPENDENT |
+| #42 | Cast saved characters into scenes | `feature/movie-scene-character-casting` → #41 branch | DEPENDENT |
+| #41 | Character identity in prompts | `feature/character-prompt-continuity` → #40 branch | DEPENDENT |
+| #40 | Character references in image/video generators | `feature/character-reference-to-image-video` → #39 branch | DEPENDENT |
+| #39 | Private character library v1 | `feature/character-library-v1` → #38 branch | DEPENDENT |
+| #38 | Saved gallery images as character references | `feature/reuse-saved-image-as-reference` → #37 branch | DEPENDENT |
+| #37 | Save image generations into history | `feature/image-generation-history-link` → #36 branch | DEPENDENT |
+| #36 | Private image version history | `feature/image-version-history` → #35 branch | DEPENDENT |
+| #35 | Browse/manage personal collections | `feature/image-collection-browser` → #34 branch | DEPENDENT |
+| #34 | Private image collections | `feature/personal-image-collections` → #33 branch | DEPENDENT |
+| #33 | Private favorites | `feature/image-favorites` → #30 branch | DEPENDENT |
+| #30 | Persistent personal gallery | `feature/persistent-image-gallery` → #29 branch | DEPENDENT |
+| #29 | Fresh quotes and atomic image limits | `fix/image-quote-and-atomic-limits` → #26 branch | DEPENDENT; reconcile with finance |
+| #28 | Kati voice/emotion/presence roadmap | `docs/kati-voice-and-presence-roadmap` → main | DOC/PROPOSAL |
+| #26 | Shared generator studio foundation | `feature/studio-generators-foundation` → #25 branch | DEPENDENT; base generator contract |
+| #25 | Kati guest chat foundation | `feature/kati-guest-chat-foundation` → #24 branch | DEPENDENT; compare #32 |
+| #24 | Unified AI generation pipeline | `feature/unified-generation-foundation` → main | READY-CANDIDATE only after API/provider contract tests |
+| #23 | Durable generation jobs and billing lifecycle | `docs/generation-jobs-lifecycle-2026-11-29` → #22 branch | DOC/DEPENDENT |
+| #22 | Connected generator studios architecture | `docs/generator-studios-architecture-2026-11-29` → #21 branch | DOC/DEPENDENT |
+| #7 | Character Library foundation | `feature/character-library-foundation` → main | OVERLAP with #39 chain; compare before selecting |
+| #6 | Protect movie sync on account switch | `fix/movie-sync-account-guards` → main | READY-CANDIDATE after account-switch regression test |
+
+## 7. Предварительные дубли и места пересечения
+
+Это не решение о закрытии PR, а точки обязательного сравнения diff:
+- #25 и #32 — guest chat implementation/fix.
+- #72 и #73 — explicit memory proposal vs implementation; #73 зависит от #71.
+- #4, #9 и #49 — Supabase secret key/header compatibility.
+- #7 и #39 — character library foundations.
+- #30 и #33–38 — gallery/favorites/collections/version/reference chain; должны стать одной вертикалью, а не конкурирующими галереями.
+- #58, #60, #62, #66 — generation job/outbox, asset commit, cleanup worker and atomic repository; выбрать согласованный lifecycle.
+- #2, #3, #10, #51, #55 — финансовые основы и reconciliation; не создавать второй wallet/ledger/quote path.
+- #54/#55 — media compatibility и финансовая оценка должны проверяться совместно, но оставаться разными concerns.
+
+## 8. Целевая продуктовая архитектура
+
+Пользовательские модули:
+1. Главная / рабочее пространство.
+2. Mini Cinema — сценарий, сцены, персонажи, постановка и кинопроизводство.
+3. Image Studio.
+4. Video Studio.
+5. Audio Studio — музыка, речь, звуковые эффекты.
+6. Character Studio — персонажи, аватары, 2D/3D.
+7. Marketing Studio — реклама, презентации товаров, короткие ролики, социальные видео, обучение и коучинг.
+8. Prompt Studio.
+9. Video Editor — timeline, субтитры, эффекты, рендер и экспорт.
+10. Media Library — личные материалы, коллекции, версии и references.
+11. Кати — текстовый и голосовой компаньон.
+12. Community — публикации, профили, комментарии, сообщения и модерация.
+13. Owner Office — финансы, лимиты, расходы провайдеров, безопасность и операции владельца.
+
+Общий backend-фундамент:
+- единый auth/owner context;
+- canonical project/scene/character/media IDs;
+- provider adapters;
+- durable jobs + transactional outbox;
+- quote → reserve → execute → settle/refund;
+- idempotency keys;
+- isolated budgets and ledgers;
+- private storage and signed access;
+- observability, retries, cleanup and recovery.
+
+## 9. План реализации и релизные ворота
+
+| Этап | Что делаем | Приоритет | Критерий завершения |
+|---|---|---|---|
+| 0 | Разбираем ветки, PR и зависимости | Критический | Все 83 PR классифицированы по diff, parent/base и тестам; выбран порядок вертикалей |
+| 1 | Закрепляем актуальную схему Supabase и миграции | Критический | Schema snapshot, migration ledger, RLS matrix, no legacy table assumptions |
+| 2 | Доводим безопасность, авторизацию и ограничения | Критический | Auth/RLS/owner/abuse tests, fail-closed limits, admin protection |
+| 3 | Завершаем приватную медиатеку и загрузку файлов | Высокий | Upload/read/delete, byte validation, owner isolation, quotas, cleanup |
+| 4 | Объединяем библиотеку персонажей и сцены | Высокий | Create/edit/reference/cast/scene round-trip; continuity tests |
+| 5 | Подключаем единую систему генераторов | Высокий | One provider contract, estimate/confirm, adapter tests, safe failure |
+| 6 | Реализуем устойчивую очередь заданий и восстановление | Критический | Durable jobs, outbox, retries, idempotency, cancellation, recovery |
+| 7 | Завершаем кредиты и финансовый учёт | Критический | Atomic reserve/settle/refund, ledger invariants, provider-cost reconciliation |
+| 8 | Подключаем голосовую Кати | Высокий | STT→Kati→TTS conversation, interruption, privacy and latency tests |
+| 9 | Развиваем рекламную и аватарную студию | Высокий | End-to-end short-form content workflow with avatar/voice/background |
+| 10 | Доводим монтаж и экспорт | Высокий | Timeline editing, render job, export/download integrity |
+| 11 | Тестируем сообщество, модерацию и Owner Office | Высокий | Reports, actions, audit trail, role gates, finance visibility |
+| 12 | Нагрузочные, интеграционные и мобильные испытания | Критический | CI matrix, two-user isolation, concurrency, mobile smoke, backup/restore |
+| 13 | Подготовка публичного запуска | Финальный | Release checklist, rollback, monitoring, support and privacy docs |
+
+### Обязательные правила до production
+- Ни одна роль не может читать/изменять чужие проекты, сообщения или private media.
+- Цена и лимиты показываются до запуска платной генерации.
+- Повтор запроса не приводит к двойному списанию или двойному выполнению.
+- Неопределённый результат провайдера обрабатывается безопасно; резерв не теряется и не списывается дважды.
+- Provider secrets остаются на сервере.
+- Ошибка/отмена/timeout оставляют проверяемую запись и путь восстановления.
+- Backup и restore проверены.
+- Мобильный сценарий проверен на реальном устройстве.
+- Rollback и monitoring подготовлены.
+
+## 10. Следующие конкретные действия
+
+1. На интеграционной ветке завершить этот реестр по полным diff всех 83 PR: changed files, conflicts, test evidence, commit ancestry, parent PR и migration impact.
+2. Составить dependency graph; первыми рассматривать независимые безопасные исправления и schema/auth baseline.
+3. Снять актуальный Supabase schema snapshot read-only и оформить migration ledger; не применять миграции.
+4. Исправить PR #86: тесты должны использовать один согласованный fixture lifecycle; добавить явный запуск `tests/pixel_work_pg17_live_schema_compat.py` в workflow и добиться зелёного CI на актуальном SHA.
+5. Выбрать одну функциональную вертикаль для первой сборки — рекомендуется auth/security + private media API, поскольку медиатека нужна всем генераторам.
+6. После каждого этапа обновлять статус PR и acceptance evidence.
+
+## 11. Что сделано при закреплении аудита
+
+- Создана ветка `integration/canonical-studio-assembly` от проверенного `main` SHA.
+- README обновлён: описывает реальный статус, ограничения, канонические правила интеграции и план запуска.
+- Этот документ предназначен стать единым реестром аудита и интеграции.
+- Изменения пока не объединены в `main`; Supabase, Render и production не затрагивались.
+
+---
+*Документ — живой реестр. После просмотра diff и выполнения тестов предварительные категории PR необходимо заменить на окончательные статусы с датой и ссылкой на CI evidence.*
