@@ -245,9 +245,10 @@ BEGIN
  IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
   RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
  END IF;
- IF NOT EXISTS (SELECT 1 FROM pixel_identity_test.tasks
-   WHERE task_id=p_task_id AND execution_state='executing' AND cancel_requested_at IS NOT NULL
-   FOR UPDATE) THEN
+ PERFORM 1 FROM pixel_identity_test.tasks
+  WHERE task_id=p_task_id AND execution_state='executing' AND cancel_requested_at IS NOT NULL
+  FOR UPDATE;
+ IF NOT FOUND THEN
   RAISE EXCEPTION 'task has no active cooperative cancellation request' USING ERRCODE='23514';
  END IF;
  -- Account for any provider work already performed; never refund an executing task as pre-start.
