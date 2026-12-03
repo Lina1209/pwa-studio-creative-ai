@@ -816,3 +816,26 @@ The compare results show several are nested cumulative checkpoints, not standalo
 - Выделены основные дублирующиеся слои: генераторная основа, media/storage helpers, generation history endpoints, документационные checkpoints и migration drafts.
 - Сохранены отдельные исключения: Kati assets/voice track, Pixel Work synthetic evidence, finance audit evidence и узкие security fixes.
 - Этот раздел — план консолидации и безопасная матрица решений, а не заявление, что кодовые ветки уже слиты. Для фактического слияния нужен file-level review и проверка тестов на выбранном общем base.
+
+
+## 13. Первый фактический перенос в чистую интеграционную ветку — 2026-12-04
+
+Создана ветка `integration/consolidated-auth-hardening-2026-12-04` строго от зафиксированного main SHA `4d27f3a50f6724e8b64e5a46be5ae1799d25711d`.
+
+Из security/auth-hardening family перенесён только узкий трёхфайловый слой:
+- `backend/app/services/auth.py` — ограничение bearer token 8 KiB до JWKS lookup, bounded JWKS timeout/cache lifespan, обязательный JWT role=authenticated, канонический UUID subject;
+- `backend/tests/test_auth.py` — regression tests на normal user/owner, service_role rejection, invalid/noncanonical UUID, signature/JWKS failure, oversized token и transitional email fallback;
+- `.github/workflows/kati-checks.yml` — запуск backend auth regression suite в CI.
+
+Намеренно не переносились остальные коммиты и файлы исходной security ветки. Runtime dependencies в `backend/requirements.txt` уже содержат `PyJWT[crypto]>=2.10,<3.0`, поэтому дополнительное изменение requirements не потребовалось.
+
+Проверка после записи:
+- compare main → consolidation branch: **3 commits ahead, 0 behind**;
+- changed files ровно 3, без миграций и без изменения конфигурации окружения;
+- все три файла прочитаны обратно из новой ветки;
+- создан draft PR **#114** в `main`: https://github.com/Lina1209/pwa-studio-creative-ai/pull/114;
+- CI runs/status на момент этой записи ещё не появились; тесты на новой ветке поэтому пока не считаются прошедшими.
+
+Исходная security ветка и PR #56 сохранены без изменений как provenance. Не закрывать PR #56 и не удалять исходную ветку до того, как PR #114 получит зелёный CI и будут выполнены live compatibility gates.
+
+**Критические gates остаются:** подтвердить, что целевой Supabase использует поддерживаемый asymmetric ES256/RS256 signing key в JWKS; приватно сверить OWNER_USER_ID с правильным Auth user; затем выполнить безопасный staging auth test. Эта интеграция не меняет production, Render, Supabase, secrets или main.
