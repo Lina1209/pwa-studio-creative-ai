@@ -234,13 +234,15 @@ begin
     or p_fencing_token is null or p_fencing_token<1 then
     raise exception 'invalid submitting transition' using errcode='22023';
   end if;
-  update public.customer_generation_jobs j
+  perform 1 from public.generation_outbox
+  where id=p_outbox_id and job_id=p_job_id and event_type='generation.submit'
+    and state='leased' and lease_owner=p_worker_id and fencing_token=p_fencing_token
+  for update;
+  if not found then return 'stale_lease_or_invalid_state'; end if;
+
+  update public.customer_generation_jobs
   set state='submitting',updated_at=now()
-  from public.generation_outbox o
-  where j.id=p_job_id and j.state='queued'
-    and o.id=p_outbox_id and o.job_id=j.id and o.event_type='generation.submit'
-    and o.state='leased' and o.lease_owner=p_worker_id
-    and o.fencing_token=p_fencing_token;
+  where id=p_job_id and state='queued';
   if found then return 'submitting'; end if;
   select j.state into v_state
   from public.customer_generation_jobs j
@@ -272,14 +274,16 @@ begin
   if p_provider_status='unknown' then
     raise exception 'unknown provider status must be reconciled, not recorded as accepted';
   end if;
-  update public.customer_generation_jobs j
+  perform 1 from public.generation_outbox
+  where id=p_outbox_id and job_id=p_job_id and event_type='generation.submit'
+    and state='leased' and lease_owner=p_worker_id and fencing_token=p_fencing_token
+  for update;
+  if not found then return 'stale_lease_or_conflict'; end if;
+
+  update public.customer_generation_jobs
   set provider_job_id=p_provider_job_id,provider_status=p_provider_status,
       state='submitted',updated_at=now()
-  from public.generation_outbox o
-  where j.id=p_job_id and j.state='submitting' and j.provider_job_id is null
-    and o.id=p_outbox_id and o.job_id=j.id and o.event_type='generation.submit'
-    and o.state='leased' and o.lease_owner=p_worker_id
-    and o.fencing_token=p_fencing_token;
+  where id=p_job_id and state='submitting' and provider_job_id is null;
   if found then return 'recorded'; end if;
 
   select j.provider_job_id,j.provider_status,j.state
