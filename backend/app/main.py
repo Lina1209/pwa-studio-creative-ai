@@ -35,10 +35,12 @@ def enforce_ai_admission(user_id: str, operation: str, idempotency_key: str | No
     try:
         request = AdmissionRequest(user_id=user_id, request_id=idempotency_key, operation=operation)
         require_admission(ai_admission_adapter, request)
-    except AdmissionError as exc:
-        raise HTTPException(status_code=400, detail="Invalid AI admission request.") from exc
+    except AdmissionRejected as exc:
+        raise HTTPException(status_code=429, detail="AI quota limit reached.") from exc
     except AdmissionUnavailable as exc:
         raise HTTPException(status_code=503, detail="AI quota admission is unavailable; no provider request was sent.") from exc
+    except AdmissionError as exc:
+        raise HTTPException(status_code=400, detail="Invalid AI admission request.") from exc
 
 app = FastAPI(
     title=settings.app_name,
@@ -53,7 +55,7 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
 )
 
 
@@ -295,6 +297,7 @@ def media_asset(asset_id: str, user: StudioUser = Depends(get_current_user)):
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),\n         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    enforce_ai_admission(user.user_id, "chat", idempotency_key)
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
@@ -334,6 +337,7 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user),\n  
 @app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse)
 def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user),\n                  idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    enforce_ai_admission(user.user_id, "prompts", idempotency_key)
     check_content(payload.idea)
     system = (
         "You are an expert prompt engineer for creative AI tools. "
