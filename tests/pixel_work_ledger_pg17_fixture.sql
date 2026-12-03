@@ -22,6 +22,19 @@ CREATE TABLE pixel_identity_test.provider_usage (
   UNIQUE(provider_key, usage_reference)
 );
 
+CREATE TABLE pixel_identity_test.task_outbox (
+  outbox_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  task_id uuid NOT NULL REFERENCES pixel_identity_test.tasks(task_id),
+  event_type text NOT NULL CHECK (event_type IN ('pixel.task.requested')),
+  event_key text NOT NULL UNIQUE,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','leased','delivered','dead_letter')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  available_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(task_id, event_type)
+);
+
 CREATE TABLE pixel_identity_test.budget_ledger (
   ledger_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   task_id uuid NOT NULL REFERENCES pixel_identity_test.tasks(task_id),
@@ -58,6 +71,10 @@ BEGIN
   INSERT INTO pixel_identity_test.budget_ledger(task_id,budget_account_id,entry_type,amount_micros,idempotency_key)
   VALUES(v_task.task_id,v_task.budget_account_id,'hold',v_task.reserved_micros,'pixel-hold:'||v_task.task_id::text)
   ON CONFLICT(task_id,entry_type) DO NOTHING;
+  INSERT INTO pixel_identity_test.task_outbox(task_id,event_type,event_key,payload)
+  VALUES(v_task.task_id,'pixel.task.requested','pixel-task-requested:'||v_task.task_id::text,
+    jsonb_build_object('task_id',v_task.task_id,'agent_key','pixel_work'))
+  ON CONFLICT(task_id,event_type) DO NOTHING;
   RETURN v_task_id;
 END; $$;
 
@@ -148,7 +165,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA pixel_identity_test FROM PUBLIC, anon, authen
 GRANT SELECT, INSERT, UPDATE ON pixel_identity_test.users,
   pixel_identity_test.studio_budget_accounts, pixel_identity_test.tasks,
   pixel_identity_test.reservations, pixel_identity_test.provider_usage,
-  pixel_identity_test.budget_ledger TO service_role;
+  pixel_identity_test.budget_ledger, pixel_identity_test.task_outbox TO service_role;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA pixel_identity_test TO service_role;
 GRANT EXECUTE ON FUNCTION pixel_identity_test.admit_task_with_ledger(uuid,text,text,text,text),
   pixel_identity_test.mark_reconciliation_required(uuid,text),
