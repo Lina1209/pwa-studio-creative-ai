@@ -168,12 +168,22 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
     try:
         with httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
             snapshot.seek(0)
-            stored = client.post(
-                storage_url,
-                content=_chunks(snapshot),
-                headers={**_headers(settings, content_type), "x-upsert": "false", "Content-Length": str(size)},
-            )
-            stored.raise_for_status()
+            try:
+                stored = client.post(
+                    storage_url,
+                    content=_chunks(snapshot),
+                    headers={**_headers(settings, content_type), "x-upsert": "false", "Content-Length": str(size)},
+                )
+                stored.raise_for_status()
+            except Exception:
+                # A timeout/disconnect can happen after Storage accepted the
+                # object. DELETE is idempotent and prevents an untracked orphan.
+                try:
+                    cleanup = client.delete(storage_url, headers=_headers(settings))
+                    cleanup.raise_for_status()
+                except Exception:
+                    logger.error("Media upload compensation failed after Storage error; orphan cleanup is required.")
+                raise
             try:
                 response = client.post(
                     f"{base}/rest/v1/media_assets",

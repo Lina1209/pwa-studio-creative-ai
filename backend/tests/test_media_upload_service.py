@@ -2,6 +2,7 @@ import io
 import unittest
 from unittest.mock import MagicMock, patch
 
+import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
@@ -176,6 +177,22 @@ class MediaUploadTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
         client.delete.assert_called_once()
+
+    @patch("app.services.media_upload_service.httpx.Client")
+    def test_storage_timeout_attempts_compensating_delete(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        client.post.side_effect = httpx.ReadTimeout("simulated ambiguous timeout")
+        client.delete.return_value.raise_for_status.return_value = None
+        client_factory.return_value = client
+
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
+
+        self.assertEqual(caught.exception.status_code, 502)
+        client.delete.assert_called_once()
+        self.assertIn("/storage/v1/object/studio-media/", client.delete.call_args.args[0])
 
 
 if __name__ == "__main__":
