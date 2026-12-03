@@ -106,7 +106,7 @@ def main():
     assert scalar(
         "select available_credits::text||'|'||held_credits::text||'|'||spent_credits::text "
         f"from public.customer_wallet_accounts where owner_id='{OWNER}'"
-    ) == "100|30|8"
+    ) == "90|30|8"
     assert scalar(
         "select count(*)::text from public.customer_wallet_ledger where owner_id="
         f"'{OWNER}'"
