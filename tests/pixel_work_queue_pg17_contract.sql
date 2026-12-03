@@ -13,6 +13,12 @@ UPDATE pixel_identity_test.quota_policy SET
  global_daily_spend_cap_micros=10000,global_monthly_spend_cap_micros=20000,
  global_concurrency_cap=20,queue_depth_cap=2;
 
+CREATE TEMP TABLE queue_test_claims (
+ worker text PRIMARY KEY, outbox_id bigint NOT NULL, task_id uuid NOT NULL,
+ lease_token uuid NOT NULL, lease_generation bigint NOT NULL, attempts integer NOT NULL
+);
+GRANT SELECT,INSERT ON queue_test_claims TO service_role;
+
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
 SELECT pixel_identity_test.admit_task_with_ledger(
@@ -36,51 +42,68 @@ END $$;
 -- Two workers claim different rows. Lease tokens and generations fence stale workers.
 SELECT * FROM pixel_identity_test.claim_next_task('worker-a',30) \gset a_
 SELECT * FROM pixel_identity_test.claim_next_task('worker-b',30) \gset b_
+INSERT INTO queue_test_claims VALUES
+ ('worker-a',:'a_outbox_id'::bigint,:'a_task_id'::uuid,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,:'a_attempts'::integer),
+ ('worker-b',:'b_outbox_id'::bigint,:'b_task_id'::uuid,:'b_lease_token'::uuid,:'b_lease_generation'::bigint,:'b_attempts'::integer);
 DO $$ BEGIN
- IF :'a_task_id' = :'b_task_id' THEN RAISE EXCEPTION 'two workers claimed the same task'; END IF;
- IF :'a_attempts'::integer <> 1 OR :'b_attempts'::integer <> 1 THEN RAISE EXCEPTION 'first claim attempt counter incorrect'; END IF;
+ IF (SELECT task_id FROM queue_test_claims WHERE worker='worker-a') =
+    (SELECT task_id FROM queue_test_claims WHERE worker='worker-b') THEN RAISE EXCEPTION 'two workers claimed the same task'; END IF;
+ IF EXISTS (SELECT 1 FROM queue_test_claims WHERE attempts<>1) THEN
+  RAISE EXCEPTION 'first claim attempt counter incorrect';
+ END IF;
 END $$;
 SELECT pixel_identity_test.heartbeat_task_lease(
  :'a_outbox_id'::bigint, :'a_lease_token'::uuid, :'a_lease_generation'::bigint,'worker-a',45);
+
 -- Simulate worker A crashing: lease expires, worker C reclaims with a new fencing token.
 UPDATE pixel_identity_test.task_outbox SET lease_until=now()-interval '1 second'
  WHERE outbox_id=:'a_outbox_id'::bigint;
 SELECT * FROM pixel_identity_test.claim_next_task('worker-c',30) \gset c_
+INSERT INTO queue_test_claims VALUES
+ ('worker-c',:'c_outbox_id'::bigint,:'c_task_id'::uuid,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,:'c_attempts'::integer);
 DO $$ BEGIN
- IF :'c_outbox_id'::bigint <> :'a_outbox_id'::bigint THEN RAISE EXCEPTION 'expired lease was not reclaimed'; END IF;
- IF :'c_attempts'::integer <> 2 OR :'c_lease_generation'::bigint <> :'a_lease_generation'::bigint+1 THEN
+ IF (SELECT outbox_id FROM queue_test_claims WHERE worker='worker-c') <>
+    (SELECT outbox_id FROM queue_test_claims WHERE worker='worker-a') THEN RAISE EXCEPTION 'expired lease was not reclaimed'; END IF;
+ IF (SELECT attempts FROM queue_test_claims WHERE worker='worker-c') <> 2
+    OR (SELECT lease_generation FROM queue_test_claims WHERE worker='worker-c') <>
+       (SELECT lease_generation+1 FROM queue_test_claims WHERE worker='worker-a') THEN
   RAISE EXCEPTION 'reclaimed lease did not advance attempt and fencing generation';
  END IF;
- IF :'c_lease_token'::uuid = :'a_lease_token'::uuid THEN RAISE EXCEPTION 'reclaimed lease reused stale token'; END IF;
+ IF (SELECT lease_token FROM queue_test_claims WHERE worker='worker-c') =
+    (SELECT lease_token FROM queue_test_claims WHERE worker='worker-a') THEN RAISE EXCEPTION 'reclaimed lease reused stale token'; END IF;
 END $$;
-DO $$ DECLARE rejected boolean:=false; BEGIN
- BEGIN PERFORM pixel_identity_test.acknowledge_task(
-  :'a_outbox_id'::bigint,:'a_lease_token'::uuid,:'a_lease_generation'::bigint,'worker-a');
+DO $$ DECLARE rejected boolean:=false; v_id bigint; v_token uuid; v_generation bigint; BEGIN
+ SELECT outbox_id,lease_token,lease_generation INTO v_id,v_token,v_generation
+  FROM queue_test_claims WHERE worker='worker-a';
+ BEGIN PERFORM pixel_identity_test.acknowledge_task(v_id,v_token,v_generation,'worker-a');
  EXCEPTION WHEN object_not_in_prerequisite_state THEN rejected:=true; END;
  IF NOT rejected THEN RAISE EXCEPTION 'stale worker acknowledged a reclaimed lease'; END IF;
 END $$;
 SELECT pixel_identity_test.acknowledge_task(
  :'c_outbox_id'::bigint,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,'worker-c');
 
--- Retry is delayed/requeued; reaching max_attempts moves the event to dead_letter.
+-- Retry is requeued; reaching max_attempts moves the event to dead_letter.
 SELECT pixel_identity_test.retry_task(
  :'b_outbox_id'::bigint,:'b_lease_token'::uuid,:'b_lease_generation'::bigint,'worker-b',0);
-UPDATE pixel_identity_test.task_outbox SET max_attempts=2 WHERE outbox_id=:'b_outbox_id'::bigint;
+UPDATE pixel_identity_test.task_outbox SET max_attempts=2
+ WHERE outbox_id=:'b_outbox_id'::bigint;
 SELECT * FROM pixel_identity_test.claim_next_task('worker-d',30) \gset d_
+INSERT INTO queue_test_claims VALUES
+ ('worker-d',:'d_outbox_id'::bigint,:'d_task_id'::uuid,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,:'d_attempts'::integer);
 DO $$ BEGIN
- IF :'d_outbox_id'::bigint <> :'b_outbox_id'::bigint OR :'d_attempts'::integer <> 2 THEN
+ IF (SELECT outbox_id FROM queue_test_claims WHERE worker='worker-d') <>
+    (SELECT outbox_id FROM queue_test_claims WHERE worker='worker-b')
+    OR (SELECT attempts FROM queue_test_claims WHERE worker='worker-d') <> 2 THEN
   RAISE EXCEPTION 'retry did not increment the attempt count';
  END IF;
 END $$;
 SELECT pixel_identity_test.retry_task(
- :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'worker-d',0) AS terminal_state \gset
+ :'d_outbox_id'::bigint,:'d_lease_token'::uuid,:'d_lease_generation'::bigint,'worker-d',0);
 DO $$ BEGIN
- IF :'terminal_state' <> 'dead_letter' THEN RAISE EXCEPTION 'max-attempt retry did not dead-letter task'; END IF;
- IF (SELECT state FROM pixel_identity_test.task_outbox WHERE outbox_id=:'b_outbox_id'::bigint) <> 'dead_letter' THEN
-  RAISE EXCEPTION 'dead-letter state was not persisted';
+ IF (SELECT state FROM pixel_identity_test.task_outbox
+     WHERE outbox_id=(SELECT outbox_id FROM queue_test_claims WHERE worker='worker-b')) <> 'dead_letter' THEN
+  RAISE EXCEPTION 'max-attempt retry did not persist dead-letter state';
  END IF;
-END $$;
-DO $$ DECLARE no_task boolean:=false; BEGIN
  IF EXISTS (SELECT 1 FROM pixel_identity_test.task_outbox WHERE state='pending' AND available_at<=now()) THEN
   RAISE EXCEPTION 'unexpected pending task remains after queue contract';
  END IF;
