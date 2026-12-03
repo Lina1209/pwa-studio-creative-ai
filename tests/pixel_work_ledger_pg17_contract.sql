@@ -1,5 +1,9 @@
 -- Synthetic PG17 ledger tests; run after Pixel identity + quota contracts.
 \set ON_ERROR_STOP on
+-- Clear prior synthetic task activity and widen test-only quotas for this ledger phase.
+UPDATE pixel_identity_test.tasks SET status='completed';
+UPDATE pixel_identity_test.quota_policy SET user_daily_task_cap=10, user_rolling_24h_task_cap=10,
+  global_daily_spend_cap_micros=2000, global_monthly_spend_cap_micros=5000, global_concurrency_cap=2;
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
 -- Successful admission reserves 100; record the matching hold once.
