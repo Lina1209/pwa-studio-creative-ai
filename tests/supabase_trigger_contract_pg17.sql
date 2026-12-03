@@ -62,14 +62,14 @@ INSERT INTO public.profiles(id,email,display_name)
 VALUES ('22222222-2222-4222-8222-222222222222','preexisting@example.test','Pre-existing');
 INSERT INTO auth.users(id,email,raw_user_meta_data)
 VALUES ('22222222-2222-4222-8222-222222222222','auth@example.test','{"display_name":"From Auth"}');
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM public.profiles WHERE id='22222222-2222-4222-8222-222222222222') <> 1
      OR (SELECT email FROM public.profiles WHERE id='22222222-2222-4222-8222-222222222222') <> 'preexisting@example.test'
      OR (SELECT display_name FROM public.profiles WHERE id='22222222-2222-4222-8222-222222222222') <> 'Pre-existing' THEN
     RAISE EXCEPTION 'handle_new_user did not preserve the pre-existing profile on conflict';
   END IF;
-END $;
+END $$;
 
 -- Body copied from the read-only live catalog inspection.
 CREATE OR REPLACE FUNCTION public.rls_auto_enable()
