@@ -195,7 +195,8 @@ DO $$ DECLARE rejected boolean:=false; BEGIN
 END $$;
 -- Provider confirms cancellation after doing partial work: settle actual cost, then acknowledge.
 SELECT pixel_identity_test.settle_cancelled_task(
- :'c_task_id'::uuid,'synthetic-provider','exec-cancel-usage',40);
+ :'c_outbox_id'::bigint,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,'exec-worker-c',
+ 'synthetic-provider','exec-cancel-usage',40);
 SELECT pixel_identity_test.acknowledge_task(
  :'c_outbox_id'::bigint,:'c_lease_token'::uuid,:'c_lease_generation'::bigint,'exec-worker-c');
 DO $$ BEGIN
