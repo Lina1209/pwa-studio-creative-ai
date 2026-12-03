@@ -5,6 +5,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
 
 logger = logging.getLogger(__name__)
 
@@ -20,14 +21,8 @@ _PRIVATE_METADATA_KEYS = {
 
 
 def _headers(settings: Settings) -> dict[str, str]:
-    key = settings.supabase_service_role_key or ""
-    headers = {
-        "apikey": key,
-        "Accept": "application/json",
-    }
-    # Legacy service_role keys are JWTs. New sb_secret_* keys are sent via apikey only.
-    if key.startswith("eyJ"):
-        headers["Authorization"] = f"Bearer {key}"
+    headers = service_role_headers(settings.supabase_service_role_key or "", prefer=None)
+    headers["Accept"] = "application/json"
     return headers
 
 
