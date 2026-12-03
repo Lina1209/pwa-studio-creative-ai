@@ -125,6 +125,16 @@ BEGIN
   IF current_setting('request.jwt.claim.role', true) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'trusted backend service role required' USING ERRCODE='42501';
   END IF;
+  -- A worker acknowledges only after durable terminal task state and financial settlement/release.
+  IF NOT EXISTS (
+    SELECT 1 FROM pixel_identity_test.task_outbox o
+    JOIN pixel_identity_test.tasks t ON t.task_id=o.task_id
+    JOIN pixel_identity_test.reservations r ON r.task_id=o.task_id
+    WHERE o.outbox_id=p_outbox_id AND t.status IN ('completed','cancelled')
+      AND r.state IN ('settled','released')
+  ) THEN
+    RAISE EXCEPTION 'task must reach a durable terminal state before acknowledgement' USING ERRCODE='23514';
+  END IF;
   UPDATE pixel_identity_test.task_outbox SET state='delivered',
     lease_token=NULL,lease_owner=NULL,lease_until=NULL
    WHERE outbox_id=p_outbox_id AND state='leased' AND lease_token=p_lease_token
@@ -144,6 +154,14 @@ BEGIN
   END IF;
   IF p_delay_seconds IS NULL OR p_delay_seconds NOT BETWEEN 0 AND 86400 THEN
     RAISE EXCEPTION 'invalid retry delay' USING ERRCODE='22023';
+  END IF;
+  -- Never retry a task whose provider outcome is unknown or whose hold is terminal.
+  IF NOT EXISTS (
+    SELECT 1 FROM pixel_identity_test.task_outbox o
+    JOIN pixel_identity_test.reservations r ON r.task_id=o.task_id
+    WHERE o.outbox_id=p_outbox_id AND r.state='held'
+  ) THEN
+    RAISE EXCEPTION 'only a task with a confirmed held reservation may be retried' USING ERRCODE='23514';
   END IF;
   UPDATE pixel_identity_test.task_outbox SET
     state=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'pending' END,
