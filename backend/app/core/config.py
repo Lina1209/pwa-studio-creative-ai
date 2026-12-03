@@ -15,6 +15,8 @@ class Settings(BaseSettings):
 
     ai_provider: str = "deepseek"
     ai_model: str = "deepseek-flash"
+    # Must remain false until a real atomic reservation adapter is installed.
+    ai_admission_enforcement_enabled: bool = False
     openai_api_key: str | None = None
     deepseek_api_key: str | None = None
     anthropic_api_key: str | None = None
