@@ -25,7 +25,7 @@ def attempt(index: int):
     # Each subprocess owns a separate PostgreSQL connection; independent
     # pools are simulated by separate client processes.
     sql = (
-        "SELECT public.quota_test_try_consume("
+        "SET ROLE quota_test_service; SELECT public.quota_test_try_consume("
         "'chat.request', "
         f"'{SUBJECT}', "
         f"'{WINDOW}'::timestamptz, "
