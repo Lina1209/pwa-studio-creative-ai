@@ -41,7 +41,7 @@ def main():
     # Prior PG17 steps leave one intentionally pending reconcile event. Retire only
     # those fixtures so this test controls its event ordering.
     psql("update public.generation_outbox set state='dead',lease_owner=null,lease_expires_at=null "
-         "where state='pending' and event_type='generation.reconcile'")
+         "where state='pending' and event_type in ('generation.reconcile','generation.submit')")
     # Seed wallet if earlier scripts have not already done so.
     seed=scalar("select public.apply_customer_wallet_credit_event("
       f"'{OWNER}','reconcile-test-seed-event','admin_grant',100,null,null,'reconcile_test_seed')")
