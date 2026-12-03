@@ -100,6 +100,11 @@ def main():
     # A definite retry is delayed; subsequent attempt can be terminally dead-lettered.
     second = claims[1].split("|")
     second_id = second[0]
+    second_job_id = second[1]
+    linked_holds = scalar(
+        f"select count(*)::text from public.customer_wallet_holds where generation_job_id='{second_job_id}' and state='held' and outcome_status='pending'"
+    )
+    assert linked_holds == "1", f"expected one pending hold for job {second_job_id}; found {linked_holds}; job={scalar(f\"select owner_id::text||'|'||state from public.customer_generation_jobs where id='{second_job_id}'\")}; outbox={scalar(f\"select job_id::text||'|'||state||'|'||lease_owner from public.generation_outbox where id='{second_id}'\")}; holds={psql(f\"select id::text||'|'||generation_job_id::text||'|'||state||'|'||outcome_status from public.customer_wallet_holds\") }"
     assert scalar(
         f"select public.retry_generation_outbox('{second_id}','{second[4]}',{second[5]},'pre_submit_transient',1,2)"
     ) == "retry_scheduled"
@@ -109,7 +114,6 @@ def main():
     assert scalar(
         f"select public.retry_generation_outbox('{second_id}','worker-D',{retry_claim[5]},'pre_submit_transient',1,2)"
     ) == "dead"
-    second_job_id = second[1]
     second_hold_id = scalar(
         f"select id::text from public.customer_wallet_holds where generation_job_id='{second_job_id}'"
     )
