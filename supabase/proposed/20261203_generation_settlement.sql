@@ -115,6 +115,12 @@ begin
     return 'hold_or_tariff_conflict';
   end if;
 
+  if v_hold.outcome_status='unknown' then
+    -- Terminal provider evidence resolves the ambiguity before the existing wallet RPC.
+    update public.customer_wallet_holds set outcome_status='pending'
+      where id=v_hold.id and state='held' and outcome_status='unknown';
+  end if;
+
   if p_provider_terminal_status='succeeded' then
     v_result:=public.capture_customer_wallet_hold(v_hold.id,p_actual_customer_credits);
     if v_result not in ('captured','already_captured') then
@@ -122,11 +128,6 @@ begin
     end if;
     v_outcome:='captured';
   else
-    if v_hold.outcome_status='unknown' then
-      -- Only provider-confirmed zero-usage terminal evidence may resolve unknown.
-      update public.customer_wallet_holds set outcome_status='pending'
-        where id=v_hold.id and state='held' and outcome_status='unknown';
-    end if;
     v_result:=public.release_customer_wallet_hold(v_hold.id,'provider_confirmed_failure');
     if v_result not in ('released','already_released') then
       raise exception 'wallet release failed closed';
