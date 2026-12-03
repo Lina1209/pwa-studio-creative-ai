@@ -71,6 +71,11 @@ GRANT ALL ON public.profiles, public.projects, public.ai_usage TO service_role;
 GRANT ALL ON storage.buckets, storage.objects TO service_role;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, storage TO service_role;
 
+CREATE FUNCTION storage.foldername(object_name text) RETURNS text[]
+LANGUAGE sql IMMUTABLE
+AS $ SELECT string_to_array(object_name, '/') $;
+GRANT EXECUTE ON FUNCTION storage.foldername(text) TO authenticated, service_role;
+
 CREATE POLICY profiles_self_select ON public.profiles
  FOR SELECT TO authenticated USING (id = (SELECT auth.uid()));
 CREATE POLICY projects_owner_all ON public.projects
@@ -99,11 +104,6 @@ CREATE POLICY storage_media_owner_delete ON storage.objects
    bucket_id = 'studio-media'
    AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
  );
-
-CREATE FUNCTION storage.foldername(object_name text) RETURNS text[]
-LANGUAGE sql IMMUTABLE
-AS $$ SELECT string_to_array(object_name, '/') $$;
-GRANT EXECUTE ON FUNCTION storage.foldername(text) TO authenticated, service_role;
 
 CREATE FUNCTION public.is_admin() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
