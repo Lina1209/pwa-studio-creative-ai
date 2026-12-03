@@ -23,6 +23,8 @@ class AIResult:
     cost_usd: Decimal | None
     cost_source: str | None
     actual_model: str
+    # None means the provider did not expose a trustworthy cache breakdown.
+    cached_input_tokens: int | None = None
 
 
 def _provider_credentials(settings: Settings) -> tuple[str, str | None]:
@@ -40,9 +42,40 @@ def _provider_credentials(settings: Settings) -> tuple[str, str | None]:
     raise AIConfigurationError(f"Unsupported AI_PROVIDER: {provider}")
 
 
+def _field(value, name: str):
+    return value.get(name) if isinstance(value, dict) else getattr(value, name, None)
+
+
 def _usage_value(usage, name: str) -> int | None:
-    value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
-    return value if isinstance(value, int) and value >= 0 else None
+    value = _field(usage, name)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _deepseek_cached_input_tokens(usage, input_tokens: int | None) -> int | None:
+    """Return a validated DeepSeek cache-hit count, or None when unknown/inconsistent.
+
+    DeepSeek reports prompt_cache_hit_tokens and prompt_cache_miss_tokens.
+    LiteLLM may also expose the hit count as prompt_tokens_details.cached_tokens.
+    Do not turn missing metadata into a false zero.
+    """
+    if input_tokens is None:
+        return None
+
+    hit = _usage_value(usage, "prompt_cache_hit_tokens")
+    miss = _usage_value(usage, "prompt_cache_miss_tokens")
+    details = _field(usage, "prompt_tokens_details")
+    if hit is None:
+        hit = _usage_value(details, "cached_tokens")
+
+    if hit is not None and hit > input_tokens:
+        return None
+    if hit is not None and miss is not None:
+        return hit if hit + miss == input_tokens else None
+    if hit is not None:
+        return hit
+    if miss is not None and miss <= input_tokens:
+        return input_tokens - miss
+    return None
 
 
 def _response_cost(response) -> Decimal | None:
@@ -97,6 +130,11 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]]) -> AIResult:
     total_tokens = _usage_value(usage, "total_tokens")
     actual_model = getattr(response, "model", None) or model
     cost = _response_cost(response)
+    cached_input_tokens = (
+        _deepseek_cached_input_tokens(usage, input_tokens)
+        if settings.ai_provider.strip().lower() == "deepseek"
+        else None
+    )
     return AIResult(
         text=content.strip(),
         input_tokens=input_tokens,
@@ -105,4 +143,5 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]]) -> AIResult:
         cost_usd=cost,
         cost_source="litellm_response_cost" if cost is not None else None,
         actual_model=str(actual_model),
+        cached_input_tokens=cached_input_tokens,
     )
