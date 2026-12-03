@@ -66,6 +66,7 @@ class SupabaseGenerationOutboxRepositoryTests(unittest.TestCase):
 
     def test_repository_uses_only_service_rpc_operations(self):
         outcomes = {
+            "claim_generation_outbox": [],
             "mark_generation_job_submitting": "submitting",
             "record_generation_job_submission": "recorded",
             "ack_generation_outbox": "delivered",
@@ -78,7 +79,6 @@ class SupabaseGenerationOutboxRepositoryTests(unittest.TestCase):
             worker_id="worker-a", limit=1, lease_seconds=60,
             allow_expired_reclaim=False, event_type="generation.submit",
         )
-        # The outcome map above intentionally contains no claim row.
         self.assertEqual(event, [])
         from app.services.generation_outbox_worker import ClaimedGenerationEvent
         from app.services.outbox_worker_contract import OutboxLease
