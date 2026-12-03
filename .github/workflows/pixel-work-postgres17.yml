@@ -33,6 +33,8 @@ on:
       - "tests/pixel_work_identity_pg17_*.sql"
       - "tests/pixel_work_quota_pg17_*.sql"
       - "tests/pixel_work_ledger_pg17_*.sql"
+      - "tests/pixel_work_queue_pg17_*.sql"
+      - "tests/pixel_work_execution_pg17_*.sql"
       - ".github/workflows/pixel-work-postgres17.yml"
       - "backend/app/services/work_policy.py"
       - "backend/app/services/work_dispatcher.py"
