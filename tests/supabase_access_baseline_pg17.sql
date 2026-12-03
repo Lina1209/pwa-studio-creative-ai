@@ -73,7 +73,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, storage TO service_role;
 
 CREATE FUNCTION storage.foldername(object_name text) RETURNS text[]
 LANGUAGE sql IMMUTABLE
-AS $ SELECT string_to_array(object_name, '/') $;
+AS $folder$ SELECT string_to_array(object_name, '/') $folder$;
 GRANT EXECUTE ON FUNCTION storage.foldername(text) TO authenticated, service_role;
 
 CREATE POLICY profiles_self_select ON public.profiles
