@@ -76,7 +76,7 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
     client = httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0))
     try:
         upstream = client.send(
-            client.build_request("GET", storage_url, headers=_rest_headers(settings)),
+            client.build_request("GET", storage_url, headers=service_role_headers(settings.supabase_service_role_key or "", prefer=None)),
             stream=True,
         )
         upstream.raise_for_status()
