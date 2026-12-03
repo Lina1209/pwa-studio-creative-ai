@@ -137,10 +137,25 @@ def main():
         f"select state from public.customer_wallet_holds where id='{second_hold_id}'"
     ) == "released"
 
+    # Ensure both initial submit events reached terminal states before the next admission.
+    initial_states = scalar(
+        f"select string_agg(id::text||'='||state,',' order by id) from public.generation_outbox where id in ('{outbox_id}','{second_id}')"
+    )
+    assert scalar(
+        f"select count(*)::text from public.generation_outbox where id in ('{outbox_id}','{second_id}') and state in ('pending','leased')"
+    ) == "0", f"initial submit events were not terminal: {initial_states}"
+
     # Ambiguous provider outcome preserves held credits and creates reconciliation only.
     c = admit("3")
     _, job_id, hold_id, unknown_id = c.split("|")
-    unknown_claim = claim("worker-E").split("|")
+    pending_submit_events = scalar(
+        "select coalesce(string_agg(id::text||'='||state,',' order by created_at,id),'none') "
+        "from public.generation_outbox where event_type='generation.submit' and state='pending'"
+    )
+    assert pending_submit_events == f"{unknown_id}=pending", (
+        f"unexpected pending submit events before reconciliation test: {pending_submit_events}"
+    )
+    unknown_claim = claim("worker-E", event_type="generation.submit").split("|")
     assert unknown_claim[0] == unknown_id, unknown_claim
     transition = scalar(
         "select public.mark_generation_outbox_unknown("
