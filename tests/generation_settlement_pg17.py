@@ -3,7 +3,7 @@
 import os
 import subprocess
 
-OWNER = "00000000-0000-4000-8000-000000000004"
+OWNER = "00000000-0000-4000-8000-000000000002"
 
 def psql(sql, ok=True):
     r = subprocess.run(["psql","-X","-v","ON_ERROR_STOP=1","-At","-c",sql],
