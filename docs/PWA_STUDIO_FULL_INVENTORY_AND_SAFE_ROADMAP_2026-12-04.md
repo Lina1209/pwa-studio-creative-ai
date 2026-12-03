@@ -538,3 +538,24 @@ A fresh Supabase branch listing still returns one branch, `main`, with a preview
 
 The Render environment values and current production/test health responses were not accessible through the available read-only connections in this pass. Therefore the presence and correctness of `OWNER_USER_ID`, production Auth configuration, and test API Auth readiness remain unverified. Never expose environment values in the audit; verify only variable presence and expected identity through the Render dashboard.
 
+
+
+## 14. Controlled two-user isolation test — execution gate (2026-12-04)
+
+The user explicitly approved creating two synthetic test accounts in the existing Supabase preview environment. Before any write, the branch endpoint was revalidated.
+
+- Supabase lists a branch record named `main` with branch ID `eb70903e-0096-4a75-9f15-fa8eab07a410`, `persistent=false`, `with_data=false`, and preview status `ACTIVE_HEALTHY`.
+- The branch listing's `project_ref` and `parent_project_ref` both resolve to the production project ref `kpfhliahuhdwskldilrl`; the linked project listing exposes only the production project. The available Supabase connector does not expose a separate preview project ref, branch-specific API URL, or branch-specific Auth admin operation.
+- Passing the branch UUID to project-level Supabase tools is rejected because those tools require a 20-character lowercase project ref. The only resolvable project ref is production.
+- Consequently, **no synthetic accounts were created and no writes were attempted**. This is a deliberate safety stop: the test target cannot yet be proven separate from production using the available connection.
+- Supabase's current branching documentation states preview branches have their own database, API endpoint, Auth settings and storage, and are isolated. However, the actual branch-specific ref/URL must be read from the dashboard before any test operation is performed.
+
+### Required safe continuation
+
+1. In Supabase dashboard, open the PWA Studio project and use the branch selector to switch from Production to the preview branch.
+2. While the preview branch is selected, open Settings → API (or API Keys) and copy only the branch Project URL / project ref. Do not share secret or service-role keys.
+3. Verify the ref is different from production `kpfhliahuhdwskldilrl`. Confirm the preview is still `ACTIVE_HEALTHY`.
+4. Only then create two clearly labelled synthetic users, sign them in against the preview endpoint, and perform cross-account SELECT/UPDATE denial tests on disposable rows. Never create users or test rows in production.
+5. Remove the synthetic accounts and disposable rows after recording results, if the branch supports safe cleanup.
+
+Status: **APPROVED BY USER, BLOCKED ON VERIFIED PREVIEW PROJECT REF**. No production or preview data was changed in this step.
