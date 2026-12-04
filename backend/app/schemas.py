@@ -106,3 +106,12 @@ class ProfileUpdateRequest(BaseModel):
     bio: str | None = Field(default=None, max_length=500)
     visibility: str | None = Field(default=None, pattern=r"^(public|private)$")
     show_in_directory: bool | None = None
+
+
+class MediaAssetListItem(BaseModel):
+    id: str
+    project_id: str | None = None
+    file_name: str
+    file_type: str
+    metadata: dict = Field(default_factory=dict)
+    created_at: str
