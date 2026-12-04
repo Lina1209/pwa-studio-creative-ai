@@ -12,6 +12,7 @@ on:
     branches:
       - main
       - "feat/private-media-library-ui-mainline-2026-12-04"
+      - "feature/private-media-library-ui-safe-2026-12-04"
 
 permissions:
   contents: read
