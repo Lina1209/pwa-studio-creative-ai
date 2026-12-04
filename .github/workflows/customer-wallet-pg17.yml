@@ -32,7 +32,7 @@ permissions:
   contents: read
 jobs:
   wallet-contract:
-    if: ${{ hashFiles('tests/customer_wallet_pg17_fixture.sql', 'supabase/proposed/20261203_customer_wallet_ledger.sql', 'supabase/proposed/20261203_atomic_generation_admission.sql', 'supabase/proposed/20261203_generation_outbox_worker.sql', 'supabase/proposed/20261203_generation_reconciliation.sql', 'supabase/proposed/20261203_encrypted_generation_payload_persistence.sql') != '' }}
+    if: ${{ hashFiles('tests/customer_wallet_pg17_fixture.sql') != '' && hashFiles('tests/customer_wallet_pg17_lifecycle.py') != '' && hashFiles('tests/atomic_generation_admission_pg17.py') != '' && hashFiles('tests/generation_outbox_worker_pg17.py') != '' && hashFiles('tests/generation_reconciliation_pg17.py') != '' && hashFiles('tests/encrypted_generation_payload_pg17.py') != '' && hashFiles('supabase/proposed/20261203_customer_wallet_ledger.sql') != '' && hashFiles('supabase/proposed/20261203_atomic_generation_admission.sql') != '' && hashFiles('supabase/proposed/20261203_generation_outbox_worker.sql') != '' && hashFiles('supabase/proposed/20261203_generation_reconciliation.sql') != '' && hashFiles('supabase/proposed/20261203_encrypted_generation_payload_persistence.sql') != '' }}
     runs-on: ubuntu-latest
     services:
       postgres:
