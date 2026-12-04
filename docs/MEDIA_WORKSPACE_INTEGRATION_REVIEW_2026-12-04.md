@@ -97,3 +97,13 @@ No production SQL was run. No Supabase project was changed. No Storage objects w
 - Users can attach/detach originals with roles `input`, `reference`, `soundtrack`, or `cover`. The backend owner-scoped link API prevents cross-account references; unlink removes only the link, never the asset.
 - This is a media handoff foundation only. No timeline, trim, transitions, rendering, or export behavior is claimed; those remain separate editor implementation work.
 - The picker uses safe text rendering for filenames and does not expose Storage paths or signed URLs.
+
+
+## Video Studio and Voice & Music media-library integration
+
+- The **Создать видео** workspace now has an authenticated picker using the `video_studio` workspace key. It can link existing originals as input, reference, cover, soundtrack, or output.
+- The combined **Голос и музыка** workspace now has a picker with an explicit workspace selector: `audio_studio` for voice/recording work and `music_studio` for music. This preserves the current single-view UI while keeping their link namespaces distinct.
+- Both panels use one shared frontend picker helper, load all active owner assets and workspace links in pages of 100, render user filenames through `textContent`, and call only the authenticated media-link API. Unlinking removes the relation only; it never deletes the original.
+- These integrations store workspace references only. They do not send file bytes to a video, TTS, voice-cloning, or music provider; they do not imply generation, playback, editing, or export is connected.
+- The dedicated `image_studio` UI does not yet exist in navigation, so no artificial screen or image-generation pipeline was added. It remains a reserved workspace key for when a real image workflow is implemented.
+- Static syntax/CI checks are still required after these commits. No browser end-to-end test, live Supabase migration, grant change, merge, or deployment is claimed.
