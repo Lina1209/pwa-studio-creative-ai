@@ -1350,7 +1350,7 @@ const movieHistoryStyle = document.createElement("style");
         remove.disabled = true;
         try {
           if (authSession?.access_token && isUuid(project.id)) {
-            const links = await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id=" + encodeURIComponent(project.id));
+            const links = await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id=" + encodeURIComponent(project.id) + "&include_archived=true");
             const characterLinks = links.filter(link => String(link.metadata?.note || "") === "character:" + character.id);
             for (const link of characterLinks) {
               await apiRequest("/api/media/links/" + encodeURIComponent(link.id), {method:"DELETE"});
@@ -1467,7 +1467,7 @@ const movieHistoryStyle = document.createElement("style");
         remove.disabled=true;
         try{
           if(authSession?.access_token&&isUuid(project.id)&&scene.id){
-            const links=await storyboardLoadPages("/api/media/links?workspace_key=script_scenes&project_id="+encodeURIComponent(project.id));
+            const links=await storyboardLoadPages("/api/media/links?workspace_key=script_scenes&project_id="+encodeURIComponent(project.id)+"&include_archived=true");
             const sceneLinks=links.filter(link=>String(link.metadata?.note||"")==="scene:"+scene.id);
             for(const link of sceneLinks){
               await apiRequest("/api/media/links/"+encodeURIComponent(link.id),{method:"DELETE"});
