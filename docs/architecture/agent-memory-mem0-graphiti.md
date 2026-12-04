@@ -120,3 +120,61 @@ Mem0 stores concise assistant-specific user preferences, decisions, and working 
 - Production assets have owner/project validation, stable IDs, provenance, and version lineage; binary files remain in private storage.
 - Deletion/correction, tombstones, backup/restore, and audit trails are tested.
 - Measured incremental cost and latency fit the approved budget.
+
+
+## Voice and audio studio: shared voice library, personal recording, project-wide reuse
+
+The audio workspace must become a complete voice studio, not just a speech-generation form. This is a first-class part of the production/media graph described above.
+
+### User-facing capabilities
+
+1. **Selectable voice library**
+   - A searchable/filterable catalog of available provider voices with preview samples.
+   - Display language/locale, voice name, provider, voice/model ID, supported styles/emotions, usage limits, and whether the voice is free, trial, or paid when verified from provider data.
+   - Preserve the previously researched Russian options as catalog candidates: **Evgeniya (Евгения)**, **Zara**, **Svetlana**, and available Russian male voices. Evgeniya — “Confident & Persuasive” was the previously selected test candidate. These are not to be hard-coded as guaranteed-live voices: availability, exact IDs, languages, price and rights must be revalidated against the connected provider account/API.
+   - Keep the full provider voice metadata in a backend-managed catalog with sync timestamp and availability status; frontend receives only safe display fields.
+   - Allow comparison/listening to short samples before selection; do not expose provider credentials or private voice IDs beyond what the API requires.
+
+2. **Record your own voice**
+   - Record directly in the browser/mobile app, upload an existing recording, replay, trim, and retake before submission.
+   - Explain recording quality requirements and provide a consent/rights confirmation before any voice cloning or model training.
+   - Store original recordings privately; record owner, consent version/time, intended use, retention/deletion choice, and provider/model processing provenance.
+   - Separate ordinary audio recording from voice-cloning enrollment. Recording a voice must not silently create a clone or make it available to other users.
+   - Require explicit confirmation that the speaker owns the voice or has documented permission. Add abuse prevention and a process to revoke/delete a clone and its derived assets where the provider supports it.
+   - Never imitate a third party, public figure, or another user's voice without valid authorization. Apply safeguards against fraud, impersonation, and deceptive synthetic speech.
+
+3. **Generate voice/audio**
+   - Text-to-speech from typed or pasted text, with voice selection, language, speaking style, pace, stability/expressiveness controls where supported, and preview before final generation.
+   - Generate dialogue/voice lines for scripts and scenes, not only standalone narration.
+   - Support subtitles/transcript and timestamps when provider capabilities allow.
+   - Keep music generation and speech generation as distinct tools, while allowing their resulting tracks to be mixed in the editor.
+
+4. **Use voices across every video project**
+   - A user can select a voice for a project, then reuse it in all scenes/voice lines in that project.
+   - Scene-level overrides are allowed without changing the project's default voice.
+   - Characters may have a voice profile (provider voice or authorized user-owned clone), with continuity across scenes and later projects when the owner chooses to reuse it.
+   - Project handoff to video generation/editor carries voice profile IDs, script segments, language, pronunciation notes, and generated audio asset references—not raw provider secrets or temporary URLs.
+   - Generated voice tracks become normal private media assets with project/scene links, version lineage, duration, codec, transcript metadata, provider/model provenance, and cost/usage records.
+   - The video timeline/editor should support placing, replacing, trimming, aligning, muting, and mixing voice tracks with music and scene audio.
+
+### Graph and relational records
+
+Graph useful relationships such as:
+- Voice catalog entry ↔ provider, model, locale, capabilities, availability snapshot, and pricing snapshot.
+- User voice recording ↔ owner, consent record, source asset, enrollment job, authorized clone, and deletion/revocation events.
+- Voice profile ↔ character, project, scene, script segment, speaker assignment, and generated speech assets.
+- Speech generation job ↔ text/script segment, selected voice, settings, provider/model, quote, actual usage/cost, output asset, retries, and status.
+- Audio asset ↔ project, scene, character/speaker, parent/version, mix/export, and subtitle/transcript asset.
+
+The relational database and private object storage remain authoritative for ownership, consent, job state, billing and media bytes. Graphiti is used for discoverability, continuity, provenance and relationships; it must not grant access by itself.
+
+### API and release gates
+
+- Use a provider-neutral voice catalog and speech-generation interface; provider adapters must report verified capability/availability rather than assuming all voices support cloning, multilingual speech, emotion controls, or streaming.
+- Add authenticated routes for catalog/list/preview, recording upload, consent/enrollment status, speech quote/start/status, and project/scene voice assignment. Keep provider calls server-side.
+- Use durable jobs, idempotency, atomic quote reservation, bounded retries and provider-cost reconciliation before paid speech generation is enabled.
+- Enforce owner/project authorization on every recording, clone, voice profile, generated track, preview and download.
+- Make voice-clone enrollment and any charge a separate explicit user-confirmed action. Provide clear deletion/revocation controls and audit events.
+- Do not make voice clones public or reusable by another account by default.
+- Test mobile microphone permissions, recording interruption, low bandwidth, upload retry, file validation, consent enforcement, cross-account denial, provider failure, job recovery, and end-to-end video-project handoff.
+- Keep all new voice features behind disabled-by-default flags until provider and storage staging tests pass.
