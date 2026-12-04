@@ -77,7 +77,7 @@ class MediaLibraryReadTests(unittest.TestCase):
             media.list_media_assets(self.settings, OWNER, project_id=PROJECT)
 
         self.assertEqual(error.exception.status_code, 404)
-        self.assertEqual(request.call_args.kwargs["url"], "https://example.supabase.co/rest/v1/projects")
+        self.assertEqual(request.call_args.args[1], "https://example.supabase.co/rest/v1/projects")
         self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
 
     def test_invalid_asset_id_is_rejected_before_database_request(self):
