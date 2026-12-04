@@ -54,7 +54,7 @@ The link table must enforce same-owner asset and project references in the datab
 
 ## Current implementation boundary
 
-Implemented in the companion PR (draft): authenticated owner-scoped list/detail API; signed upload preparation; server-side byte-length, magic-signature and SHA-256 verification; legacy `media_assets` registration; ordinary retry idempotency by owner + storage path; and owner-scoped five-minute signed download URLs. New uploads record `bucket_id` in private metadata. The download endpoint refuses legacy rows without an explicit recognized bucket rather than guessing their Storage bucket.
+Implemented in the companion PR (draft): authenticated owner-scoped list/detail API; read-only exact-duplicate discovery by verified SHA-256; signed upload preparation; server-side byte-length, magic-signature and SHA-256 verification; legacy `media_assets` registration; ordinary retry idempotency by owner + storage path; and owner-scoped five-minute signed download URLs. New uploads record `bucket_id` in private metadata. The download endpoint refuses legacy rows without an explicit recognized bucket rather than guessing their Storage bucket.
 
 Proposed only: additive canonical columns, checks, indexes and same-owner project/parent trigger in `supabase/proposed/20261204_media_library_canonical_assets.sql`; the reusable link table; and service-role grants. No production SQL has been run.
 
