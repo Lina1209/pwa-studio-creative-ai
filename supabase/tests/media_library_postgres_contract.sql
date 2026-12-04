@@ -68,7 +68,7 @@ where id = '10000000-0000-4000-8000-000000000111';
 
 -- RLS must expose only the authenticated owner's assets and links.
 set role authenticated;
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
 do $$
 declare v_count integer;
 begin
@@ -82,7 +82,7 @@ reset role;
 
 -- Optimistic save: first insert succeeds, stale timestamp conflicts, matching timestamp saves.
 set role authenticated;
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
 do $$
 declare v_first jsonb; v_stamp timestamptz; v_stale jsonb; v_saved jsonb;
 begin
