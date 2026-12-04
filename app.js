@@ -11,6 +11,7 @@
     : null;
   let authSession = null;
   let authContextVersion = 0;
+  let resetMediaLibraryForAuthChange = () => {};
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
@@ -51,6 +52,7 @@
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
       authContextVersion += 1;
+      resetMediaLibraryForAuthChange();
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -269,6 +271,13 @@ const movieHistoryStyle = document.createElement("style");
   // Private media library UI. All file metadata is rendered with textContent; storage paths stay server-side.
   const mediaLibraryState = { items: [], offset: 0, limit: 30, loading: false, archivedOnly: false };
   const mediaGrid = $("#mediaLibraryGrid");
+  resetMediaLibraryForAuthChange = () => {
+    mediaLibraryState.items = [];
+    mediaLibraryState.offset = 0;
+    mediaLibraryState.loading = false;
+    if (mediaGrid) mediaGrid.replaceChildren();
+    mediaSetStatus("Аккаунт изменился. Загружаем медиатеку отдельно для нового пользователя…");
+  };
   const mediaStatus = $("#mediaLibraryStatus");
   const mediaUploadInput = $("#mediaUploadInput");
   const mediaTypeFor = item => {
@@ -360,6 +369,10 @@ const movieHistoryStyle = document.createElement("style");
   };
   const loadMediaLibrary = async (reset = true) => {
     if (!mediaGrid) return;
+    const requestVersion = authContextVersion;
+    const requestUserId = authSession?.user?.id || null;
+    const isCurrentRequest = () => requestVersion === authContextVersion
+      && requestUserId === (authSession?.user?.id || null);
     if (!authSession?.access_token) {
       mediaLibraryState.items = []; mediaGrid.replaceChildren();
       mediaSetStatus("Войдите в аккаунт, чтобы открыть личную медиатеку.");
@@ -374,14 +387,18 @@ const movieHistoryStyle = document.createElement("style");
     mediaSetStatus("Загружаем ваши материалы…");
     try {
       const rows = await apiRequest("/api/media/assets?limit=" + mediaLibraryState.limit + "&offset=" + mediaLibraryState.offset + "&archived_only=" + String(mediaLibraryState.archivedOnly));
+      if (!isCurrentRequest()) return;
       mediaLibraryState.items = reset ? rows : mediaLibraryState.items.concat(rows);
       mediaLibraryState.offset += rows.length;
       mediaRender();
       mediaSetStatus(mediaLibraryState.items.length ? (mediaLibraryState.archivedOnly ? "В архиве: " : "Активных материалов: ") + mediaLibraryState.items.length + "." : (mediaLibraryState.archivedOnly ? "Архив пуст." : "Медиатека пока пуста. Загрузите первый материал."));
     } catch (error) {
+      if (!isCurrentRequest()) return;
       mediaSetStatus(error.message || "Не удалось загрузить медиатеку. Проверьте вход и доступ backend к таблицам.", true);
       if (mediaUploadInput) mediaUploadInput.disabled = true;
-    } finally { mediaLibraryState.loading = false; }
+    } finally {
+      if (isCurrentRequest()) mediaLibraryState.loading = false;
+    }
   };
   $("#mediaSearch")?.addEventListener("input", mediaRender);
   $("#mediaTypeFilter")?.addEventListener("change", mediaRender);
@@ -411,18 +428,25 @@ const movieHistoryStyle = document.createElement("style");
     const button = document.querySelector(".media-upload-button");
     if (button) { button.textContent = "Загружаем…"; button.setAttribute("aria-disabled", "true"); }
     mediaUploadInput.disabled = true;
+    const uploadVersion = authContextVersion;
+    const uploadUserId = authSession?.user?.id || null;
+    const uploadContextIsCurrent = () => uploadVersion === authContextVersion
+      && uploadUserId === (authSession?.user?.id || null);
     try {
       mediaSetStatus("Подготавливаем безопасную загрузку…");
       const payload = { file_name: file.name, mime_type: file.type, file_size_bytes: file.size };
       const prepared = await apiRequest("/api/media/uploads/prepare", { method: "POST", body: JSON.stringify(payload) });
+      if (!uploadContextIsCurrent()) return;
       const uploaded = await fetch(prepared.upload_url, { method: "PUT", headers: { "Content-Type": prepared.mime_type, "x-upsert": "false" }, body: file });
       if (!uploaded.ok) throw new Error("Хранилище не приняло файл (HTTP " + uploaded.status + ").");
+      if (!uploadContextIsCurrent()) return;
       mediaSetStatus("Проверяем содержимое файла и регистрируем его в медиатеке…");
       await completeMediaUploadWithRetry({ ...payload, asset_id: prepared.asset_id });
+      if (!uploadContextIsCurrent()) return;
       mediaSetStatus("Файл загружен и проверен. Обновляем медиатеку…");
       await loadMediaLibrary(true);
     } catch (error) {
-      mediaSetStatus(error.message || "Не удалось загрузить файл. Сам объект автоматически не удаляется.", true);
+      if (uploadContextIsCurrent()) mediaSetStatus(error.message || "Не удалось загрузить файл. Сам объект автоматически не удаляется.", true);
     } finally {
       mediaUploadInput.value = ""; mediaUploadInput.disabled = !authSession?.access_token;
       if (button) { button.textContent = "＋ Загрузить файл"; button.removeAttribute("aria-disabled"); }
