@@ -25,9 +25,15 @@ $$;
 
 This corrects a definite parse error. It is not a claim that the migration has passed execution.
 
+## Additional hardening completed in this branch
+
+The canonical-assets proposal now performs a preflight check before altering the legacy table. It aborts with an explicit message unless the required legacy columns exist with expected types: UUID `id`, `owner_id`, `project_id`; text `storage_path`; JSONB `metadata`; and timestamptz `created_at`. It also verifies `public.projects.owner_id` is UUID. Constraint-existence checks are now scoped to the `public.media_assets` relation, avoiding false matches from an unrelated table with the same constraint name.
+
+This is defensive source hardening only; it has not been executed against PostgreSQL.
+
 ## Findings that block integration execution
 
-1. **Legacy table contract is not yet proven.** The canonical-assets proposal assumes `public.media_assets` already has `id`, `owner_id`, `storage_path`, `project_id`, `created_at`, and JSONB `metadata`. The repository migrations inspected here do not establish that complete legacy table definition. Verify against a clean, explicit test fixture and a read-only schema export before running the proposal anywhere.
+1. **Legacy table contract is not yet proven.** The canonical-assets proposal now checks for `id`, `owner_id`, `storage_path`, `project_id`, `created_at`, and JSONB `metadata` before changing anything. The repository migrations inspected here do not establish that complete legacy table definition. A clean, explicit test fixture and a read-only schema export are still required before running the proposal anywhere.
 2. **Existing access controls are a prerequisite.** The canonical-assets proposal adds columns, indexes and a trigger but does not enable RLS or define policies/grants for `media_assets`. It must not be treated as a complete security migration. The isolated fixture must include and test the intended owner-only policies and Data API grants.
 3. **Constraint idempotence should be hardened.** The canonical migration checks `pg_constraint.conname` without also matching the target relation/schema. Use a relation-scoped check (for example, `conrelid = 'public.media_assets'::regclass`) so an unrelated constraint with the same name cannot cause a false skip.
 4. **Owner/hash metadata index assumes JSONB.** The expression index on `metadata ->> 'sha256'` and predicate `metadata ? 'sha256'` will fail if the legacy metadata column is absent or not JSONB. This must be validated by the fixture.
