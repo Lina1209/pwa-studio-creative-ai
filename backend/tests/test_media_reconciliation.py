@@ -46,9 +46,10 @@ class MediaReconciliationTests(unittest.TestCase):
         self.assertTrue(result["scan_complete"])
         self.assertEqual(result["storage_objects_scanned"], 2)
         self.assertEqual(result["database_assets_scanned"], 2)
-        self.assertEqual(result["orphaned_storage_objects"], [
-            {"object_id": "orphan"}
-        ])
+        self.assertEqual(len(result["orphaned_storage_objects"]), 1)
+        opaque_id = result["orphaned_storage_objects"][0]["object_id"]
+        self.assertEqual(len(opaque_id), 20)
+        self.assertTrue(all(char in "0123456789abcdef" for char in opaque_id))
         self.assertEqual(result["assets_missing_storage_objects"], [
             {
                 "asset_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
