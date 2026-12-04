@@ -1,0 +1,58 @@
+name: Media library PostgreSQL contract (isolated)
+
+on:
+  pull_request:
+    paths:
+      - "supabase/proposed/20261204_media_library_canonical_assets.sql"
+      - "supabase/proposed/20261204_media_asset_links.sql"
+      - "supabase/proposed/20261204_movie_project_optimistic_concurrency.sql"
+      - "supabase/tests/**"
+      - ".github/workflows/media-library-postgres-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_test_only
+          POSTGRES_DB: media_library_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d media_library_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: local_test_only
+      PGDATABASE: media_library_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Create synthetic legacy schema fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/media_library_legacy_contract.sql
+      - name: Apply proposed SQL to disposable PostgreSQL
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_library_canonical_assets.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_asset_links.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_movie_project_optimistic_concurrency.sql
+      - name: Verify idempotent rerun
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_library_canonical_assets.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_asset_links.sql
+      - name: Run ownership and concurrency assertions
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/media_library_postgres_contract.sql
