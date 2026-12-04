@@ -13,7 +13,7 @@ class PrivateMediaFrontendContractTests(unittest.TestCase):
     def test_library_surface_has_authenticated_media_controls(self):
         for element_id in (
             "view-library", "mediaLibraryStatus", "mediaUploadInput",
-            "mediaRefresh", "mediaSearchInput", "mediaProjectFilter",
+            "mediaRefresh", "mediaSearchInput",
             "mediaSortSelect", "mediaLibraryGrid", "mediaLoadMore",
         ):
             with self.subTest(element_id=element_id):
@@ -21,6 +21,9 @@ class PrivateMediaFrontendContractTests(unittest.TestCase):
 
     def test_browser_uses_backend_proxy_not_direct_storage_urls(self):
         self.assertIn('"/api/media/upload"', self.js)
+        self.assertNotIn("project_id=", self.js)
+        self.assertNotIn("mediaProjectSelect", self.html)
+        self.assertNotIn("mediaProjectFilter", self.html)
         self.assertIn('"/api/media?limit="', self.js)
         self.assertIn('"/api/media/" + encodeURIComponent(item.id) + "/download"', self.js)
         self.assertNotIn("/storage/v1/object/", self.js)
