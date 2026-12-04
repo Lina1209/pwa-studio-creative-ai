@@ -296,10 +296,12 @@ def media_assets(
     project_id: str | None = None,
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    archived_only: bool = Query(default=False),
     user: StudioUser = Depends(get_current_user),
 ):
     return list_media_assets(
-        settings, user.user_id, project_id=project_id, limit=limit, offset=offset
+        settings, user.user_id, project_id=project_id, limit=limit, offset=offset,
+        archived_only=archived_only,
     )
 
 
