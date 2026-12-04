@@ -89,3 +89,11 @@ No production SQL was run. No Supabase project was changed. No Storage objects w
 - Selected filenames and MIME/type labels are included as text context in the prompt request. The underlying file bytes are not uploaded to the AI prompt endpoint and are not visually/audio interpreted by this integration; the UI states this limitation.
 - Links are owner-scoped by the authenticated backend and duplicate equivalent links are returned idempotently. Guests cannot access the cloud picker; their local drafts remain unchanged.
 - Browser rendering uses DOM text nodes/textContent for user-controlled filenames.
+
+
+## Video Editor media handoff
+
+- The editor placeholder now has an authenticated media picker that loads all active owner assets and existing `editor` workspace links in pages of 100.
+- Users can attach/detach originals with roles `input`, `reference`, `soundtrack`, or `cover`. The backend owner-scoped link API prevents cross-account references; unlink removes only the link, never the asset.
+- This is a media handoff foundation only. No timeline, trim, transitions, rendering, or export behavior is claimed; those remain separate editor implementation work.
+- The picker uses safe text rendering for filenames and does not expose Storage paths or signed URLs.
