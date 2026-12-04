@@ -1345,12 +1345,25 @@ const movieHistoryStyle = document.createElement("style");
       heading.textContent = character.name || "Новый персонаж";
       const remove = document.createElement("button");
       remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "Удалить";
-      remove.addEventListener("click", () => {
-        if (!window.confirm("Удалить карточку персонажа? Сцены сохранятся, но связь с этим персонажем будет снята.")) return;
-        project.charactersData.splice(index, 1);
-        const remaining = new Set(project.charactersData.map(item => item.id));
-        (project.scenes || []).forEach(scene => { scene.character_ids = (Array.isArray(scene.character_ids) ? scene.character_ids : []).filter(id => remaining.has(id)); });
-        storyboardSave(project); renderStoryboard();
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("Удалить карточку персонажа и снять её связи с референсными изображениями? Сами изображения останутся в Медиатеке. Сцены сохранятся.")) return;
+        remove.disabled = true;
+        try {
+          if (authSession?.access_token && isUuid(project.id)) {
+            const links = await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id=" + encodeURIComponent(project.id));
+            const characterLinks = links.filter(link => String(link.metadata?.note || "") === "character:" + character.id);
+            for (const link of characterLinks) {
+              await apiRequest("/api/media/links/" + encodeURIComponent(link.id), {method:"DELETE"});
+            }
+          }
+          project.charactersData.splice(index, 1);
+          const remaining = new Set(project.charactersData.map(item => item.id));
+          (project.scenes || []).forEach(scene => { scene.character_ids = (Array.isArray(scene.character_ids) ? scene.character_ids : []).filter(id => remaining.has(id)); });
+          storyboardSave(project); renderStoryboard();
+        } catch (error) {
+          remove.disabled = false;
+          storyboardStatus.textContent = error.message || "Не удалось снять связи персонажа. Карточка оставлена без изменений.";
+        }
       });
       const top = document.createElement("div"); top.className = "storyboard-character-head"; top.append(heading, remove); card.append(top);
       const fields = [
@@ -1381,12 +1394,17 @@ const movieHistoryStyle = document.createElement("style");
         referenceButton.disabled=true;referenceStatus.textContent="Загружаем изображения из Медиатеки…";
         try{
           const [assets,links]=await Promise.all([
-            storyboardAssets?Promise.resolve(storyboardAssets):storyboardLoadPages("/api/media/assets?archived_only=false"),
+            storyboardLoadPages("/api/media/assets?archived_only=false"),
             storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id))
           ]);
           storyboardAssets=assets;
           const refs=links.filter(link=>String(link.metadata?.note||"")==="character:"+character.id&&link.relation_type==="reference");
-          character.reference_asset_ids=refs.map(link=>link.asset_id);
+          const currentReferenceIds=Array.isArray(character.reference_asset_ids)?character.reference_asset_ids:[];
+          const latestReferenceIds=refs.map(link=>link.asset_id);
+          if(currentReferenceIds.length!==latestReferenceIds.length||currentReferenceIds.some((id,i)=>id!==latestReferenceIds[i])){
+            character.reference_asset_ids=latestReferenceIds;
+            storyboardSave(project);
+          }
           referencePanel.replaceChildren();
           const images=assets.filter(asset=>String(asset.mime_type||asset.file_type||"").toLowerCase().startsWith("image/"));
           if(!images.length){referencePanel.textContent="В Медиатеке пока нет изображений. Сначала загрузите портрет или референс героя.";referenceStatus.textContent="Изображений для выбора нет.";return;}
