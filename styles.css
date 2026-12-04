@@ -365,3 +365,8 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 .storyboard-character-option{display:flex;align-items:center;gap:6px;font-size:12px}
 .storyboard-character-option input{width:auto}
 @media(max-width:560px){.storyboard-character-library{padding:11px}.storyboard-character-library-head{align-items:flex-start}}
+
+.storyboard-character-references{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.storyboard-character-reference-list{display:grid;gap:6px;max-height:220px;overflow:auto}
+.storyboard-character-reference-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+.storyboard-character-reference-row input{width:auto;flex:0 0 auto}
