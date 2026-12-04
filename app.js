@@ -1385,7 +1385,7 @@ const movieHistoryStyle = document.createElement("style");
     const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Выберите проект…";storyboardSelect.append(placeholder);
     projects.forEach(project=>{const option=document.createElement("option");option.value=project.id;option.textContent=project.name||"Без названия";storyboardSelect.append(option);});
     storyboardSelect.value=projects.some(project=>project.id===selected)?selected:(projects[0]?.id||"");
-    const project=storyboardCurrent();storyboardList.replaceChildren();$("#addStoryboardScene").disabled=!project;
+    const project=storyboardCurrent();storyboardList.replaceChildren();$("#addStoryboardScene").disabled=!project;$("#addStoryboardCharacter").disabled=!project;
     if(!project){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Пока нет проектов. Нажмите «Новый проект», чтобы начать раскадровку.";storyboardList.append(empty);return;}
     if(!Array.isArray(project.scenes))project.scenes=[];
     if(!Array.isArray(project.charactersData))project.charactersData=[];
