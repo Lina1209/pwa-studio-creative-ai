@@ -33,6 +33,8 @@ jobs:
         run: python -m unittest discover -s backend/tests -v
       - name: Проверить синтаксис JavaScript
         run: node --check app.js
+      - name: Проверить резервное копирование гостевых проектов
+        run: node --test tests/guest_project_backup.test.cjs
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
       - name: Проверить наличие элементов Кати
