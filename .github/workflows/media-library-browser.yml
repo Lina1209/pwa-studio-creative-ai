@@ -1,0 +1,41 @@
+name: Media library browser UI (isolated Playwright)
+
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "app.js"
+      - "audio-lab.js"
+      - "styles.css"
+      - "supabase-config.js"
+      - "tests/media-library-browser/**"
+      - ".github/workflows/media-library-browser.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Playwright
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run isolated browser tests
+        run: npx playwright test --config=tests/media-library-browser/playwright.config.cjs
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-library-playwright-report
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
