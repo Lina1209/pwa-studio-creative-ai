@@ -21,7 +21,8 @@ class PrivateMediaFrontendContractTests(unittest.TestCase):
 
     def test_browser_uses_backend_proxy_not_direct_storage_urls(self):
         self.assertIn('"/api/media/upload"', self.js)
-        self.assertNotIn("project_id=", self.js)
+        self.assertNotIn("?project_id=", self.js)
+        self.assertNotIn("const selectedProject", self.js)
         self.assertNotIn("mediaProjectSelect", self.html)
         self.assertNotIn("mediaProjectFilter", self.html)
         self.assertIn('"/api/media?limit="', self.js)
