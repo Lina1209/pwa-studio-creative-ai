@@ -80,3 +80,12 @@ No production SQL was run. No Supabase project was changed. No Storage objects w
 - The API identifies an equivalent link by owner, asset, project (including NULL), workspace, and relation. Repeated requests return the existing safe link representation.
 - The SQL proposal adds separate partial unique indexes for non-NULL and NULL project IDs. A preflight duplicate check aborts the migration rather than silently deleting or merging rows.
 - Service-level preflight reduces redundant writes; the unique indexes are required to close concurrent-request races. Until the proposal is applied and tested, live database race protection is not claimed.
+
+
+## Prompt Studio media-library integration
+
+- Prompt Studio now loads all active owner media and existing `prompt_studio` links in pages of 100.
+- Users can attach/detach existing media assets as `reference` links. Unlinking removes only the workspace link; the original asset remains in the private library.
+- Selected filenames and MIME/type labels are included as text context in the prompt request. The underlying file bytes are not uploaded to the AI prompt endpoint and are not visually/audio interpreted by this integration; the UI states this limitation.
+- Links are owner-scoped by the authenticated backend and duplicate equivalent links are returned idempotently. Guests cannot access the cloud picker; their local drafts remain unchanged.
+- Browser rendering uses DOM text nodes/textContent for user-controlled filenames.
