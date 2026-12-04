@@ -15,11 +15,14 @@ A browser-side timestamp comparison cannot prevent a stale device from overwriti
 5. A matching token updates the row and returns `status=saved` with a new server timestamp.
 6. A missing/mismatched token returns `status=conflict`; no update is made.
 7. The browser preserves the local draft, marks it conflicted, and excludes it from automatic cloud writes. The normal cloud merge also preserves conflicted local drafts.
+8. Legacy local projects acquire their server version token during the initial cloud read. Pending writes wait until that read completes, preventing false conflicts during upgrade.
 8. The user can explicitly download a JSON backup and load the current cloud version. The local conflict backup is downloaded before replacement.
 
 The function ignores any owner ID in the client payload and derives ownership only from `auth.uid()`. It uses a fixed search path, is SECURITY DEFINER, and execution is granted only to authenticated users. Foreign-owner ID collisions return a generic conflict without exposing the row.
 
 ## Manual verification after approved staging migration
+
+Before the two-device tests, verify an existing account with pre-existing local projects: initial cloud read must attach the cloud token to a newer local draft without replacing its content, and a queued save must wait until this bootstrap finishes.
 
 Use two authenticated browser sessions for the same owner and one movie project.
 
