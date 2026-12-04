@@ -1275,8 +1275,8 @@ const movieHistoryStyle = document.createElement("style");
           const filtered=assets.filter(asset=>String(asset.file_name||"").toLocaleLowerCase().includes(query));
           if(!filtered.length){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Материалы не найдены.";list.append(empty);return;}
           filtered.forEach(asset=>{
-            const existing=links.find(link=>link.asset_id===asset.id&&link.relation_type===relation.value);
-            const anyExisting=links.filter(link=>link.asset_id===asset.id);
+            const existing=links.find(link=>link.asset_id===asset.id&&!link.project_id&&link.relation_type===relation.value);
+            const anyExisting=links.filter(link=>link.asset_id===asset.id&&!link.project_id);
             const row=document.createElement("label");row.className="prompt-media-row";
             const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=!!existing;
             const info=document.createElement("span");info.className="prompt-media-info";
