@@ -1911,8 +1911,12 @@ const movieHistoryStyle = document.createElement("style");
           }
           await openMovieAssetPicker(projectId);
         } catch (error) {
-          status.textContent = error.message || "Не удалось добавить некоторые материалы. Проверьте список связей перед повтором.";
-          add.disabled = false;
+          const message = error.message || "Не удалось добавить некоторые материалы.";
+          // A network failure may happen after the server committed a link. Reload
+          // the server state before allowing another attempt, avoiding duplicate links.
+          await openMovieAssetPicker(projectId);
+          const refreshedStatus = panel.querySelector('[role="status"]');
+          if (refreshedStatus) refreshedStatus.textContent = message + " Список обновлён — проверьте, что уже добавлено.";
         }
       });
       renderAssets();
