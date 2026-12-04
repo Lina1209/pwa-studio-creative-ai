@@ -115,3 +115,20 @@ class MediaAssetListItem(BaseModel):
     file_type: str | None = None
     metadata: dict = Field(default_factory=dict)
     created_at: str
+
+
+class MediaUploadPrepareRequest(BaseModel):
+    file_name: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=3, max_length=100)
+    file_size_bytes: int = Field(gt=0, le=100 * 1024 * 1024)
+    project_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+
+class MediaUploadPrepareResponse(BaseModel):
+    asset_id: str
+    file_name: str
+    mime_type: str
+    max_bytes: int
+    upload_url: str
+    expires_in: int
+    project_id: str | None = None
