@@ -1,6 +1,5 @@
 import logging
 from pathlib import PurePosixPath
-from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
