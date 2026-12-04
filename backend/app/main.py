@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, MediaAssetListItem, MediaUploadPrepareRequest, MediaUploadPrepareResponse, MediaUploadCompleteRequest, MediaUploadCompleteResponse, MediaAssetDownloadResponse, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, MediaAssetListItem, MediaUploadPrepareRequest, MediaUploadPrepareResponse, MediaUploadCompleteRequest, MediaUploadCompleteResponse, MediaAssetDownloadResponse, MediaAssetLinkCreateRequest, MediaAssetLinkResponse, MediaAssetLinkDeleteResponse, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -17,6 +17,7 @@ from app.services.profile_service import get_own_profile, update_own_profile, se
 from app.services.media_library_service import list_media_assets, get_media_asset, list_exact_duplicate_assets
 from app.services.media_upload_service import prepare_media_upload, complete_media_upload
 from app.services.media_download_service import create_media_download_url
+from app.services.media_link_service import create_media_asset_link, list_media_asset_links, delete_media_asset_link
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -254,6 +255,40 @@ def complete_media_upload_route(
         file_size_bytes=payload.file_size_bytes,
         project_id=payload.project_id,
     )
+
+
+
+@app.post(f"{settings.api_prefix}/media/links", response_model=MediaAssetLinkResponse, status_code=201)
+def create_media_link_route(
+    payload: MediaAssetLinkCreateRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    return create_media_asset_link(
+        settings, user.user_id,
+        asset_id=payload.asset_id,
+        project_id=payload.project_id,
+        workspace_key=payload.workspace_key,
+        relation_type=payload.relation_type,
+        display_order=payload.display_order,
+        metadata=payload.metadata,
+    )
+
+
+@app.get(f"{settings.api_prefix}/media/links", response_model=list[MediaAssetLinkResponse])
+def list_media_links_route(
+    workspace_key: str | None = None,
+    project_id: str | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    user: StudioUser = Depends(get_current_user),
+):
+    return list_media_asset_links(
+        settings, user.user_id, workspace_key=workspace_key, project_id=project_id, limit=limit
+    )
+
+
+@app.delete(f"{settings.api_prefix}/media/links/{{link_id}}", response_model=MediaAssetLinkDeleteResponse)
+def delete_media_link_route(link_id: str, user: StudioUser = Depends(get_current_user)):
+    return delete_media_asset_link(settings, user.user_id, link_id)
 
 
 @app.get(f"{settings.api_prefix}/media/assets", response_model=list[MediaAssetListItem])
