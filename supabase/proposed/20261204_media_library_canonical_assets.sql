@@ -13,7 +13,7 @@ begin;
 
 -- Fail early with an actionable message if the live legacy contract is not present.
 -- This is a guard only: it does not create or alter any legacy table.
-do $
+do $$
 declare
   v_table regclass := to_regclass('public.media_assets');
   v_column record;
