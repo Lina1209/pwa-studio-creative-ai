@@ -2626,12 +2626,17 @@ const movieHistoryStyle = document.createElement("style");
             if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории. Связи с материалами хранятся отдельно и останутся текущими; референсы персонажей будут сверены с Медиатекой."))return;
             restore.disabled=true; restore.textContent="Проверяем связи с Медиатекой…";
             const restoreUserId=authSession?.user?.id||null;
+            const restoreAuthVersion=authContextVersion;
+            const restoreBaseUpdatedAt=project.updatedAt||null;
+            const restoreContextIsCurrent=()=>restoreAuthVersion===authContextVersion
+              && restoreUserId===(authSession?.user?.id||null);
             try{
               const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
+              if((live.updatedAt||null)!==restoreBaseUpdatedAt)throw new Error("Проект уже изменился. Обновите историю и повторите восстановление.");
               const restored=movieSnapshot(versions[selectedIndex].data);
               if(restoreUserId&&authSession?.access_token&&isUuid(project.id)&&Array.isArray(restored.charactersData)){
                 const links=await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id));
-                if((authSession?.user?.id||null)!==restoreUserId)throw new Error("Аккаунт изменился во время восстановления. Повторите попытку.");
+                if(!restoreContextIsCurrent())throw new Error("Аккаунт изменился во время восстановления. Повторите попытку.");
                 restored.charactersData=restored.charactersData.map(character=>({
                   ...character,
                   reference_asset_ids:links
@@ -2641,14 +2646,16 @@ const movieHistoryStyle = document.createElement("style");
               }else if(Array.isArray(restored.charactersData)){
                 restored.charactersData=restored.charactersData.map(character=>({...character,reference_asset_ids:[]}));
               }
+              if(!restoreContextIsCurrent())throw new Error("Контекст аккаунта изменился. Версия не применена.");
               const current=movieRead(); const liveIndex=current.findIndex(item=>item.id===project.id); if(liveIndex<0)return;
+              if((current[liveIndex].updatedAt||null)!==restoreBaseUpdatedAt)throw new Error("Проект изменился во время проверки. Восстановление отменено, чтобы не затереть новые правки.");
               const currentProject=current[liveIndex]; addMovieVersion(currentProject);
               restored.versions=currentProject.versions;
               restored.updatedAt=new Date().toISOString();
               current[liveIndex]=restored;
               if(movieWrite(current)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Версия восстановлена. Референсы персонажей сверены с текущими связями Медиатеки; сами файлы и остальные связи не удалялись.";}
             }catch(error){
-              $("#movieFeedback").textContent="Не удалось проверить связи с Медиатекой, версия не восстановлена. Повторите попытку. "+(error.message||"");
+              if(restoreContextIsCurrent())$("#movieFeedback").textContent="Не удалось проверить связи с Медиатекой, версия не восстановлена. Повторите попытку. "+(error.message||"");
             }finally{
               if(restore.isConnected){restore.disabled=false;restore.textContent="Восстановить эту версию";}
             }
