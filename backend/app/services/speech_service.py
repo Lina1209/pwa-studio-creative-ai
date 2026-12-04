@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
+from app.services.media_asset_adapter import canonical_media_asset_payload
 from app.services.speech_provider import generate_gemini_speech
 
 
@@ -159,15 +160,17 @@ def generate_and_store_speech(
             raise HTTPException(status_code=502, detail="Не удалось получить ссылку для прослушивания аудио.")
         audio_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
         asset_id = str(uuid4())
-        created = _rest(settings, "POST", "media_assets", json_body={
-            "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
-            "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
-            "mime_type": audio.mime_type, "file_size_bytes": len(audio.content),
-            "metadata": {"source": "gemini_tts", "model": audio.model, "voice": voice,
-                         "language_code": language_code, "transcript": text.strip(),
-                         "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
-                         "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"]},
-        }, headers={"Prefer": "return=representation"})
+        asset_payload = canonical_media_asset_payload(
+            owner_id=owner_id, asset_id=asset_id, file_name=object_path.rsplit("/", 1)[-1],
+            file_type=audio.mime_type, storage_path=object_path,
+            metadata={"generation_job_id": job_id, "kind": "audio", "bucket_id": "studio-media",
+                      "file_size_bytes": len(audio.content), "source": "gemini_tts", "model": audio.model,
+                      "voice": voice, "language_code": language_code, "transcript": text.strip(),
+                      "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
+                      "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"]},
+        )
+        created = _rest(settings, "POST", "media_assets", json_body=asset_payload,
+                        headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать аудио в медиатеке.")
         metadata_inserted = True
@@ -184,7 +187,7 @@ def generate_and_store_speech(
     except Exception as exc:
         if metadata_inserted:
             try:
-                _rest(settings, "DELETE", "media_assets", params={"generation_job_id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"})
+                _rest(settings, "DELETE", "media_assets", params={"id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}"})
             except Exception:
                 pass
         if uploaded:

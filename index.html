@@ -218,6 +218,17 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <div id="imageVersionGroupsList" class="image-collections-list"></div>
     </div>
     <div id="savedImagesGrid" class="saved-images-grid"><p class="helper-text">Загружаем изображения…</p></div>
+    <section class="panel unified-media-panel" aria-labelledby="unifiedMediaHeading" style="margin-top:18px">
+      <div class="result-head"><div><b id="unifiedMediaHeading">Все мои материалы</b><p class="helper-text">Изображения, видео и аудио из личного хранилища. Ссылки временные и обновляются по запросу.</p></div><button class="secondary-button" id="refreshUnifiedMedia" type="button">↻ Обновить всё</button></div>
+      <div class="unified-media-filters" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+        <button class="secondary-button" type="button" data-media-filter="all" aria-pressed="true">Все</button>
+        <button class="secondary-button" type="button" data-media-filter="image" aria-pressed="false">Изображения</button>
+        <button class="secondary-button" type="button" data-media-filter="video" aria-pressed="false">Видео</button>
+        <button class="secondary-button" type="button" data-media-filter="audio" aria-pressed="false">Аудио</button>
+      </div>
+      <p id="unifiedMediaStatus" class="helper-text" role="status" aria-live="polite">Войдите в аккаунт, чтобы открыть личные материалы.</p>
+      <div id="unifiedMediaGrid" class="saved-images-grid"></div>
+    </section>
     <section class="panel" aria-labelledby="characterLibraryHeading" style="margin-top:18px">
       <div class="result-head"><div><b id="characterLibraryHeading">Моя библиотека персонажей</b><p class="helper-text">Сохраняйте описание героя и привязывайте к нему свои изображения-эталоны. Архивирование не удаляет работы.</p></div><button class="secondary-button" id="refreshCharacters" type="button">↻ Обновить</button></div>
       <form id="characterCreateForm" class="inline-form">

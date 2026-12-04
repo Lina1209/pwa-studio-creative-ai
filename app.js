@@ -117,9 +117,9 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadGenerationJobs === "function") loadGenerationJobs(); }, 0);
+      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadGenerationJobs === "function") loadGenerationJobs(); if (typeof loadUnifiedMedia === "function") loadUnifiedMedia(); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadGenerationJobs === "function") loadGenerationJobs(); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadGenerationJobs === "function") loadGenerationJobs(); if (typeof loadUnifiedMedia === "function") loadUnifiedMedia(); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -3173,6 +3173,86 @@ const movieHistoryStyle = document.createElement("style");
     });
     $("#refreshSavedImages")?.addEventListener("click", loadSavedImages);
     loadSavedImages();
+
+    // Unified owner-only library for images, video and audio. Files are never deleted here.
+    const unifiedMediaGrid = $("#unifiedMediaGrid");
+    const unifiedMediaStatus = $("#unifiedMediaStatus");
+    let unifiedMediaFilter = "all";
+    const loadUnifiedMedia = async () => {
+      if (!unifiedMediaGrid) return;
+      if (!authSession?.access_token) {
+        unifiedMediaGrid.replaceChildren();
+        if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Войдите в аккаунт, чтобы открыть личные материалы.";
+        return;
+      }
+      unifiedMediaGrid.textContent = "Загружаем изображения, видео и аудио…";
+      if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Получаем только ваши файлы и обновляем временные ссылки.";
+      try {
+        const assets = await apiRequest("/api/media/assets?media_type=" + encodeURIComponent(unifiedMediaFilter) + "&limit=100");
+        unifiedMediaGrid.replaceChildren();
+        if (!assets.length) {
+          unifiedMediaGrid.textContent = "В этой категории пока нет сохранённых материалов.";
+        }
+        assets.forEach(asset => {
+          const card = document.createElement("article");
+          card.className = "saved-image-card";
+          card.style.minWidth = "0";
+          card.dataset.assetId = String(asset.id);
+          const preview = document.createElement(asset.media_type === "video" ? "video" : asset.media_type === "audio" ? "audio" : "img");
+          if (asset.media_type === "image") {
+            preview.alt = asset.file_name || "Изображение из медиатеки";
+            preview.loading = "lazy";
+          } else {
+            preview.controls = true;
+            preview.preload = "metadata";
+            preview.style.width = "100%";
+          }
+          preview.src = asset.playback_url;
+          if (asset.media_type === "video") preview.playsInline = true;
+          const details = document.createElement("div");
+          details.className = "saved-image-details";
+          const title = document.createElement("p");
+          title.textContent = asset.file_name || (asset.media_type === "image" ? "Изображение" : asset.media_type === "video" ? "Видео" : "Аудио");
+          const meta = document.createElement("small");
+          meta.textContent = [asset.media_type === "image" ? "Изображение" : asset.media_type === "video" ? "Видео" : "Аудио",
+            asset.file_type, asset.created_at ? new Date(asset.created_at).toLocaleDateString("ru-RU") : ""].filter(Boolean).join(" · ");
+          const description = document.createElement("p");
+          description.className = "helper-text";
+          description.textContent = asset.prompt || asset.provider || "";
+          const refresh = document.createElement("button");
+          refresh.type = "button";
+          refresh.className = "secondary-button";
+          refresh.textContent = "↻ Обновить ссылку";
+          refresh.addEventListener("click", async () => {
+            refresh.disabled = true;
+            try {
+              const fresh = await apiRequest("/api/media/assets/" + encodeURIComponent(asset.id) + "/url");
+              preview.src = fresh.playback_url;
+              if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
+              if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Защищённая ссылка обновлена.";
+            } catch (error) {
+              if (unifiedMediaStatus) unifiedMediaStatus.textContent = error.message || "Не удалось обновить ссылку.";
+            } finally { refresh.disabled = false; }
+          });
+          details.append(title, meta);
+          if (description.textContent) details.append(description);
+          details.append(refresh);
+          card.append(preview, details);
+          unifiedMediaGrid.append(card);
+        });
+        if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Материалов: " + assets.length + ". Ссылки действуют 30 минут. Удаление из этого раздела не предусмотрено — оригиналы сохраняются.";
+      } catch (error) {
+        unifiedMediaGrid.textContent = error.message || "Не удалось загрузить медиатеку.";
+        if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Проверьте подключение и попробуйте ещё раз.";
+      }
+    };
+    $("#refreshUnifiedMedia")?.addEventListener("click", loadUnifiedMedia);
+    $("[data-media-filter]").forEach(button => button.addEventListener("click", () => {
+      unifiedMediaFilter = button.dataset.mediaFilter || "all";
+      $("[data-media-filter]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+      loadUnifiedMedia();
+    }));
+    loadUnifiedMedia();
 
     const characterLibraryList = $("#characterLibraryList");
     const characterLibraryStatus = $("#characterLibraryStatus");
