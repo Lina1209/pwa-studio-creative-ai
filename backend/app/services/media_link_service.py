@@ -103,7 +103,7 @@ def _asset_owner_lookup(settings: Settings, owner_id: str, asset_id: str) -> lis
         response = httpx.get(
             f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets",
             headers=headers,
-            params={"select": "id", "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "limit": "1"},
+            params={"select": "id", "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "archived_at": "is.null", "limit": "1"},
             timeout=12.0,
         )
         response.raise_for_status()
