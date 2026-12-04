@@ -81,6 +81,43 @@ class MediaLibraryReadTests(unittest.TestCase):
         self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
 
 
+
+    @patch.object(media.httpx, "request")
+    def test_duplicate_lookup_is_owner_scoped_and_never_exposes_storage_path(self, request):
+        digest = "a" * 64
+        source = SimpleNamespace(
+            content=b"[{}]", json=lambda: [{"id": ASSET, "metadata": {"sha256": digest}}],
+            raise_for_status=lambda: None,
+        )
+        duplicate_row = asset_row()
+        duplicate_row["id"] = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+        duplicate_row["metadata"] = {"sha256": digest, "bucket_id": "studio-media"}
+        duplicates = SimpleNamespace(
+            content=b"[{}]", json=lambda: [duplicate_row], raise_for_status=lambda: None,
+        )
+        request.side_effect = [source, duplicates]
+
+        result = media.list_exact_duplicate_assets(self.settings, OWNER, ASSET)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["id"], duplicate_row["id"])
+        self.assertNotIn("storage_path", result[0])
+        self.assertNotIn("bucket_id", result[0]["metadata"])
+        params = request.call_args.kwargs["params"]
+        self.assertEqual(params["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(params["metadata->>sha256"], f"eq.{digest}")
+        self.assertEqual(params["id"], f"neq.{ASSET}")
+
+    @patch.object(media.httpx, "request")
+    def test_duplicate_lookup_returns_empty_when_source_has_no_verified_hash(self, request):
+        source = SimpleNamespace(
+            content=b"[{}]", json=lambda: [{"id": ASSET, "metadata": {"mime_type": "image/png"}}],
+            raise_for_status=lambda: None,
+        )
+        request.return_value = source
+        result = media.list_exact_duplicate_assets(self.settings, OWNER, ASSET)
+        self.assertEqual(result, [])
+        request.assert_called_once()
+
     def test_public_serializer_allowlists_metadata_and_hides_internal_fields(self):
         row = asset_row()
         row["metadata"] = {
