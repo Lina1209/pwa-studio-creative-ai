@@ -174,3 +174,27 @@ Live schema and policies are now inspected read-only for the primary project. Th
 ## Change safety
 
 No production database, Storage, user media, secrets, payment settings, or deployment were modified for this report. No files or media were deleted. This branch contains audit documentation only.
+
+
+## Дополнительная проверка и первый безопасный кодовый срез (2026-12-04, вечер)
+
+### Storage duplicate inventory
+- Read-only запрос к `storage.objects` по `studio-media` и `studio-exports` вернул 0 объектов в обоих bucket.
+- Вместе с 0 строк в `public.media_assets` это означает, что в этих двух live buckets сейчас не обнаружено объектов для дедупликации. Проверка не распространяется на другие buckets, внешние провайдеры и локальные browser drafts.
+- Ничего не удалялось и не изменялось.
+
+### Backend privilege blocker
+- Проверено фактическое право `has_table_privilege`: `service_role` не имеет SELECT на `public.media_assets` и `public.projects`, тогда как authenticated имеет SELECT на media_assets.
+- Для используемых backend REST services (service-role key) это означает, что новые read endpoints не заработают в live до согласованного узкого GRANT.
+- Добавлен только proposal-файл `supabase/proposed/media_library_service_role_read_grant.sql` с `GRANT SELECT` на две таблицы. Он не является применённой миграцией и не выполнялся. Секретный ключ остаётся только backend-side; API фильтрует каждый asset по owner_id и отдельно проверяет owner_id проекта.
+- Перед применением нужно сверить grants, service-role usage и провести review. Не выдавать эти права браузерным ролям.
+
+### Первый кодовый срез
+- В отдельной ветке от main `feature/media-library-api-foundation-2026-12-04` добавлены read-only endpoints `GET /api/media/assets` и `GET /api/media/assets/{asset_id}`.
+- Реализованы owner-scoped queries, UUID validation, проверка принадлежности проекта, bounded pagination и serializer без `storage_path`/внутреннего `owner_id`.
+- Учтено, что live `file_type` nullable. Никаких upload/delete/Storage changes/UI/DDL в этом срезе нет.
+- Добавлены 4 unit-теста. Первый CI прогон выявил ошибку в тестовом assertion (позиционный аргумент URL); исправлено. Локальный повторный прогон 4 тестов сервиса прошёл. Повторный GitHub Actions прогон ожидается.
+- Draft PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/133 — не объединён и не развёрнут.
+
+### Stage progress correction
+Эти действия продвигают аудит и первый backend vertical slice, но не означают завершения всех восьми этапов. UI, upload/complete, signed download, dedup hash, archive/restore, canonical schema extension, authenticated two-account RLS/Storage tests и Android acceptance ещё не выполнены.
