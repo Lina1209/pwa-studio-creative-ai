@@ -59,6 +59,21 @@ def _headers(settings: Settings) -> dict[str, str]:
     return headers
 
 
+def _is_quote_replay_conflict(response: httpx.Response) -> bool:
+    """Recognize only the single-use quote index violation; never expose DB details."""
+    try:
+        payload = response.json()
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(payload, dict) or payload.get("code") != "23505":
+        return False
+    details = " ".join(
+        str(payload.get(key) or "")
+        for key in ("message", "details", "hint")
+    ).lower()
+    return "quote_id" in details and "settings" in details
+
+
 def _request(settings: Settings, method: str, path: str, **kwargs):
     url = f"{settings.supabase_url.rstrip('/')}/rest/v1/{path.lstrip('/')}"
     try:
@@ -73,6 +88,17 @@ def _request(settings: Settings, method: str, path: str, **kwargs):
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
+        # The unique index is the final concurrency-safe guard. Translate its
+        # conflict into a safe client response instead of leaking PostgREST data.
+        if (
+            method.upper() == "POST"
+            and path.lstrip("/").split("?", 1)[0] == "generation_jobs"
+            and _is_quote_replay_conflict(exc.response)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="This generation estimate has already been used. Request a new estimate.",
+            ) from exc
         # Never return the raw PostgREST response, which can contain internal details.
         raise HTTPException(status_code=502, detail="Generation storage rejected the request.") from exc
     except Exception as exc:
