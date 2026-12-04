@@ -109,7 +109,7 @@ begin
     return jsonb_build_object('status', 'conflict');
   end if;
 
-  return jsonb_build_object('status', 'saved', 'row', to_jsonb(v_row));
+  return jsonb_build_object('status', 'saved', 'row', jsonb_build_object('id', v_row.id, 'updated_at', v_row.updated_at));
 end;
 $function$;
 
