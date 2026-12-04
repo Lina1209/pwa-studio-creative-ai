@@ -1170,6 +1170,76 @@ const movieHistoryStyle = document.createElement("style");
     finally { button.disabled = false; }
   });
 
+  let editorMediaAssets = [];
+  let editorMediaLinks = [];
+  const editorMediaPanel = $("#editorMediaPanel");
+  const editorMediaStatus = $("#editorMediaStatus");
+  $("#openEditorMediaPicker")?.addEventListener("click", async () => {
+    if (!authSession?.access_token) {
+      setAuthMode("signup"); setAuthMessage("Войдите в аккаунт, чтобы использовать личную медиатеку.");
+      return;
+    }
+    const button = $("#openEditorMediaPicker");
+    button.disabled = true; editorMediaStatus.textContent = "Загружаем материалы…";
+    try {
+      const loadPages = async path => {
+        const rows = [];
+        for (let offset = 0; ; offset += 100) {
+          const page = await apiRequest(path + (path.includes("?") ? "&" : "?") + "limit=100&offset=" + offset);
+          if (!Array.isArray(page)) throw new Error("Сервер вернул неверный формат медиатеки.");
+          rows.push(...page); if (page.length < 100) return rows;
+        }
+      };
+      const [assets, links] = await Promise.all([
+        loadPages("/api/media/assets?archived_only=false"),
+        loadPages("/api/media/links?workspace_key=editor")
+      ]);
+      editorMediaAssets = assets; editorMediaLinks = links;
+      editorMediaPanel.replaceChildren();
+      const search = document.createElement("input"); search.type = "search";
+      search.className = "prompt-media-search"; search.placeholder = "Найти материал по названию…";
+      search.setAttribute("aria-label", "Поиск материалов для видеоредактора");
+      const list = document.createElement("div"); list.className = "prompt-media-list";
+      const render = () => {
+        list.replaceChildren();
+        const query = search.value.trim().toLocaleLowerCase();
+        const rows = editorMediaAssets.filter(asset => String(asset.file_name || "").toLocaleLowerCase().includes(query));
+        if (!rows.length) { const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Материалы не найдены.";list.append(empty);return; }
+        rows.forEach(asset => {
+          const existing = editorMediaLinks.find(link => link.asset_id === asset.id);
+          const row=document.createElement("div");row.className="prompt-media-row";
+          const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=!!existing;
+          checkbox.setAttribute("aria-label","Добавить в монтажный проект: "+(asset.file_name||"материал"));
+          const info=document.createElement("span");info.className="prompt-media-info";
+          const name=document.createElement("b");name.textContent=asset.file_name||"Материал без названия";
+          const meta=document.createElement("small");meta.textContent=(asset.mime_type||asset.file_type||"Файл")+(existing?" · прикреплён как "+existing.relation_type:"");
+          const relation=document.createElement("select");relation.setAttribute("aria-label","Роль материала");
+          [["input","Исходник"],["reference","Референс"],["soundtrack","Звуковая дорожка"],["cover","Обложка"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;relation.append(option);});
+          if(existing){relation.value=existing.relation_type;relation.disabled=true;}
+          info.append(name,meta);row.append(checkbox,info,relation);list.append(row);
+          checkbox.addEventListener("change",async()=>{
+            checkbox.disabled=true;relation.disabled=true;
+            try{
+              if(checkbox.checked){
+                const created=await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,workspace_key:"editor",relation_type:relation.value,metadata:{label:asset.file_name||"Editor media"}})});
+                if(!editorMediaLinks.some(link=>link.id===created.id))editorMediaLinks.push(created);
+              }else if(existing){
+                await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});
+                editorMediaLinks=editorMediaLinks.filter(link=>link.id!==existing.id);
+              }
+              editorMediaStatus.textContent="Материалов в монтажном проекте: "+editorMediaLinks.length+".";
+              render();
+            }catch(error){checkbox.checked=!checkbox.checked;relation.disabled=!!existing;editorMediaStatus.textContent=error.message||"Не удалось изменить связь.";}
+            finally{checkbox.disabled=false;}
+          });
+        });
+      };
+      search.addEventListener("input",render);editorMediaPanel.append(search,list);render();
+      editorMediaStatus.textContent="Загружено материалов: "+assets.length+". Прикреплено: "+links.length+".";
+    }catch(error){editorMediaStatus.textContent=error.message||"Не удалось загрузить медиатеку.";}
+    finally{button.disabled=false;}
+  });
+
   $("#buildPrompt").addEventListener("click", async () => {
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы пользоваться AI-инструментами."); return; }
     const baseIdea = $("#promptIdea").value.trim();
