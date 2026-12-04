@@ -2633,7 +2633,8 @@ const movieHistoryStyle = document.createElement("style");
             try{
               const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
               if((live.updatedAt||null)!==restoreBaseUpdatedAt)throw new Error("Проект уже изменился. Обновите историю и повторите восстановление.");
-              const restored=movieSnapshot(versions[selectedIndex].data);
+              const restored=window.PWAGuestBackup.prepareVersionRestore(versions[selectedIndex],live.versions);
+              if(!restored)throw new Error("Выбранная версия повреждена или недоступна. Текущий проект не изменён.");
               if(restoreUserId&&authSession?.access_token&&isUuid(project.id)&&Array.isArray(restored.charactersData)){
                 const links=await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id));
                 if(!restoreContextIsCurrent())throw new Error("Аккаунт изменился во время восстановления. Повторите попытку.");
