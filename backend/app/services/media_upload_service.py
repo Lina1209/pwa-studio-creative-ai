@@ -8,7 +8,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.media_library_service import _ensure_owned_project, _valid_uuid
+from app.services.media_library_service import _ensure_owned_project, _safe_media_metadata, _valid_uuid
 
 logger = logging.getLogger(__name__)
 
@@ -235,7 +235,7 @@ def complete_media_upload(
             "project_id": existing.get("project_id"),
             "file_name": existing["file_name"],
             "file_type": existing.get("file_type"),
-            "metadata": existing.get("metadata") or {},
+            "metadata": _safe_media_metadata(existing.get("metadata")),
             "created_at": existing.get("created_at"),
         }
 
@@ -278,6 +278,6 @@ def complete_media_upload(
         "project_id": row.get("project_id"),
         "file_name": row.get("file_name", safe_name),
         "file_type": row.get("file_type", detected_mime),
-        "metadata": metadata,
+        "metadata": _safe_media_metadata(metadata),
         "created_at": row.get("created_at"),
     }
