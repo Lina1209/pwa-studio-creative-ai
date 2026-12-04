@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/kati-russian-live-assistant
+      - 'feature/**'
   pull_request:
     branches:
       - main
