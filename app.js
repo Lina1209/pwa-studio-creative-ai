@@ -1817,6 +1817,9 @@ const movieHistoryStyle = document.createElement("style");
     movieCloudState.timer = setTimeout(async () => {
       // Never let a queued sync from one account run after switching to guest or another user.
       if (authSession?.user?.id !== userId) return;
+      // Wait for the initial cloud read so legacy local projects can acquire a server
+      // concurrency token before the first compare-and-save attempt.
+      if (movieCloudState.loadingUser === userId) { movieCloudState.pending = true; return; }
       if (movieCloudState.syncing) { movieCloudState.pending = true; return; }
       movieCloudState.syncing = true;
       try {
@@ -1925,8 +1928,18 @@ const movieHistoryStyle = document.createElement("style");
       (data || []).filter(row => row.owner_id === userId && !latestDeletedSet.has(row.id)).forEach(row => {
         const cloudProject = movieFromCloudRow(row);
         const localProject = merged.get(cloudProject.id);
-        if (!localProject || (!localProject.cloudConflict && new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0))) {
+        if (!localProject) {
           merged.set(cloudProject.id, cloudProject);
+        } else if (localProject.cloudConflict) {
+          // Keep a conflicted local draft untouched until the owner explicitly resolves it.
+          merged.set(cloudProject.id, localProject);
+        } else if (new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0)) {
+          merged.set(cloudProject.id, cloudProject);
+        } else {
+          // Local edits are newer than the cloud snapshot. Carry forward the current
+          // server token so the next save can compare-and-swap instead of false-conflicting.
+          localProject.cloudUpdatedAt = cloudProject.cloudUpdatedAt;
+          merged.set(cloudProject.id, localProject);
         }
       });
       const projects = [...merged.values()].sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
@@ -1942,6 +1955,10 @@ const movieHistoryStyle = document.createElement("style");
       if (feedback) feedback.textContent = "Не удалось загрузить фильмы из облака. Локальные черновики сохранены на устройстве.";
     } finally {
       if (movieCloudState.loadingUser === userId) movieCloudState.loadingUser = null;
+      if (movieCloudState.pending) {
+        movieCloudState.pending = false;
+        scheduleMovieCloudSync();
+      }
     }
   };
   const movieRead = () => {
