@@ -58,14 +58,14 @@ begin
     select 1 from pg_attribute
     where attrelid = 'public.projects'::regclass
       and attname = 'owner_id'
-      and atttypid = 'uuid'
+      and atttypid = 'uuid'::regtype
       and attnum > 0
       and not attisdropped
   ) then
     raise exception 'public.projects.owner_id uuid is required by the canonical migration';
   end if;
 end;
-$;
+$$;
 
 alter table public.media_assets
   add column if not exists asset_kind text not null default 'other',
