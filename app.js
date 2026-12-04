@@ -2496,12 +2496,12 @@ const movieHistoryStyle = document.createElement("style");
           addSection("Голоса и звук",data.voices);
           addSection("План монтажа",data.edit);
           const restore=makeAction("Восстановить эту версию","primary-button",()=>{
-            if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории перед заменой."))return;
+            if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории перед заменой. Важно: связи материалов с персонажами и сценами хранятся отдельно и автоматически не откатываются. После восстановления проверьте и при необходимости прикрепите референсы и материалы заново."))return;
             const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
             const restored=versions[selectedIndex].data;
             addMovieVersion(live); const keepVersions=live.versions;
             latest[latest.findIndex(item=>item.id===project.id)]={...restored,versions:keepVersions,updatedAt:new Date().toISOString()};
-            if(movieWrite(latest)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Предыдущая версия восстановлена. Текущая версия сохранена в истории.";}
+            if(movieWrite(latest)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Предыдущая версия восстановлена. Связи с материалами не откатывались — проверьте референсы персонажей и материалы сцен.";}
           });
           restore.classList.add("movie-history-restore"); preview.append(restore);
         };
