@@ -1316,10 +1316,68 @@ const movieHistoryStyle = document.createElement("style");
     buttonId:"openAudioStudioMediaPicker",panelId:"audioStudioMediaPanel",statusId:"audioStudioMediaStatus",workspaceKey:"audio_studio",workspaceSelectId:"audioMediaWorkspace",
     relations:[["input","Аудиоисточник"],["reference","Референс"],["attachment","Вложение"],["soundtrack","Музыка"],["output","Результат"]]
   });
-  bindWorkspaceMediaPicker({
-    buttonId:"openScenesMediaPicker",panelId:"scenesMediaPanel",statusId:"scenesMediaStatus",workspaceKey:"script_scenes",
-    relations:[["input","Исходный материал"],["reference","Визуальный референс"],["attachment","Вложение к сценарию"],["cover","Обложка / кадр"],["soundtrack","Музыка / звук"],["output","Результат сцены"]]
-  });
+  const storyboardSelect = $("#storyboardProjectSelect");
+  const storyboardList = $("#storyboardSceneList");
+  const storyboardStatus = $("#storyboardStatus");
+  let storyboardAssets = null;
+  const storyboardSave = project => {
+    const projects = movieRead();
+    const index = projects.findIndex(item => item.id === project.id);
+    if (index < 0) projects.unshift(project); else projects[index] = project;
+    project.updatedAt = new Date().toISOString();
+    if (movieWrite(projects)) { renderMovieProjects(); storyboardStatus.textContent = "✓ Изменения раскадровки сохранены."; }
+    else storyboardStatus.textContent = "Не удалось сохранить изменения. Проверьте память устройства.";
+  };
+  const storyboardCurrent = () => movieRead().find(item => item.id === storyboardSelect.value) || null;
+  const storyboardLoadPages = async path => {
+    const rows=[];
+    for(let offset=0;;offset+=100){const page=await apiRequest(path+(path.includes("?")?"&":"?")+"limit=100&offset="+offset);if(!Array.isArray(page))throw new Error("Сервер вернул неверный формат медиатеки.");rows.push(...page);if(page.length<100)return rows;}
+  };
+  const renderStoryboard = () => {
+    const projects=movieRead(), selected=storyboardSelect.value;
+    storyboardSelect.replaceChildren();
+    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Выберите проект…";storyboardSelect.append(placeholder);
+    projects.forEach(project=>{const option=document.createElement("option");option.value=project.id;option.textContent=project.name||"Без названия";storyboardSelect.append(option);});
+    storyboardSelect.value=projects.some(project=>project.id===selected)?selected:(projects[0]?.id||"");
+    const project=storyboardCurrent();storyboardList.replaceChildren();$("#addStoryboardScene").disabled=!project;
+    if(!project){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Пока нет проектов. Нажмите «Новый проект», чтобы начать раскадровку.";storyboardList.append(empty);return;}
+    if(!Array.isArray(project.scenes))project.scenes=[];
+    project.scenes.forEach((scene,index)=>{
+      const card=document.createElement("article");card.className="storyboard-scene-card";
+      const head=document.createElement("div");head.className="storyboard-scene-head";
+      const heading=document.createElement("h3");heading.textContent="Сцена "+(index+1);
+      const actions=document.createElement("div");actions.className="storyboard-scene-actions";
+      const up=document.createElement("button");up.type="button";up.className="secondary-button";up.textContent="↑";up.disabled=index===0;up.setAttribute("aria-label","Переместить сцену вверх");
+      const down=document.createElement("button");down.type="button";down.className="secondary-button";down.textContent="↓";down.disabled=index===project.scenes.length-1;down.setAttribute("aria-label","Переместить сцену вниз");
+      const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Удалить";
+      up.addEventListener("click",()=>{[project.scenes[index-1],project.scenes[index]]=[project.scenes[index],project.scenes[index-1]];storyboardSave(project);renderStoryboard();});
+      down.addEventListener("click",()=>{[project.scenes[index+1],project.scenes[index]]=[project.scenes[index],project.scenes[index+1]];storyboardSave(project);renderStoryboard();});
+      remove.addEventListener("click",()=>{project.scenes.splice(index,1);storyboardSave(project);renderStoryboard();});
+      actions.append(up,down,remove);head.append(heading,actions);card.append(head);
+      const fields=[["title","Название сцены","Например, Встреча у старого маяка","input"],["description","Действие и диалоги","Что происходит? Что говорят персонажи?","textarea"],["visual_prompt","Визуальный образ / промт","Внешность, окружение, свет, атмосфера…","textarea"],["camera","Кадр и движение камеры","Крупный план, общий план, движение…","input"],["characters","Персонажи","Кто участвует в этой сцене?","input"],["voice","Голос и реплики","Голос персонажа, язык, манера речи, текст…","textarea"],["soundtrack","Музыка и звуки","Музыкальная тема, шумы, эффекты…","input"]];
+      fields.forEach(([key,label,placeholder,type])=>{const wrap=document.createElement("label");wrap.className="storyboard-field";wrap.append(document.createTextNode(label));const field=document.createElement(type==="textarea"?"textarea":"input");if(type==="textarea")field.rows=2;field.value=String(scene[key]||"");field.placeholder=placeholder;field.maxLength=key==="description"||key==="visual_prompt"||key==="voice"?3000:500;field.addEventListener("change",()=>{scene[key]=field.value;storyboardSave(project);});wrap.append(field);card.append(wrap);});
+      const duration=document.createElement("label");duration.className="storyboard-field";duration.append(document.createTextNode("Длительность (секунды)"));const seconds=document.createElement("input");seconds.type="number";seconds.min="1";seconds.max="3600";seconds.step="1";seconds.value=String(Math.max(1,Number(scene.duration_seconds)||8));seconds.addEventListener("change",()=>{scene.duration_seconds=Math.min(3600,Math.max(1,Number(seconds.value)||8));storyboardSave(project);});duration.append(seconds);card.append(duration);
+      const mediaButton=document.createElement("button");mediaButton.type="button";mediaButton.className="secondary-button";mediaButton.textContent="＋ Материалы этой сцены";const mediaPanel=document.createElement("div");mediaPanel.className="storyboard-scene-media";
+      mediaButton.addEventListener("click",async()=>{
+        if(!authSession?.access_token){storyboardStatus.textContent="Войдите в аккаунт, чтобы прикреплять облачные материалы. Гостевой сценарий сохранится локально.";return;}
+        if(!isUuid(project.id)){storyboardStatus.textContent="Сначала сохраните проект в облаке, затем прикрепляйте материалы.";return;}
+        mediaButton.disabled=true;mediaPanel.textContent="Загружаем материалы…";
+        try{const [assets,links]=await Promise.all([storyboardAssets?Promise.resolve(storyboardAssets):storyboardLoadPages("/api/media/assets?archived_only=false"),storyboardLoadPages("/api/media/links?workspace_key=script_scenes&project_id="+encodeURIComponent(project.id))]);storyboardAssets=assets;mediaPanel.replaceChildren();
+          const sceneLinks=links.filter(link=>String(link.metadata?.note||"")==="scene:"+scene.id);
+          if(!assets.length){mediaPanel.textContent="В медиатеке пока нет файлов.";return;}
+          assets.forEach(asset=>{const existing=sceneLinks.find(link=>link.asset_id===asset.id);const label=document.createElement("label");label.className="storyboard-media-row";const check=document.createElement("input");check.type="checkbox";check.checked=!!existing;const name=document.createElement("span");name.textContent=asset.file_name||"Материал";label.append(check,name);mediaPanel.append(label);
+            check.addEventListener("change",async()=>{check.disabled=true;try{if(check.checked){await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,project_id:project.id,workspace_key:"script_scenes",relation_type:asset.mime_type?.startsWith("audio/")?"soundtrack":asset.mime_type?.startsWith("video/")?"input":"reference",metadata:{label:asset.file_name||"Материал сцены",note:"scene:"+scene.id}})});}else if(existing){await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});}mediaButton.click();}catch(error){check.checked=!check.checked;storyboardStatus.textContent=error.message||"Не удалось изменить связь.";}finally{check.disabled=false;}});
+          });storyboardStatus.textContent="Материалы сцены загружены. Оригиналы остаются в медиатеке.";
+        }catch(error){mediaPanel.textContent=error.message||"Не удалось загрузить материалы.";}finally{mediaButton.disabled=false;}
+      });
+      card.append(mediaButton,mediaPanel);storyboardList.append(card);
+    });
+  };
+  $("#newStoryboardProject")?.addEventListener("click",()=>{$("#storyboardNewProjectForm").hidden=!$("#storyboardNewProjectForm").hidden;});
+  $("#storyboardNewProjectForm")?.addEventListener("submit",event=>{event.preventDefault();const name=$("#storyboardProjectName").value.trim();if(!name)return;const now=new Date().toISOString();const project={id:movieId(),name,idea:$("#storyboardProjectIdea").value.trim(),story:$("#storyboardProjectIdea").value.trim(),scenes:[],createdAt:now,updatedAt:now,completedSteps:[],versions:[],...(!authSession?.user?{guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString()}:{})};storyboardSave(project);$("#storyboardNewProjectForm").reset();$("#storyboardNewProjectForm").hidden=true;renderStoryboard();storyboardSelect.value=project.id;renderStoryboard();storyboardStatus.textContent="Проект создан. Добавьте первую сцену.";});
+  storyboardSelect?.addEventListener("change",renderStoryboard);
+  $("#addStoryboardScene")?.addEventListener("click",()=>{const project=storyboardCurrent();if(!project)return;if(!Array.isArray(project.scenes))project.scenes=[];project.scenes.push({id:movieId(),title:"Новая сцена",description:"",visual_prompt:"",camera:"",characters:"",voice:"",soundtrack:"",duration_seconds:8});storyboardSave(project);renderStoryboard();storyboardStatus.textContent="Сцена добавлена. Заполните её описание и параметры.";});
+  renderStoryboard();
 
   $("#buildPrompt").addEventListener("click", async () => {
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы пользоваться AI-инструментами."); return; }
