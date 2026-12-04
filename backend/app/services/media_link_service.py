@@ -51,6 +51,19 @@ def _request(settings: Settings, method: str, *, params=None, json=None, prefer=
         raise HTTPException(status_code=503, detail="The media library is temporarily unavailable.") from exc
 
 
+def _find_equivalent_link(settings: Settings, owner_id: str, payload: dict) -> list[dict]:
+    params = {
+        "select": LINK_FIELDS,
+        "owner_id": f"eq.{owner_id}",
+        "asset_id": f"eq.{payload['asset_id']}",
+        "workspace_key": f"eq.{payload['workspace_key']}",
+        "relation_type": f"eq.{payload['relation_type']}",
+        "limit": "1",
+    }
+    params["project_id"] = f"eq.{payload['project_id']}" if payload.get("project_id") else "is.null"
+    return _request(settings, "GET", params=params)
+
+
 def create_media_asset_link(
     settings: Settings,
     owner_id: str,
@@ -87,8 +100,22 @@ def create_media_asset_link(
         "display_order": display_order,
         "metadata": {key: value[:300] for key, value in (metadata or {}).items() if key in SAFE_LINK_METADATA and isinstance(value, str)} if isinstance(metadata, dict) else {},
     }
-    rows = _request(settings, "POST", params={"select": LINK_FIELDS}, json=payload, prefer="return=representation")
+    existing = _find_equivalent_link(settings, uid, payload)
+    if existing:
+        return _public_link(existing[0])
+    try:
+        rows = _request(settings, "POST", params={"select": LINK_FIELDS}, json=payload, prefer="return=representation")
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        existing = _find_equivalent_link(settings, uid, payload)
+        if existing:
+            return _public_link(existing[0])
+        raise
     if not rows:
+        existing = _find_equivalent_link(settings, uid, payload)
+        if existing:
+            return _public_link(existing[0])
         raise HTTPException(status_code=502, detail="The media link was not confirmed by the database.")
     return _public_link(rows[0])
 
@@ -136,6 +163,7 @@ def list_media_asset_links(
     workspace_key: str | None = None,
     project_id: str | None = None,
     limit: int = 50,
+    offset: int = 0,
     include_archived: bool = False,
 ) -> list[dict]:
     uid = _valid_uuid(owner_id, "account ID")
@@ -146,6 +174,7 @@ def list_media_asset_links(
         "owner_id": f"eq.{uid}",
         "order": "display_order.asc,created_at.desc,id.desc",
         "limit": str(max(1, min(limit, 100))),
+        "offset": str(max(0, offset)),
     }
     if not include_archived:
         params["media_assets.archived_at"] = "is.null"
