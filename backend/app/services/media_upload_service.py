@@ -25,7 +25,6 @@ ALLOWED_MEDIA_TYPES = {
     "audio/mp4": ".m4a",
     "audio/wav": ".wav",
     "audio/ogg": ".ogg",
-    "audio/webm": ".weba",
     "video/mp4": ".mp4",
     "video/webm": ".webm",
     "video/quicktime": ".mov",
