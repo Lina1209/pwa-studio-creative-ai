@@ -104,3 +104,135 @@ def prepare_media_upload(
         "expires_in": SIGNED_UPLOAD_TTL_SECONDS,
         "project_id": project_id,
     }
+
+
+import hashlib
+import mimetypes
+from urllib.parse import quote as quote_path
+
+
+def _sniff_media_type(data: bytes) -> str | None:
+    if data.startswith(b"\\xff\\xd8\\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        return "image/png"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"ID3") or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+        return "audio/mpeg"
+    if data.startswith(b"OggS"):
+        return "audio/ogg"
+    if data.startswith(b"fLaC"):
+        return "audio/flac"
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        return "audio/wav"
+    if data.startswith(b"\\x1aE\\xdf\\xa3"):
+        return "video/webm"
+    if len(data) >= 12 and data[4:8] == b"ftyp":
+        brand = data[8:12]
+        if brand in {b"M4A ", b"M4B ", b"M4P "}:
+            return "audio/mp4"
+        if brand in {b"qt  "}:
+            return "video/quicktime"
+        return "video/mp4"
+    return None
+
+
+def complete_media_upload(
+    settings: Settings,
+    owner_id: str,
+    *,
+    asset_id: str,
+    file_name: str,
+    mime_type: str,
+    file_size_bytes: int,
+    project_id: str | None = None,
+) -> dict:
+    uid = _valid_uuid(owner_id, "account ID")
+    object_id = _valid_uuid(asset_id, "media asset ID")
+    normalized_mime = (mime_type or "").split(";", 1)[0].strip().lower()
+    extension = ALLOWED_MEDIA_TYPES.get(normalized_mime)
+    if extension is None:
+        raise HTTPException(status_code=415, detail="This media format is not supported.")
+    if not isinstance(file_size_bytes, int) or isinstance(file_size_bytes, bool) or not 1 <= file_size_bytes <= MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File size must be between 1 byte and 100 MiB.")
+    safe_name = _safe_display_name(file_name)
+    project = None
+    if project_id is not None:
+        project = _valid_uuid(project_id, "project ID")
+        _ensure_owned_project(settings, uid, project)
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Media storage is not configured.")
+
+    object_path = f"{uid}/{object_id}{extension}"
+    url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/{MEDIA_BUCKET}/{quote_path(object_path, safe='/')}"
+    headers = {"apikey": settings.supabase_service_role_key, "Accept": "application/octet-stream"}
+    if settings.supabase_service_role_key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+    try:
+        response = httpx.get(url, headers=headers, timeout=30.0)
+        response.raise_for_status()
+        body = response.content
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Media upload verification failed: status_code=%s", exc.response.status_code)
+        raise HTTPException(status_code=422, detail="Uploaded media was not found or could not be verified.") from exc
+    except httpx.HTTPError as exc:
+        logger.warning("Media upload verification failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Media storage is temporarily unavailable.") from exc
+
+    if len(body) != file_size_bytes:
+        raise HTTPException(status_code=422, detail="Uploaded file size does not match the prepared upload.")
+    detected_mime = _sniff_media_type(body)
+    if detected_mime != normalized_mime:
+        raise HTTPException(status_code=415, detail="The file content does not match the selected media format.")
+    digest = hashlib.sha256(body).hexdigest()
+    metadata = {
+        "mime_type": detected_mime,
+        "file_size_bytes": len(body),
+        "sha256": digest,
+        "verification": "server_content_signature_and_sha256",
+    }
+    insert_payload = {
+        "owner_id": uid,
+        "project_id": project,
+        "file_name": safe_name,
+        "file_type": detected_mime,
+        "storage_path": object_path,
+        "metadata": metadata,
+    }
+    insert_headers = dict(headers)
+    insert_headers.update({
+        "Content-Type": "application/json",
+        "Prefer": "return=representation",
+    })
+    try:
+        inserted = httpx.post(
+            f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets",
+            headers=insert_headers,
+            json=insert_payload,
+            timeout=15.0,
+        )
+        inserted.raise_for_status()
+        rows = inserted.json()
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+            raise ValueError("Asset record was not returned.")
+    except httpx.HTTPStatusError as exc:
+        # Do not delete the Storage object here: a retry may safely complete it,
+        # and an automatic delete could destroy an object already referenced elsewhere.
+        logger.warning("Media asset registration failed: status_code=%s", exc.response.status_code)
+        raise HTTPException(status_code=502, detail="The uploaded file could not be registered in the library.") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Media asset registration failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="The media library is temporarily unavailable.") from exc
+
+    row = rows[0]
+    return {
+        "id": row.get("id", object_id),
+        "project_id": row.get("project_id"),
+        "file_name": row.get("file_name", safe_name),
+        "file_type": row.get("file_type", detected_mime),
+        "metadata": metadata,
+        "created_at": row.get("created_at"),
+    }
