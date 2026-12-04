@@ -1173,10 +1173,11 @@ const movieHistoryStyle = document.createElement("style");
   $("#buildPrompt").addEventListener("click", async () => {
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы пользоваться AI-инструментами."); return; }
     const baseIdea = $("#promptIdea").value.trim();
+    const mediaContext = promptMediaLinks.map(link => { const asset = promptMediaAssets.find(item => item.id === link.asset_id); return "- " + (asset?.file_name || link.metadata?.label || "Материал") + " (" + (asset?.mime_type || asset?.file_type || "файл") + ")"; }).join("\n").slice(0, 2200);
     const idea = promptMediaLinks.length
-      ? baseIdea + "\\n\\nМатериалы, прикреплённые в Prompt Studio (переданы только названия и типы, содержимое файлов не отправлялось):\\n" + promptMediaLinks.map(link => { const asset = promptMediaAssets.find(item => item.id === link.asset_id); return "- " + (asset?.file_name || link.metadata?.label || "Материал") + " (" + (asset?.mime_type || asset?.file_type || "файл") + ")"; }).join("\\n")
+      ? baseIdea.slice(0, 5600) + "\n\nМатериалы, прикреплённые в Prompt Studio (переданы только названия и типы, содержимое файлов не отправлялось):\n" + mediaContext
       : baseIdea;
-    if (!idea) {
+    if (!baseIdea) {
       $("#promptFeedback").textContent = "Добавьте описание вашей задумки, чтобы сформировать промт.";
       return;
     }
