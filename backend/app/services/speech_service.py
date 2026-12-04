@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.speech_provider import generate_gemini_speech
@@ -75,8 +76,7 @@ def _supabase_headers(settings: Settings, content_type: str = "application/json"
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Личное облачное хранилище не настроено на сервере.")
     key = settings.supabase_service_role_key
-    headers = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": content_type}
-    return headers
+    return service_role_headers(key, prefer=None) | {"Content-Type": content_type}
 
 
 def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=None, headers=None):
