@@ -181,3 +181,29 @@ Never describe a candidate or documentation item as already deployed.
 - Preserve user-generated sample media and all recoverable project drafts.
 - Keep secrets out of repository files and client code.
 - A clean branch strategy is an outcome of verified integration, not a shortcut around it.
+
+
+## 9. Character integration status — correction and explicit gap
+
+Do not treat the character work as complete.
+
+The earlier avatar work covered a **limited set of 9 standard 2D profile avatars** (people/portraits, fantasy, animals, robots, cartoon, space, nature, abstract and the assistant character Kitty/Katti) with selection/preview/reset and profile display described in a feature branch. This is not evidence that the full 2D character library, Mini Cinema character system, reusable character assets or all planned character categories are integrated into main or connected end-to-end.
+
+**3D characters are not integrated.** The earlier UI only had a “3D · скоро” placeholder; no verified real 3D model catalogue, model storage/reference contract, viewer, animation/rig support or 2D↔3D identity continuity was established.
+
+Required follow-up before marking the character vertical complete:
+1. Re-inventory every 2D character/avatar asset and UI category across main and candidate branches; distinguish profile avatars from reusable story/production characters.
+2. Identify which 2D characters/assets are actually present in main, which exist only in unmerged PRs/branches, and which are still planned. Preserve all sample images and source assets.
+3. Reconcile character-library PRs (#7, #39, #129) with Mini Cinema casting/scene handoff (#42–46) and private media (#118/#122); do not create duplicate character or media tables.
+4. Define one canonical character record with owner, display identity, description/personality, visual references, optional voice assignment, and links to projects/scenes. Store private references through canonical media asset IDs, not public storage paths.
+5. Add the 3D track as **PLANNED / NOT INTEGRATED** until real models, secure asset storage, a usable viewer, model format/size validation, and runtime tests are present.
+6. Preserve the user's requirement that the assistant character has one consistent identity across 2D and 3D; do not assume the 2D and 3D designs are already matched.
+7. Test character selection and continuity across profile, Mini Cinema, scene cards, image/video generation, account switching and owner isolation.
+
+Status summary:
+- Standard 2D profile avatar subset: **CANDIDATE/BRANCH-IMPLEMENTED; mainline and complete-catalog status must be reverified**.
+- Full 2D reusable character library and production handoff: **PARTIAL / NOT YET VERIFIED COMPLETE**.
+- Real 3D character catalogue and viewer: **PLANNED / NOT INTEGRATED**.
+- Consistent assistant identity across 2D and 3D: **REQUIREMENT; NOT YET VERIFIED**.
+
+This correction supersedes any broad wording that could imply “characters are integrated” merely because a small set of profile avatars exists.
