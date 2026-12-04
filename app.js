@@ -1839,11 +1839,20 @@ const movieHistoryStyle = document.createElement("style");
     }
     try {
       // Ensure the project row exists before the API validates project ownership.
+      // Never upsert an existing row here: the local draft may be stale and must
+      // not overwrite newer cloud settings merely because the picker was opened.
+      if (!supabaseClient) throw new Error("Облачная база недоступна. Проверьте подключение Supabase.");
       const ownerId = authSession.user.id;
-      const { error: projectError } = await supabaseClient.from("projects").upsert(
-        movieToCloudRow(project, ownerId), { onConflict: "id" }
-      );
-      if (projectError) throw projectError;
+      const { data: existingProject, error: lookupError } = await supabaseClient
+        .from("projects").select("id").eq("id", project.id).eq("owner_id", ownerId)
+        .eq("project_type", "movie").maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!existingProject) {
+        const { error: projectError } = await supabaseClient.from("projects").insert(
+          movieToCloudRow(project, ownerId)
+        );
+        if (projectError) throw projectError;
+      }
       const [assets, links] = await Promise.all([
         apiRequest("/api/media/assets?limit=100&offset=0&archived_only=false"),
         apiRequest("/api/media/links?workspace_key=mini_cinema&project_id=" + encodeURIComponent(project.id) + "&limit=100")
