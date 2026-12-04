@@ -33,7 +33,7 @@ The current `index.html` contains these view IDs: `home`, `movie`, `create`, `pr
 - `DELETE` removes only the link row; it does not delete the media asset or Storage object.
 - Normal link listing excludes archived assets; `include_archived=true` is an explicit archive-management path.
 - Link metadata is allowlisted to `label` and `note`, with values truncated to 300 characters; public serialization excludes owner IDs and arbitrary private metadata.
-- The table currently has no uniqueness constraint for repeated equivalent links. Repeated user actions can create duplicate link rows. Decide whether exact duplicate links should be idempotent before adding a constraint; nullable `project_id` needs deliberate treatment.
+- Exact equivalent links are now idempotent at the service layer: the API returns an existing link for the same owner, asset, workspace, relation, and project instead of creating another. The companion SQL proposal adds two partial unique indexes so project-scoped and project-less links are both race-safe. The migration aborts if historical duplicates exist; reconcile those rows deliberately before retrying.
 - Link routes depend on the proposed `media_asset_links` table and service-role grants. The migration is not applied to the live Supabase project, so these routes are not production-ready.
 
 ## First integration slice added to the draft branch
@@ -56,8 +56,8 @@ This is a first vertical slice, not a production-ready integration. The latest c
 - GitHub Actions run for the latest reviewed branch head completed successfully: auth tests, JavaScript syntax, Python syntax, and Kati UI checks all passed.
 - Backend lifecycle coverage is present in `backend/tests/test_media_library.py`: active listing, archive-only listing, archive, restore, hidden foreign asset, archived download refusal, and the end-to-end link-preservation lifecycle are tested. Link service coverage is in `backend/tests/test_media_link_service.py`.
 - The picker queries the cloud project by all three identifiers (`id`, authenticated `owner_id`, and `project_type=movie`). If it does not find that exact row, it attempts an insert; it never overwrites an existing row during picker open. This avoids the earlier stale-draft upsert risk. If a legacy row with the same ID has a different project_type, the insert will fail visibly rather than silently rewriting it; that edge case should be checked against the actual projects schema before production rollout.
-- The picker currently loads only the first 100 active assets and first 100 links. It states the asset limit to the user; pagination or server-side search is still needed for larger libraries.
-- Link creation is not database-idempotent yet. The UI refreshes server state after a partial/network failure to avoid most accidental retries, but if both the POST response and subsequent refresh fail, a repeated attempt could create a duplicate link. Define the product's duplicate-link semantics and add an appropriate unique/idempotency strategy before production.
+- The picker now walks the API in pages of 100 for both active assets and project links; the link endpoint accepts `offset` as well. Search runs over the complete loaded asset set, so libraries larger than one page are not silently truncated.
+- Equivalent link creation is idempotent in the API and is backed by proposed partial unique indexes. The SQL proposal remains unapplied and must be validated against a disposable PostgreSQL fixture before production use.
 - The frontend picker has passed syntax and static checks, not a browser end-to-end test against a configured backend. The backend tests do not substitute for that browser test.
 
 ## Integration work still required
@@ -71,3 +71,12 @@ This is a first vertical slice, not a production-ready integration. The latest c
 ## Safety boundaries
 
 No production SQL was run. No Supabase project was changed. No Storage objects were moved or deleted. PR #133 remains Draft and no deployment was triggered.
+
+
+## Pagination and duplicate-link hardening
+
+- `GET /api/media/links` now accepts a non-negative `offset` alongside the existing bounded `limit`.
+- Mini Cinema loads every page of active media assets and matching project links in batches of 100 before rendering local search and linked-item state.
+- The API identifies an equivalent link by owner, asset, project (including NULL), workspace, and relation. Repeated requests return the existing safe link representation.
+- The SQL proposal adds separate partial unique indexes for non-NULL and NULL project IDs. A preflight duplicate check aborts the migration rather than silently deleting or merging rows.
+- Service-level preflight reduces redundant writes; the unique indexes are required to close concurrent-request races. Until the proposal is applied and tested, live database race protection is not claimed.
