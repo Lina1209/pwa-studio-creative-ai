@@ -1,0 +1,92 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import httpx
+from fastapi import HTTPException
+
+from app.services import media_library_service as media
+
+
+OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+PROJECT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+ASSET = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+
+
+def asset_row(owner=OWNER):
+    return {
+        "id": ASSET,
+        "owner_id": owner,
+        "project_id": PROJECT,
+        "file_name": "scene.webp",
+        "file_type": "image/webp",
+        "storage_path": f"{owner}/{ASSET}/original.webp",
+        "metadata": {"width": 1280},
+        "created_at": "2026-12-04T12:00:00+00:00",
+    }
+
+
+class MediaLibraryReadTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = SimpleNamespace(
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="server-only-test-key",
+        )
+
+    @patch.object(media.httpx, "request")
+    def test_list_is_owner_scoped_and_does_not_expose_storage_path(self, request):
+        response = SimpleNamespace(
+            content=b"[{}]",
+            json=lambda: [asset_row()],
+            raise_for_status=lambda: None,
+        )
+        request.return_value = response
+
+        result = media.list_media_assets(self.settings, OWNER, limit=20, offset=5)
+
+        self.assertEqual(len(result), 1)
+        self.assertNotIn("storage_path", result[0])
+        self.assertNotIn("owner_id", result[0])
+        params = request.call_args.kwargs["params"]
+        self.assertEqual(params["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(params["limit"], "20")
+        self.assertEqual(params["offset"], "5")
+
+    @patch.object(media.httpx, "request")
+    def test_detail_hides_assets_owned_by_another_account(self, request):
+        response = SimpleNamespace(
+            content=b"[]", json=lambda: [], raise_for_status=lambda: None,
+        )
+        request.return_value = response
+
+        with self.assertRaises(HTTPException) as error:
+            media.get_media_asset(self.settings, OWNER, ASSET)
+
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+
+    @patch.object(media.httpx, "request")
+    def test_project_filter_requires_project_to_belong_to_current_user(self, request):
+        response = SimpleNamespace(
+            content=b"[]", json=lambda: [], raise_for_status=lambda: None,
+        )
+        request.return_value = response
+
+        with self.assertRaises(HTTPException) as error:
+            media.list_media_assets(self.settings, OWNER, project_id=PROJECT)
+
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(request.call_args.kwargs["url"], "https://example.supabase.co/rest/v1/projects")
+        self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+
+    def test_invalid_asset_id_is_rejected_before_database_request(self):
+        with patch.object(media.httpx, "request") as request:
+            with self.assertRaises(HTTPException) as error:
+                media.get_media_asset(self.settings, OWNER, "not-a-uuid")
+        self.assertEqual(error.exception.status_code, 422)
+        request.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
