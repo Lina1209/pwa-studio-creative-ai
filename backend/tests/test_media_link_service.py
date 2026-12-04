@@ -52,6 +52,26 @@ class MediaAssetLinkTests(unittest.TestCase):
 
     @patch.object(links, "_asset_owner_lookup", return_value=[{"id": ASSET}])
     @patch.object(links, "_ensure_owned_project")
+    @patch.object(links, "_find_equivalent_link", return_value=[])
+    @patch.object(links, "_request")
+    def test_character_reference_link_accepts_project_and_character_note(self, request, find_existing, ensure_project, owner_lookup):
+        row = link_row()
+        row.update({"workspace_key": "character_studio", "metadata": {"label": "Portrait", "note": "character:character-123"}})
+        request.return_value = [row]
+        result = links.create_media_asset_link(
+            self.settings, OWNER, asset_id=ASSET, project_id=PROJECT,
+            workspace_key="character_studio", relation_type="reference",
+            metadata={"label": "Portrait", "note": "character:character-123"},
+        )
+        payload = request.call_args.kwargs["json"]
+        self.assertEqual(payload["workspace_key"], "character_studio")
+        self.assertEqual(payload["project_id"], PROJECT)
+        self.assertEqual(payload["metadata"]["note"], "character:character-123")
+        self.assertEqual(result["metadata"]["note"], "character:character-123")
+        ensure_project.assert_called_once_with(self.settings, OWNER, PROJECT)
+
+    @patch.object(links, "_asset_owner_lookup", return_value=[{"id": ASSET}])
+    @patch.object(links, "_ensure_owned_project")
     @patch.object(links, "_request", return_value=[link_row()])
     def test_equivalent_link_request_returns_existing_row(self, request, ensure_project, owner_lookup):
         result = links.create_media_asset_link(
@@ -111,6 +131,21 @@ class MediaAssetLinkTests(unittest.TestCase):
         params = request.call_args.kwargs["params"]
         self.assertNotIn("media_assets.archived_at", params)
         self.assertIn("media_assets!inner(archived_at)", params["select"])
+
+    @patch.object(links, "_ensure_owned_project")
+    @patch.object(links.httpx, "request")
+    def test_list_character_references_filters_by_workspace_project_and_owner(self, request, ensure_project):
+        request.return_value = SimpleNamespace(
+            content=b"[]", json=lambda: [], raise_for_status=lambda: None,
+        )
+        links.list_media_asset_links(
+            self.settings, OWNER, workspace_key="character_studio", project_id=PROJECT,
+        )
+        params = request.call_args.kwargs["params"]
+        self.assertEqual(params["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(params["workspace_key"], "eq.character_studio")
+        self.assertEqual(params["project_id"], f"eq.{PROJECT}")
+        ensure_project.assert_called_once_with(self.settings, OWNER, PROJECT)
 
     @patch.object(links.httpx, "get")
     def test_cannot_create_new_workspace_link_to_archived_asset(self, get):
