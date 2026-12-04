@@ -151,18 +151,22 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
                 "estimated_cost_usd": quote["estimated_cost_usd"], "poll_after_seconds": 10,
                 "message": "Видеозадание запущено. Генерация обычно занимает больше минуты; статус можно обновлять на этой странице."}
     except Exception as exc:
+        # The provider may have accepted and billed the request before the
+        # connection failed or before its interaction ID could be persisted.
+        # Never mark this job failed or invite a blind retry in that ambiguous
+        # state: keep it processing and flag it for reconciliation.
         try:
-            failed = datetime.now(timezone.utc).isoformat()
+            uncertain_at = datetime.now(timezone.utc).isoformat()
             _rest(settings, "PATCH", "generation_jobs",
                   params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"status": "failed", "error_code": "video_start_failed",
-                             "error_message": "Не удалось запустить видеогенерацию.",
-                             "completed_at": failed, "updated_at": failed})
+                  json_body={"status": "processing", "error_code": "video_submission_unknown",
+                             "error_message": "Состояние отправки провайдеру требует проверки. Не запускайте повторно.",
+                             "updated_at": uncertain_at})
         except Exception:
             pass
-        if isinstance(exc, HTTPException):
-            raise
-        raise HTTPException(status_code=502, detail="Не удалось запустить видеогенерацию Gemini.") from exc
+        return {"job_id": job_id, "status": "processing", "reconciliation_required": True,
+                "estimated_cost_usd": quote["estimated_cost_usd"], "poll_after_seconds": 30,
+                "message": "Не удалось подтвердить ответ провайдера. Задание сохранено для проверки; не запускайте его повторно, чтобы избежать возможной повторной оплаты."}
 
 
 def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> dict:
@@ -186,7 +190,11 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         return {"job_id": str(job_id), "status": "failed", "message": job.get("error_message") or "Генерация не завершилась."}
     interaction_id = job.get("provider_job_id") or settings_data.get("interaction_id")
     if not interaction_id:
-        raise HTTPException(status_code=409, detail="Провайдер ещё не вернул идентификатор видеозадания.")
+        # The provider may have accepted the request even though the ID write
+        # failed. Keep the job recoverable and explicitly prevent blind retry.
+        return {"job_id": str(job_id), "status": "processing", "reconciliation_required": True,
+                "poll_after_seconds": 30,
+                "message": "Идентификатор задания пока не сохранён. Задание требует проверки; не запускайте повторно."}
     try:
         operation = get_gemini_video_operation(settings, interaction_id)
     except VideoProviderError as exc:
