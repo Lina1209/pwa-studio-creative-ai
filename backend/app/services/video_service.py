@@ -280,16 +280,19 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             except Exception:
                 pass
         try:
-            failed = datetime.now(timezone.utc).isoformat()
-            update = {"status": "failed", "error_code": "video_storage_failed",
-                      "error_message": "Не удалось сохранить готовое видео в личной медиатеке.",
-                      "completed_at": failed, "updated_at": failed}
+            retry_at = datetime.now(timezone.utc).isoformat()
+            update = {"status": "processing", "error_code": "video_storage_retryable",
+                      "error_message": "Видео уже готово у провайдера, но его сохранение в медиатеку не завершилось. Проверьте задание позже; не запускайте новую генерацию.",
+                      "updated_at": retry_at}
             if actual_cost is not None:
                 update["actual_cost_usd"] = actual_cost
             _rest(settings, "PATCH", "generation_jobs",
                   params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"}, json_body=update)
         except Exception:
             pass
-        if isinstance(exc, HTTPException):
-            raise
-        raise HTTPException(status_code=502, detail="Не удалось получить или сохранить готовое видео.") from exc
+        # Keep the provider interaction ID and processing state. A later
+        # status check can fetch the completed provider result again and retry
+        # storage without submitting a second billable generation request.
+        return {"job_id": str(job_id), "status": "processing", "reconciliation_required": True,
+                "poll_after_seconds": 60,
+                "message": "Видео создано провайдером, но пока не сохранено в медиатеку. Проверим сохранение позже; не запускайте новую генерацию."}
