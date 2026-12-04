@@ -1,0 +1,63 @@
+name: Media library Supabase Storage integration (isolated)
+
+on:
+  push:
+    branches:
+      - test/media-library-postgres-contract-2026-12-04
+    paths:
+      - "supabase/proposed/20261204_media_library_canonical_assets.sql"
+      - "supabase/proposed/20261204_media_asset_links.sql"
+      - "supabase/proposed/20261204_movie_project_optimistic_concurrency.sql"
+      - "tests/supabase-media-library/**"
+      - ".github/workflows/media-library-supabase-storage.yml"
+  pull_request:
+    paths:
+      - "supabase/proposed/20261204_media_library_canonical_assets.sql"
+      - "supabase/proposed/20261204_media_asset_links.sql"
+      - "supabase/proposed/20261204_movie_project_optimistic_concurrency.sql"
+      - "tests/supabase-media-library/**"
+      - ".github/workflows/media-library-supabase-storage.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  supabase-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Start disposable local Supabase stack
+        run: |
+          supabase --workdir tests/supabase-media-library start \
+            -x studio,imgproxy,realtime,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor
+      - name: Export local connection values
+        shell: bash
+        run: |
+          supabase --workdir tests/supabase-media-library status -o env > /tmp/supabase-local.env
+          grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY|DB_URL)=' /tmp/supabase-local.env >> "$GITHUB_ENV"
+          while IFS= read -r line; do
+            case "$line" in
+              API_URL=*|ANON_KEY=*|SERVICE_ROLE_KEY=*|DB_URL=*) echo "::add-mask::${line#*=}" ;;
+            esac
+          done < /tmp/supabase-local.env
+      - name: Apply proposal SQL to disposable Supabase Postgres
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_library_canonical_assets.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_asset_links.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_movie_project_optimistic_concurrency.sql
+      - name: Verify migration idempotence
+        run: |
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_library_canonical_assets.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_asset_links.sql
+      - name: Test real local Auth and private Storage APIs
+        run: node tests/supabase-media-library/storage-roundtrip.mjs
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: supabase --workdir tests/supabase-media-library stop --no-backup
