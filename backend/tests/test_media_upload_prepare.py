@@ -46,6 +46,19 @@ class MediaUploadPrepareTests(unittest.TestCase):
         self.assertEqual(headers["apikey"], "server-only-test-key")
         self.assertNotIn("Authorization", headers)
 
+
+    @patch.object(upload.httpx, "post")
+    def test_accepts_storage_response_with_separate_upload_token(self, post):
+        post.return_value = SimpleNamespace(
+            json=lambda: {"url": "/object/upload/sign/studio-media/signed", "token": "separate-token"},
+            raise_for_status=lambda: None,
+        )
+        result = upload.prepare_media_upload(
+            self.settings, OWNER, file_name="voice.mp3",
+            mime_type="audio/mpeg", file_size_bytes=2048,
+        )
+        self.assertIn("?token=separate-token", result["upload_url"])
+
     @patch.object(upload.httpx, "post")
     def test_rejects_unapproved_mime_before_storage_request(self, post):
         with self.assertRaises(HTTPException) as error:
