@@ -32,7 +32,6 @@ permissions:
   contents: read
 jobs:
   wallet-contract:
-    if: ${{ hashFiles('tests/customer_wallet_pg17_fixture.sql') != '' && hashFiles('tests/customer_wallet_pg17_lifecycle.py') != '' && hashFiles('tests/atomic_generation_admission_pg17.py') != '' && hashFiles('tests/generation_outbox_worker_pg17.py') != '' && hashFiles('tests/generation_reconciliation_pg17.py') != '' && hashFiles('tests/encrypted_generation_payload_pg17.py') != '' && hashFiles('supabase/proposed/20261203_customer_wallet_ledger.sql') != '' && hashFiles('supabase/proposed/20261203_atomic_generation_admission.sql') != '' && hashFiles('supabase/proposed/20261203_generation_outbox_worker.sql') != '' && hashFiles('supabase/proposed/20261203_generation_reconciliation.sql') != '' && hashFiles('supabase/proposed/20261203_encrypted_generation_payload_persistence.sql') != '' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -56,29 +55,66 @@ jobs:
       PGDATABASE: pwa_wallet_test
     steps:
       - uses: actions/checkout@v4
+      - name: Detect complete integration contract files
+        id: detect
+        shell: bash
+        run: |
+          required=(
+            tests/customer_wallet_pg17_fixture.sql
+            tests/customer_wallet_pg17_lifecycle.py
+            tests/atomic_generation_admission_pg17.py
+            tests/generation_outbox_worker_pg17.py
+            tests/generation_reconciliation_pg17.py
+            tests/encrypted_generation_payload_pg17.py
+            supabase/proposed/20261203_customer_wallet_ledger.sql
+            supabase/proposed/20261203_atomic_generation_admission.sql
+            supabase/proposed/20261203_generation_outbox_worker.sql
+            supabase/proposed/20261203_generation_reconciliation.sql
+            supabase/proposed/20261203_encrypted_generation_payload_persistence.sql
+          )
+          ready=true
+          for file in "${required[@]}"; do
+            if [[ ! -f "$file" ]]; then
+              echo "Missing integration contract file: $file"
+              ready=false
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
       - name: Install PostgreSQL client
+        if: steps.detect.outputs.ready == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
       - name: Prepare synthetic auth schema and roles
+        if: steps.detect.outputs.ready == 'true'
         run: psql -X -v ON_ERROR_STOP=1 -f tests/customer_wallet_pg17_fixture.sql
       - name: Apply proposed wallet SQL to disposable PostgreSQL only
+        if: steps.detect.outputs.ready == 'true'
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_customer_wallet_ledger.sql
       - name: Apply proposed atomic admission SQL to disposable PostgreSQL only
+        if: steps.detect.outputs.ready == 'true'
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_atomic_generation_admission.sql
       - name: Verify wallet lifecycle
+        if: steps.detect.outputs.ready == 'true'
         run: python tests/customer_wallet_pg17_lifecycle.py
       - name: Verify atomic generation admission
+        if: steps.detect.outputs.ready == 'true'
         run: python tests/atomic_generation_admission_pg17.py
       - name: Apply proposed encrypted payload SQL to disposable PostgreSQL only
+        if: steps.detect.outputs.ready == 'true'
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_encrypted_generation_payload_persistence.sql
       - name: Verify encrypted generation payload persistence
+        if: steps.detect.outputs.ready == 'true'
         run: python tests/encrypted_generation_payload_pg17.py
       - name: Apply proposed outbox worker SQL to disposable PostgreSQL only
+        if: steps.detect.outputs.ready == 'true'
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_generation_outbox_worker.sql
       - name: Verify outbox worker fencing and recovery
+        if: steps.detect.outputs.ready == 'true'
         run: python tests/generation_outbox_worker_pg17.py
       - name: Apply proposed reconciliation SQL to disposable PostgreSQL only
+        if: steps.detect.outputs.ready == 'true'
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed/20261203_generation_reconciliation.sql
       - name: Verify generation reconciliation observations and fencing
+        if: steps.detect.outputs.ready == 'true'
         run: python tests/generation_reconciliation_pg17.py
