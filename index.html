@@ -143,7 +143,22 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       </section>
 
       <section class="view" id="view-editor"><div class="page-heading"><div class="eyebrow">EDITING ROOM</div><h1>Видеоредактор</h1><p>Рабочее пространство для монтажа, таймлайна и предпросмотра.</p></div><div class="empty-workspace panel"><div class="empty-icon">▤</div><h2>Монтажная скоро откроется</h2><p>Здесь появятся предпросмотр, дорожки видео и аудио, сцены, переходы и субтитры.</p><label class="movie-title-toggle" for="editorShowVideoTitles"><input type="checkbox" id="editorShowVideoTitles" checked> Показывать титры и надписи при экспорте</label><p class="helper-text">Та же настройка, что и в разделе «Создать видео». Реальный монтаж и экспорт пока не подключены.</p><button class="secondary-button" data-go="create">Подготовить новый проект →</button></div></section>
-      <section class="view" id="view-library"><div class="page-heading"><div class="eyebrow">YOUR ASSETS</div><h1>Медиатека</h1><p>Единое пространство для изображений, видео, аудио и готовых проектов.</p></div><div class="empty-workspace panel"><div class="empty-icon">▧</div><h2>Ваша медиатека</h2><p>Загрузка файлов и управление материалами будут подключены вместе с системой хранения.</p></div></section>
+      <section class="view" id="view-library">
+        <div class="page-heading"><div class="eyebrow">YOUR ASSETS · PRIVATE LIBRARY</div><h1>Медиатека</h1><p>Ваши изображения, видео и звук — в одном месте. Один оригинал можно будет использовать в разных мастерских.</p></div>
+        <div class="media-library-toolbar panel">
+          <div class="media-library-upload-copy"><b>Добавить материал</b><small>Фото, видео и аудио до 100 МБ. Файлы сохраняются в приватном хранилище.</small></div>
+          <label class="primary-button media-upload-button" for="mediaUploadInput">＋ Загрузить файл</label>
+          <input id="mediaUploadInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/mp4,audio/wav,audio/ogg,video/mp4,video/webm,video/quicktime" hidden>
+        </div>
+        <div class="media-library-controls">
+          <label class="media-search-label"><span>⌕</span><input id="mediaSearch" type="search" placeholder="Найти файл по названию…" aria-label="Поиск файлов"></label>
+          <label class="media-filter-label"><span>Тип</span><select id="mediaTypeFilter"><option value="all">Все материалы</option><option value="image">Изображения</option><option value="video">Видео</option><option value="audio">Аудио</option></select></label>
+          <button class="secondary-button" id="mediaRefresh" type="button">↻ Обновить</button>
+        </div>
+        <div class="media-library-status" id="mediaLibraryStatus" role="status" aria-live="polite">Войдите в аккаунт, чтобы открыть личную медиатеку.</div>
+        <div class="media-library-grid" id="mediaLibraryGrid"></div>
+        <div class="media-library-footer"><button class="secondary-button" id="mediaLoadMore" type="button" hidden>Показать ещё</button><small>Удаление файлов из интерфейса не выполняется. Архивирование и восстановление появятся после безопасного обновления схемы хранения.</small></div>
+      </section>
       <section class="view audio-lab-view" id="view-voice">
   <div class="audio-lab-heading">
     <div class="page-heading"><div class="eyebrow">AUDIO LAB · SOUND WORKSPACE</div><h1>Голос и <span class="gradient-text">музыка</span></h1><p>Создавайте озвучку, работайте с собственным голосом и собирайте звуковую атмосферу фильма.</p></div>
