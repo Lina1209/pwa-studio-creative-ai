@@ -1371,6 +1371,49 @@ const movieHistoryStyle = document.createElement("style");
         input.addEventListener("change",()=>{character[key]=input.value.trim(); storyboardSave(project); if(key==="name") heading.textContent=character.name||"Новый персонаж";});
         wrap.append(input); card.append(wrap);
       });
+      const referenceTools=document.createElement("div");referenceTools.className="storyboard-character-references";
+      const referenceButton=document.createElement("button");referenceButton.type="button";referenceButton.className="secondary-button";referenceButton.textContent="＋ Референсы внешности из Медиатеки";
+      const referenceStatus=document.createElement("p");referenceStatus.className="helper-text";referenceStatus.textContent=Array.isArray(character.reference_asset_ids)&&character.reference_asset_ids.length?"Сохранено референсов: "+character.reference_asset_ids.length+".":"Референсные изображения ещё не выбраны.";
+      const referencePanel=document.createElement("div");referencePanel.className="storyboard-character-reference-list";
+      referenceButton.addEventListener("click",async()=>{
+        if(!authSession?.access_token){referenceStatus.textContent="Войдите в аккаунт, чтобы прикреплять облачные референсы.";return;}
+        if(!isUuid(project.id)){referenceStatus.textContent="Сначала сохраните проект в облаке, затем прикрепляйте референсы.";return;}
+        referenceButton.disabled=true;referenceStatus.textContent="Загружаем изображения из Медиатеки…";
+        try{
+          const [assets,links]=await Promise.all([
+            storyboardAssets?Promise.resolve(storyboardAssets):storyboardLoadPages("/api/media/assets?archived_only=false"),
+            storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id))
+          ]);
+          storyboardAssets=assets;
+          const refs=links.filter(link=>String(link.metadata?.note||"")==="character:"+character.id&&link.relation_type==="reference");
+          character.reference_asset_ids=refs.map(link=>link.asset_id);
+          referencePanel.replaceChildren();
+          const images=assets.filter(asset=>String(asset.mime_type||asset.file_type||"").toLowerCase().startsWith("image/"));
+          if(!images.length){referencePanel.textContent="В Медиатеке пока нет изображений. Сначала загрузите портрет или референс героя.";referenceStatus.textContent="Изображений для выбора нет.";return;}
+          images.forEach(asset=>{
+            const existing=refs.find(link=>link.asset_id===asset.id);
+            const row=document.createElement("label");row.className="storyboard-character-reference-row";
+            const check=document.createElement("input");check.type="checkbox";check.checked=!!existing;
+            const info=document.createElement("span");info.textContent=asset.file_name||"Изображение без названия";
+            row.append(check,info);referencePanel.append(row);
+            check.addEventListener("change",async()=>{
+              check.disabled=true;
+              try{
+                if(check.checked){
+                  await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,project_id:project.id,workspace_key:"character_studio",relation_type:"reference",metadata:{label:asset.file_name||"Character appearance reference",note:"character:"+character.id}})});
+                }else if(existing){
+                  await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});
+                }
+                referenceButton.disabled=false;referenceButton.click();
+              }catch(error){check.checked=!check.checked;referenceStatus.textContent=error.message||"Не удалось изменить референсы.";}
+              finally{check.disabled=false;}
+            });
+          });
+          referenceStatus.textContent="Выберите одно или несколько изображений. Файлы остаются в вашей Медиатеке; связь хранит только ID и подпись.";
+        }catch(error){referenceStatus.textContent=error.message||"Не удалось загрузить референсы.";}
+        finally{referenceButton.disabled=false;}
+      });
+      referenceTools.append(referenceButton,referenceStatus,referencePanel);card.append(referenceTools);
       storyboardCharacterList.append(card);
     });
     if (!project.charactersData.length) {
