@@ -195,6 +195,7 @@ def complete_media_upload(
     digest = hashlib.sha256(body).hexdigest()
     metadata = {
         "mime_type": detected_mime,
+        "bucket_id": MEDIA_BUCKET,
         "file_size_bytes": len(body),
         "sha256": digest,
         "verification": "server_content_signature_and_sha256",
