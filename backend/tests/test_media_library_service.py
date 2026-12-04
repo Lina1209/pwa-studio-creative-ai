@@ -68,5 +68,36 @@ class MediaLibraryServiceTests(unittest.TestCase):
         rest.assert_not_called()
 
 
+    @patch("app.services.media_library_service._headers", return_value={"Authorization": "Bearer test"})
+    def test_signed_url_rejects_path_traversal(self, headers):
+        from app.services.media_library_service import _signed_url
+        with self.assertRaises(HTTPException) as raised:
+            _signed_url(self.settings, OWNER, {
+                "storage_path": f"{OWNER}/images/../private.png",
+                "file_type": "image/png",
+            })
+        self.assertEqual(raised.exception.status_code, 404)
+
+    @patch("app.services.media_library_service._headers", return_value={"Authorization": "Bearer test"})
+    def test_signed_url_rejects_foreign_namespace(self, headers):
+        from app.services.media_library_service import _signed_url
+        with self.assertRaises(HTTPException) as raised:
+            _signed_url(self.settings, OWNER, {
+                "storage_path": f"{OTHER}/images/private.png",
+                "file_type": "image/png",
+            })
+        self.assertEqual(raised.exception.status_code, 404)
+
+    @patch("app.services.media_library_service._headers", return_value={"Authorization": "Bearer test"})
+    def test_signed_url_rejects_unapproved_mime(self, headers):
+        from app.services.media_library_service import _signed_url
+        with self.assertRaises(HTTPException) as raised:
+            _signed_url(self.settings, OWNER, {
+                "storage_path": f"{OWNER}/images/vector.svg",
+                "file_type": "image/svg+xml",
+            })
+        self.assertEqual(raised.exception.status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
