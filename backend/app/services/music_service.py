@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
+from app.services.generation_quota import create_job_with_quota
 from app.services.music_provider import generate_lyria_music
 
 
@@ -79,17 +80,13 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
     ) or []
     if used_quote:
         raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед повторной генерацией.")
-    since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
-    recent = _rest(settings, "GET", "generation_jobs", params={
-        "owner_id": f"eq.{owner_id}", "kind": "eq.music",
-        "created_at": f"gte.{since}", "select": "id", "limit": "3",
-    }) or []
-    if len(recent) >= 3:
-        raise HTTPException(status_code=429, detail="Лимит музыки: не более трёх генераций за 24 часа.")
-    job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
-        kind="music", prompt=prompt.strip(),
-        settings={"provider": "lyria", "model": model, "quote_id": quote_id},
-    ))
+    job = create_job_with_quota(
+        settings, owner_id, "music", 3, 86400,
+        lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
+            kind="music", prompt=prompt.strip(),
+            settings={"provider": "lyria", "model": model, "quote_id": quote_id},
+        )), _rest,
+    )
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
     _rest(settings, "PATCH", "generation_jobs",
