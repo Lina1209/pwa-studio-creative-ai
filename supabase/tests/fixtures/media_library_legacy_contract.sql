@@ -16,6 +16,8 @@ create table if not exists auth.users (
   id uuid primary key
 );
 
+grant usage on schema auth to authenticated, anon, service_role;
+
 create or replace function auth.uid()
 returns uuid
 language sql stable
