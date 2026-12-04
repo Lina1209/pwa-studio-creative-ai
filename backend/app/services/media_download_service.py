@@ -62,7 +62,7 @@ def create_media_download_url(settings: Settings, owner_id: str, asset_id: str) 
         or path.parts[0] != uid
         or any(part in {"", ".", ".."} for part in path.parts)
         or path.as_posix() != object_path
-        or "\\\\" in object_path
+        or "\\" in object_path
     ):
         raise HTTPException(status_code=403, detail="Media asset storage location is invalid.")
 
