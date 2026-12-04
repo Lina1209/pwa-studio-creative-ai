@@ -5,7 +5,7 @@ on:
     branches:
       - main
       - feature/kati-russian-live-assistant
-      - 'feature/**'
+      - 'feature/**' # Validate active feature branches as well as main
   pull_request:
     branches:
       - main
