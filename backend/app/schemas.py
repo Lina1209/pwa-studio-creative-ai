@@ -154,3 +154,29 @@ class MediaUploadCompleteResponse(BaseModel):
 class MediaAssetDownloadResponse(BaseModel):
     signed_url: str
     expires_in: int
+
+
+
+class MediaAssetLinkCreateRequest(BaseModel):
+    asset_id: str = Field(min_length=36, max_length=36)
+    project_id: str | None = Field(default=None, min_length=36, max_length=36)
+    workspace_key: str = Field(pattern=r"^(mini_cinema|image_studio|video_studio|audio_studio|music_studio|editor|advertising|coaching|education|social_video|afisha|script_scenes|prompt_studio|character_studio|other)$")
+    relation_type: str = Field(pattern=r"^(input|reference|output|attachment|cover|soundtrack)$")
+    display_order: int = Field(default=0, ge=0, le=100000)
+    metadata: dict = Field(default_factory=dict)
+
+
+class MediaAssetLinkResponse(BaseModel):
+    id: str
+    asset_id: str
+    project_id: str | None = None
+    workspace_key: str
+    relation_type: str
+    display_order: int = 0
+    metadata: dict = Field(default_factory=dict)
+    created_at: str
+
+
+class MediaAssetLinkDeleteResponse(BaseModel):
+    id: str
+    unlinked: bool
