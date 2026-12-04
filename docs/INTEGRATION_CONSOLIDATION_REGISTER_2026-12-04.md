@@ -38,7 +38,7 @@ Keep a branch while it is the only safe home of unique work. Do not delete a bra
 This is a first-pass map from GitHub branch and open-PR searches, not a complete semantic diff review. Branch search was queried by prefixes; exact parent/child relationships and file overlap still need comparison.
 
 ### 3.1 Integration and release checkpoints
-- **PR #88 — integration/canonical-studio-assembly**: earlier canonical assembly/release checkpoint; its listed scope includes earlier security, creative-core, auth, media and UI verticals. Inspect its full changed-file set, CI and merge base before deciding whether it is reusable or superseded.
+- **PR #88 — integration/canonical-studio-assembly**: earlier canonical assembly/release checkpoint; its listed scope includes earlier security, creative-core, auth, media and UI verticals. It contains a very large integration surface and is not a safe merge candidate without renewed base, migration and CI review.
 - **PR #2 — integration/clean-review**: large candidate integration of security/reliability, finance and generation foundation. It has a known conflict/compatibility history and must not be merged wholesale or treated as live schema.
 - **PR #131 — docs/studio-integration-authorship-gallery-2026-12-04**: this architecture and consolidation documentation; draft, docs-only.
 
@@ -125,7 +125,43 @@ Acceptance criteria:
 - Existing local drafts and generated samples remain intact.
 - CI passes and staging roundtrip is recorded before considering merge.
 
-## 6. Status vocabulary
+## 6. First technical inspection results — private Media Library
+
+The first concrete integration slice has now been inspected at file and commit-graph level.
+
+### 6.1 PR #118 backend and PR #122 frontend are a clean stack
+- Backend branch: feat/private-media-api-mainline-2026-12-04.
+- Frontend branch: feature/private-media-library-ui-final-2026-12-04.
+- Comparing frontend branch to backend branch shows exactly **4 commits ahead, 0 behind**, with only four additional files: app.js, index.html, styles.css and the frontend contract test. This is a clean vertical relationship; the frontend adds the UI layer on top of the backend without duplicating the backend service files.
+- Comparing PR #118 branch with main shows 25 commits ahead and 1 behind, with 17 changed files.
+- Comparing PR #122 branch with main shows 29 commits ahead and 1 behind, with 21 changed files.
+- This makes #118 → #122 the first candidate stack to verify, not an automatic merge approval.
+
+### 6.2 What the inspected code already provides
+- Backend service uses owner-scoped media metadata reads.
+- Upload validates file signatures and size, uses server-generated owner-scoped object paths and writes to private studio-media storage.
+- Download looks up asset by both asset ID and verified owner, validates owner-prefixed path and streams through backend with a size cap.
+- Public-facing metadata serializer filters private storage paths, URLs, tokens and other sensitive fields.
+- UI uses backend media endpoints rather than direct browser Storage access.
+- Account changes invalidate pending media requests and revoke preview object URLs.
+- Mini Cinema attaches private media by canonical asset ID and keeps display snapshots in local draft state.
+- Cloud project association is intentionally deferred in the UI because the inspected Mini Cinema draft model is browser-local and no verified cloud project persistence API was available in that slice.
+
+### 6.3 Remaining blockers before integration
+- PR #118's own description says isolated staging upload/list/download and two-user cross-owner roundtrip have **not** been completed.
+- Metadata-failure compensation needs a staging test.
+- Upload malware/content inspection and shared atomic rate limiting are follow-ups before broad exposure.
+- Need confirm how the current mainline's creator/profile/account-switch code composes with the UI changes.
+- Need verify that all expected MIME types, size caps and storage bucket constraints match the current live primary project without writing to it.
+- Do not add project_id to browser upload until cloud project ownership/persistence is implemented and verified.
+
+### 6.4 PR #129 is not a small follow-up
+Comparisons show the character/generator candidate branch is **294 commits ahead and 10 behind main**, with 55 changed files; compared with the private-media UI branch it is 294 ahead and 38 behind. It contains generator providers/services, character services, canonical media adapter, UI changes and migrations. It must be treated as a separate large candidate stack and decomposed/reconciled by vertical; do not merge it wholesale into the first media milestone.
+
+### 6.5 Current decision
+Proceed with the #118 → #122 vertical as the first integration candidate. Keep it unmerged until isolated staging validation and CI evidence are complete. Reconcile #129's canonical media adapter with the already-established media API contract before choosing which generator/character components to port next. No branch deletion yet.
+
+## 7. Status vocabulary
 
 Every feature and PR must be labelled with one of:
 - **LIVE-VERIFIED** — verified in the intended deployed environment.
@@ -137,7 +173,7 @@ Every feature and PR must be labelled with one of:
 
 Never describe a candidate or documentation item as already deployed.
 
-## 7. Safety boundaries
+## 8. Safety boundaries
 
 - Primary Supabase project only after explicit target confirmation; never touch the separate Mirror project.
 - No production SQL, schema changes, Storage mutations, Render deployment, billing activation or paid provider calls as part of a read-only inventory.
