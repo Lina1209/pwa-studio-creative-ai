@@ -1,0 +1,61 @@
+# Canonical Media Library Model
+
+Status: design proposal accompanying the additive SQL proposal. Not deployed.
+
+## Product rule
+
+A media file is an owned creative asset, not a disposable copy tied to one screen. The same original may be used in Mini Cinema, image/video generation, audio, editor, advertising, coaching, education and social-video workflows. A new render, crop, transcode, mix or edited version is a separate derived asset linked to its source. Never overwrite or automatically delete the source.
+
+## Canonical asset record
+
+The existing `public.media_assets` row remains the canonical identity. Its legacy columns remain intact:
+
+- `id`: stable asset identity.
+- `owner_id`: account boundary; all reads and writes are owner-scoped.
+- `project_id`: legacy/default project association, not the only way to reuse an asset.
+- `file_name`, `file_type`, `storage_path`, `metadata`, `created_at`: preserved for backward compatibility.
+
+The additive proposal adds typed metadata: `asset_kind`, `bucket_id`, `mime_type`, `file_size_bytes`, dimensions, duration, verified `sha256`, parent/version links, source/provenance, rights status, visibility, archive and soft-delete timestamps.
+
+Do not backfill a guessed bucket or hash for old records. Compute SHA-256 on the server from verified bytes after upload. The unique owner/hash index prevents two active canonical rows for the same exact bytes; on conflict the API should return the existing owner's asset and remove only a newly created temporary upload after verifying that it is not referenced. Never merge across owners.
+
+## Reuse across studio modules
+
+A later additive table `public.media_asset_links` should model many-to-many usage without duplicating the original:
+
+- `id`, `owner_id`, `asset_id`, nullable `project_id`.
+- `workspace_key`: e.g. `mini_cinema`, `image_studio`, `video_studio`, `audio_studio`, `editor`, `advertising`, `coaching`, `education`, `social_video`, `afisha`.
+- `relation_type`: `input`, `reference`, `output`, `attachment`, `cover`, ` soundtrack`.
+- `created_at`, optional display/order metadata.
+
+The link table must enforce same-owner asset and project references in the database, have owner RLS, and never grant cross-owner visibility. A workspace may detach its link without deleting the asset. The canonical asset is archived or soft-deleted only through explicit owner action.
+
+## Lifecycle
+
+1. Prepare upload: authenticated owner, allowed bucket/MIME/size, random server-generated object key under the owner's UUID, idempotency token.
+2. Upload: private bucket; verify actual bytes, magic signature and safe decode/transcode server-side. Do not trust browser MIME, dimensions, duration or SHA.
+3. Complete: compute SHA-256 server-side; atomically insert canonical row; attach workspace/project link. Retries must be idempotent.
+4. Read: owner-filtered list/detail; public serializers omit owner IDs, object paths, prompts, provenance secrets and signed URLs.
+5. Download: short-lived signed URL generated only after owner authorization; never persist it in metadata or logs.
+6. Archive/restore: metadata-only state transition.
+7. Soft-delete: metadata-only and reversible during retention. Physical object purge is a separate delayed retention job with reference checks and explicit policy; no auto-delete in normal CRUD.
+8. Derivative: create a new asset with `parent_asset_id` and `version_group_id`; keep source intact.
+
+## Security invariants
+
+- Authenticate before every route; never accept owner_id from request payload as authority.
+- Verify the authenticated owner on the asset and every linked project.
+- Keep service-role credentials on backend only.
+- Keep both Storage buckets private; object keys start with the authenticated owner's UUID.
+- Apply RLS for browser-facing access; service-role routes still enforce owner predicates in every query.
+- Treat signed URLs as bearer credentials.
+- Exact duplicates are owner-scoped only. Perceptual similarity is a suggestion, never an automatic merge/delete.
+- Guest drafts remain browser-local and expire after 24 hours; they are not silently uploaded.
+
+## Current implementation boundary
+
+Implemented in the companion PR: authenticated owner-scoped list/detail API and safe response schema.
+
+Proposed only: additive columns, checks, indexes and same-owner project/parent trigger in `supabase/proposed/20261204_media_library_canonical_assets.sql`.
+
+Not implemented yet: upload preparation/completion, server-side byte verification, link table, dedup API, signed downloads, archive/restore, UI and physical retention policy. No production SQL has been run.
