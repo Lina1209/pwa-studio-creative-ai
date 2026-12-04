@@ -2523,24 +2523,36 @@ const movieHistoryStyle = document.createElement("style");
         document.addEventListener("keydown",function closeOnEscape(event){if(event.key==="Escape"&&overlay.isConnected){overlay.remove();document.removeEventListener("keydown",closeOnEscape);}});
         document.body.append(overlay); renderPreview();
       });
-      const remove=makeAction("🗑 Удалить","danger-button",()=>{
-        if(!window.confirm("Удалить фильм «"+(project.name||"Без названия")+"» вместе со всей его историей версий? Это действие нельзя отменить."))return;
-        const latest=movieRead().filter(item=>item.id!==project.id);
-        const deletedIds=readMovieTombstones();
-        const needsTombstone = isUuid(project.id) && !deletedIds.includes(project.id);
-        if(needsTombstone && !writeMovieTombstones([...deletedIds,project.id])) { window.alert("Не удалось сохранить очередь удаления. Проект оставлен на месте, чтобы он не появился снова после синхронизации."); return; }
-        if(movieWrite(latest)){
-          if(activeMovieId===project.id)activeMovieId=latest[0]?.id||null;
-          renderMovieProjects();
-          const workflow=$("#movieWorkflowPanel");if(workflow)workflow.hidden=true;
-          $("#movieFeedback").textContent=authSession?.user?"Проект удалён. Удаление отправлено в облако.":"Проект удалён с этого устройства.";
-        } else if(needsTombstone) {
-          const rolledBack = writeMovieTombstones(deletedIds);
-          window.alert(rolledBack
-            ? "Не удалось сохранить удаление проекта. Очередь облачного удаления отменена; проект оставлен на месте."
-            : "Не удалось сохранить удаление проекта и отменить очередь облачного удаления. Не закрывайте страницу; проверьте синхронизацию перед продолжением работы.");
-        }
-      });
+      const remove=makeAction("🗑 Удалить","danger-button",async()=>{
+         if(!window.confirm("Удалить фильм «"+(project.name||"Без названия")+"» вместе со всей его историей версий? Связи с материалами будут сняты, сами файлы останутся в Медиатеке. Это действие нельзя отменить."))return;
+         remove.disabled=true;
+         try {
+           // Remove project-scoped links first; canonical media assets and Storage objects are preserved.
+           if(authSession?.access_token && isUuid(project.id)) {
+             const links=await storyboardLoadPages("/api/media/links?project_id="+encodeURIComponent(project.id)+"&include_archived=true");
+             for(const link of links) await apiRequest("/api/media/links/"+encodeURIComponent(link.id),{method:"DELETE"});
+           }
+           const latest=movieRead().filter(item=>item.id!==project.id);
+           const deletedIds=readMovieTombstones();
+           const needsTombstone = isUuid(project.id) && !deletedIds.includes(project.id);
+           if(needsTombstone && !writeMovieTombstones([...deletedIds,project.id])) { window.alert("Не удалось сохранить очередь удаления. Проект оставлен на месте, чтобы он не появился снова после синхронизации."); remove.disabled=false; return; }
+           if(movieWrite(latest)){
+             if(activeMovieId===project.id)activeMovieId=latest[0]?.id||null;
+             renderMovieProjects();
+             const workflow=$("#movieWorkflowPanel");if(workflow)workflow.hidden=true;
+             $("#movieFeedback").textContent=authSession?.user?"Проект удалён. Его связи с материалами сняты; оригинальные файлы сохранены в Медиатеке. Удаление проекта отправлено в облако.":"Проект удалён с этого устройства.";
+           } else if(needsTombstone) {
+             const rolledBack = writeMovieTombstones(deletedIds);
+             window.alert(rolledBack
+               ? "Не удалось сохранить удаление проекта. Очередь облачного удаления отменена; проект оставлен на месте."
+               : "Не удалось сохранить удаление проекта и отменить очередь облачного удаления. Не закрывайте страницу; проверьте синхронизацию перед продолжением работы.");
+             remove.disabled=false;
+           }
+         } catch(error) {
+           remove.disabled=false;
+           window.alert("Не удалось полностью снять связи проекта с материалами. Сам проект оставлен на месте. Если часть связей уже снята, повторите удаление — оставшиеся связи будут обработаны. Файлы в Медиатеке не удаляются.\\n\\n"+(error.message||"Ошибка запроса."));
+         }
+       });
       const allStagesDone=movieStages.every(stage=>(project.completedSteps||[]).includes(stage.key));
       const stageButton=makeAction((allStagesDone?"Открыть готовый проект":"Продолжить работу")+" · "+movieProgress(project), "primary-button",()=>{
         activeMovieId=project.id;
