@@ -80,6 +80,27 @@ class MediaLibraryReadTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[1], "https://example.supabase.co/rest/v1/projects")
         self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
 
+
+    def test_public_serializer_allowlists_metadata_and_hides_internal_fields(self):
+        row = asset_row()
+        row["metadata"] = {
+            "mime_type": "image/webp",
+            "file_size_bytes": 2048,
+            "sha256": "a" * 64,
+            "bucket_id": "studio-media",
+            "provenance": {"provider": "private-provider"},
+            "prompt": "private generation prompt",
+        }
+        result = media._public_asset(row)
+        self.assertEqual(result["metadata"], {
+            "mime_type": "image/webp",
+            "file_size_bytes": 2048,
+            "sha256": "a" * 64,
+        })
+        self.assertNotIn("bucket_id", result["metadata"])
+        self.assertNotIn("provenance", result["metadata"])
+        self.assertNotIn("prompt", result["metadata"])
+
     def test_invalid_asset_id_is_rejected_before_database_request(self):
         with patch.object(media.httpx, "request") as request:
             with self.assertRaises(HTTPException) as error:
