@@ -74,6 +74,32 @@ class MediaUploadCompleteTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 422)
         post.assert_not_called()
 
+
+    @patch.object(upload.httpx, "post")
+    @patch.object(upload.httpx, "get")
+    def test_recovers_concurrent_retry_after_unique_conflict(self, get, post):
+        digest = upload.hashlib.sha256(PNG).hexdigest()
+        existing_row = {
+            "id": ASSET, "project_id": None, "file_name": "cover.png",
+            "file_type": "image/png", "metadata": {"sha256": digest, "bucket_id": "studio-media"},
+            "created_at": "2026-12-04T12:00:00Z",
+        }
+        storage = SimpleNamespace(content=PNG, raise_for_status=lambda: None)
+        empty = SimpleNamespace(content=b"[]", json=lambda: [], raise_for_status=lambda: None)
+        existing = SimpleNamespace(content=b"[{}]", json=lambda: [existing_row], raise_for_status=lambda: None)
+        get.side_effect = [storage, empty, existing]
+        conflict = httpx.Response(
+            409, request=httpx.Request("POST", "https://example.supabase.co/rest/v1/media_assets")
+        )
+        post.return_value = conflict
+
+        result = upload.complete_media_upload(
+            self.settings, OWNER, asset_id=ASSET, file_name="cover.png",
+            mime_type="image/png", file_size_bytes=len(PNG),
+        )
+        self.assertEqual(result["id"], ASSET)
+        self.assertNotIn("bucket_id", result["metadata"])
+
     @patch.object(upload.httpx, "post")
     @patch.object(upload.httpx, "get")
     def test_returns_existing_record_for_safe_retry(self, get, post):
