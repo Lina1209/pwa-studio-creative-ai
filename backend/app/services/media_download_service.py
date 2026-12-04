@@ -1,6 +1,6 @@
 import logging
 from pathlib import PurePosixPath
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from fastapi import HTTPException
@@ -62,6 +62,7 @@ def create_media_download_url(settings: Settings, owner_id: str, asset_id: str) 
         or path.parts[0] != uid
         or any(part in {"", ".", ".."} for part in path.parts)
         or path.as_posix() != object_path
+        or "\\\\" in object_path
     ):
         raise HTTPException(status_code=403, detail="Media asset storage location is invalid.")
 
@@ -82,9 +83,23 @@ def create_media_download_url(settings: Settings, owner_id: str, asset_id: str) 
         signed_path = payload.get("signedURL") or payload.get("signedUrl") or payload.get("url")
         if not isinstance(signed_path, str) or not signed_path:
             raise ValueError("Storage did not return a signed download URL.")
+        expected_prefix = "/object/sign/" + bucket + "/"
+        base = urlsplit(settings.supabase_url.rstrip("/"))
         if signed_path.startswith("/"):
-            signed_url = f"{settings.supabase_url.rstrip('/')}/storage/v1{signed_path}"
+            parsed_signed = urlsplit(signed_path)
+            if not signed_path.startswith(expected_prefix) or not parsed_signed.query or "token=" not in parsed_signed.query:
+                raise ValueError("Storage returned an invalid signed download URL.")
+            signed_url = settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
         elif signed_path.startswith("https://"):
+            parsed_signed = urlsplit(signed_path)
+            if (
+                parsed_signed.scheme != "https"
+                or parsed_signed.netloc != base.netloc
+                or not parsed_signed.path.startswith("/storage/v1" + expected_prefix)
+                or not parsed_signed.query
+                or "token=" not in parsed_signed.query
+            ):
+                raise ValueError("Storage returned an invalid signed download URL.")
             signed_url = signed_path
         else:
             raise ValueError("Storage returned an invalid signed download URL.")
