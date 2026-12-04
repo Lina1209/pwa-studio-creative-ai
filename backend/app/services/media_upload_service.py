@@ -85,15 +85,12 @@ def prepare_media_upload(
         response.raise_for_status()
         payload = response.json()
         signed_path = payload.get("url")
-        token = payload.get("token")
-        if not isinstance(signed_path, str) or not isinstance(token, str) or not token:
-            raise ValueError("Storage did not return a signed upload token.")
+        if not isinstance(signed_path, str) or not signed_path:
+            raise ValueError("Storage did not return a signed upload URL.")
         if signed_path.startswith("https://") or signed_path.startswith("http://"):
             upload_url = signed_path
         else:
             upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1{signed_path if signed_path.startswith('/') else '/' + signed_path}"
-        separator = "&" if "?" in upload_url else "?"
-        upload_url = f"{upload_url}{separator}token={quote(token, safe='')}"
     except httpx.HTTPStatusError as exc:
         logger.warning("Storage signed-upload preparation failed: status_code=%s", exc.response.status_code)
         raise HTTPException(status_code=502, detail="Media storage could not prepare the upload.") from exc
