@@ -2525,8 +2525,19 @@ const movieHistoryStyle = document.createElement("style");
         if(!window.confirm("Удалить фильм «"+(project.name||"Без названия")+"» вместе со всей его историей версий? Это действие нельзя отменить."))return;
         const latest=movieRead().filter(item=>item.id!==project.id);
         const deletedIds=readMovieTombstones();
-        if(isUuid(project.id) && !deletedIds.includes(project.id) && !writeMovieTombstones([...deletedIds,project.id])) { window.alert("Не удалось сохранить очередь удаления. Проект оставлен на месте, чтобы он не появился снова после синхронизации."); return; }
-        if(movieWrite(latest)){if(activeMovieId===project.id)activeMovieId=latest[0]?.id||null;renderMovieProjects();const workflow=$("#movieWorkflowPanel");if(workflow)workflow.hidden=true;$("#movieFeedback").textContent=authSession?.user?"Проект удалён. Удаление отправлено в облако.":"Проект удалён с этого устройства.";}
+        const needsTombstone = isUuid(project.id) && !deletedIds.includes(project.id);
+        if(needsTombstone && !writeMovieTombstones([...deletedIds,project.id])) { window.alert("Не удалось сохранить очередь удаления. Проект оставлен на месте, чтобы он не появился снова после синхронизации."); return; }
+        if(movieWrite(latest)){
+          if(activeMovieId===project.id)activeMovieId=latest[0]?.id||null;
+          renderMovieProjects();
+          const workflow=$("#movieWorkflowPanel");if(workflow)workflow.hidden=true;
+          $("#movieFeedback").textContent=authSession?.user?"Проект удалён. Удаление отправлено в облако.":"Проект удалён с этого устройства.";
+        } else if(needsTombstone) {
+          const rolledBack = writeMovieTombstones(deletedIds);
+          window.alert(rolledBack
+            ? "Не удалось сохранить удаление проекта. Очередь облачного удаления отменена; проект оставлен на месте."
+            : "Не удалось сохранить удаление проекта и отменить очередь облачного удаления. Не закрывайте страницу; проверьте синхронизацию перед продолжением работы.");
+        }
       });
       const allStagesDone=movieStages.every(stage=>(project.completedSteps||[]).includes(stage.key));
       const stageButton=makeAction((allStagesDone?"Открыть готовый проект":"Продолжить работу")+" · "+movieProgress(project), "primary-button",()=>{
