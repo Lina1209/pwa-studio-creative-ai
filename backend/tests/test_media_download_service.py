@@ -125,7 +125,7 @@ class MediaDownloadTests(unittest.TestCase):
 
     @patch("app.services.media_download_service.MAX_DOWNLOAD_BYTES", 3)
     @patch("app.services.media_download_service.httpx.Client")
-    def test_stops_unknown_length_stream_when_byte_limit_is_exceeded(self, client_factory, _limit):
+    def test_stops_unknown_length_stream_when_byte_limit_is_exceeded(self, client_factory):
         metadata_response = MagicMock()
         metadata_response.json.return_value = [self.row]
         metadata_response.raise_for_status.return_value = None
