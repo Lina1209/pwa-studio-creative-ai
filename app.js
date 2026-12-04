@@ -1955,7 +1955,7 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
   const movieId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "movie-" + Date.now() + "-" + Math.random().toString(36).slice(2,9);
-  const movieSnapshot = project => { const copy={...project}; delete copy.versions; return copy; };
+  const movieSnapshot = project => { const copy=typeof structuredClone==="function" ? structuredClone(project) : JSON.parse(JSON.stringify(project)); delete copy.versions; return copy; };
   const addMovieVersion = project => {
     const versions=Array.isArray(project.versions)?project.versions:[];
     versions.unshift({savedAt:new Date().toISOString(),data:movieSnapshot(project)});
