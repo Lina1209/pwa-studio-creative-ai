@@ -153,7 +153,7 @@ def list_exact_duplicate_assets(
     uid = _valid_uuid(owner_id, "account ID")
     asset = _valid_uuid(asset_id, "media asset ID")
     source_rows = _request(settings, "media_assets", "GET", params={
-        "select": "id,metadata",
+        "select": "id,metadata,archived_at",
         "id": f"eq.{asset}",
         "owner_id": f"eq.{uid}",
         "limit": "1",
@@ -164,6 +164,7 @@ def list_exact_duplicate_assets(
     if not isinstance(source_metadata, dict):
         return []
     digest = source_metadata.get("sha256")
+    source_is_archived = source_rows[0].get("archived_at") is not None
     if not isinstance(digest, str) or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
         return []
 
@@ -172,6 +173,7 @@ def list_exact_duplicate_assets(
         "owner_id": f"eq.{uid}",
         "id": f"neq.{asset}",
         "metadata->>sha256": f"eq.{digest}",
+        "archived_at": "not.is.null" if source_is_archived else "is.null",
         "order": "created_at.desc,id.desc",
         "limit": str(max(1, min(limit, 50))),
     })
