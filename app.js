@@ -2148,7 +2148,8 @@ const movieHistoryStyle = document.createElement("style");
       row.append(top, prompt);
       const videoNeedsReconciliation = job.kind === "video" && job.status === "processing" &&
         (job.error_code === "video_submission_unknown" ||
-         (typeof job.error_message === "string" && /не запускайте повторно|требует проверки/i.test(job.error_message)));
+         job.error_code === "video_storage_retryable" ||
+         (typeof job.error_message === "string" && /не запускайте повторно|не запускайте новую генерацию|требует проверки/i.test(job.error_message)));
       if (videoNeedsReconciliation) {
         const warning = document.createElement("p");
         warning.className = "helper-text generation-job-warning";
