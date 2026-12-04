@@ -43,7 +43,7 @@ def create_user(email):
         json={"email": email, "password": PASSWORD, "email_confirm": True},
         timeout=15,
     )
-    check(response.status_code == 200, f"Auth user creation failed: {response.status_code} {response.text}")
+    check(response.status_code in (200, 201), f"Auth user creation failed: {response.status_code} {response.text}")
     return response.json()
 
 
@@ -126,12 +126,11 @@ with TestClient(app) as client:
 
     hidden_links = api("GET", "/api/media/links?workspace_key=mini_cinema").json()
     check(link["id"] not in {row["id"] for row in hidden_links}, "Archived asset link appeared in normal workspace listing")
-    with TestClient(app) as other_client:
-        active["id"], active["email"] = other["id"], other["email"]
-        foreign = other_client.get(f"/api/media/assets/{first['id']}", headers=headers)
-        check(foreign.status_code == 404, "Another account could read the asset detail")
-        foreign_download = other_client.get(f"/api/media/assets/{first['id']}/download", headers=headers)
-        check(foreign_download.status_code == 404, "Another account could request the asset download")
+    active["id"], active["email"] = other["id"], other["email"]
+    foreign = client.get(f"/api/media/assets/{first['id']}", headers=headers)
+    check(foreign.status_code == 404, "Another account could read the asset detail")
+    foreign_download = client.get(f"/api/media/assets/{first['id']}/download", headers=headers)
+    check(foreign_download.status_code == 404, "Another account could request the asset download")
     active["id"], active["email"] = owner["id"], owner["email"]
 
     restored = api("POST", f"/api/media/assets/{first['id']}/restore").json()
