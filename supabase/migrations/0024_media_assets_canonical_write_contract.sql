@@ -17,10 +17,10 @@ begin
   ]
   loop
     if exists (
-      select 1 from information_schema.columns
-      where table_schema = 'public'
-        and table_name = 'media_assets'
-        and columns.column_name = column_name
+      select 1 from information_schema.columns as c
+      where c.table_schema = 'public'
+        and c.table_name = 'media_assets'
+        and c.column_name = column_name
     ) then
       execute format('alter table public.media_assets alter column %I drop not null', column_name);
     end if;
