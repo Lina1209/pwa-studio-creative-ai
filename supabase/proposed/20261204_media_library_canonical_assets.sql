@@ -3,7 +3,7 @@
 -- This migration preserves legacy columns and existing rows. It does not move or delete files.
 --
 -- Design rules:
--- 1) One canonical asset row per owner's exact SHA-256 (when hash is known).
+-- 1) Record owner-scoped SHA-256 for exact-duplicate discovery; never auto-merge or delete duplicates.
 -- 2) Keep storage_path as the legacy object locator; bucket_id is explicit for new uploads.
 -- 3) Assets are private by default. Public sharing needs a separate reviewed flow.
 -- 4) Archive and soft-delete are metadata-only; no Storage object is deleted here.
