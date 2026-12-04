@@ -30,11 +30,24 @@ alter table public.media_assets
   add column if not exists file_type text,
   add column if not exists storage_path text;
 
-update public.media_assets
-set file_name = coalesce(file_name, nullif(regexp_replace(object_path, '^.*/', ''), '')),
-    file_type = coalesce(file_type, mime_type),
-    storage_path = coalesce(storage_path, object_path)
-where file_name is null or file_type is null or storage_path is null;
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'media_assets' and column_name = 'object_path'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'media_assets' and column_name = 'mime_type'
+  ) then
+    execute $sql$
+      update public.media_assets
+      set file_name = coalesce(file_name, nullif(regexp_replace(object_path, '^.*/', ''), '')),
+          file_type = coalesce(file_type, mime_type),
+          storage_path = coalesce(storage_path, object_path)
+      where file_name is null or file_type is null or storage_path is null
+    $sql$;
+  end if;
+end $$;
 
 create index if not exists media_assets_owner_storage_path_idx
   on public.media_assets(owner_id, storage_path);
