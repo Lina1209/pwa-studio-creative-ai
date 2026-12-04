@@ -1875,10 +1875,13 @@ const movieHistoryStyle = document.createElement("style");
         // Preserve tombstones created while the cloud delete was in flight.
         writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
       }
-      const deletedSet = new Set(deletedIds);
-      const local = movieRead().filter(project => !deletedSet.has(project.id));
+      // Re-read immediately before the synchronous merge: a delete may have
+      // queued a new tombstone while the cloud cleanup above was in flight.
+      if (authSession?.user?.id !== userId) return;
+      const latestDeletedSet = new Set(readMovieTombstones());
+      const local = movieRead().filter(project => !latestDeletedSet.has(project.id));
       const merged = new Map(local.map(project => [project.id, project]));
-      (data || []).filter(row => !deletedSet.has(row.id)).forEach(row => {
+      (data || []).filter(row => !latestDeletedSet.has(row.id)).forEach(row => {
         const cloudProject = movieFromCloudRow(row);
         const localProject = merged.get(cloudProject.id);
         if (!localProject || new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0)) {
