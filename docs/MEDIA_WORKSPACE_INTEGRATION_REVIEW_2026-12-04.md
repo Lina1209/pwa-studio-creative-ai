@@ -126,3 +126,12 @@ No production SQL was run. No Supabase project was changed. No Storage objects w
 - Authenticated users can open a scene-specific media picker. Existing media links are scoped to the project and tagged with the scene ID in the allowlisted metadata note; audio assets default to soundtrack, video assets to input, and other files to reference. Unlinking removes only that scene relation, never the original asset.
 - This is a structured pre-production storyboard, not a video editor: no generated scenes, image/audio/video bytes are sent to providers, no playback/rendering/export is performed, and character identity/voice profiles are descriptive text fields only at this stage.
 - Browser end-to-end behavior and live Supabase persistence have not been verified in this change. The API's project/asset owner checks and unapplied media-link SQL prerequisites remain in force.
+
+
+## Project character bible and scene assignments
+
+- Added a project-level character library to the structured storyboard. Each character has a stable project-local ID and editable fields for name, role, appearance, wardrobe/signature details, personality, voice description, and continuity rules.
+- Scene cards can assign one or more characters by stable ID. The original free-text character field remains available for backwards compatibility with existing scene drafts.
+- Character cards and scene assignments are saved inside the existing movie project JSON snapshot; no database migration or new table is introduced. Existing projects without structured characters are initialized safely when opened.
+- This is a descriptive continuity bible only. It does not yet bind reference images, trained identities, voice IDs, or provider-specific conditioning to generation jobs. No reference media is uploaded or transferred by this feature.
+- Removing a character asks for confirmation and removes only that character's scene assignments; it does not delete media assets or other project content.
