@@ -25,9 +25,9 @@ concurrency:
 
 jobs:
   graphify:
-    name: Build read-only graphs for main and generator branch
+    name: Graph all relevant PWA Studio branches (read-only)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout isolated audit branch
         uses: actions/checkout@v4
@@ -52,11 +52,12 @@ jobs:
         run: |
           set -euo pipefail
           unset GEMINI_API_KEY GOOGLE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY
-          graphify extract . --code-only --exclude '^\.github/workflows/graphify-readonly-audit\.yml$' --timing 2>&1 | tee graphify-extract.log
+          printf '%s\\n' '.github/workflows/graphify-readonly-audit.yml' >> .graphifyignore
+          graphify extract . --code-only --timing 2>&1 | tee graphify-extract.log
           test -s graphify-out/graph.json
           graphify cluster-only . 2>&1 | tee graphify-cluster.log
 
-      - name: Build candidate generator branch graph (separate worktree)
+      - name: Build generator foundation branch graph
         env:
           GRAPHIFY_OUT: graphify-out
         run: |
@@ -69,23 +70,62 @@ jobs:
           graphify cluster-only . 2>&1 | tee "$GITHUB_WORKSPACE/graphify-generators-cluster.log"
           cp -R graphify-out "$GITHUB_WORKSPACE/graphify-out-generators"
 
+      - name: Build Mini Cinema scene handoff branch graph
+        env:
+          GRAPHIFY_OUT: graphify-out
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin feature/mini-cinema-scene-generator-handoff
+          git worktree add --detach /tmp/pwa-mini-cinema FETCH_HEAD
+          cd /tmp/pwa-mini-cinema
+          graphify extract . --code-only --timing 2>&1 | tee "$GITHUB_WORKSPACE/graphify-mini-cinema-extract.log"
+          test -s graphify-out/graph.json
+          graphify cluster-only . 2>&1 | tee "$GITHUB_WORKSPACE/graphify-mini-cinema-cluster.log"
+          cp -R graphify-out "$GITHUB_WORKSPACE/graphify-out-mini-cinema"
+
+      - name: Build video recovery and atomic quota branch graph
+        env:
+          GRAPHIFY_OUT: graphify-out
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin fix/video-recovery-ui-visibility-2026-12-04
+          git worktree add --detach /tmp/pwa-video-recovery FETCH_HEAD
+          cd /tmp/pwa-video-recovery
+          graphify extract . --code-only --timing 2>&1 | tee "$GITHUB_WORKSPACE/graphify-video-recovery-extract.log"
+          test -s graphify-out/graph.json
+          graphify cluster-only . 2>&1 | tee "$GITHUB_WORKSPACE/graphify-video-recovery-cluster.log"
+          cp -R graphify-out "$GITHUB_WORKSPACE/graphify-out-video-recovery"
+
       - name: Query main architecture
         env:
           GRAPHIFY_OUT: graphify-out
         run: |
           set -euo pipefail
           mkdir -p graphify-audit
-          graphify query "How does authentication connect API routes to Supabase, JWT verification, and row-level security?" --budget 3000 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/main-auth-to-database.txt
-          graphify query "Where are AI chat, prompt generation, usage tracking, and provider configuration connected?" --budget 3000 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/main-ai-and-costs.txt
+          graphify query "How does authentication connect API routes to Supabase, JWT verification, and row-level security?" --budget 3000 --depth 2 --no-tests 2>&1 | tee graphify-audit/main-auth-to-database.txt
+          graphify query "Where are AI chat, prompt generation, usage tracking, and provider configuration connected?" --budget 3000 --depth 2 --no-tests 2>&1 | tee graphify-audit/main-ai-and-costs.txt
 
-      - name: Query candidate generator architecture
+      - name: Query generator foundation
         env:
           GRAPHIFY_OUT: graphify-out-generators
         run: |
           set -euo pipefail
-          graphify query "How do video generation routes, provider adapters, asynchronous operations, polling, storage, and media assets connect?" --budget 3500 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/generator-video-pipeline.txt
-          graphify query "How do Mini Cinema projects, scenes, characters, prompts, and generated video connect?" --budget 3500 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/generator-mini-cinema.txt
-          graphify query "How do image, music, speech, quotas, reservations, and generation jobs connect?" --budget 3500 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/generator-other-media-and-costs.txt
+          graphify query "How do video generation routes, provider adapters, asynchronous operations, polling, storage, and media assets connect?" --budget 3500 --depth 2 --no-tests 2>&1 | tee graphify-audit/generator-video-pipeline.txt
+          graphify query "How do image, music, speech, quotas, reservations, and generation jobs connect?" --budget 3500 --depth 2 --no-tests 2>&1 | tee graphify-audit/generator-other-media-and-costs.txt
+
+      - name: Query Mini Cinema scene workflow
+        env:
+          GRAPHIFY_OUT: graphify-out-mini-cinema
+        run: |
+          set -euo pipefail
+          graphify query "How do scene production cards, characters, camera plans, prompts, and image or video generator handoff connect?" --budget 3500 --depth 2 --no-tests 2>&1 | tee graphify-audit/mini-cinema-scene-handoff.txt
+
+      - name: Query video recovery and quota safety
+        env:
+          GRAPHIFY_OUT: graphify-out-video-recovery
+        run: |
+          set -euo pipefail
+          graphify query "How do atomic quota reservations, uncertain provider submissions, idempotency, recovery status, and frontend reload state connect?" --budget 3500 --depth 2 --no-tests 2>&1 | tee graphify-audit/video-recovery-and-quotas.txt
 
       - name: Summarize graph coverage
         run: |
@@ -93,10 +133,14 @@ jobs:
           import json
           from collections import Counter
           from pathlib import Path
-          sections = ["main", "generator candidate"]
-          roots = [Path("graphify-out"), Path("graphify-out-generators")]
+          sections = [
+              ("main", Path("graphify-out")),
+              ("generator foundation", Path("graphify-out-generators")),
+              ("Mini Cinema scene handoff", Path("graphify-out-mini-cinema")),
+              ("video recovery and quota fixes", Path("graphify-out-video-recovery")),
+          ]
           report = ["# Graphify read-only coverage", ""]
-          for section, root in zip(sections, roots):
+          for section, root in sections:
               g = json.loads((root / "graph.json").read_text(encoding="utf-8"))
               nodes = g.get("nodes", [])
               links = g.get("links", g.get("edges", []))
@@ -117,8 +161,8 @@ jobs:
               ]
               if not nodes or not links:
                   raise SystemExit(f"Graphify produced an empty or disconnected graph for {section}")
-          Path("graphify-audit/COVERAGE.md").write_text("\n".join(report), encoding="utf-8")
-          print("\n".join(report[:12]))
+          Path("graphify-audit/COVERAGE.md").write_text("\\n".join(report), encoding="utf-8")
+          print("\\n".join(report[:18]))
           PY
 
       - name: Upload graphs, reports and query results (7 days)
@@ -128,10 +172,16 @@ jobs:
           path: |
             graphify-out/
             graphify-out-generators/
+            graphify-out-mini-cinema/
+            graphify-out-video-recovery/
             graphify-audit/
             graphify-extract.log
             graphify-cluster.log
             graphify-generators-extract.log
             graphify-generators-cluster.log
+            graphify-mini-cinema-extract.log
+            graphify-mini-cinema-cluster.log
+            graphify-video-recovery-extract.log
+            graphify-video-recovery-cluster.log
           if-no-files-found: error
           retention-days: 7
