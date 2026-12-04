@@ -1240,6 +1240,83 @@ const movieHistoryStyle = document.createElement("style");
     finally{button.disabled=false;}
   });
 
+  // Shared, owner-scoped media picker used by the video and audio workspaces.
+  const bindWorkspaceMediaPicker = ({buttonId,panelId,statusId,workspaceKey,workspaceSelectId=null,relations}) => {
+    const button=$("#"+buttonId), panel=$("#"+panelId), status=$("#"+statusId);
+    if(!button||!panel||!status)return;
+    let assets=[], links=[];
+    const loadPages=async path=>{
+      const rows=[];
+      for(let offset=0;;offset+=100){
+        const page=await apiRequest(path+(path.includes("?")?"&":"?")+"limit=100&offset="+offset);
+        if(!Array.isArray(page))throw new Error("Сервер вернул неверный формат медиатеки.");
+        rows.push(...page);if(page.length<100)return rows;
+      }
+    };
+    button.addEventListener("click",async()=>{
+      if(!authSession?.access_token){setAuthMode("signup");setAuthMessage("Войдите в аккаунт, чтобы использовать личную медиатеку.");return;}
+      button.disabled=true;status.textContent="Загружаем материалы…";
+      try{
+        const key=workspaceSelectId?$("#"+workspaceSelectId).value:workspaceKey;
+        const [loadedAssets,loadedLinks]=await Promise.all([
+          loadPages("/api/media/assets?archived_only=false"),
+          loadPages("/api/media/links?workspace_key="+encodeURIComponent(key))
+        ]);
+        assets=loadedAssets;links=loadedLinks;panel.replaceChildren();
+        const controls=document.createElement("div");controls.className="media-library-controls";
+        const search=document.createElement("input");search.type="search";search.className="prompt-media-search";
+        search.placeholder="Найти материал по названию…";search.setAttribute("aria-label","Поиск материалов");
+        const relation=document.createElement("select");relation.className="prompt-media-search";relation.setAttribute("aria-label","Тип связи");
+        relations.forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;relation.append(option);});
+        controls.append(search,relation);
+        const list=document.createElement("div");list.className="prompt-media-list";
+        const render=()=>{
+          list.replaceChildren();const query=search.value.trim().toLocaleLowerCase();
+          const filtered=assets.filter(asset=>String(asset.file_name||"").toLocaleLowerCase().includes(query));
+          if(!filtered.length){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Материалы не найдены.";list.append(empty);return;}
+          filtered.forEach(asset=>{
+            const existing=links.find(link=>link.asset_id===asset.id&&link.relation_type===relation.value);
+            const anyExisting=links.filter(link=>link.asset_id===asset.id);
+            const row=document.createElement("label");row.className="prompt-media-row";
+            const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=!!existing;
+            const info=document.createElement("span");info.className="prompt-media-info";
+            const name=document.createElement("b");name.textContent=asset.file_name||"Материал без названия";
+            const meta=document.createElement("small");meta.textContent=(asset.mime_type||asset.file_type||"Файл")+(anyExisting.length?" · связей: "+anyExisting.map(link=>link.relation_type).join(", "):"");
+            info.append(name,meta);row.append(checkbox,info);list.append(row);
+            checkbox.addEventListener("change",async()=>{
+              checkbox.disabled=true;
+              try{
+                if(checkbox.checked){
+                  const created=await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,workspace_key:key,relation_type:relation.value,metadata:{label:asset.file_name||"Workspace media"}})});
+                  if(!links.some(link=>link.id===created.id))links.push(created);
+                }else if(existing){
+                  await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});
+                  links=links.filter(link=>link.id!==existing.id);
+                }
+                status.textContent="Материалов: "+assets.length+" · связей в мастерской: "+links.length+".";
+                render();
+              }catch(error){checkbox.checked=!checkbox.checked;status.textContent=error.message||"Не удалось изменить связь.";}
+              finally{checkbox.disabled=false;}
+            });
+          });
+        };
+        search.addEventListener("input",render);relation.addEventListener("change",render);
+        panel.append(controls,list);render();
+        status.textContent="Загружено материалов: "+assets.length+". Выберите файлы и тип связи.";
+      }catch(error){status.textContent=error.message||"Не удалось загрузить медиатеку.";}
+      finally{button.disabled=false;}
+    });
+    if(workspaceSelectId)$("#"+workspaceSelectId)?.addEventListener("change",()=>{panel.replaceChildren();status.textContent="Нажмите «Выбрать материалы», чтобы загрузить выбранную мастерскую.";});
+  };
+  bindWorkspaceMediaPicker({
+    buttonId:"openVideoStudioMediaPicker",panelId:"videoStudioMediaPanel",statusId:"videoStudioMediaStatus",workspaceKey:"video_studio",
+    relations:[["input","Исходник"],["reference","Референс"],["cover","Обложка"],["soundtrack","Звуковая дорожка"],["output","Результат"]]
+  });
+  bindWorkspaceMediaPicker({
+    buttonId:"openAudioStudioMediaPicker",panelId:"audioStudioMediaPanel",statusId:"audioStudioMediaStatus",workspaceKey:"audio_studio",workspaceSelectId:"audioMediaWorkspace",
+    relations:[["input","Аудиоисточник"],["reference","Референс"],["attachment","Вложение"],["soundtrack","Музыка"],["output","Результат"]]
+  });
+
   $("#buildPrompt").addEventListener("click", async () => {
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы пользоваться AI-инструментами."); return; }
     const baseIdea = $("#promptIdea").value.trim();
