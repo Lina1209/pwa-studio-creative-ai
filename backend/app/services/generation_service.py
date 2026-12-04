@@ -5,6 +5,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
 
 ALLOWED_KINDS = {"image", "video", "speech", "music", "sound_effect", "render"}
 ALLOWED_STATUSES = {"awaiting_confirmation", "queued", "processing", "succeeded", "failed", "cancelled"}
@@ -49,13 +50,8 @@ def _headers(settings: Settings) -> dict[str, str]:
     key = settings.supabase_service_role_key
     if not settings.supabase_url or not key:
         raise HTTPException(status_code=503, detail="Generation storage is not configured on the server.")
-    headers = {
-        "apikey": key,
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    if key.startswith("eyJ"):
-        headers["Authorization"] = f"Bearer {key}"
+    headers = service_role_headers(key, prefer=None)
+    headers["Accept"] = "application/json"
     return headers
 
 
