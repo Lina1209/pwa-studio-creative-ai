@@ -30,7 +30,7 @@ def create_media_download_url(settings: Settings, owner_id: str, asset_id: str) 
             f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets",
             headers=headers,
             params={
-                "select": "id,owner_id,storage_path,metadata",
+                "select": "id,owner_id,storage_path,metadata,archived_at",
                 "id": f"eq.{asset}",
                 "owner_id": f"eq.{uid}",
                 "limit": "1",
@@ -49,6 +49,8 @@ def create_media_download_url(settings: Settings, owner_id: str, asset_id: str) 
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Media asset not found.")
     row = rows[0]
+    if row.get("archived_at") is not None:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
     metadata = row.get("metadata")
     if not isinstance(metadata, dict):
         metadata = {}
