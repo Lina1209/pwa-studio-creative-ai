@@ -350,3 +350,18 @@ body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0
 
 /* Structured storyboard editor */
 .storyboard-panel{display:grid;gap:16px}.storyboard-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.storyboard-toolbar label,.storyboard-new-project label,.storyboard-field{display:grid;gap:7px;flex:1;min-width:220px;color:var(--text);font-size:12px}.storyboard-toolbar select,.storyboard-new-project input,.storyboard-new-project textarea,.storyboard-field input,.storyboard-field textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font:inherit}.storyboard-new-project{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px}.storyboard-scene-list{display:grid;gap:14px}.storyboard-scene-card{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:13px;background:rgba(20,18,37,.55)}.storyboard-scene-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.storyboard-scene-head h3{margin:0;font:700 16px Manrope}.storyboard-scene-actions{display:flex;gap:6px}.storyboard-scene-actions button{padding:6px 10px}.storyboard-scene-media{display:grid;gap:6px}.storyboard-media-row{display:flex;align-items:center;gap:9px;padding:8px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}.storyboard-media-row input{width:auto;flex:0 0 auto}@media(max-width:560px){.storyboard-scene-card{padding:11px}.storyboard-toolbar label{min-width:100%}}
+
+
+/* Project character bible and scene assignment */
+.storyboard-character-library{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:13px}
+.storyboard-character-library-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.storyboard-character-library-head h2{margin:0;font:700 17px Manrope}
+.storyboard-character-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.storyboard-character-card{display:grid;gap:10px;padding:13px;border:1px solid var(--line);border-radius:11px;background:rgba(20,18,37,.42)}
+.storyboard-character-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.storyboard-character-head h3{margin:0;font:700 14px Manrope}
+.storyboard-character-assignment{display:flex;flex-wrap:wrap;gap:8px 14px;margin:0;padding:10px;border:1px solid var(--line);border-radius:9px}
+.storyboard-character-assignment legend{padding:0 5px;color:var(--muted);font-size:12px}
+.storyboard-character-option{display:flex;align-items:center;gap:6px;font-size:12px}
+.storyboard-character-option input{width:auto}
+@media(max-width:560px){.storyboard-character-library{padding:11px}.storyboard-character-library-head{align-items:flex-start}}
