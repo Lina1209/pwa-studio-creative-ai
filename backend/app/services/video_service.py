@@ -203,13 +203,19 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
     if status in {"in_progress", "queued", "running"}:
         return {"job_id": str(job_id), "status": "processing", "poll_after_seconds": 10,
                 "message": "Видео ещё создаётся. Проверим снова через несколько секунд."}
-    if status != "completed":
+    if status in {"failed", "cancelled", "rejected"}:
         failed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
               json_body={"status": "failed", "error_code": "video_provider_failed",
                          "error_message": "Провайдер не смог создать видео.", "completed_at": failed, "updated_at": failed})
-        return {"job_id": str(job_id), "status": "failed", "message": "Провайдер не смог создать видео. Неуспешный запрос не должен тарифицироваться."}
+        return {"job_id": str(job_id), "status": "failed", "message": "Провайдер сообщил, что не смог создать видео."}
+    if status != "completed":
+        # Unknown provider states are not terminal. Keep the job visible and
+        # avoid declaring failure or allowing a duplicate paid submission.
+        return {"job_id": str(job_id), "status": "processing", "reconciliation_required": True,
+                "poll_after_seconds": 30,
+                "message": "Провайдер вернул незнакомый статус. Задание оставлено для проверки; не запускайте повторно."}
     object_path = None
     asset_id = None
     uploaded = False
