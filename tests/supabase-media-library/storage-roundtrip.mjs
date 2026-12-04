@@ -139,7 +139,7 @@ const restored = await rest(`/rest/v1/media_assets?id=eq.${asset.id}`, sessionA.
 assert.equal(restored.response.status, 200, `Restore metadata update failed: ${JSON.stringify(restored.body)}`);
 assert.equal(restored.body[0]?.archived_at, null, "Asset was not restored");
 
-const publicAttempt = await request(`/storage/v1/object/public/studio-media/${objectPath}`);
+const publicAttempt = await request(`/storage/v1/object/public/studio-media/${objectPath}`, { headers: { apikey: anonKey } });
 assert.ok([400, 401, 403, 404].includes(publicAttempt.status), `Private object was publicly accessible: ${publicAttempt.status}`);
 
 console.log("Supabase Auth + private Storage + PostgREST round-trip passed", {
