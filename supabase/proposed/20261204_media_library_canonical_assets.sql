@@ -77,6 +77,25 @@ begin
   end if;
 end $$;
 
+-- The upload-complete retry path also needs a DB-level uniqueness guard.
+-- Abort safely rather than silently choosing a row if legacy duplicates exist.
+do $
+begin
+  if exists (
+    select 1
+    from public.media_assets
+    where storage_path is not null
+    group by owner_id, storage_path
+    having count(*) > 1
+  ) then
+    raise exception 'duplicate owner/storage_path rows exist; reconcile before adding media asset uniqueness';
+  end if;
+end $;
+
+create unique index if not exists uq_media_assets_owner_storage_path
+  on public.media_assets(owner_id, storage_path)
+  where storage_path is not null;
+
 create index if not exists idx_media_assets_owner_project_created
   on public.media_assets(owner_id, project_id, created_at desc);
 create index if not exists idx_media_assets_parent
