@@ -1,0 +1,108 @@
+name: Graphify read-only PWA Studio audit
+
+on:
+  push:
+    branches:
+      - experiment/graphify-readonly-audit
+    paths:
+      - ".github/workflows/graphify-readonly-audit.yml"
+      - "**.py"
+      - "**.js"
+      - "**.ts"
+      - "**.tsx"
+      - "**.sql"
+      - "requirements*.txt"
+      - "pyproject.toml"
+      - "package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: graphify-readonly-audit
+  cancel-in-progress: true
+
+jobs:
+  graphify:
+    name: Build local code graph (no LLM keys)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout isolated audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/graphify-readonly-audit
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install official Graphify CLI
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install graphifyy
+          graphify --version
+
+      - name: Build code-only graph without provider keys
+        env:
+          GRAPHIFY_OUT: graphify-out
+        run: |
+          set -euo pipefail
+          unset GEMINI_API_KEY GOOGLE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY
+          graphify extract . --code-only --timing 2>&1 | tee graphify-extract.log
+          test -s graphify-out/graph.json
+
+      - name: Query architecture paths
+        env:
+          GRAPHIFY_OUT: graphify-out
+        run: |
+          set -euo pipefail
+          mkdir -p graphify-audit
+          graphify query "How does authentication connect API routes to Supabase and row-level security?" --budget 1200 --depth 3 2>&1 | tee graphify-audit/auth-to-database.txt
+          graphify query "How are image and video generation requests connected to providers, jobs, storage, and media assets?" --budget 1200 --depth 3 2>&1 | tee graphify-audit/generation-pipeline.txt
+          graphify query "How do Mini Cinema projects, scenes, characters, and video generation connect?" --budget 1200 --depth 3 2>&1 | tee graphify-audit/mini-cinema.txt
+          graphify query "Where are quotas, pricing, reservations, usage tracking, and payment flows implemented?" --budget 1200 --depth 3 2>&1 | tee graphify-audit/credits-and-costs.txt
+
+      - name: Summarize graph coverage
+        run: |
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          p = Path("graphify-out/graph.json")
+          g = json.loads(p.read_text(encoding="utf-8"))
+          nodes = g.get("nodes", [])
+          edges = g.get("edges", [])
+          sources = sorted({n.get("source_file") for n in nodes if n.get("source_file")})
+          langs = Counter((n.get("language") or "unknown") for n in nodes)
+          confidence = Counter((e.get("confidence") or e.get("evidence") or "unlabelled") for e in edges)
+          report = [
+              "# Graphify code-only coverage",
+              "",
+              f"- Nodes: {len(nodes)}",
+              f"- Edges: {len(edges)}",
+              f"- Source files represented: {len(sources)}",
+              f"- Languages: {dict(langs)}",
+              f"- Edge evidence labels: {dict(confidence)}",
+              "",
+              "## Indexed source files",
+              *[f"- {s}" for s in sources],
+          ]
+          Path("graphify-audit/COVERAGE.md").write_text("\n".join(report), encoding="utf-8")
+          print("\n".join(report[:8]))
+          if not nodes:
+              raise SystemExit("Graphify produced an empty graph")
+          PY
+
+      - name: Upload graph and query results (7 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pwa-studio-graphify-readonly-audit
+          path: |
+            graphify-out/
+            graphify-audit/
+            graphify-extract.log
+          if-no-files-found: error
+          retention-days: 7
