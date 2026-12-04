@@ -57,7 +57,10 @@ def reconcile_owned_media(settings: Settings, owner_id: str) -> dict:
             name = item.get("name")
             # Folder placeholders have no object id and are not files.
             if isinstance(name, str) and name and item.get("id") is not None:
-                object_paths.add(f"{uid}/{name}")
+                # Storage API versions differ on whether the name includes the requested prefix.
+                object_path = name if name.startswith(f"{uid}/") else f"{uid}/{name.lstrip('/')}"
+                if not any(part in {"", ".", ".."} for part in object_path.split("/")):
+                    object_paths.add(object_path)
         if len(objects) < PAGE_SIZE:
             break
     else:
