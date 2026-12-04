@@ -12,7 +12,8 @@ create or replace function public.save_movie_project(
 returns jsonb
 language plpgsql
 security definer
-set search_path = pg_catalog, public, auth
+set search_path = pg_catalog, public, auth, pg_temp
+set row_security = off
 as $function$
 declare
   v_owner uuid := auth.uid();
@@ -49,7 +50,7 @@ begin
   for update;
 
   if found then
-    if v_row.owner_id <> v_owner or v_row.project_type <> 'movie' then
+    if v_row.owner_id is distinct from v_owner or v_row.project_type is distinct from 'movie' then
       return jsonb_build_object('status', 'conflict');
     end if;
 
@@ -57,7 +58,7 @@ begin
        or v_row.updated_at is distinct from p_expected_updated_at then
       return jsonb_build_object(
         'status', 'conflict',
-        'row', to_jsonb(v_row)
+        'row', jsonb_build_object('id', v_row.id, 'updated_at', v_row.updated_at)
       );
     end if;
 
@@ -74,7 +75,7 @@ begin
     where id = v_id and owner_id = v_owner and project_type = 'movie'
     returning * into v_row;
 
-    return jsonb_build_object('status', 'saved', 'row', to_jsonb(v_row));
+    return jsonb_build_object('status', 'saved', 'row', jsonb_build_object('id', v_row.id, 'updated_at', v_row.updated_at));
   end if;
 
   -- First save is insert-only (expected timestamp must be null). ON CONFLICT protects
@@ -103,7 +104,7 @@ begin
   if not found then
     select * into v_row from public.projects where id = v_id;
     if found and v_row.owner_id = v_owner and v_row.project_type = 'movie' then
-      return jsonb_build_object('status', 'conflict', 'row', to_jsonb(v_row));
+      return jsonb_build_object('status', 'conflict', 'row', jsonb_build_object('id', v_row.id, 'updated_at', v_row.updated_at));
     end if;
     return jsonb_build_object('status', 'conflict');
   end if;
