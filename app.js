@@ -1804,6 +1804,8 @@ const movieHistoryStyle = document.createElement("style");
       story: saved.story || saved.idea || row.description || "",
       createdAt: saved.createdAt || row.created_at,
       updatedAt: row.updated_at || saved.updatedAt || row.created_at,
+      // The server timestamp is the optimistic-concurrency token for the next save.
+      cloudUpdatedAt: row.updated_at || null,
       completedSteps: Array.isArray(saved.completedSteps) ? saved.completedSteps : [],
       versions: Array.isArray(saved.versions) ? saved.versions : []
     };
@@ -1828,19 +1830,56 @@ const movieHistoryStyle = document.createElement("style");
           if (authSession?.user?.id !== userId) return;
           writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
         }
-        const localProjects = movieRead().filter(project => !deletedIds.includes(project.id));
+        const localProjects = movieRead().filter(project => !deletedIds.includes(project.id) && !project.cloudConflict);
         const rows = localProjects.map(project => movieToCloudRow(project, userId));
         // Persist any UUID normalization before sending rows to Supabase.
         localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(localProjects));
         if (authSession?.user?.id !== userId) return;
-        if (rows.length) {
-          const { error } = await supabaseClient.from("projects").upsert(rows, { onConflict: "id" });
+        let conflictCount = 0;
+        for (let index = 0; index < rows.length; index += 1) {
+          if (authSession?.user?.id !== userId) return;
+          const row = rows[index];
+          const localProject = localProjects[index];
+          // Atomic compare-and-save in Postgres prevents an older device from overwriting
+          // a project that another device has changed since this device last loaded it.
+          const { data, error } = await supabaseClient.rpc("save_movie_project", {
+            p_project: row,
+            p_expected_updated_at: localProject.cloudUpdatedAt || null
+          });
           if (error) throw error;
+          const result = Array.isArray(data) ? data[0] : data;
+          if (!result || result.status !== "saved" || !result.row?.updated_at) {
+            if (result?.status === "conflict") {
+              conflictCount += 1;
+              const current = movieRead();
+              const conflicted = current.find(project => project.id === localProject.id);
+              if (conflicted) {
+                conflicted.cloudConflict = true;
+                conflicted.cloudConflictAt = result.row?.updated_at || null;
+                localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(current));
+              }
+              continue;
+            }
+            throw new Error("Сервер не подтвердил сохранение фильма.");
+          }
+          // Advance only the server base token. If the user edited during the request,
+          // preserve that newer local draft and let the queued sync send it next.
+          const current = movieRead();
+          const currentProject = current.find(project => project.id === localProject.id);
+          if (currentProject) {
+            currentProject.cloudUpdatedAt = result.row.updated_at;
+            if (currentProject.updatedAt === localProject.updatedAt) {
+              currentProject.updatedAt = result.row.updated_at;
+            }
+            localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(current));
+          }
         }
         const feedback = $("#movieFeedback");
-        if (feedback) feedback.textContent = deletedIds.length
-          ? "✓ Фильмы и удаления синхронизированы с облаком Supabase."
-          : "✓ Изменения сохранены в облаке Supabase.";
+        if (feedback) feedback.textContent = conflictCount
+          ? "⚠ Обнаружен конфликт облачной версии (" + conflictCount + " фильм(а/ов)). Локальный черновик сохранён и заблокирован от перезаписи. Обновите страницу на другом устройстве и сверьте версии вручную."
+          : deletedIds.length
+            ? "✓ Фильмы и удаления синхронизированы с облаком Supabase."
+            : "✓ Изменения сохранены в облаке Supabase.";
       } catch (error) {
         console.error("Movie cloud sync failed:", error);
         const feedback = $("#movieFeedback");
