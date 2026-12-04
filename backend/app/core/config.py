@@ -10,7 +10,8 @@ class Settings(BaseSettings):
     api_prefix: str = "/api"
     cors_origins: str = (
         "http://localhost:5500,http://127.0.0.1:5500,"
-        "https://lina1209.github.io"
+        "https://lina1209.github.io,"
+        "https://pwa-studio-pr-6-ui-test.onrender.com"
     )
 
     ai_provider: str = "deepseek"
