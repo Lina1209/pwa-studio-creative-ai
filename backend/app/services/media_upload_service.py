@@ -86,6 +86,13 @@ def prepare_media_upload(
         signed_path = payload.get("url")
         if not isinstance(signed_path, str) or not signed_path.startswith("/object/upload/sign/"):
             raise ValueError("Storage did not return a valid signed upload URL.")
+        # Storage versions differ: some include the token in url, others return it separately.
+        token = payload.get("token")
+        if isinstance(token, str) and token and "token=" not in signed_path:
+            separator = "&" if "?" in signed_path else "?"
+            signed_path = f"{signed_path}{separator}token={quote(token, safe='')}"
+        if "token=" not in signed_path:
+            raise ValueError("Storage did not return a signed upload token.")
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1{signed_path}"
     except httpx.HTTPStatusError as exc:
         logger.warning("Storage signed-upload preparation failed: status_code=%s", exc.response.status_code)
