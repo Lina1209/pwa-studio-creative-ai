@@ -47,7 +47,17 @@ begin
       where file_name is null or file_type is null or storage_path is null
     $sql$;
   end if;
-end $$;
+end $;
+
+-- Every row needs a display name before the canonical write contract is enforced.
+-- Prefer its existing object filename; use a stable id-based label only as a last resort.
+update public.media_assets
+set file_name = coalesce(
+  nullif(btrim(file_name), ''),
+  nullif(regexp_replace(coalesce(storage_path, ''), '^.*/', ''), ''),
+  'asset-' || id::text
+)
+where file_name is null or btrim(file_name) = '';
 
 create index if not exists media_assets_owner_storage_path_idx
   on public.media_assets(owner_id, storage_path);
