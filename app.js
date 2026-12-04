@@ -263,7 +263,7 @@ const movieHistoryStyle = document.createElement("style");
     return data;
   };
   // Private media library UI. All file metadata is rendered with textContent; storage paths stay server-side.
-  const mediaLibraryState = { items: [], offset: 0, limit: 30, loading: false };
+  const mediaLibraryState = { items: [], offset: 0, limit: 30, loading: false, archivedOnly: false };
   const mediaGrid = $("#mediaLibraryGrid");
   const mediaStatus = $("#mediaLibraryStatus");
   const mediaUploadInput = $("#mediaUploadInput");
@@ -334,7 +334,20 @@ const movieHistoryStyle = document.createElement("style");
         } catch (error) { mediaSetStatus(error.message || "Не удалось проверить дубли.", true); }
         finally { duplicates.disabled = false; }
       });
-      actions.append(download, duplicates);
+      const archiveAction = document.createElement("button");
+      archiveAction.type = "button"; archiveAction.className = "secondary-button";
+      archiveAction.textContent = mediaLibraryState.archivedOnly ? "Восстановить" : "В архив";
+      archiveAction.addEventListener("click", async () => {
+        archiveAction.disabled = true;
+        const action = mediaLibraryState.archivedOnly ? "restore" : "archive";
+        try {
+          await apiRequest("/api/media/assets/" + encodeURIComponent(item.id) + "/" + action, { method: "POST" });
+          mediaSetStatus(mediaLibraryState.archivedOnly ? "Материал восстановлен." : "Материал перемещён в архив. Файл и его связи сохранены.");
+          await loadMediaLibrary(true);
+        } catch (error) { mediaSetStatus(error.message || "Не удалось изменить состояние материала.", true); }
+        finally { archiveAction.disabled = false; }
+      });
+      actions.append(download, duplicates, archiveAction);
       card.append(icon, details, actions);
       mediaGrid.appendChild(card);
     });
@@ -356,11 +369,11 @@ const movieHistoryStyle = document.createElement("style");
     if (reset) { mediaLibraryState.items = []; mediaLibraryState.offset = 0; }
     mediaSetStatus("Загружаем ваши материалы…");
     try {
-      const rows = await apiRequest("/api/media/assets?limit=" + mediaLibraryState.limit + "&offset=" + mediaLibraryState.offset);
+      const rows = await apiRequest("/api/media/assets?limit=" + mediaLibraryState.limit + "&offset=" + mediaLibraryState.offset + "&archived_only=" + String(mediaLibraryState.archivedOnly));
       mediaLibraryState.items = reset ? rows : mediaLibraryState.items.concat(rows);
       mediaLibraryState.offset += rows.length;
       mediaRender();
-      mediaSetStatus(mediaLibraryState.items.length ? "Материалов в списке: " + mediaLibraryState.items.length + "." : "Медиатека пока пуста. Загрузите первый материал.");
+      mediaSetStatus(mediaLibraryState.items.length ? (mediaLibraryState.archivedOnly ? "В архиве: " : "Активных материалов: ") + mediaLibraryState.items.length + "." : (mediaLibraryState.archivedOnly ? "Архив пуст." : "Медиатека пока пуста. Загрузите первый материал."));
     } catch (error) {
       mediaSetStatus(error.message || "Не удалось загрузить медиатеку. Проверьте вход и доступ backend к таблицам.", true);
       if (mediaUploadInput) mediaUploadInput.disabled = true;
@@ -368,6 +381,10 @@ const movieHistoryStyle = document.createElement("style");
   };
   $("#mediaSearch")?.addEventListener("input", mediaRender);
   $("#mediaTypeFilter")?.addEventListener("change", mediaRender);
+  $("#mediaArchiveFilter")?.addEventListener("change", event => {
+    mediaLibraryState.archivedOnly = event.target.value === "archived";
+    loadMediaLibrary(true);
+  });
   $("#mediaRefresh")?.addEventListener("click", () => loadMediaLibrary(true));
   $("#mediaLoadMore")?.addEventListener("click", () => loadMediaLibrary(false));
   mediaUploadInput?.addEventListener("change", async () => {
