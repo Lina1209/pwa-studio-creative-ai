@@ -73,6 +73,35 @@ class MediaAssetLinkTests(unittest.TestCase):
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["workspace_key"], "eq.mini_cinema")
         self.assertEqual(params["limit"], "25")
+        self.assertEqual(params["media_assets.archived_at"], "is.null")
+        self.assertIn("media_assets!inner(archived_at)", params["select"])
+
+    @patch.object(links.httpx, "request")
+    def test_archived_links_can_be_requested_only_explicitly(self, request):
+        request.return_value = SimpleNamespace(
+            content=b"[{}]", json=lambda: [link_row()], raise_for_status=lambda: None,
+        )
+        links.list_media_asset_links(
+            self.settings, OWNER, workspace_key="mini_cinema", include_archived=True,
+        )
+        params = request.call_args.kwargs["params"]
+        self.assertNotIn("media_assets.archived_at", params)
+        self.assertIn("media_assets!inner(archived_at)", params["select"])
+
+    @patch.object(links.httpx, "get")
+    def test_cannot_create_new_workspace_link_to_archived_asset(self, get):
+        get.return_value = SimpleNamespace(
+            content=b"[]", json=lambda: [], raise_for_status=lambda: None,
+        )
+        with patch.object(links.httpx, "request") as request:
+            with self.assertRaises(HTTPException) as error:
+                links.create_media_asset_link(
+                    self.settings, OWNER, asset_id=ASSET,
+                    workspace_key="mini_cinema", relation_type="reference",
+                )
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(get.call_args.kwargs["params"]["archived_at"], "is.null")
+        request.assert_not_called()
 
     @patch.object(links.httpx, "request")
     def test_unlink_deletes_only_link_row(self, request):
