@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
+from app.services.media_asset_adapter import canonical_media_asset_payload
 from app.services.video_provider import (
     VideoProviderError, extract_gemini_video, get_gemini_video_operation, start_gemini_video,
 )
@@ -235,15 +236,17 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             response.raise_for_status()
         uploaded = True
         asset_id = str(uuid4())
-        created = _rest(settings, "POST", "media_assets", json_body={
-            "id": asset_id, "owner_id": owner_id, "generation_job_id": str(job_id),
-            "kind": "video", "bucket_id": "studio-media", "object_path": object_path,
-            "mime_type": video.mime_type, "file_size_bytes": len(video.content),
-            "duration_seconds": settings_data.get("duration_seconds"),
-            "metadata": {"source": "gemini_omni", "model": settings_data.get("model"),
-                         "prompt": job.get("prompt"), "aspect_ratio": settings_data.get("aspect_ratio"),
-                         "resolution": "720p", "estimated_cost_usd": actual_cost or job.get("estimated_cost_usd")},
-        }, headers={"Prefer": "return=representation"})
+        asset_payload = canonical_media_asset_payload(
+            owner_id=owner_id, asset_id=asset_id, file_name=object_path.rsplit("/", 1)[-1],
+            file_type=video.mime_type, storage_path=object_path,
+            metadata={"generation_job_id": str(job_id), "kind": "video", "bucket_id": "studio-media",
+                      "file_size_bytes": len(video.content), "duration_seconds": settings_data.get("duration_seconds"),
+                      "source": "gemini_omni", "model": settings_data.get("model"),
+                      "prompt": job.get("prompt"), "aspect_ratio": settings_data.get("aspect_ratio"),
+                      "resolution": "720p", "estimated_cost_usd": actual_cost or job.get("estimated_cost_usd")},
+        )
+        created = _rest(settings, "POST", "media_assets", json_body=asset_payload,
+                        headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать видео в медиатеке.")
         metadata_inserted = True
@@ -259,7 +262,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
     except Exception as exc:
         if metadata_inserted:
             try:
-                _rest(settings, "DELETE", "media_assets", params={"generation_job_id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"})
+                _rest(settings, "DELETE", "media_assets", params={"id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}"})
             except Exception:
                 pass
         if uploaded and object_path:
