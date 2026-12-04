@@ -264,6 +264,45 @@ def complete_media_upload(
         if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
             raise ValueError("Asset record was not returned.")
     except httpx.HTTPStatusError as exc:
+        # A DB unique constraint may reject a concurrent retry. Re-read the
+        # owner-scoped object row and return it only when the verified bytes match.
+        if exc.response.status_code == 409:
+            try:
+                conflict_response = httpx.get(
+                    lookup_url,
+                    headers=lookup_headers,
+                    params={
+                        "select": "id,owner_id,project_id,file_name,file_type,metadata,created_at,storage_path",
+                        "owner_id": f"eq.{uid}",
+                        "storage_path": f"eq.{object_path}",
+                        "limit": "1",
+                    },
+                    timeout=12.0,
+                )
+                conflict_response.raise_for_status()
+                conflict_rows = conflict_response.json()
+                if conflict_rows:
+                    existing = conflict_rows[0]
+                    existing_metadata = existing.get("metadata") or {}
+                    if (
+                        existing.get("file_type") == detected_mime
+                        and existing_metadata.get("sha256") == digest
+                        and existing.get("project_id") == project
+                    ):
+                        return {
+                            "id": existing["id"],
+                            "project_id": existing.get("project_id"),
+                            "file_name": existing["file_name"],
+                            "file_type": existing.get("file_type"),
+                            "metadata": _safe_media_metadata(existing_metadata),
+                            "created_at": existing.get("created_at"),
+                        }
+                    raise HTTPException(status_code=409, detail="This upload identifier is already registered with different content.")
+            except HTTPException:
+                raise
+            except (httpx.HTTPError, ValueError, KeyError, TypeError) as lookup_exc:
+                logger.warning("Media asset conflict lookup failed: error_type=%s", type(lookup_exc).__name__)
+                raise HTTPException(status_code=503, detail="The media library is temporarily unavailable.") from lookup_exc
         # Do not delete the Storage object here: a retry may safely complete it,
         # and an automatic delete could destroy an object already referenced elsewhere.
         logger.warning("Media asset registration failed: status_code=%s", exc.response.status_code)
