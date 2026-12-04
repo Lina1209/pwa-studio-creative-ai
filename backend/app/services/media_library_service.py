@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 
 
-ASSET_PUBLIC_FIELDS = "id,project_id,file_name,file_type,metadata,created_at"
+ASSET_PUBLIC_FIELDS = "id,project_id,file_name,file_type,metadata,created_at,archived_at"
 SAFE_METADATA_FIELDS = {
     "mime_type", "file_size_bytes", "width_px", "height_px",
     "duration_ms", "sha256", "verification",
@@ -62,6 +62,7 @@ def _public_asset(row: dict) -> dict:
         "file_type": row["file_type"],
         "metadata": _safe_media_metadata(row.get("metadata")),
         "created_at": row["created_at"],
+        "archived_at": row.get("archived_at"),
     }
 
 
@@ -84,6 +85,7 @@ def list_media_assets(
     project_id: str | None = None,
     limit: int = 30,
     offset: int = 0,
+    archived_only: bool = False,
 ) -> list[dict]:
     uid = _valid_uuid(owner_id, "account ID")
     if project_id is not None:
@@ -93,6 +95,7 @@ def list_media_assets(
         "select": ASSET_PUBLIC_FIELDS,
         "owner_id": f"eq.{uid}",
         **({"project_id": f"eq.{project}"} if project_id is not None else {}),
+        "archived_at": "not.is.null" if archived_only else "is.null",
         "order": "created_at.desc,id.desc",
         "limit": str(limit),
         "offset": str(offset),
