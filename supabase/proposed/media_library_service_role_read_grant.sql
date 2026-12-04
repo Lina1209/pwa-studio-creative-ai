@@ -7,6 +7,7 @@
 -- The backend authenticates the caller with Supabase Auth, then scopes every
 -- media_assets query by owner_id and verifies project ownership before
 -- applying project filters. The service-role key must remain server-only.
--- This grant is not for browser clients and does not grant write access.
+-- These narrow grants are not for browser clients. No UPDATE or DELETE is granted.
 
 grant select on table public.media_assets, public.projects to service_role;
+grant insert on table public.media_assets to service_role;
