@@ -148,3 +148,18 @@ test("restoring an older snapshot keeps the current bounded version history",()=
  assert.equal(restored.versions.length,20);
  assert.equal(restored.versions[0].data.name,"v0");
 });
+
+test("version restore guard allows an unchanged project and same account",()=>{
+ const state={currentUpdatedAt:"2026-12-04T10:00:00.000Z",expectedUpdatedAt:"2026-12-04T10:00:00.000Z",currentAuthVersion:4,expectedAuthVersion:4,currentUserId:"user-a",expectedUserId:"user-a"};
+ assert.equal(backup.canApplyVersionRestore(state),true);
+});
+test("version restore guard rejects edits made while history is open",()=>{
+ const state={currentUpdatedAt:"2026-12-04T10:01:00.000Z",expectedUpdatedAt:"2026-12-04T10:00:00.000Z",currentAuthVersion:4,expectedAuthVersion:4,currentUserId:"user-a",expectedUserId:"user-a"};
+ assert.equal(backup.canApplyVersionRestore(state),false);
+});
+test("version restore guard rejects account switches, including guest transitions",()=>{
+ const base={currentUpdatedAt:"same",expectedUpdatedAt:"same",currentAuthVersion:5,expectedAuthVersion:4,currentUserId:"user-b",expectedUserId:"user-a"};
+ assert.equal(backup.canApplyVersionRestore(base),false);
+ assert.equal(backup.canApplyVersionRestore({...base,currentAuthVersion:4,currentUserId:null,expectedUserId:"user-a"}),false);
+ assert.equal(backup.canApplyVersionRestore({...base,currentAuthVersion:5,currentUserId:null,expectedUserId:null}),false);
+});
