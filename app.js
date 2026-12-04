@@ -1859,7 +1859,7 @@ const movieHistoryStyle = document.createElement("style");
       links.forEach(link => {
         const row = document.createElement("div"); row.className = "movie-media-row";
         const name = document.createElement("span");
-        name.textContent = (assetById.get(link.asset_id)?.file_name || "Материал") + " · " + link.relation_type;
+        name.textContent = (assetById.get(link.asset_id)?.file_name || link.metadata?.label || "Материал") + " · " + link.relation_type;
         const unlink = document.createElement("button"); unlink.type = "button"; unlink.className = "secondary-button"; unlink.textContent = "Убрать из фильма";
         unlink.addEventListener("click", async () => {
           unlink.disabled = true;
