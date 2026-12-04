@@ -107,3 +107,13 @@ No production SQL was run. No Supabase project was changed. No Storage objects w
 - These integrations store workspace references only. They do not send file bytes to a video, TTS, voice-cloning, or music provider; they do not imply generation, playback, editing, or export is connected.
 - The dedicated `image_studio` UI does not yet exist in navigation, so no artificial screen or image-generation pipeline was added. It remains a reserved workspace key for when a real image workflow is implemented.
 - Static syntax/CI checks are still required after these commits. No browser end-to-end test, live Supabase migration, grant change, merge, or deployment is claimed.
+
+
+## Scenario & scenes media-library handoff
+
+- The `Сценарий и сцены` view now has a shared-library picker using the `script_scenes` workspace key. It supports source material, visual references, script attachments, cover/frame, soundtrack, and scene output relations.
+- This is a reference/link layer only. It does not claim that a storyboard editor, scene records, script generation, shot sequencing, or rendering exists; those remain future work.
+- The `Создать видео` picker now offers separate namespaces for general video, social video, advertising/product presentation, coaching/expert content, and education. It uses the existing `video_studio`, `social_video`, `advertising`, `coaching`, and `education` workspace keys.
+- Changing the selected video direction clears the current picker display; the next load fetches links for that distinct workspace key, avoiding accidental mixing between social, advertising, coaching, and education projects.
+- These additions still store metadata-level relationships only. They do not send file bytes to providers, start generation, create a campaign, or publish to social platforms.
+- No SQL or live Supabase changes were made; PR #133 remains a draft and no deployment or merge was triggered.
