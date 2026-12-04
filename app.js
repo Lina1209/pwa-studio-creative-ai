@@ -1862,6 +1862,7 @@ const movieHistoryStyle = document.createElement("style");
       const { data, error } = await supabaseClient
         .from("projects")
         .select("id, owner_id, title, description, project_type, status, settings, created_at, updated_at")
+        .eq("owner_id", userId)
         .eq("project_type", "movie")
         .order("updated_at", { ascending: false });
       if (error) throw error;
@@ -1881,7 +1882,7 @@ const movieHistoryStyle = document.createElement("style");
       const latestDeletedSet = new Set(readMovieTombstones());
       const local = movieRead().filter(project => !latestDeletedSet.has(project.id));
       const merged = new Map(local.map(project => [project.id, project]));
-      (data || []).filter(row => !latestDeletedSet.has(row.id)).forEach(row => {
+      (data || []).filter(row => row.owner_id === userId && !latestDeletedSet.has(row.id)).forEach(row => {
         const cloudProject = movieFromCloudRow(row);
         const localProject = merged.get(cloudProject.id);
         if (!localProject || new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0)) {
