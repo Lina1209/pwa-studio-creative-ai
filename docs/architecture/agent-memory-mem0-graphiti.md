@@ -178,3 +178,59 @@ The relational database and private object storage remain authoritative for owne
 - Do not make voice clones public or reusable by another account by default.
 - Test mobile microphone permissions, recording interruption, low bandwidth, upload retry, file validation, consent enforcement, cross-account denial, provider failure, job recovery, and end-to-end video-project handoff.
 - Keep all new voice features behind disabled-by-default flags until provider and storage staging tests pass.
+
+
+## Audio Lab interface and Pixel copilot workflow
+
+The intended interface is a three-zone professional audio workspace. This restores the previously discussed Audio Lab concept; it is not a generic TTS settings page.
+
+### Workspace layout
+
+- **Left / main work area — audio task and voice selection**
+  - Voice catalog with search and filters for language, voice type, role/use, mood/style, provider, and verified availability.
+  - A clear switch between choosing a catalog voice and recording/uploading the user's own voice.
+  - Separate work modes: voice catalog, My Voice, text narration, character/dialogue voices, music, sound effects, and audio editing.
+  - Voice cards show a name, language, voice type/style, short preview, provider and verified access/price state.
+  - The user can assign different voices for narrator, characters, dialogue speakers, announcements, ads, courses, and other production roles. A role is a project assignment, not a separate provider identity.
+  - The user's own voice and any authorized clone are shown in a private section, never mixed into the public catalog by default.
+
+- **Bottom — persistent audio player / editing transport**
+  - A persistent player remains available while the user moves between audio tasks.
+  - Play/pause, timeline/scrubber, elapsed/total time, volume, playback speed, loop, track selection, and waveform/clip view where supported.
+  - Preview selected catalog voices and recorded samples; compare takes; audition generated speech/music/SFX.
+  - In editing mode, support multiple tracks, trim/split, move, mute/solo, volume, fades, and mix/export as the editor capabilities mature.
+  - Preserve draft edits and selected assets when navigating between tabs; do not discard work on a tab switch.
+
+- **Right — AI copilot named Pixel**
+  - A persistent contextual assistant panel on the right side of the audio workspace.
+  - Pixel guides the user from the initial idea/brief through script preparation, voice/role selection, pronunciation and emotion notes, generation settings, preview, revisions, mixing, and final export/handoff.
+  - Pixel can explain provider/model choices and compare options using verified current catalog and pricing data; it must not invent voice availability or costs.
+  - Pixel can prepare a workflow and propose actions, but generation, paid usage, voice-clone enrollment, publishing, and destructive edits require clear user confirmation.
+  - Pixel is the project/work copilot associated with ChatGPT Work, not a fourth public character voice and not a replacement for Kati. Kati remains the creative companion in the studio; Pixel is the workflow/project assistant.
+
+### End-to-end guided flow
+
+1. User chooses a goal: narration, character dialogue, ad/social video, course/training, music/SFX, or audio edit.
+2. Pixel gathers only the missing brief details and helps structure the script or dialogue.
+3. User chooses a catalog voice, assigns different voices to speakers/roles, or records/uploads their own voice.
+4. Pixel helps prepare pronunciation, delivery, pacing, emotion and language settings supported by the selected provider.
+5. The system shows a preview and a transparent quote before any paid generation.
+6. User confirms; speech/music/SFX jobs run through the durable generation pipeline.
+7. Results appear in the persistent bottom player; user can compare takes and request revisions.
+8. Approved tracks are attached to the relevant project, scene, character and timeline, then handed to Mini Cinema/video editor.
+9. Pixel helps check completeness, levels, timing, subtitles/transcript and export readiness; final paid/export/publish actions remain user-confirmed.
+
+### Subscription and plan-cost handling for Pixel
+
+- Pixel may explain ChatGPT Work access/subscription and the previously researched plan/tariff calculations only from a maintained, dated source record.
+- Keep ChatGPT subscription pricing separate from PWA Studio provider usage, user credits, and generated-audio costs; they are different billing systems and must never be combined into one implied tariff.
+- Store plan name, price, currency, billing interval, included limits/entitlements, source URL/document, checked_at date, and whether the value is verified/current or historical.
+- Before quoting a current price or entitlement, refresh against the official source. Never present an old calculation as a current offer.
+- The exact historical Work plan names and calculations referenced in earlier research must be recovered from the original conversation notes/screenshots before being copied into the UI. They are not reconstructed or guessed in this architecture update.
+
+### Reference preservation and implementation notes
+
+- Preserve and inspect the earlier Audio Lab screenshots, copied reference pages and layout notes as design evidence before changing the existing UI. Do not replace the reference design with a newly invented generic interface.
+- Prior project notes identify the six Audio Lab sections as: voice catalog, My Voice, text narration, music, sound effects, and audio editing. Earlier UI also included language/voice-type/mood filters, microphone recording and local preview.
+- Earlier code work recorded account-switch isolation, stale-result protection, and edited-script handoff to Mini Studio. Re-audit those commits and retain passing behavior.
+- The previous source audit found the audio workspace partly implemented as local recording/player behavior while provider generation was not fully connected on the inspected main branch. Treat existing UI and candidate code as separate evidence; verify the actual branch and commit before claiming any feature is production-ready.
