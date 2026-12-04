@@ -109,5 +109,22 @@ class VideoServiceTests(unittest.TestCase):
         self.assertIn("не запускайте повторно", result["message"])
 
 
+    @patch("app.services.video_service.get_gemini_video_operation", return_value={"status": "provider_new_state"})
+    @patch("app.services.video_service._rest", return_value=[{
+        "id": "job-unknown", "status": "processing", "settings": {},
+        "provider_job_id": "gemini-interaction-1", "estimated_cost_usd": 0.5,
+    }])
+    def test_unknown_provider_status_is_not_marked_failed(self, rest, get_operation):
+        settings = Settings()
+        from uuid import UUID
+        result = __import__("app.services.video_service", fromlist=["check_video_generation"]).check_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            UUID("00000000-0000-0000-0000-000000000003"))
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        rest.assert_called_once()
+        get_operation.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
