@@ -59,3 +59,23 @@ test("JSON file round-trip preserves active and archived project content without
  assert.equal(restored[0].versions[0].data.story,"Предыдущая версия");
  assert.deepEqual(restored.map(p=>p.id),["restored-1","restored-2"]);
 });
+
+test("failed browser storage write leaves the current project list untouched and reports failure",()=>{
+ const current=[{id:"existing",name:"Существующий проект"}];
+ const restored=[{id:"imported",name:"Новый проект"}];
+ let attempted;
+ const result=backup.persistImportedProjects(restored,current,projects=>{
+  attempted=projects;
+  throw new Error("QuotaExceededError");
+ });
+ assert.equal(result,false);
+ assert.deepEqual(current,[{id:"existing",name:"Существующий проект"}]);
+ assert.deepEqual(restored,[{id:"imported",name:"Новый проект"}]);
+ assert.deepEqual(attempted,[{id:"imported",name:"Новый проект"},{id:"existing",name:"Существующий проект"}]);
+});
+test("successful browser storage write receives imported projects before current projects",()=>{
+ let saved;
+ const result=backup.persistImportedProjects([{id:"new"}],[{id:"old"}],projects=>{saved=projects;return true;});
+ assert.equal(result,true);
+ assert.deepEqual(saved,[{id:"new"},{id:"old"}]);
+});
