@@ -2861,13 +2861,20 @@ const movieHistoryStyle = document.createElement("style");
         const data=JSON.parse(raw);
         const imported=[...(Array.isArray(data?.projects)?data.projects:[]),...(Array.isArray(data?.archivedProjects)?data.archivedProjects:[]),...(data?.project?[data.project]:[])];
         if(!["PWA Studio guest project","PWA Studio guest workspace"].includes(data?.format)||!imported.length)throw new Error("Это не резервная копия PWA Studio.");
-        const valid=imported.filter(item=>item&&typeof item==="object"&&!Array.isArray(item));
-        if(!valid.length)throw new Error("В файле нет проектов для импорта.");
+        if(![1,2].includes(Number(data.schemaVersion)))throw new Error("Версия формата резервной копии не поддерживается.");
+        const valid=imported.filter(item=>item&&typeof item==="object"&&!Array.isArray(item)&&typeof item.name==="string"&&item.name.trim());
+        if(!valid.length)throw new Error("В файле нет корректных проектов для импорта.");
         const current=movieRead();
         const now=new Date().toISOString();
         const used=new Set(current.map(item=>item.id));
+        const stripExternalReferences=characters=>Array.isArray(characters)?characters.map(character=>{
+          if(!character||typeof character!=="object"||Array.isArray(character))return character;
+          const {reference_asset_ids,...safeCharacter}=character;
+          return safeCharacter;
+        }):characters;
         const restored=valid.map(item=>{
-          const copy={...item};
+          const {cloudConflict,cloudConflictAt,cloudUpdatedAt,owner_id,ownerId,project_id,storage_path,media_links,...portable}=item;
+          const copy={...portable};
           copy.id=movieId();
           while(used.has(copy.id))copy.id=movieId();
           used.add(copy.id);
@@ -2878,8 +2885,12 @@ const movieHistoryStyle = document.createElement("style");
           copy.characters=String(copy.characters||"").slice(0,30000);
           copy.voices=String(copy.voices||"").slice(0,30000);
           copy.edit=String(copy.edit||"").slice(0,30000);
+          if(Array.isArray(copy.charactersData))copy.charactersData=stripExternalReferences(copy.charactersData);
           copy.completedSteps=Array.isArray(copy.completedSteps)?copy.completedSteps.filter(key=>movieStages.some(stage=>stage.key===key)):[];
-          copy.versions=Array.isArray(copy.versions)?copy.versions.slice(0,20):[];
+          copy.versions=Array.isArray(copy.versions)?copy.versions.slice(0,20).filter(entry=>entry&&typeof entry==="object"&&!Array.isArray(entry)).map(entry=>{
+            if(!entry.data||typeof entry.data!=="object"||Array.isArray(entry.data))return entry;
+            return {...entry,data:{...entry.data,...(Array.isArray(entry.data.charactersData)?{charactersData:stripExternalReferences(entry.data.charactersData)}:{})}};
+          }):[];
           copy.createdAt=now;copy.updatedAt=now;
           copy.guestExpiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
           copy.workflowStep=Math.max(0,Math.min(3,Number(copy.workflowStep)||0));
