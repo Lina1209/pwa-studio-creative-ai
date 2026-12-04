@@ -41,5 +41,6 @@
       return restored;
     }catch(_){return null;}
   };
-  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects,restoreArchivedProject,prepareVersionRestore};
+  const canApplyVersionRestore=({currentUpdatedAt,expectedUpdatedAt,currentAuthVersion,expectedAuthVersion,currentUserId,expectedUserId})=>currentUpdatedAt===expectedUpdatedAt&&currentAuthVersion===expectedAuthVersion&&(currentUserId||null)===(expectedUserId||null);
+  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects,restoreArchivedProject,prepareVersionRestore,canApplyVersionRestore};
 });
