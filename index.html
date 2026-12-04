@@ -152,12 +152,13 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         </div>
         <div class="media-library-controls">
           <label class="media-search-label"><span>⌕</span><input id="mediaSearch" type="search" placeholder="Найти файл по названию…" aria-label="Поиск файлов"></label>
+          <label class="media-filter-label"><span>Раздел</span><select id="mediaArchiveFilter"><option value="active">Активные</option><option value="archived">Архив</option></select></label>
           <label class="media-filter-label"><span>Тип</span><select id="mediaTypeFilter"><option value="all">Все материалы</option><option value="image">Изображения</option><option value="video">Видео</option><option value="audio">Аудио</option></select></label>
           <button class="secondary-button" id="mediaRefresh" type="button">↻ Обновить</button>
         </div>
         <div class="media-library-status" id="mediaLibraryStatus" role="status" aria-live="polite">Войдите в аккаунт, чтобы открыть личную медиатеку.</div>
         <div class="media-library-grid" id="mediaLibraryGrid"></div>
-        <div class="media-library-footer"><button class="secondary-button" id="mediaLoadMore" type="button" hidden>Показать ещё</button><small>Удаление файлов из интерфейса не выполняется. Архивирование и восстановление появятся после безопасного обновления схемы хранения.</small></div>
+        <div class="media-library-footer"><button class="secondary-button" id="mediaLoadMore" type="button" hidden>Показать ещё</button><small>Файлы в архиве сохраняются и не удаляются. Для архивирования требуется обновление схемы хранения.</small></div>
       </section>
       <section class="view audio-lab-view" id="view-voice">
   <div class="audio-lab-heading">
