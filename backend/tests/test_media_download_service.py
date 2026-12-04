@@ -6,7 +6,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.media_download_service import _storage_path_for_owner, download_media
+from app.services.media_download_service import MAX_DOWNLOAD_BYTES, _storage_path_for_owner, download_media
 from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 
 OWNER = "11111111-1111-4111-8111-111111111111"
@@ -48,6 +48,7 @@ class MediaDownloadTests(unittest.TestCase):
 
         upstream = MagicMock()
         upstream.status_code = 200
+        upstream.headers = {}
         upstream.raise_for_status.return_value = None
         upstream.iter_bytes.return_value = iter([b"png-data"])
         stream_client = MagicMock()
@@ -96,6 +97,64 @@ class MediaDownloadTests(unittest.TestCase):
             download_media(settings, OWNER, ASSET)
         self.assertEqual(caught.exception.status_code, 503)
         client_factory.assert_not_called()
+
+    @patch("app.services.media_download_service.httpx.Client")
+    def test_rejects_declared_download_larger_than_limit_before_streaming(self, client_factory):
+        metadata_response = MagicMock()
+        metadata_response.json.return_value = [self.row]
+        metadata_response.raise_for_status.return_value = None
+        metadata_client = MagicMock()
+        metadata_client.__enter__.return_value = metadata_client
+        metadata_client.__exit__.return_value = None
+        metadata_client.get.return_value = metadata_response
+
+        upstream = MagicMock()
+        upstream.headers = {"content-length": str(MAX_DOWNLOAD_BYTES + 1)}
+        upstream.raise_for_status.return_value = None
+        stream_client = MagicMock()
+        stream_client.build_request.return_value = "request"
+        stream_client.send.return_value = upstream
+        client_factory.side_effect = [metadata_client, stream_client]
+
+        with self.assertRaises(HTTPException) as caught:
+            download_media(self.settings, OWNER, ASSET)
+        self.assertEqual(caught.exception.status_code, 413)
+        upstream.close.assert_called_once()
+        stream_client.close.assert_called_once()
+        self.assertFalse(upstream.iter_bytes.called)
+
+    @patch("app.services.media_download_service.MAX_DOWNLOAD_BYTES", 3)
+    @patch("app.services.media_download_service.httpx.Client")
+    def test_stops_unknown_length_stream_when_byte_limit_is_exceeded(self, client_factory, _limit):
+        metadata_response = MagicMock()
+        metadata_response.json.return_value = [self.row]
+        metadata_response.raise_for_status.return_value = None
+        metadata_client = MagicMock()
+        metadata_client.__enter__.return_value = metadata_client
+        metadata_client.__exit__.return_value = None
+        metadata_client.get.return_value = metadata_response
+
+        upstream = MagicMock()
+        upstream.headers = {}
+        upstream.raise_for_status.return_value = None
+        upstream.iter_bytes.return_value = iter([b"abc", b"d"])
+        stream_client = MagicMock()
+        stream_client.build_request.return_value = "request"
+        stream_client.send.return_value = upstream
+        client_factory.side_effect = [metadata_client, stream_client]
+
+        response = download_media(self.settings, OWNER, ASSET)
+        async def collect_body():
+            chunks = []
+            async for chunk in response.body_iterator:
+                chunks.append(chunk)
+            return b"".join(chunks)
+
+        with self.assertRaises(HTTPException) as caught:
+            asyncio.run(collect_body())
+        self.assertEqual(caught.exception.status_code, 413)
+        upstream.close.assert_called_once()
+        stream_client.close.assert_called_once()
 
 
 if __name__ == "__main__":
