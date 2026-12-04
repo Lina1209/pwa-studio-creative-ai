@@ -108,3 +108,39 @@ def get_media_asset(settings: Settings, owner_id: str, asset_id: str) -> dict:
     if not rows:
         raise HTTPException(status_code=404, detail="Media asset not found.")
     return _public_asset(rows[0])
+
+
+
+def list_exact_duplicate_assets(
+    settings: Settings,
+    owner_id: str,
+    asset_id: str,
+    *,
+    limit: int = 20,
+) -> list[dict]:
+    uid = _valid_uuid(owner_id, "account ID")
+    asset = _valid_uuid(asset_id, "media asset ID")
+    source_rows = _request(settings, "media_assets", "GET", params={
+        "select": "id,metadata",
+        "id": f"eq.{asset}",
+        "owner_id": f"eq.{uid}",
+        "limit": "1",
+    })
+    if not source_rows:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    source_metadata = source_rows[0].get("metadata")
+    if not isinstance(source_metadata, dict):
+        return []
+    digest = source_metadata.get("sha256")
+    if not isinstance(digest, str) or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        return []
+
+    rows = _request(settings, "media_assets", "GET", params={
+        "select": ASSET_PUBLIC_FIELDS,
+        "owner_id": f"eq.{uid}",
+        "id": f"neq.{asset}",
+        "metadata->>sha256": f"eq.{digest}",
+        "order": "created_at.desc,id.desc",
+        "limit": str(max(1, min(limit, 50))),
+    })
+    return [_public_asset(row) for row in rows]
