@@ -25,7 +25,7 @@ create table if not exists public.media_asset_links (
 
 -- Exact equivalent links are unique, including the nullable-project case.
 -- Two partial indexes avoid NULL-distinct behavior in ordinary UNIQUE indexes.
-do $
+do $$
 begin
   if exists (
     select 1 from public.media_asset_links
@@ -35,7 +35,7 @@ begin
     raise exception 'Duplicate media_asset_links exist; reconcile them before adding uniqueness';
   end if;
 end;
-$;
+$$;
 
 create unique index if not exists uq_media_asset_links_with_project
   on public.media_asset_links(owner_id, asset_id, project_id, workspace_key, relation_type)
