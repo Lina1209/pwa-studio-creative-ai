@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, MediaAssetListItem, MediaUploadPrepareRequest, MediaUploadPrepareResponse, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, MediaAssetListItem, MediaUploadPrepareRequest, MediaUploadPrepareResponse, MediaUploadCompleteRequest, MediaUploadCompleteResponse, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -15,7 +15,7 @@ from app.services.notification_service import list_notifications, mark_notificat
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.media_library_service import list_media_assets, get_media_asset
-from app.services.media_upload_service import prepare_media_upload
+from app.services.media_upload_service import prepare_media_upload, complete_media_upload
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -232,6 +232,22 @@ def prepare_media_upload_route(
     return prepare_media_upload(
         settings,
         user.user_id,
+        file_name=payload.file_name,
+        mime_type=payload.mime_type,
+        file_size_bytes=payload.file_size_bytes,
+        project_id=payload.project_id,
+    )
+
+
+@app.post(f"{settings.api_prefix}/media/uploads/complete", response_model=MediaUploadCompleteResponse)
+def complete_media_upload_route(
+    payload: MediaUploadCompleteRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    return complete_media_upload(
+        settings,
+        user.user_id,
+        asset_id=payload.asset_id,
         file_name=payload.file_name,
         mime_type=payload.mime_type,
         file_size_bytes=payload.file_size_bytes,
