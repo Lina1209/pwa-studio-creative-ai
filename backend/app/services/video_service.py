@@ -73,8 +73,13 @@ def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_
 def _headers(settings: Settings, content_type: str = "application/json") -> dict[str, str]:
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.")
-    key = settings.supabase_service_role_key
-    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": content_type}
+    key = settings.supabase_service_role_key.strip()
+    headers = {"apikey": key, "Content-Type": content_type}
+    # Legacy service_role keys are JWTs. New sb_secret_* keys are opaque API
+    # keys and must not be sent as Authorization Bearer credentials.
+    if key.startswith("eyJ") and key.count(".") == 2:
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 
 def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=None, headers=None):
@@ -280,16 +285,19 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             except Exception:
                 pass
         try:
-            failed = datetime.now(timezone.utc).isoformat()
-            update = {"status": "failed", "error_code": "video_storage_failed",
-                      "error_message": "Не удалось сохранить готовое видео в личной медиатеке.",
-                      "completed_at": failed, "updated_at": failed}
+            retry_at = datetime.now(timezone.utc).isoformat()
+            update = {"status": "processing", "error_code": "video_storage_retryable",
+                      "error_message": "Видео уже готово у провайдера, но его сохранение в медиатеку не завершилось. Проверьте задание позже; не запускайте новую генерацию.",
+                      "updated_at": retry_at}
             if actual_cost is not None:
                 update["actual_cost_usd"] = actual_cost
             _rest(settings, "PATCH", "generation_jobs",
                   params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"}, json_body=update)
         except Exception:
             pass
-        if isinstance(exc, HTTPException):
-            raise
-        raise HTTPException(status_code=502, detail="Не удалось получить или сохранить готовое видео.") from exc
+        # Keep the provider interaction ID and processing state. A later
+        # status check can fetch the completed provider result again and retry
+        # storage without submitting a second billable generation request.
+        return {"job_id": str(job_id), "status": "processing", "reconciliation_required": True,
+                "poll_after_seconds": 60,
+                "message": "Видео создано провайдером, но пока не сохранено в медиатеку. Проверим сохранение позже; не запускайте новую генерацию."}

@@ -126,5 +126,70 @@ class VideoServiceTests(unittest.TestCase):
         get_operation.assert_called_once()
 
 
+    @patch("app.services.video_service.extract_gemini_video")
+    @patch("app.services.video_service.get_gemini_video_operation", return_value={
+        "status": "completed", "steps": [], "usage": {}
+    })
+    @patch("app.services.video_service.httpx.Client")
+    @patch("app.services.video_service._rest")
+    def test_completed_provider_job_remains_recoverable_after_media_metadata_failure(
+        self, rest, http_client, get_operation, extract_video
+    ):
+        from uuid import UUID
+        from app.services.video_provider import GeneratedVideo
+
+        settings = Settings(
+            gemini_api_key="test",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="test-role",
+        )
+        rest.side_effect = [
+            [{
+                "id": "job-storage-retry", "status": "processing",
+                "settings": {"interaction_id": "gemini-interaction-1", "duration_seconds": 5},
+                "provider_job_id": "gemini-interaction-1",
+                "estimated_cost_usd": 0.5, "actual_cost_usd": None,
+                "prompt": "A cinematic sunrise over a quiet sea.",
+            }],
+            None,  # media_assets insert fails after upload
+            None,  # storage failure state is recorded as retryable
+        ]
+        extract_video.return_value = GeneratedVideo(content=b"mp4-data", mime_type="video/mp4")
+        client = http_client.return_value.__enter__.return_value
+        client.post.return_value.raise_for_status.return_value = None
+        result = __import__("app.services.video_service", fromlist=["check_video_generation"]).check_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            UUID("00000000-0000-0000-0000-000000000004"),
+        )
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        self.assertIn("не запускайте новую генерацию", result["message"])
+        self.assertTrue(any(
+            call.kwargs.get("json_body", {}).get("error_code") == "video_storage_retryable"
+            for call in rest.call_args_list
+        ))
+        get_operation.assert_called_once_with(settings, "gemini-interaction-1")
+
+
+    def test_supabase_headers_support_opaque_secret_key(self):
+        from app.services.video_service import _headers
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="sb_secret_test_key")
+        headers = _headers(settings, "video/mp4")
+        self.assertEqual(headers["apikey"], "sb_secret_test_key")
+        self.assertNotIn("Authorization", headers)
+        self.assertEqual(headers["Content-Type"], "video/mp4")
+
+    def test_supabase_headers_keep_bearer_for_legacy_jwt_key(self):
+        from app.services.video_service import _headers
+        key = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key=key)
+        headers = _headers(settings)
+        self.assertEqual(headers["apikey"], key)
+        self.assertEqual(headers["Authorization"], f"Bearer {key}")
+
+
+
 if __name__ == "__main__":
     unittest.main()

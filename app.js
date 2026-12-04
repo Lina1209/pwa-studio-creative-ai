@@ -2146,6 +2146,17 @@ const movieHistoryStyle = document.createElement("style");
       prompt.className = "generation-job-prompt";
       prompt.textContent = job.prompt || "";
       row.append(top, prompt);
+      const videoNeedsReconciliation = job.kind === "video" && job.status === "processing" &&
+        (job.error_code === "video_submission_unknown" ||
+         job.error_code === "video_storage_retryable" ||
+         (typeof job.error_message === "string" && /не запускайте повторно|не запускайте новую генерацию|требует проверки/i.test(job.error_message)));
+      if (videoNeedsReconciliation) {
+        const warning = document.createElement("p");
+        warning.className = "helper-text generation-job-warning";
+        warning.textContent = "⚠ Состояние отправки провайдеру ещё не подтверждено. Не запускайте эту генерацию повторно — сначала проверьте статус задания.";
+        warning.setAttribute("role", "status");
+        row.append(warning);
+      }
       if (job.status === "awaiting_confirmation") {
         const actions = document.createElement("div");
         actions.className = "generation-job-actions";
@@ -2181,7 +2192,8 @@ const movieHistoryStyle = document.createElement("style");
         const check = document.createElement("button");
         check.type = "button";
         check.className = "secondary-button";
-        check.textContent = job.status === "succeeded" ? "Открыть готовое видео" : "Проверить видео";
+        check.textContent = job.status === "succeeded" ? "Открыть готовое видео" :
+          videoNeedsReconciliation ? "Проверить состояние (не перезапускать)" : "Проверить видео";
         check.addEventListener("click", async () => {
           check.disabled = true;
           try {
