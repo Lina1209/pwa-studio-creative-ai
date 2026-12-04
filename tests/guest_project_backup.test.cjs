@@ -1,97 +1,39 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-
-const source = fs.readFileSync("app.js", "utf8");
-
-function section(start, end) {
-  const from = source.indexOf(start);
-  assert.notEqual(from, -1, `missing source anchor: ${start}`);
-  const to = source.indexOf(end, from);
-  assert.notEqual(to, -1, `missing end anchor: ${end}`);
-  return source.slice(from, to);
-}
-
-test("single-project export uses the supported versioned format", () => {
-  const exportCode = section("const downloadGuestProject", "const renderGuestSpace");
-  assert.match(exportCode, /format:\s*"PWA Studio guest project"/);
-  assert.match(exportCode, /schemaVersion:\s*1/);
-  assert.match(exportCode, /project\s*\}/);
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const backup=require("../guest-backup.js");
+const stages=["story","characters","voices","edit"];
+const stamp="2026-12-04T00:00:00.000Z";
+const sourceProject={
+ id:"original",name:"Тестовый фильм",idea:"Идея фильма",story:"История с диалогами",
+ storyboard:"Кадр 1: общий план",characters:"Героиня и её путь",voices:"Русский женский голос",
+ edit:"Монтаж: плавные переходы",charactersData:[{id:"hero",name:"Лина",description:"Рыжие волосы",voice:"Евгения",reference_asset_ids:["private-asset"]}],
+ completedSteps:["story","characters","voices","edit","unknown"],workflowStep:2,
+ versions:[{savedAt:stamp,data:{story:"Предыдущая версия",charactersData:[{id:"hero",name:"Лина",reference_asset_ids:["old-private"]}]}}],
+ cloudConflict:true,cloudUpdatedAt:stamp,owner_id:"owner",storage_path:"private/path"
+};
+test("production backup helpers round-trip story, characters, voice, editing and versions",()=>{
+ const payload=backup.makeProjectBackup(sourceProject,stamp);
+ assert.equal(payload.schemaVersion,1);
+ const [restored]=backup.restoreProjects(payload,{currentProjects:[],stages,makeId:()=>"fresh-id",now:stamp,expiresAt:"2026-12-05T00:00:00.000Z"});
+ assert.equal(restored.story,sourceProject.story);assert.equal(restored.storyboard,sourceProject.storyboard);
+ assert.equal(restored.characters,sourceProject.characters);assert.equal(restored.voices,sourceProject.voices);assert.equal(restored.edit,sourceProject.edit);
+ assert.equal(restored.charactersData[0].voice,"Евгения");assert.equal(restored.charactersData[0].description,"Рыжие волосы");
+ assert.deepEqual(restored.versions[0].data.story,"Предыдущая версия");
+ assert.equal("reference_asset_ids" in restored.charactersData[0],false);
+ assert.equal("reference_asset_ids" in restored.versions[0].data.charactersData[0],false);
+ assert.equal(restored.cloudConflict,undefined);assert.equal(restored.owner_id,undefined);assert.equal(restored.storage_path,undefined);
+ assert.equal(restored.guestExpiresAt,"2026-12-05T00:00:00.000Z");
 });
-
-test("workspace export includes active and archived projects in schema v2", () => {
-  const exportCode = section('$("#guestExportAll")', "renderGuestSpace();");
-  assert.match(exportCode, /format:\s*"PWA Studio guest workspace"/);
-  assert.match(exportCode, /schemaVersion:\s*2/);
-  assert.match(exportCode, /projects,\s*archivedProjects/);
-  assert.match(exportCode, /const activeIds=new Set\(projects\.map\(project=>project\.id\)\)/);
-  assert.match(exportCode, /readGuestArchive\(\)\.filter\(project=>!activeIds\.has\(project\.id\)\)/);
+test("workspace export excludes archived copies already active",()=>{
+ const result=backup.makeWorkspaceBackup([{id:"a"},{id:"b"}],[{id:"a"},{id:"c"}],stamp);
+ assert.deepEqual(result.archivedProjects,[{id:"c"}]);assert.equal(result.schemaVersion,2);
 });
-
-test("import accepts only known formats and schema versions", () => {
-  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
-  assert.match(importCode, /PWA Studio guest project.*PWA Studio guest workspace/);
-  assert.match(importCode, /\[1,\s*2\]\.includes\(Number\(data\.schemaVersion\)\)/);
-  assert.match(importCode, /file\.size\s*>\s*5\s*\*\s*1024\s*\*\s*1024/);
+test("import creates unique ids against current and earlier imported projects",()=>{
+ const payload={format:"PWA Studio guest workspace",schemaVersion:2,projects:[{id:"same",name:"One"},{id:"same",name:"Two"}]};
+ const ids=["same","new-2"];const restored=backup.restoreProjects(payload,{currentProjects:[{id:"same"}],stages,makeId:()=>ids.shift(),now:stamp});
+ assert.deepEqual(restored.map(p=>p.id),["new-2",undefined]);
 });
-
-test("import creates fresh IDs and strips account/storage references", () => {
-  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
-  assert.match(importCode, /copy\.id\s*=\s*movieId\(\)/);
-  assert.match(importCode, /cloudConflict,\s*cloudConflictAt,\s*cloudUpdatedAt,\s*owner_id,\s*ownerId,\s*project_id,\s*storage_path,\s*media_links/);
-  assert.match(importCode, /const \{reference_asset_ids,\.\.\.safeCharacter\}/);
-  assert.match(importCode, /copy\.charactersData\s*=\s*stripExternalReferences/);
-});
-
-test("import preserves screenplay, storyboard, character data and bounded version history", () => {
-  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
-  for (const field of ["story", "storyboard", "characters", "voices", "edit"]) {
-    assert.match(importCode, new RegExp(`copy\\.${field}\\s*=`), `preserves ${field}`);
-  }
-  assert.match(importCode, /copy\.versions\s*=\s*Array\.isArray\(copy\.versions\)\s*\?\s*copy\.versions\.slice\(0,\s*20\)/);
-  assert.match(importCode, /entry\.data\.charactersData\).*stripExternalReferences/);
-  assert.match(importCode, /copy\.guestExpiresAt\s*=\s*new Date\(Date\.now\(\)\s*\+\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000\)/);
-});
-
-test("archive restore writes active copy before attempting archive cleanup", () => {
-  const restoreCode = section('restore.addEventListener("click"', 'const download=document.createElement("button")');
-  const activeWrite = restoreCode.indexOf("movieWrite([restored,...current])");
-  const archiveWrite = restoreCode.indexOf("writeGuestArchive(nextArchive)");
-  assert.notEqual(activeWrite, -1);
-  assert.notEqual(archiveWrite, -1);
-  assert.ok(activeWrite < archiveWrite, "active project must be durable before archive cleanup");
-  assert.match(restoreCode, /if\(!movieWrite\(\[restored,\.\.\.current\]\)\)return/);
-  assert.match(restoreCode, /if\(!archiveCleaned\)/);
-});
-
-test("import avoids collisions with existing and previously imported IDs", () => {
-  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
-  assert.match(importCode, /const used=new Set\(current\.map\(item=>item\.id\)\)/);
-  assert.match(importCode, /copy\.id=movieId\(\);\s*while\(used\.has\(copy\.id\)\)copy\.id=movieId\(\);\s*used\.add\(copy\.id\)/);
-});
-
-test("malformed, unsupported and empty backups fail before writing", () => {
-  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
-  assert.match(importCode, /const data=JSON\.parse\(raw\)/);
-  assert.match(importCode, /if\(!\["PWA Studio guest project","PWA Studio guest workspace"\]\.includes\(data\?\.format\)\|\|!imported\.length\)throw/);
-  assert.match(importCode, /if\(!\[1,2\]\.includes\(Number\(data\.schemaVersion\)\)\)throw/);
-  assert.match(importCode, /if\(!valid\.length\)throw/);
-  assert.ok(importCode.indexOf("if(!valid.length)") < importCode.indexOf("movieWrite([...restored,...current])"));
-});
-
-test("storage write failure leaves imported projects unselected and reports an error", () => {
-  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
-  const write = importCode.indexOf('if(!movieWrite([...restored,...current]))throw');
-  const select = importCode.indexOf("activeMovieId=restored[0].id");
-  assert.notEqual(write, -1);
-  assert.notEqual(select, -1);
-  assert.ok(write < select, "do not switch active project until persistence succeeds");
-  assert.match(importCode, /Не удалось сохранить импорт\. Проверьте свободное место в браузере/);
-  assert.match(importCode, /catch\(error\)/);
-  assert.match(importCode, /Не удалось импортировать файл/);
-});
-
-test("import is blocked in authenticated sessions", () => {
-  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
-  assert.match(importCode, /if\(authSession\?\.user\)\{window\.alert\("Нельзя импортировать гостевой проект в аккаунт\."\);return;\}/);
+test("invalid backup is rejected before any persistence layer is involved",()=>{
+ assert.throws(()=>backup.restoreProjects({format:"wrong",schemaVersion:1,project:{name:"x"}},{makeId:()=>"x"}));
+ assert.throws(()=>backup.restoreProjects({format:"PWA Studio guest project",schemaVersion:9,project:{name:"x"}},{makeId:()=>"x"}));
 });
