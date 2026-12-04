@@ -14,7 +14,7 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
-from app.services.media_library_service import list_media_assets, get_media_asset
+from app.services.media_library_service import list_media_assets, get_media_asset, list_exact_duplicate_assets
 from app.services.media_upload_service import prepare_media_upload, complete_media_upload
 from app.services.media_download_service import create_media_download_url
 
@@ -271,6 +271,16 @@ def media_assets(
 @app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}", response_model=MediaAssetListItem)
 def media_asset_detail(asset_id: str, user: StudioUser = Depends(get_current_user)):
     return get_media_asset(settings, user.user_id, asset_id)
+
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/duplicates", response_model=list[MediaAssetListItem])
+def media_asset_duplicates(
+    asset_id: str,
+    limit: int = Query(default=20, ge=1, le=50),
+    user: StudioUser = Depends(get_current_user),
+):
+    return list_exact_duplicate_assets(settings, user.user_id, asset_id, limit=limit)
 
 
 @app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/download", response_model=MediaAssetDownloadResponse)
