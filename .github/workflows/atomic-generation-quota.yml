@@ -33,5 +33,5 @@ jobs:
           cache: "pip"
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest tests.test_generation_quota -v
+      - run: python -m unittest discover -s tests -p 'test_generation_quota.py' -v
       - run: python -m compileall -q app
