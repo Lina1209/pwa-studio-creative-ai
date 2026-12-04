@@ -24,6 +24,7 @@ def asset_row(owner=OWNER):
         "storage_path": f"{owner}/{ASSET}/original.webp",
         "metadata": {"width": 1280},
         "created_at": "2026-12-04T12:00:00+00:00",
+        "archived_at": None,
     }
 
 
@@ -52,6 +53,21 @@ class MediaLibraryReadTests(unittest.TestCase):
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["limit"], "20")
         self.assertEqual(params["offset"], "5")
+        self.assertEqual(params["archived_at"], "is.null")
+        self.assertIsNone(result[0]["archived_at"])
+
+    @patch.object(media.httpx, "request")
+    def test_archived_listing_filters_only_archived_assets(self, request):
+        row = asset_row()
+        row["archived_at"] = "2026-12-04T12:00:00+00:00"
+        response = SimpleNamespace(content=b"[{}]", json=lambda: [row], raise_for_status=lambda: None)
+        request.return_value = response
+
+        result = media.list_media_assets(self.settings, OWNER, archived_only=True)
+
+        self.assertEqual(result[0]["archived_at"], row["archived_at"])
+        self.assertEqual(request.call_args.kwargs["params"]["archived_at"], "not.is.null")
+        self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
 
     @patch.object(media.httpx, "request")
     def test_detail_hides_assets_owned_by_another_account(self, request):
