@@ -1,0 +1,33 @@
+name: Supabase service-role header contract
+
+on:
+  push:
+    branches:
+      - fix/shared-supabase-service-headers-2026-12-04
+  pull_request:
+    branches:
+      - integration/studio-launch-workbench-2026-12-04
+    paths:
+      - "backend/app/services/profile_service.py"
+      - "backend/app/services/messaging_service.py"
+      - "backend/app/services/moderation_service.py"
+      - "backend/app/services/notification_service.py"
+      - "backend/app/services/usage_service.py"
+      - "backend/app/services/supabase_rest.py"
+      - "backend/tests/test_supabase_rest.py"
+      - ".github/workflows/supabase-service-headers.yml"
+
+jobs:
+  header-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test legacy and opaque Supabase keys
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest backend.tests.test_supabase_rest -v
+      - name: Compile backend services
+        run: python -m compileall -q backend/app/services
