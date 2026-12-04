@@ -24,5 +24,13 @@
     });
   };
   const persistImportedProjects=(restored,currentProjects,write)=>{if(typeof write!=="function")throw new Error("Не задано сохранение проектов.");try{return write([...restored,...currentProjects])===true;}catch(_){return false;}};
-  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects};
+  const restoreArchivedProject=(project,currentProjects,archiveProjects,{writeActive,writeArchive,now=new Date().toISOString(),expiresAt=new Date(Date.parse(now)+86400000).toISOString()}={})=>{
+    if(currentProjects.some(item=>item.id===project.id))return {restored:false,reason:"already-active",archiveCleaned:false};
+    const restored={...project,guestExpiresAt:expiresAt,updatedAt:now};
+    if(typeof writeActive!=="function"||writeActive([restored,...currentProjects])!==true)return {restored:false,reason:"active-write-failed",archiveCleaned:false};
+    const nextArchive=archiveProjects.filter(item=>item.id!==project.id);
+    const archiveCleaned=typeof writeArchive==="function"&&writeArchive(nextArchive)===true;
+    return {restored:true,project:restored,archiveCleaned,nextArchive:archiveCleaned?nextArchive:archiveProjects};
+  };
+  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects,restoreArchivedProject};
 });
