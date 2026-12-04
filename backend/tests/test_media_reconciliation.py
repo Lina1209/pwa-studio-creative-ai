@@ -27,10 +27,17 @@ class MediaReconciliationTests(unittest.TestCase):
             raise_for_status=lambda: None,
         )
         get.return_value = SimpleNamespace(
-            json=lambda: [{
-                "id": ASSET, "file_name": "cover.png",
-                "storage_path": f"{OWNER}/missing.png",
-            }],
+            json=lambda: [
+                {
+                    "id": ASSET, "file_name": "cover.png",
+                    "storage_path": f"{OWNER}/registered.png",
+                },
+                {
+                    "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+                    "file_name": "missing.png",
+                    "storage_path": f"{OWNER}/missing.png",
+                },
+            ],
             raise_for_status=lambda: None,
         )
 
@@ -38,7 +45,7 @@ class MediaReconciliationTests(unittest.TestCase):
 
         self.assertTrue(result["scan_complete"])
         self.assertEqual(result["storage_objects_scanned"], 2)
-        self.assertEqual(result["database_assets_scanned"], 1)
+        self.assertEqual(result["database_assets_scanned"], 2)
         self.assertEqual(result["orphaned_storage_objects"], [
             {"object_id": "orphan"}
         ])
