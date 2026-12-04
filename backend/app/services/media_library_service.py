@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import UUID
 
 import httpx
@@ -25,7 +26,7 @@ def _valid_uuid(value: str, label: str) -> str:
         raise HTTPException(status_code=422, detail=f"A valid {label} is required.") from exc
 
 
-def _request(settings: Settings, table: str, method: str, *, params=None):
+def _request(settings: Settings, table: str, method: str, *, params=None, json_body=None, prefer=None):
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Media storage is not configured.")
     headers = {
@@ -33,12 +34,15 @@ def _request(settings: Settings, table: str, method: str, *, params=None):
         "Authorization": f"Bearer {settings.supabase_service_role_key}",
         "Accept": "application/json",
     }
+    if prefer:
+        headers["Prefer"] = prefer
     try:
         response = httpx.request(
             method,
             f"{settings.supabase_url.rstrip('/')}/rest/v1/{table}",
             headers=headers,
             params=params,
+            json=json_body,
             timeout=12.0,
         )
         response.raise_for_status()
@@ -110,6 +114,31 @@ def get_media_asset(settings: Settings, owner_id: str, asset_id: str) -> dict:
     return _public_asset(rows[0])
 
 
+
+
+
+def set_media_asset_archived(settings: Settings, owner_id: str, asset_id: str, *, archived: bool) -> dict:
+    """Change only archived_at; never replace metadata or mutate file/storage fields."""
+    uid = _valid_uuid(owner_id, "account ID")
+    asset = _valid_uuid(asset_id, "media asset ID")
+    desired_value = datetime.now(timezone.utc).isoformat() if archived else None
+    current_filter = "not.is.null" if archived else "is.null"
+    updated = _request(settings, "media_assets", "PATCH", params={
+        "id": f"eq.{asset}", "owner_id": f"eq.{uid}",
+        "archived_at": current_filter, "select": "id,archived_at",
+    }, json_body={"archived_at": desired_value}, prefer="return=representation")
+    if updated:
+        return {"id": updated[0]["id"], "archived": updated[0].get("archived_at") is not None,
+                "archived_at": updated[0].get("archived_at")}
+    rows = _request(settings, "media_assets", "GET", params={
+        "select": "id,archived_at", "id": f"eq.{asset}", "owner_id": f"eq.{uid}", "limit": "1",
+    })
+    if not rows:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    current_value = rows[0].get("archived_at")
+    if bool(current_value) != archived:
+        raise HTTPException(status_code=409, detail="Media asset archive state changed; refresh and retry.")
+    return {"id": rows[0]["id"], "archived": bool(current_value), "archived_at": current_value}
 
 def list_exact_duplicate_assets(
     settings: Settings,
