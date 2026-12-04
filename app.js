@@ -1813,6 +1813,115 @@ const movieHistoryStyle = document.createElement("style");
     previous.addEventListener("click",()=>stageIndex===0?openMovieDetailsStage(projectId):openMovieStage(projectId,stageIndex-1));
     actions.append(previous,draft,close,save,draftStatus); panel.append(head,aiTools,form,actions); panel.hidden=false; panel.setAttribute("data-active-stage",stage.key); requestAnimationFrame(()=>panel.scrollIntoView({behavior:"smooth",block:"start"}));
   };
+  const openMovieAssetPicker = async projectId => {
+    const panel = ensureMovieWorkflowPanel();
+    const project = movieRead().find(item => item.id === projectId);
+    if (!panel || !project) return;
+    panel.replaceChildren();
+    panel.hidden = false;
+    const head = document.createElement("div"); head.className = "movie-workflow-head";
+    const title = document.createElement("h2"); title.textContent = "Материалы фильма";
+    const subtitle = document.createElement("p"); subtitle.textContent = "Выбирайте оригиналы из личной медиатеки. Файлы не копируются — фильм получает только ссылку на материал.";
+    head.append(title, subtitle);
+    const status = document.createElement("p"); status.className = "movie-stage-note"; status.setAttribute("role", "status"); status.textContent = "Загружаем материалы…";
+    const body = document.createElement("div"); body.className = "movie-media-picker";
+    const back = document.createElement("button"); back.type = "button"; back.className = "secondary-button"; back.textContent = "← К этапам фильма";
+    back.addEventListener("click", () => openMovieOverview(projectId));
+    panel.append(head, status, body, back);
+    requestAnimationFrame(() => panel.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (!authSession?.access_token || !authSession?.user?.id) {
+      status.textContent = "Чтобы прикреплять материалы к фильму, войдите в аккаунт. Гостевые черновики остаются только в браузере.";
+      return;
+    }
+    if (!isUuid(project.id)) {
+      status.textContent = "Не удалось определить облачный проект фильма. Сохраните фильм и попробуйте ещё раз.";
+      return;
+    }
+    try {
+      // Ensure the project row exists before the API validates project ownership.
+      const ownerId = authSession.user.id;
+      const { error: projectError } = await supabaseClient.from("projects").upsert(
+        movieToCloudRow(project, ownerId), { onConflict: "id" }
+      );
+      if (projectError) throw projectError;
+      const [assets, links] = await Promise.all([
+        apiRequest("/api/media/assets?limit=100&offset=0&archived_only=false"),
+        apiRequest("/api/media/links?workspace_key=mini_cinema&project_id=" + encodeURIComponent(project.id) + "&limit=100")
+      ]);
+      const linkedIds = new Set(links.map(link => link.asset_id));
+      const assetById = new Map(assets.map(asset => [asset.id, asset]));
+      const linkedHead = document.createElement("h3"); linkedHead.textContent = "Уже в этом фильме (" + links.length + ")";
+      const linkedList = document.createElement("div"); linkedList.className = "movie-media-linked-list";
+      if (!links.length) {
+        const empty = document.createElement("p"); empty.className = "movie-stage-note"; empty.textContent = "Пока материалы не прикреплены.";
+        linkedList.appendChild(empty);
+      }
+      links.forEach(link => {
+        const row = document.createElement("div"); row.className = "movie-media-row";
+        const name = document.createElement("span");
+        name.textContent = (assetById.get(link.asset_id)?.file_name || "Материал") + " · " + link.relation_type;
+        const unlink = document.createElement("button"); unlink.type = "button"; unlink.className = "secondary-button"; unlink.textContent = "Убрать из фильма";
+        unlink.addEventListener("click", async () => {
+          unlink.disabled = true;
+          try {
+            await apiRequest("/api/media/links/" + encodeURIComponent(link.id), { method: "DELETE" });
+            await openMovieAssetPicker(projectId);
+          } catch (error) { status.textContent = error.message || "Не удалось убрать связь."; unlink.disabled = false; }
+        });
+        row.append(name, unlink); linkedList.appendChild(row);
+      });
+      const availableHead = document.createElement("h3"); availableHead.textContent = "Добавить из медиатеки";
+      const search = document.createElement("input"); search.type = "search"; search.className = "movie-media-search"; search.placeholder = "Найти материал по названию…"; search.setAttribute("aria-label", "Поиск материала");
+      const selection = document.createElement("div"); selection.className = "movie-media-asset-list";
+      const add = document.createElement("button"); add.type = "button"; add.className = "primary-button"; add.textContent = "Добавить выбранные материалы";
+      const selected = new Map();
+      const renderAssets = () => {
+        selection.replaceChildren();
+        const query = search.value.trim().toLocaleLowerCase();
+        const available = assets.filter(asset => !linkedIds.has(asset.id) && String(asset.file_name || "").toLocaleLowerCase().includes(query));
+        if (!available.length) {
+          const empty = document.createElement("p"); empty.className = "movie-stage-note";
+          empty.textContent = assets.length ? "Новых материалов по этому запросу нет." : "Медиатека пуста. Сначала загрузите материалы в разделе «Медиатека».";
+          selection.appendChild(empty);
+        }
+        available.forEach(asset => {
+          const row = document.createElement("label"); row.className = "movie-media-row";
+          const check = document.createElement("input"); check.type = "checkbox"; check.checked = selected.has(asset.id);
+          check.addEventListener("change", () => check.checked ? selected.set(asset.id, relation.value) : selected.delete(asset.id));
+          const name = document.createElement("span"); name.textContent = (asset.file_name || "Без названия") + " · " + (asset.file_type || asset.metadata?.mime_type || "файл");
+          const relation = document.createElement("select"); relation.setAttribute("aria-label", "Роль материала");
+          [["reference","Референс"],["input","Исходник"],["attachment","Вложение"],["cover","Обложка"],["soundtrack","Саундтрек"],["output","Результат"]].forEach(([value,label]) => {
+            const option = document.createElement("option"); option.value = value; option.textContent = label; relation.appendChild(option);
+          });
+          relation.value = selected.get(asset.id) || "reference";
+          relation.addEventListener("change", () => { if (selected.has(asset.id)) selected.set(asset.id, relation.value); });
+          row.append(check, name, relation); selection.appendChild(row);
+        });
+      };
+      search.addEventListener("input", renderAssets);
+      add.addEventListener("click", async () => {
+        if (!selected.size) { status.textContent = "Сначала отметьте материалы, которые нужно добавить."; return; }
+        add.disabled = true; status.textContent = "Добавляем ссылки на материалы…";
+        try {
+          for (const [assetId, relationType] of selected.entries()) {
+            await apiRequest("/api/media/links", { method: "POST", body: JSON.stringify({
+              asset_id: assetId, project_id: project.id, workspace_key: "mini_cinema",
+              relation_type: relationType, metadata: { label: project.name || "Материал фильма" }
+            }) });
+          }
+          await openMovieAssetPicker(projectId);
+        } catch (error) {
+          status.textContent = error.message || "Не удалось добавить некоторые материалы. Проверьте список связей перед повтором.";
+          add.disabled = false;
+        }
+      });
+      renderAssets();
+      body.append(linkedHead, linkedList, availableHead, search, selection, add);
+      status.textContent = "Показаны последние " + assets.length + " активных материалов. Связи не создают копии файлов.";
+    } catch (error) {
+      status.textContent = error.message || "Не удалось загрузить материалы фильма. Проверьте вход и доступ к медиатеке.";
+    }
+  };
   const openMovieOverview = projectId => {
     const project=movieRead().find(item=>item.id===projectId); const panel=ensureMovieWorkflowPanel();
     if(!project||!panel)return;
@@ -1833,9 +1942,10 @@ const movieHistoryStyle = document.createElement("style");
       button.addEventListener("click",()=>openMovieStage(projectId,index));
       row.append(label,button); list.append(row);
     });
+    const materials=document.createElement("button"); materials.type="button"; materials.className="primary-button"; materials.textContent="▧ Материалы фильма"; materials.addEventListener("click",()=>openMovieAssetPicker(projectId));
     const note=document.createElement("p"); note.className="movie-stage-note"; note.textContent="Генерация видео и реальный экспорт пока не подключены.";
     const back=document.createElement("button"); back.type="button"; back.className="secondary-button"; back.textContent="← К списку фильмов"; back.addEventListener("click",()=>{panel.hidden=true;});
-    panel.append(head,list,note,back); panel.hidden=false; panel.removeAttribute("data-active-stage");
+    panel.append(head,list,materials,note,back); panel.hidden=false; panel.removeAttribute("data-active-stage");
     requestAnimationFrame(()=>panel.scrollIntoView({behavior:"smooth",block:"start"}));
   };
   const renderMovieProjects = () => {
