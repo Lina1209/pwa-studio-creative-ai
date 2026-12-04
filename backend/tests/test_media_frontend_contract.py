@@ -4,6 +4,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+# Cloud project association is intentionally deferred until project persistence is available.
 class PrivateMediaFrontendContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
