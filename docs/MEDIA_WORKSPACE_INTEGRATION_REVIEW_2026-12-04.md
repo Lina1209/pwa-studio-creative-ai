@@ -6,7 +6,7 @@ Status: review only; no production deployment or SQL execution.
 
 ## Executive finding
 
-The media-link API foundation is present, but the existing application workspaces are **not yet connected** to it. The supported `workspace_key` values are currently an API/database vocabulary, not proof of end-to-end integration. The media library UI uploads, lists, downloads, archives and restores assets; it does not yet create or consume workspace links.
+The media-link API foundation is present, and Mini Cinema now has a first UI integration slice. This is not yet a complete studio-wide integration: other workspaces remain disconnected, and the Mini Cinema picker depends on the proposed link table, canonical archive column, and service-role grants, none of which have been applied to live Supabase.
 
 ## Existing UI inventory and conservative mapping
 
@@ -29,7 +29,7 @@ The current `index.html` contains these view IDs: `home`, `movie`, `create`, `pr
 
 - `POST /api/media/links`, `GET /api/media/links`, and `DELETE /api/media/links/{link_id}` are authenticated routes.
 - Create/list/delete operations scope rows by the authenticated owner. Asset ownership is checked server-side; optional project ownership is checked server-side and again by the proposed database trigger.
-- The proposed SQL trigger validates that the linked asset and optional project belong to the link owner. It does not currently reject an asset that becomes archived between the API pre-check and the insert. Add an atomic database-side active-asset check before production use.
+- The proposed SQL trigger validates that the linked asset and optional project belong to the link owner. The latest proposal also locks the referenced asset row with `FOR SHARE` and rejects archived assets, preventing a concurrent archive update from racing a new link insert. This trigger still needs disposable-PostgreSQL fixture validation before production use.
 - `DELETE` removes only the link row; it does not delete the media asset or Storage object.
 - Normal link listing excludes archived assets; `include_archived=true` is an explicit archive-management path.
 - Link metadata is allowlisted to `label` and `note`, with values truncated to 300 characters; public serialization excludes owner IDs and arbitrary private metadata.
@@ -48,16 +48,16 @@ The Mini Cinema workspace now has a first UI connection in `app.js`:
 - After a partial/network failure, the picker reloads server state before another attempt, reducing accidental duplicate submissions.
 - Guest drafts remain local and cannot create cloud media links.
 
-This is a first vertical slice, not a production-ready integration: it has only been syntax-checked locally through the connector runtime. The latest commit has no GitHub Actions run visible yet, and the live Supabase migration/grants are still unapplied.
+This is a first vertical slice, not a production-ready integration. The latest commit `ee3ba675bc9bfe29666219f966234a20aafd7186` passed GitHub Actions run #1229: the job completed successfully, including auth tests, JavaScript syntax, Python syntax, and Kati UI checks. The UI has not been browser-tested against a live backend, and the live Supabase migration/grants are still unapplied.
 
 ## Integration work still required
 
 1. Define stable workspace contracts for each real UI flow (asset picker, accepted asset kinds, relation types, project context, and return behavior).
 2. Add authenticated link creation/list/unlink calls to the relevant screens; start with Mini Cinema and Prompt Studio, then Editor and Voice & Music.
 3. Build a reusable asset picker so one original can be referenced in multiple workspaces without copying or deleting it.
-4. Add integration tests for workspace-specific filtering, archived assets, duplicate link submissions, and owner/project isolation.
+4. Extend automated coverage for workspace-specific filtering, archived assets, duplicate link submissions, owner/project isolation, and frontend project-sync behavior. The backend lifecycle tests already verify that a Mini Cinema link survives archive and restore unchanged.
 5. Before applying SQL, test the canonical migration and link trigger against a disposable PostgreSQL database and verify live migration history/grants. Do not apply to the production project as part of this review.
 
 ## Safety boundaries
 
-No production SQL was run. No Supabase project was changed. No Storage objects were moved or deleted. No PR was merged and no deployment was triggered.
+No production SQL was run. No Supabase project was changed. No Storage objects were moved or deleted. PR #133 remains Draft and no deployment was triggered.
