@@ -203,6 +203,9 @@ def complete_media_upload(
     # Make ordinary client retries idempotent. A DB unique constraint is still
     # required to close the narrow concurrent-request race (proposed separately).
     lookup_headers = dict(headers)
+    # The preceding Storage download requests octet-stream bytes; PostgREST
+    # requires JSON content negotiation for table lookups and representations.
+    lookup_headers["Accept"] = "application/json"
     lookup_url = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
     try:
         existing_response = httpx.get(
@@ -249,6 +252,7 @@ def complete_media_upload(
     }
     insert_headers = dict(headers)
     insert_headers.update({
+        "Accept": "application/json",
         "Content-Type": "application/json",
         "Prefer": "return=representation",
     })
