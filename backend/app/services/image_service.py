@@ -326,7 +326,7 @@ def add_image_to_collection(settings: Settings, owner_id: str, collection_id: st
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
     asset = _rest(settings, "GET", "media_assets", params={
-        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
         "select": "id", "limit": "1",
     }) or []
     if not asset:
@@ -392,7 +392,7 @@ def create_image_version_group(settings: Settings, owner_id: str, asset_id: str,
     if not clean_title or len(clean_title) > 80:
         raise HTTPException(status_code=422, detail="Название истории должно содержать от 1 до 80 символов.")
     asset = _rest(settings, "GET", "media_assets", params={
-        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
         "select": "id", "limit": "1",
     }) or []
     if not asset:
@@ -417,7 +417,7 @@ def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id
     if not group:
         raise HTTPException(status_code=404, detail="История изображения не найдена.")
     asset = _rest(settings, "GET", "media_assets", params={
-        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "kind": "eq.image",
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
         "select": "id", "limit": "1",
     }) or []
     if not asset:
