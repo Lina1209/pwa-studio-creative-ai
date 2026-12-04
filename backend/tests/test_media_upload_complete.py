@@ -10,7 +10,7 @@ from app.services import media_upload_service as upload
 
 OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 ASSET = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
-PNG = b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image-payload"
+PNG = b"\x89PNG\r\n\x1a\n" + b"test-image-payload"
 
 
 class MediaUploadCompleteTests(unittest.TestCase):
