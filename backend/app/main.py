@@ -273,7 +273,7 @@ def media_asset_detail(asset_id: str, user: StudioUser = Depends(get_current_use
     return get_media_asset(settings, user.user_id, asset_id)
 
 
-@app.get(f"{settings.api_prefix}/media/assets/{asset_id}/download", response_model=MediaAssetDownloadResponse)
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/download", response_model=MediaAssetDownloadResponse)
 def media_asset_download(asset_id: str, user: StudioUser = Depends(get_current_user)):
     return create_media_download_url(settings, user.user_id, asset_id)
 
