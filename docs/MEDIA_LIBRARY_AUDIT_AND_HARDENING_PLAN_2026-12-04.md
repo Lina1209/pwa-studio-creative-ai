@@ -134,6 +134,43 @@ All endpoints must authenticate, scope by owner/workspace, validate project owne
 8. Run unit, integration, RLS, Storage and Android acceptance tests.
 9. Open a draft PR; no merge, production migration, deployment or paid provider request without explicit approval.
 
+
+## Live primary Supabase project — read-only inspection (2026-12-04)
+
+The project was identified by exact project ref `kpfhliahuhdwskldilrl` and name `Lina1209's ProjectPWA Studio Cr AI` in `eu-central-1`. The separate `Mirror AI Studio` project was identified during account discovery and deliberately not queried for schema, data, or policies.
+
+### Live schema facts
+- `public.media_assets` exists, RLS is enabled, and row count is 0.
+- Its live columns are legacy-shaped: `id, owner_id, project_id, file_name, file_type, storage_path, metadata, created_at`. It does **not** have the richer candidate migration 0013 columns such as `kind, bucket_id, object_path, mime_type, file_size_bytes, generation_job_id`.
+- `public.projects` has 7 rows; `characters` and `scenes` have 0 rows. No media records were found, so no duplicate media bytes or metadata records could be measured from the table.
+- RLS is enabled on media_assets, projects, characters and scenes.
+- Live media_assets policy is `media_assets_owner` for authenticated users, with `owner_id = auth.uid()` in both USING and WITH CHECK.
+- Live Storage policies for `studio-media` scope select/insert/update/delete to authenticated users whose first object-path folder equals auth.uid().
+- Both `studio-media` and `studio-exports` are private. Live `studio-media` limit is 100 MiB; live `studio-exports` limit is 1 GiB. The observed MIME allowlists include image/audio/video formats for studio-media and video/audio/subtitle formats for studio-exports.
+- Live indexes include `idx_media_owner(owner_id)`; no project_id index was observed on media_assets.
+
+### Migration history discrepancy
+The Supabase migration-history tool returned only `create_kati_realtime_sessions` (version `20261203210523`). This does not match the repository's sequence of SQL migration files. The live schema also has a legacy media_assets shape that differs from candidate migration 0013. Therefore repository file numbering cannot be treated as the authoritative live migration history. Before any DDL, reconcile dashboard migration records, SQL history and live schema. Do not apply candidate 0013 as-is.
+
+### Live advisor findings relevant to the wider studio
+- Security advisor: five RLS-enabled tables have no policies: `admin_audit_log`, `ai_usage`, `kati_realtime_sessions`, `kati_realtime_voice_usage`, `user_suspensions`. This may be intentional server-only isolation, but verify grants and service-only access; do not add broad client policies just to silence the warning.
+- Security advisor: `public.handle_new_user()` and `public.rls_auto_enable()` are SECURITY DEFINER functions executable by anon; `public.is_admin()` and the same two functions are executable by authenticated. These are broader than the least-privilege target and need a separate security fix after inspecting function bodies and legitimate callers.
+- Auth advisor: leaked-password protection is disabled. This is an account security setting, outside the media-library implementation branch.
+- Performance advisor: media_assets.project_id foreign key lacks a covering index. Add only after query patterns are verified; an index on project_id is likely useful for project asset lookups.
+- Performance advisor: media_assets owner RLS policy re-evaluates auth.uid() per row; Supabase recommends `(select auth.uid())` for policy expressions. This is a safe performance candidate, but must be tested with owner and cross-owner cases before applying.
+- Performance advisor: duplicate permissive policies exist on projects; the live table has both `projects_owner` and `Users manage own studio projects`. They are redundant and should be consolidated in a carefully reviewed migration, not dropped ad hoc.
+- Several indexes are marked unused, including `idx_media_owner`, but current tables are tiny and media_assets is empty. Do not drop them based on a cold usage snapshot.
+
+### Stage 2 and 6 updated status
+Live schema and policies are now inspected read-only for the primary project. The current media_assets table is owner-scoped, but its schema is too sparse for the intended unified media library. There is no evidence yet of cross-account leakage; this requires authenticated two-account tests, not merely policy text inspection. The candidate schema is incompatible with the live legacy table without a deliberate forward migration/backfill plan.
+
+### Immediate implementation blockers
+1. Do not apply candidate migration 0013 directly: it assumes a different media_assets schema.
+2. Do not rely on repo migration prefixes alone: live migration tracking is incomplete or uses a different mechanism.
+3. Do not enable new media APIs until the ownership model for project_id is enforced as well as owner_id. A user must not attach their asset to another owner's project by supplying an arbitrary project UUID.
+4. Add a project_id index after query design and validate with EXPLAIN on representative queries.
+5. Keep private Storage. Do not switch buckets public to make previews easier; use short-lived signed URLs or authenticated downloads.
+
 ## Change safety
 
 No production database, Storage, user media, secrets, payment settings, or deployment were modified for this report. No files or media were deleted. This branch contains audit documentation only.
