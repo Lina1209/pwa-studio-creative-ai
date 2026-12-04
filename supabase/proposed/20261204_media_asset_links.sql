@@ -48,14 +48,24 @@ set search_path = pg_catalog, public
 as $$
 declare
   v_asset_owner uuid;
+  v_asset_archived_at timestamptz;
   v_project_owner uuid;
 begin
-  select a.owner_id into v_asset_owner
+  -- Lock the asset row until this transaction ends. An archive UPDATE must
+  -- wait, so an asset cannot become archived between this check and link insert.
+  select a.owner_id, a.archived_at
+    into v_asset_owner, v_asset_archived_at
   from public.media_assets a
-  where a.id = new.asset_id;
+  where a.id = new.asset_id
+  for share;
 
   if v_asset_owner is null or v_asset_owner <> new.owner_id then
     raise exception 'asset does not belong to media link owner'
+      using errcode = '23514';
+  end if;
+
+  if v_asset_archived_at is not null then
+    raise exception 'archived assets cannot receive new workspace links'
       using errcode = '23514';
   end if;
 
