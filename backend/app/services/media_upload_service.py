@@ -117,9 +117,9 @@ from urllib.parse import quote as quote_path
 
 
 def _sniff_media_type(data: bytes) -> str | None:
-    if data.startswith(b"\\xff\\xd8\\xff"):
+    if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
-    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if data.startswith((b"GIF87a", b"GIF89a")):
         return "image/gif"
@@ -133,7 +133,7 @@ def _sniff_media_type(data: bytes) -> str | None:
         return "audio/flac"
     if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
         return "audio/wav"
-    if data.startswith(b"\\x1aE\\xdf\\xa3"):
+    if data.startswith(b"\x1aE\xdf\xa3"):
         return "video/webm"
     if len(data) >= 12 and data[4:8] == b"ftyp":
         brand = data[8:12]
