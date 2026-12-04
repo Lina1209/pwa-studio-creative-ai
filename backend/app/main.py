@@ -21,6 +21,7 @@ from app.services.notification_service import list_notifications, mark_notificat
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.character_service import list_characters, create_character, update_character, archive_character, add_character_reference, remove_character_reference
+from app.services.media_library_service import list_media_assets, get_media_asset_url
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -148,6 +149,18 @@ def post_character_reference(character_id: UUID, asset_id: UUID, user: StudioUse
 def delete_character_reference(character_id: UUID, asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return remove_character_reference(settings, user.user_id, str(character_id), str(asset_id))
+
+
+@app.get(f"{settings.api_prefix}/media/assets")
+def get_media_library(media_type: str = "all", limit: int = 60, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return list_media_assets(settings, user.user_id, media_type, limit)
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/url")
+def refresh_media_asset_url(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return get_media_asset_url(settings, user.user_id, str(asset_id))
 
 
 @app.get(f"{settings.api_prefix}/media/images")
