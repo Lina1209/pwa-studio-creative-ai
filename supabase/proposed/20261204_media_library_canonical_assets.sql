@@ -79,7 +79,7 @@ end $$;
 
 -- The upload-complete retry path also needs a DB-level uniqueness guard.
 -- Abort safely rather than silently choosing a row if legacy duplicates exist.
-do $
+do $$
 begin
   if exists (
     select 1
@@ -90,7 +90,7 @@ begin
   ) then
     raise exception 'duplicate owner/storage_path rows exist; reconcile before adding media asset uniqueness';
   end if;
-end $;
+end $$;
 
 create unique index if not exists uq_media_assets_owner_storage_path
   on public.media_assets(owner_id, storage_path)
