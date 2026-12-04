@@ -207,3 +207,62 @@ Status summary:
 - Consistent assistant identity across 2D and 3D: **REQUIREMENT; NOT YET VERIFIED**.
 
 This correction supersedes any broad wording that could imply “characters are integrated” merely because a small set of profile avatars exists.
+
+
+## 10. Creative asset libraries — 2D, 3D, voices and phonotheque
+
+The product must have three coordinated library areas, not just a character picker:
+
+### 10.1 Character libraries
+- **2D character library** — profile avatars and reusable production/story characters are distinct views/types, but share canonical character identity and media references.
+- **3D character library** — real 3D models, not a “coming soon” placeholder. Model records must track format, preview image, model asset ID, polygon/texture/animation metadata where available, compatibility and validation status.
+- A character card should contain: name, portrait/preview, short description, role/type, style, visual traits, personality, owner/creator, tags, reference media IDs, optional voice ID, allowed uses/rights, project/scene links, version and status.
+- Character variants (outfits, expressions, age/stage, 2D/3D representations) must remain linked to one canonical character where they are genuinely the same identity; distinct characters must not be merged just because they look alike.
+- Kati's identity continuity across 2D and 3D is a specific acceptance requirement.
+
+### 10.2 Voice library
+A searchable voice library with reusable voice cards, separate from character records:
+- voice name and provider/model;
+- language(s), locale and accent;
+- voice type (female/male/childlike/character/neutral — descriptive presets, not demographic inference);
+- timbre, pitch/range, pace, emotional styles and speaking use cases;
+- sample audio preview and preview script;
+- supported TTS modes, pronunciation/dictionary support, streaming/latency and format limits;
+- provider availability, free/paid status and estimated per-use cost where verified;
+- consent/voice-cloning authorization, usage restrictions, attribution and license;
+- status (available/test-only/disabled) and last verification date.
+A character may select a voice by canonical voice ID. Do not store provider API keys or private credentials in cards or client code. Cloned or user-supplied voices require explicit documented consent and rights.
+
+### 10.3 Phonotheque — music and sound library
+Create a dedicated **Фонотека** for background music, sound effects and natural/ambience recordings. Organize it with searchable collections:
+- Background music: cinematic, orchestral, piano, strings, electronic, ambient, jazz, tango, folk/world, uplifting, dramatic, suspense, calm and children's/family-safe.
+- Orchestra and instruments: full orchestra, strings, brass, woodwinds, percussion, solo instruments, ensembles, stingers and transitions.
+- Nature and ambience: forest, wind, rain, thunder, river, sea, waves, fire, footsteps on natural surfaces, day/night ambience.
+- Animals and birds: species/animal group, bird calls and song, farm/wild animals, insects; record species/source only when known and verified.
+- Everyday and cinematic SFX: doors, vehicles, city, household, machinery, impacts, movement, whooshes, UI sounds and scene transitions.
+- Voice/audio assets: narration, dialogue, room tone and user-owned recordings should be filterable without confusing them with licensed music or SFX.
+
+Every phonotheque card should include: title, category/subcategory, preview/waveform, duration, loopable flag and loop points where applicable, BPM/key only when known, mood/energy, instruments/source, tags, language if vocal, loudness/technical format, creator/source, license/rights, attribution requirements, permitted use (personal, commercial, social, film), restrictions, owner/public-private status, canonical media asset ID, version and moderation/verification status. Never invent species, recording source, license, BPM or key; unknown values remain unknown.
+
+### 10.4 Shared library card and asset architecture
+- Use one canonical private media asset record/storage object for each uploaded/generated source file; library cards reference it by asset ID. Do not copy the same original audio/image/model into separate buckets for each library.
+- Keep domain metadata in typed records (character, voice, sound/music item) linked to the canonical media asset; do not overload the generic media table with every domain-specific field.
+- Common card behavior: preview, search, filters, favorites, collections, creator/source, rights, version history, report/disable, and “use in project” action.
+- Filters must include category, style/mood, duration, language, creator, license/usage rights and availability. Search should support tags and synonyms.
+- “Use in project” adds a reference/assignment to a scene, character, timeline or narration track; it must not duplicate or delete the original library asset.
+- Public catalogue visibility must be separate from private source storage. Public previews/derivatives must not expose private source paths or owner metadata.
+
+### 10.5 Workflow integration and acceptance
+1. A scene/project can assign a character, voice, music bed and sound effects using stable IDs.
+2. Timeline placement supports start/end, trim, gain/volume, fades, loop, mute and track grouping; preserve source asset and non-destructive edits.
+3. Music ducking under dialogue/narration and basic mixing/export loudness checks are planned requirements; do not claim implemented until tested.
+4. Search/preview must work on mobile with low-bandwidth-friendly previews; full source downloads remain permission-controlled.
+5. Verify rights before generation/publication/export; retain license and consent snapshots with published works.
+6. Preserve existing samples and local drafts. Do not bulk-download or re-upload provider catalogues without license permission.
+
+Status:
+- 2D character library: **PARTIAL / inventory and integration required**.
+- 3D character library: **PLANNED / NOT INTEGRATED**.
+- Voice library with reusable metadata cards: **PLANNED / must be audited against existing TTS/HeyGen work**.
+- Phonotheque (music, orchestra, animals, birds, nature and SFX): **PLANNED / NOT INTEGRATED until catalogue and workflow are verified**.
+- Shared card model and project/timeline assignment: **ARCHITECTURE REQUIREMENT; implementation to be verified**.
