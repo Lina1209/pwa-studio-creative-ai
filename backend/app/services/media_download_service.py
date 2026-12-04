@@ -49,7 +49,9 @@ def create_media_download_url(settings: Settings, owner_id: str, asset_id: str) 
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Media asset not found.")
     row = rows[0]
-    metadata = row.get("metadata") or {}
+    metadata = row.get("metadata")
+    if not isinstance(metadata, dict):
+        metadata = {}
     bucket = metadata.get("bucket_id")
     object_path = row.get("storage_path")
     if bucket not in ALLOWED_BUCKETS or not isinstance(object_path, str):
