@@ -30,8 +30,8 @@ test("workspace export excludes archived copies already active",()=>{
 });
 test("import creates unique ids against current and earlier imported projects",()=>{
  const payload={format:"PWA Studio guest workspace",schemaVersion:2,projects:[{id:"same",name:"One"},{id:"same",name:"Two"}]};
- const ids=["same","new-2"];const restored=backup.restoreProjects(payload,{currentProjects:[{id:"same"}],stages,makeId:()=>ids.shift(),now:stamp});
- assert.deepEqual(restored.map(p=>p.id),["new-2",undefined]);
+ const ids=["same","new-1","same","new-2"];const restored=backup.restoreProjects(payload,{currentProjects:[{id:"same"}],stages,makeId:()=>ids.shift(),now:stamp});
+ assert.deepEqual(restored.map(p=>p.id),["new-1","new-2"]);
 });
 test("invalid backup is rejected before any persistence layer is involved",()=>{
  assert.throws(()=>backup.restoreProjects({format:"wrong",schemaVersion:1,project:{name:"x"}},{makeId:()=>"x"}));
