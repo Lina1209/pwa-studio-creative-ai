@@ -1,5 +1,6 @@
 import logging
 from pathlib import PurePosixPath
+from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
@@ -84,16 +85,13 @@ def prepare_media_upload(
         response.raise_for_status()
         payload = response.json()
         signed_path = payload.get("url")
-        if not isinstance(signed_path, str) or not signed_path:
-            raise ValueError("Storage did not return a signed upload URL.")
-        if signed_path.startswith("https://") or signed_path.startswith("http://"):
-            upload_url = signed_path
-        else:
-            upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1{signed_path if signed_path.startswith('/') else '/' + signed_path}"
+        if not isinstance(signed_path, str) or not signed_path.startswith("/object/upload/sign/"):
+            raise ValueError("Storage did not return a valid signed upload URL.")
+        upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1{signed_path}"
     except httpx.HTTPStatusError as exc:
         logger.warning("Storage signed-upload preparation failed: status_code=%s", exc.response.status_code)
         raise HTTPException(status_code=502, detail="Media storage could not prepare the upload.") from exc
-    except (httpx.HTTPError, ValueError, KeyError) as exc:
+    except (httpx.HTTPError, ValueError, KeyError, AttributeError) as exc:
         logger.warning("Storage signed-upload preparation failed: error_type=%s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Media storage is temporarily unavailable.") from exc
 
