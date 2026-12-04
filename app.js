@@ -2879,7 +2879,7 @@ const movieHistoryStyle = document.createElement("style");
           now,
           expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()
         });
-        if(!movieWrite([...restored,...current]))throw new Error("Не удалось сохранить импорт. Проверьте свободное место в браузере.");
+        if(!window.PWAGuestBackup.persistImportedProjects(restored,current,movieWrite))throw new Error("Не удалось сохранить импорт. Проверьте свободное место в браузере.");
         activeMovieId=restored[0].id;
         renderGuestSpace();renderMovieProjects();
         const message="Импортировано проектов: "+restored.length+". Они будут храниться в этом браузере ещё 24 часа.";
