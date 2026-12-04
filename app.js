@@ -2894,12 +2894,10 @@ const movieHistoryStyle = document.createElement("style");
   $("#guestCreateMovie")?.addEventListener("click",()=>navigate("movie"));
   $("#guestExportAll")?.addEventListener("click",()=>{
     const projects=movieRead();
-    const activeIds=new Set(projects.map(project=>project.id));
-    // A failed archive cleanup may leave a safety copy beside its restored active project.
-    // Do not export that same project twice.
-    const archivedProjects=readGuestArchive().filter(project=>!activeIds.has(project.id));
+    const archivedProjects=readGuestArchive();
     if(!projects.length&&!archivedProjects.length){window.alert("Пока нет гостевых проектов для скачивания.");return;}
-    const blob=new Blob([JSON.stringify({format:"PWA Studio guest workspace",schemaVersion:2,exportedAt:new Date().toISOString(),projects,archivedProjects},null,2)],{type:"application/json;charset=utf-8"});
+    const payload=window.PWAGuestBackup.makeWorkspaceBackup(projects,archivedProjects);
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
     const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="pwa-studio-guest-projects.json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
   renderGuestSpace();
