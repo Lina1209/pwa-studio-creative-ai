@@ -266,3 +266,54 @@ Status:
 - Voice library with reusable metadata cards: **PLANNED / must be audited against existing TTS/HeyGen work**.
 - Phonotheque (music, orchestra, animals, birds, nature and SFX): **PLANNED / NOT INTEGRATED until catalogue and workflow are verified**.
 - Shared card model and project/timeline assignment: **ARCHITECTURE REQUIREMENT; implementation to be verified**.
+
+## 11. One shared creative space — studios as rooms, one working fund
+
+**Owner-approved product principle, recorded 2026-12-04:** PWA Studio is one shared creative space — conceptually, one large room with doors into specialized studios. The studios are not separate applications, disconnected products, or independent asset silos. Each door opens a focused workspace within the same connected environment.
+
+### 11.1 One space, specialized rooms
+
+Each studio may have its own tools, controls and workflow, while sharing the same account, project context, permissions, creator identity and working resources. Moving between rooms must not require recreating a project, re-uploading the same source, or manually rebuilding character and voice assignments.
+
+The room/workspace map is extensible. Current and proposed rooms include Mini Cinema, 2D and 3D creation, image and video generation, audio/voice, music, script and scenes, editing, advertising/social content, education/coaching, Prompt Studio and «Афиша». This list is a product map, not a claim that every room is already implemented.
+
+### 11.2 One shared working fund
+
+The shared libraries form the **PWA Studio working fund** — a common, reusable pool of creative resources available to authorized studios and projects:
+
+- characters and visual identities (2D and 3D);
+- voice profiles, recordings and authorized voice assets;
+- the Phonotheque: music, orchestral pieces, instruments, sound effects, nature ambience, animal and bird sounds;
+- images, video, textures, models and other media;
+- prompts, templates, scene elements, reusable settings and production starting points.
+
+A studio can find and use an eligible resource from the fund, create a new resource, or add a permitted result back to the fund. Reuse must respect ownership, visibility, licensing, consent and project permissions. Private resources remain private unless their owner explicitly shares or publishes them.
+
+### 11.3 Canonical resource, many permitted uses
+
+**Non-negotiable rule: one shared fund, not duplicate libraries in every room.**
+
+- Keep one canonical asset and stable ID for each original source file.
+- Use typed domain cards for characters, voices, music and sound items, models, templates and other resource types; link them to canonical media assets rather than copying originals.
+- Let each studio present its own relevant view, filters and actions over the same authorized resources.
+- Record project/scene/timeline assignments by stable IDs. Reuse creates a reference or assignment, not a second original file.
+- Keep private originals, public previews/derivatives, rights and consent records distinct.
+- Preserve versions and provenance so a resource can be updated without silently changing an already-published work or a frozen project snapshot.
+
+### 11.4 Shared navigation and cross-room continuity
+
+The application shell should make it clear that users remain inside one PWA Studio environment as they move between rooms. A shared project context and consistent resource picker should be available where relevant. A user should be able to move from script to character/voice selection, generation, audio, editing and export without losing the project or manually transferring files.
+
+The shared working fund is a product-level concept. Its technical implementation must be verified against the repository, candidate PRs and primary Supabase schema; this document does not assert that every library, room or cross-room handoff is already live.
+
+### 11.5 Acceptance checks
+
+1. A resource created or added through one authorized studio can be found and reused in another eligible studio by its canonical ID.
+2. Reuse does not duplicate, expose or delete the original asset.
+3. Ownership, private/public visibility, licensing, voice/likeness consent and access controls remain enforced across every room.
+4. Project and scene assignments survive navigation between studios and are recoverable after refresh when the project is durably saved.
+5. New resource types can be added to the shared fund without creating a separate disconnected storage system.
+6. The mobile experience preserves the shared-space navigation and provides usable previews and resource selection.
+7. Existing generated examples, user uploads and local drafts remain intact during consolidation.
+
+**Status: OWNER-APPROVED ARCHITECTURE PRINCIPLE / DOCS-ONLY RECORD.** The shared working fund and room-based experience are approved product direction; implementation coverage remains subject to the staged technical audit and integration gates above.
