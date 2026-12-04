@@ -30,8 +30,9 @@ class MediaAssetLinkTests(unittest.TestCase):
         )
 
     @patch.object(links, "_asset_owner_lookup", return_value=[{"id": ASSET}])
+    @patch.object(links, "_find_equivalent_link", return_value=[])
     @patch.object(links.httpx, "request")
-    def test_create_link_is_owner_scoped_and_redacts_metadata(self, request, owner_lookup):
+    def test_create_link_is_owner_scoped_and_redacts_metadata(self, request, find_existing, owner_lookup):
         response = SimpleNamespace(
             content=b"[{}]", json=lambda: [link_row()], raise_for_status=lambda: None,
         )
