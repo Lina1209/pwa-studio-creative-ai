@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           unset GEMINI_API_KEY GOOGLE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY
-          printf '%s\\n' '.github/workflows/graphify-readonly-audit.yml' >> .graphifyignore
+          printf '%s\n' '.github/workflows/graphify-readonly-audit.yml' >> .graphifyignore
           graphify extract . --code-only --timing 2>&1 | tee graphify-extract.log
           test -s graphify-out/graph.json
           graphify cluster-only . 2>&1 | tee graphify-cluster.log
@@ -161,8 +161,8 @@ jobs:
               ]
               if not nodes or not links:
                   raise SystemExit(f"Graphify produced an empty or disconnected graph for {section}")
-          Path("graphify-audit/COVERAGE.md").write_text("\\n".join(report), encoding="utf-8")
-          print("\\n".join(report[:18]))
+          Path("graphify-audit/COVERAGE.md").write_text("\n".join(report), encoding="utf-8")
+          print("\n".join(report[:18]))
           PY
 
       - name: Upload graphs, reports and query results (7 days)
