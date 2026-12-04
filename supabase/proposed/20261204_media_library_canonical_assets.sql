@@ -104,6 +104,11 @@ create index if not exists idx_media_assets_version_group
   on public.media_assets(owner_id, version_group_id) where version_group_id is not null;
 -- Non-unique by design: exact duplicates remain separately owned records until
 -- the user explicitly chooses how to handle them. Never auto-delete a second upload.
+-- Transitional index for the current API, which stores verified hashes in legacy JSON metadata.
+create index if not exists idx_media_assets_owner_metadata_sha256
+  on public.media_assets(owner_id, (metadata ->> 'sha256'))
+  where metadata ? 'sha256';
+
 create index if not exists idx_media_assets_owner_sha256
   on public.media_assets(owner_id, sha256)
   where sha256 is not null and deleted_at is null;
