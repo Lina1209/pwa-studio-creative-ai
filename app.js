@@ -2508,12 +2508,13 @@ const movieHistoryStyle = document.createElement("style");
           const restore=makeAction("Восстановить эту версию","primary-button",async()=>{
             if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории. Связи с материалами хранятся отдельно и останутся текущими; референсы персонажей будут сверены с Медиатекой."))return;
             restore.disabled=true; restore.textContent="Проверяем связи с Медиатекой…";
+            const restoreUserId=authSession?.user?.id||null;
             try{
               const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
               const restored=movieSnapshot(versions[selectedIndex].data);
-              if(authSession?.access_token&&isUuid(project.id)&&Array.isArray(restored.charactersData)){
+              if(restoreUserId&&authSession?.access_token&&isUuid(project.id)&&Array.isArray(restored.charactersData)){
                 const links=await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id));
-                if(authSession?.user?.id!==movieCloudState.loadingUser&&movieCloudState.loadingUser)return;
+                if((authSession?.user?.id||null)!==restoreUserId)throw new Error("Аккаунт изменился во время восстановления. Повторите попытку.");
                 restored.charactersData=restored.charactersData.map(character=>({
                   ...character,
                   reference_asset_ids:links
