@@ -29,7 +29,19 @@ def create_job_with_quota(
     if not reservation_id:
         raise HTTPException(status_code=503, detail="Не удалось зарезервировать лимит генерации.")
     try:
-        return create_job()
+        job = create_job()
+        job_id = job.get("id") if isinstance(job, dict) else None
+        if job_id:
+            try:
+                rest_call(
+                    settings, "POST", "rpc/attach_generation_quota_reservation",
+                    json_body={"p_reservation_id": reservation_id, "p_job_id": job_id},
+                )
+            except Exception:
+                # The reservation is still released below; the created job itself
+                # remains counted against the quota.
+                pass
+        return job
     finally:
         try:
             rest_call(
