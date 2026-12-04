@@ -79,3 +79,44 @@ test("successful browser storage write receives imported projects before current
  assert.equal(result,true);
  assert.deepEqual(saved,[{id:"new"},{id:"old"}]);
 });
+
+test("archive restore writes active project before removing archive copy",()=>{
+ const archived={id:"expired",name:"Архив",story:"Сохранённый сценарий",versions:[{data:{story:"Старая версия"}}]};
+ const archive=[archived];let activeSaved;let archiveSaved;
+ const result=backup.restoreArchivedProject(archived,[],archive,{
+  now:stamp,expiresAt:"2026-12-05T00:00:00.000Z",
+  writeActive:items=>{activeSaved=items;return true;},
+  writeArchive:items=>{archiveSaved=items;return true;}
+ });
+ assert.equal(result.restored,true);assert.equal(result.archiveCleaned,true);
+ assert.equal(activeSaved[0].id,"expired");assert.equal(activeSaved[0].guestExpiresAt,"2026-12-05T00:00:00.000Z");
+ assert.equal(activeSaved[0].story,"Сохранённый сценарий");
+ assert.deepEqual(activeSaved[0].versions,archived.versions);
+ assert.deepEqual(archiveSaved,[]);
+});
+test("archive remains untouched when writing the active project fails",()=>{
+ const archived={id:"expired",name:"Не терять"};
+ let archiveWriteCalled=false;
+ const result=backup.restoreArchivedProject(archived,[],[archived],{
+  writeActive:()=>false,
+  writeArchive:()=>{archiveWriteCalled=true;return true;}
+ });
+ assert.equal(result.restored,false);assert.equal(result.reason,"active-write-failed");
+ assert.equal(result.archiveCleaned,false);assert.equal(archiveWriteCalled,false);
+});
+test("archive safety copy remains when cleanup fails after successful restore",()=>{
+ const archived={id:"expired",name:"Резерв"};
+ const result=backup.restoreArchivedProject(archived,[],[archived],{
+  now:stamp,writeActive:()=>true,writeArchive:()=>false
+ });
+ assert.equal(result.restored,true);assert.equal(result.archiveCleaned,false);
+ assert.deepEqual(result.nextArchive,[archived]);
+});
+test("archive restore refuses duplicate active project without writing storage",()=>{
+ const archived={id:"same",name:"Архив"};
+ let writes=0;
+ const result=backup.restoreArchivedProject(archived,[{id:"same"}],[archived],{
+  writeActive:()=>{writes++;return true;},writeArchive:()=>{writes++;return true;}
+ });
+ assert.equal(result.restored,false);assert.equal(result.reason,"already-active");assert.equal(writes,0);
+});
