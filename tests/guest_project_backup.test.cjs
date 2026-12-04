@@ -63,3 +63,35 @@ test("archive restore writes active copy before attempting archive cleanup", () 
   assert.match(restoreCode, /if\(!movieWrite\(\[restored,\.\.\.current\]\)\)return/);
   assert.match(restoreCode, /if\(!archiveCleaned\)/);
 });
+
+test("import avoids collisions with existing and previously imported IDs", () => {
+  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
+  assert.match(importCode, /const used=new Set\(current\.map\(item=>item\.id\)\)/);
+  assert.match(importCode, /copy\.id=movieId\(\);\s*while\(used\.has\(copy\.id\)\)copy\.id=movieId\(\);\s*used\.add\(copy\.id\)/);
+});
+
+test("malformed, unsupported and empty backups fail before writing", () => {
+  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
+  assert.match(importCode, /const data=JSON\.parse\(raw\)/);
+  assert.match(importCode, /if\(!\["PWA Studio guest project","PWA Studio guest workspace"\]\.includes\(data\?\.format\)\|\|!imported\.length\)throw/);
+  assert.match(importCode, /if\(!\[1,2\]\.includes\(Number\(data\.schemaVersion\)\)\)throw/);
+  assert.match(importCode, /if\(!valid\.length\)throw/);
+  assert.ok(importCode.indexOf("if(!valid.length)") < importCode.indexOf("movieWrite([...restored,...current])"));
+});
+
+test("storage write failure leaves imported projects unselected and reports an error", () => {
+  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
+  const write = importCode.indexOf('if(!movieWrite([...restored,...current]))throw');
+  const select = importCode.indexOf("activeMovieId=restored[0].id");
+  assert.notEqual(write, -1);
+  assert.notEqual(select, -1);
+  assert.ok(write < select, "do not switch active project until persistence succeeds");
+  assert.match(importCode, /Не удалось сохранить импорт\. Проверьте свободное место в браузере/);
+  assert.match(importCode, /catch\(error\)/);
+  assert.match(importCode, /Не удалось импортировать файл/);
+});
+
+test("import is blocked in authenticated sessions", () => {
+  const importCode = section('guestImportInput.addEventListener("change"', '  $("#guestCreateMovie")');
+  assert.match(importCode, /if\(authSession\?\.user\)\{window\.alert\("Нельзя импортировать гостевой проект в аккаунт\."\);return;\}/);
+});
