@@ -1,6 +1,6 @@
 -- Canonical character library contract.
 -- Keep the legacy studio_characters table intact; the application uses public.characters.
--- This is additive and safe for the live characters table described in the project audit.
+-- Additive only: no existing rows or storage objects are deleted.
 
 create table if not exists public.characters (
   id uuid primary key default gen_random_uuid(),
@@ -22,6 +22,22 @@ alter table public.characters
 
 create index if not exists characters_owner_updated_idx
   on public.characters(owner_id, updated_at desc);
+
+-- Historical migration 0013 used mime_type/object_path; the current project
+-- database uses file_type/storage_path. Add aliases and backfill old rows.
+alter table public.media_assets
+  add column if not exists file_name text,
+  add column if not exists file_type text,
+  add column if not exists storage_path text;
+
+update public.media_assets
+set file_name = coalesce(file_name, nullif(regexp_replace(object_path, '^.*/', ''), '')),
+    file_type = coalesce(file_type, mime_type),
+    storage_path = coalesce(storage_path, object_path)
+where file_name is null or file_type is null or storage_path is null;
+
+create index if not exists media_assets_owner_storage_path_idx
+  on public.media_assets(owner_id, storage_path);
 
 create table if not exists public.character_media_references (
   id uuid primary key default gen_random_uuid(),
