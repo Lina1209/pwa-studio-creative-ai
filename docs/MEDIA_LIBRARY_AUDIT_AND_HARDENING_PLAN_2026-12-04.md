@@ -198,3 +198,9 @@ No production database, Storage, user media, secrets, payment settings, or deplo
 
 ### Stage progress correction
 Эти действия продвигают аудит и первый backend vertical slice, но не означают завершения всех восьми этапов. UI, upload/complete, signed download, dedup hash, archive/restore, canonical schema extension, authenticated two-account RLS/Storage tests и Android acceptance ещё не выполнены.
+
+
+### Ownership integrity detail
+- Live FK definitions: `media_assets.owner_id → auth.users(id) ON DELETE CASCADE`; `media_assets.project_id → projects(id) ON DELETE SET NULL`.
+- The current project FK checks only that the project exists; it does not prove that `media_assets.owner_id` matches `projects.owner_id`. The first read API checks project ownership before project-scoped listing, and all asset reads filter by asset owner. The upload/attach path must also enforce this invariant at the database boundary (RLS check/trigger or a carefully designed composite constraint), not trust a client-supplied project UUID.
+- No SHA-256 field or per-owner exact-dedup constraint exists in the live legacy schema. Deduplication remains unimplemented; no live media objects were found to compare.
