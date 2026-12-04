@@ -1853,9 +1853,19 @@ const movieHistoryStyle = document.createElement("style");
         );
         if (projectError) throw projectError;
       }
+      const pageSize = 100;
+      const loadAllPages = async path => {
+        const collected = [];
+        for (let offset = 0; ; offset += pageSize) {
+          const page = await apiRequest(path + (path.includes("?") ? "&" : "?") + "limit=" + pageSize + "&offset=" + offset);
+          if (!Array.isArray(page)) throw new Error("Сервер вернул неверный формат списка материалов.");
+          collected.push(...page);
+          if (page.length < pageSize) return collected;
+        }
+      };
       const [assets, links] = await Promise.all([
-        apiRequest("/api/media/assets?limit=100&offset=0&archived_only=false"),
-        apiRequest("/api/media/links?workspace_key=mini_cinema&project_id=" + encodeURIComponent(project.id) + "&limit=100")
+        loadAllPages("/api/media/assets?archived_only=false"),
+        loadAllPages("/api/media/links?workspace_key=mini_cinema&project_id=" + encodeURIComponent(project.id))
       ]);
       const linkedIds = new Set(links.map(link => link.asset_id));
       const assetById = new Map(assets.map(asset => [asset.id, asset]));
@@ -1930,7 +1940,7 @@ const movieHistoryStyle = document.createElement("style");
       });
       renderAssets();
       body.append(linkedHead, linkedList, availableHead, search, selection, add);
-      status.textContent = "Показаны последние " + assets.length + " активных материалов. Связи не создают копии файлов.";
+      status.textContent = "Загружено материалов: " + assets.length + "; связей фильма: " + links.length + ". Все страницы списка проверены. Связи не создают копии файлов.";
     } catch (error) {
       status.textContent = error.message || "Не удалось загрузить материалы фильма. Проверьте вход и доступ к медиатеке.";
     }
