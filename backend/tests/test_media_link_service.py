@@ -63,15 +63,14 @@ class MediaAssetLinkTests(unittest.TestCase):
         find_existing.assert_called_once()
 
     @patch.object(links, "_asset_owner_lookup", return_value=[{"id": ASSET}])
-    @patch.object(links, "_find_equivalent_link", side_effect=[[], [link_row()]])
-    @patch.object(links, "_request", side_effect=HTTPException(status_code=409, detail="conflict"))
-    def test_unique_conflict_reads_back_existing_link(self, request, find_existing, owner_lookup):
+    @patch.object(links, "_request", side_effect=[[], HTTPException(status_code=409, detail="conflict"), [link_row()]])
+    def test_unique_conflict_reads_back_existing_link(self, request, owner_lookup):
         result = links.create_media_asset_link(
             self.settings, OWNER, asset_id=ASSET, project_id=PROJECT,
             workspace_key="mini_cinema", relation_type="reference",
         )
         self.assertEqual(result["id"], LINK)
-        self.assertEqual(find_existing.call_count, 2)
+        self.assertEqual(request.call_count, 3)
 
     @patch.object(links, "_asset_owner_lookup", return_value=[])
     @patch.object(links.httpx, "request")
