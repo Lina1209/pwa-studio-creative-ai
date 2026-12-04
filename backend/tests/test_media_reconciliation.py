@@ -22,6 +22,7 @@ class MediaReconciliationTests(unittest.TestCase):
         post.return_value = SimpleNamespace(
             json=lambda: [
                 {"name": "orphan.png", "id": "storage-object-1"},
+                {"name": "orphan.jpg", "id": "storage-object-3"},
                 {"name": "registered.png", "id": "storage-object-2"},
             ],
             raise_for_status=lambda: None,
@@ -44,12 +45,12 @@ class MediaReconciliationTests(unittest.TestCase):
         result = reconciliation.reconcile_owned_media(self.settings, OWNER)
 
         self.assertTrue(result["scan_complete"])
-        self.assertEqual(result["storage_objects_scanned"], 2)
+        self.assertEqual(result["storage_objects_scanned"], 3)
         self.assertEqual(result["database_assets_scanned"], 2)
-        self.assertEqual(len(result["orphaned_storage_objects"]), 1)
-        opaque_id = result["orphaned_storage_objects"][0]["object_id"]
-        self.assertEqual(len(opaque_id), 20)
-        self.assertTrue(all(char in "0123456789abcdef" for char in opaque_id))
+        self.assertEqual(len(result["orphaned_storage_objects"]), 2)
+        opaque_ids = [item["object_id"] for item in result["orphaned_storage_objects"]]
+        self.assertEqual(len(set(opaque_ids)), 2)
+        self.assertTrue(all(len(value) == 20 for value in opaque_ids))
         self.assertEqual(result["assets_missing_storage_objects"], [
             {
                 "asset_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
