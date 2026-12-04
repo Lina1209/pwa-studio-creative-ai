@@ -1,4 +1,5 @@
 """Read-only reconciliation of a user's private media bucket and asset rows."""
+import hashlib
 import logging
 
 import httpx
@@ -107,7 +108,9 @@ def reconcile_owned_media(settings: Settings, owner_id: str) -> dict:
 
     # Return opaque IDs and original display names only; never expose Storage keys.
     def safe_object_id(path: str) -> str:
-        return path.rsplit("/", 1)[-1].rsplit(".", 1)[0][:80]
+        # A basename can collide (for example, cover.png and cover.jpg).
+        # A short digest is stable for a given object but reveals no path data.
+        return hashlib.sha256(path.encode("utf-8")).hexdigest()[:20]
 
     return {
         "scan_complete": complete,
