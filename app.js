@@ -2814,7 +2814,10 @@ const movieHistoryStyle = document.createElement("style");
       const download=document.createElement("button");download.type="button";download.className="secondary-button";download.textContent="⇩ Скачать проект";download.addEventListener("click",()=>downloadGuestProject(project));
       actions.append(open,download);card.append(head,meta,expiry,actions);list.append(card);
     });
-    const archived=authSession?.user?[]:readGuestArchive();
+    // A restored project may still have a safety copy in the archive if archive cleanup
+    // failed after the active-project write. Hide that duplicate while the active copy exists.
+    const activeGuestIds=new Set(projects.map(project=>project.id));
+    const archived=authSession?.user?[]:readGuestArchive().filter(project=>!activeGuestIds.has(project.id));
     if(archived.length){
       const archiveHeading=document.createElement("h3");archiveHeading.textContent="Архив гостевых проектов";archiveHeading.style.margin="22px 0 10px";list.append(archiveHeading);
       archived.forEach((project,index)=>{
@@ -2827,10 +2830,18 @@ const movieHistoryStyle = document.createElement("style");
         const actions=document.createElement("div");actions.className="guest-project-actions";
         const restore=document.createElement("button");restore.type="button";restore.className="primary-button";restore.textContent="↶ Восстановить на 24 часа";restore.addEventListener("click",()=>{
           const current=movieRead();if(current.some(item=>item.id===project.id)){window.alert("Этот проект уже есть в активном списке.");return;}
-          const restored={...project,guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString(),updatedAt:new Date().toISOString()};const nextArchive=readGuestArchive().filter(item=>item.id!==project.id);
-          if(!writeGuestArchive(nextArchive))return;
-          if(!movieWrite([restored,...current])){writeGuestArchive([...nextArchive,project]);return;}
+          const restored={...project,guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString(),updatedAt:new Date().toISOString()};
+          // Save the active copy first. If browser storage is full, the archive remains untouched.
+          if(!movieWrite([restored,...current]))return;
+          // Archive cleanup is secondary: if it fails, keep the active copy and the archive
+          // safety copy rather than risking loss of the only remaining copy.
+          const nextArchive=readGuestArchive().filter(item=>item.id!==project.id);
+          const archiveCleaned=writeGuestArchive(nextArchive);
           renderGuestSpace();renderMovieProjects();
+          if(!archiveCleaned){
+            const feedback=$("#movieFeedback");
+            if(feedback)feedback.textContent="Проект восстановлен на 24 часа. Архивная копия пока сохранена как резервная — повторная очистка не удалась.";
+          }
         });
         const download=document.createElement("button");download.type="button";download.className="secondary-button";download.textContent="⇩ Скачать копию";download.addEventListener("click",()=>downloadGuestProject(project));
         actions.append(restore,download);card.append(head,meta,expiry,actions);list.append(card);
