@@ -1,0 +1,101 @@
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException
+
+from app.core.config import Settings
+
+
+ASSET_PUBLIC_FIELDS = "id,project_id,file_name,file_type,metadata,created_at"
+
+
+def _valid_uuid(value: str, label: str) -> str:
+    try:
+        return str(UUID(value))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise HTTPException(status_code=422, detail=f"A valid {label} is required.") from exc
+
+
+def _request(settings: Settings, table: str, method: str, *, params=None):
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Media storage is not configured.")
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+        "Accept": "application/json",
+    }
+    try:
+        response = httpx.request(
+            method,
+            f"{settings.supabase_url.rstrip('/')}/rest/v1/{table}",
+            headers=headers,
+            params=params,
+            timeout=12.0,
+        )
+        response.raise_for_status()
+        return response.json() if response.content else []
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail="Media storage rejected the request.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Media storage is temporarily unavailable.") from exc
+
+
+def _public_asset(row: dict) -> dict:
+    # Never expose Storage object paths or internal owner IDs in the library listing.
+    return {
+        "id": row["id"],
+        "project_id": row.get("project_id"),
+        "file_name": row["file_name"],
+        "file_type": row["file_type"],
+        "metadata": row.get("metadata") or {},
+        "created_at": row["created_at"],
+    }
+
+
+def _ensure_owned_project(settings: Settings, owner_id: str, project_id: str) -> None:
+    rows = _request(settings, "projects", "GET", params={
+        "select": "id",
+        "id": f"eq.{project_id}",
+        "owner_id": f"eq.{owner_id}",
+        "limit": "1",
+    })
+    if not rows:
+        # Do not disclose whether another account owns this project.
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+
+def list_media_assets(
+    settings: Settings,
+    owner_id: str,
+    *,
+    project_id: str | None = None,
+    limit: int = 30,
+    offset: int = 0,
+) -> list[dict]:
+    uid = _valid_uuid(owner_id, "account ID")
+    if project_id is not None:
+        project = _valid_uuid(project_id, "project ID")
+        _ensure_owned_project(settings, uid, project)
+    rows = _request(settings, "media_assets", "GET", params={
+        "select": ASSET_PUBLIC_FIELDS,
+        "owner_id": f"eq.{uid}",
+        **({"project_id": f"eq.{project}"} if project_id is not None else {}),
+        "order": "created_at.desc,id.desc",
+        "limit": str(limit),
+        "offset": str(offset),
+    })
+    return [_public_asset(row) for row in rows]
+
+
+def get_media_asset(settings: Settings, owner_id: str, asset_id: str) -> dict:
+    uid = _valid_uuid(owner_id, "account ID")
+    asset = _valid_uuid(asset_id, "media asset ID")
+    rows = _request(settings, "media_assets", "GET", params={
+        "select": ASSET_PUBLIC_FIELDS,
+        "id": f"eq.{asset}",
+        "owner_id": f"eq.{uid}",
+        "limit": "1",
+    })
+    if not rows:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    return _public_asset(rows[0])
