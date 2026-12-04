@@ -65,7 +65,7 @@ begin
     raise exception 'public.projects.owner_id uuid is required by the canonical migration';
   end if;
 end;
-$;
+$$;
 
 alter table public.media_assets
   add column if not exists asset_kind text not null default 'other',
