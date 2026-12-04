@@ -135,3 +135,13 @@ No production SQL was run. No Supabase project was changed. No Storage objects w
 - Character cards and scene assignments are saved inside the existing movie project JSON snapshot; no database migration or new table is introduced. Existing projects without structured characters are initialized safely when opened.
 - This is a descriptive continuity bible only. It does not yet bind reference images, trained identities, voice IDs, or provider-specific conditioning to generation jobs. No reference media is uploaded or transferred by this feature.
 - Removing a character asks for confirmation and removes only that character's scene assignments; it does not delete media assets or other project content.
+
+
+## Character appearance references from the private media library
+
+- Each project character card now has a reference-image picker backed by the existing owner-scoped media API.
+- The picker lists image assets only and creates/removes media_asset_links relations with workspace_key='character_studio', relation_type='reference', the current project ID, and a character-specific metadata note. It stores asset IDs in the project character snapshot as a convenience cache; the canonical association is the owner-scoped media link.
+- Multiple references can be attached to one character. Unlinking removes only that workspace relation; it never deletes the underlying media asset.
+- The picker requires an authenticated account and a UUID-backed cloud project. Guest drafts remain local and can still store character descriptions, but cannot create cloud media links.
+- No image bytes, signed URLs, storage paths, or provider requests are sent by this picker. This is a media organization and reference-selection layer; actual image conditioning, face consistency, or generator handoff remains a future integration.
+- Runtime use depends on the proposed media schema and grants being approved and installed. No production SQL or Storage changes were made.
