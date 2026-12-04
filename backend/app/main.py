@@ -29,7 +29,9 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
+    # Keep the origin allowlist explicit while accepting browser-added headers
+    # from those trusted origins during CORS preflight.
+    allow_headers=["*"],
 )
 
 
