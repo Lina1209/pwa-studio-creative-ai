@@ -1,6 +1,15 @@
 name: Media library PostgreSQL contract (isolated)
 
 on:
+  push:
+    branches:
+      - test/media-library-postgres-contract-2026-12-04
+    paths:
+      - "supabase/proposed/20261204_media_library_canonical_assets.sql"
+      - "supabase/proposed/20261204_media_asset_links.sql"
+      - "supabase/proposed/20261204_movie_project_optimistic_concurrency.sql"
+      - "supabase/tests/**"
+      - ".github/workflows/media-library-postgres-contract.yml"
   pull_request:
     paths:
       - "supabase/proposed/20261204_media_library_canonical_assets.sql"
