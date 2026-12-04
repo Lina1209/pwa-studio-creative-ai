@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from app.services import media_library_service as media
 from app.services import media_link_service as links
+from app.services import media_download_service as downloads
 
 
 OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -123,6 +124,30 @@ class MediaLibraryReadTests(unittest.TestCase):
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["metadata->>sha256"], f"eq.{digest}")
         self.assertEqual(params["id"], f"neq.{ASSET}")
+
+    @patch.object(downloads.httpx, "post")
+    @patch.object(downloads.httpx, "get")
+    def test_archived_asset_cannot_receive_direct_download_url(self, get, post):
+        get.return_value = SimpleNamespace(
+            content=b"[{}]",
+            json=lambda: [{"id": ASSET, "owner_id": OWNER, "storage_path": f"{OWNER}/{ASSET}/original.webp",
+                           "metadata": {"bucket_id": "studio-media"},
+                           "archived_at": "2026-12-04T12:00:00Z"}],
+            raise_for_status=lambda: None,
+        )
+        with self.assertRaises(HTTPException) as error:
+            downloads.create_media_download_url(self.settings, OWNER, ASSET)
+        self.assertEqual(error.exception.status_code, 404)
+        post.assert_not_called()
+
+    @patch.object(media.httpx, "request")
+    def test_duplicate_lookup_keeps_archive_states_separate(self, request):
+        digest = "b" * 64
+        source = SimpleNamespace(content=b"[{}]", json=lambda: [{"id": ASSET, "metadata": {"sha256": digest}, "archived_at": "2026-12-04T12:00:00Z"}], raise_for_status=lambda: None)
+        duplicates = SimpleNamespace(content=b"[]", json=lambda: [], raise_for_status=lambda: None)
+        request.side_effect = [source, duplicates]
+        self.assertEqual(media.list_exact_duplicate_assets(self.settings, OWNER, ASSET), [])
+        self.assertEqual(request.call_args.kwargs["params"]["archived_at"], "not.is.null")
 
     @patch.object(media.httpx, "request")
     def test_duplicate_lookup_returns_empty_when_source_has_no_verified_hash(self, request):
