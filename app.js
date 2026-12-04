@@ -1874,6 +1874,9 @@ const movieHistoryStyle = document.createElement("style");
             p_project: row,
             p_expected_updated_at: localProject.cloudUpdatedAt || null
           });
+          // The account can change while the RPC is in flight. Never apply its
+          // response to the next account's local projects or UI.
+          if (authSession?.user?.id !== userId) return;
           if (error) throw error;
           const result = Array.isArray(data) ? data[0] : data;
           if (!result || result.status !== "saved" || !result.row?.updated_at) {
@@ -1910,8 +1913,10 @@ const movieHistoryStyle = document.createElement("style");
             : "✓ Изменения сохранены в облаке Supabase.";
       } catch (error) {
         console.error("Movie cloud sync failed:", error);
-        const feedback = $("#movieFeedback");
-        if (feedback) feedback.textContent = "Черновик сохранён на этом устройстве, но облачная синхронизация не удалась. Проверьте соединение и повторите попытку.";
+        if (authSession?.user?.id === userId) {
+          const feedback = $("#movieFeedback");
+          if (feedback) feedback.textContent = "Черновик сохранён на этом устройстве, но облачная синхронизация не удалась. Проверьте соединение и повторите попытку.";
+        }
       } finally {
         movieCloudState.syncing = false;
         if (movieCloudState.pending) {
@@ -1975,8 +1980,10 @@ const movieHistoryStyle = document.createElement("style");
       }
     } catch (error) {
       console.error("Movie cloud load failed:", error);
-      const feedback = $("#movieFeedback");
-      if (feedback) feedback.textContent = "Не удалось загрузить фильмы из облака. Локальные черновики сохранены на устройстве.";
+      if (authSession?.user?.id === userId) {
+        const feedback = $("#movieFeedback");
+        if (feedback) feedback.textContent = "Не удалось загрузить фильмы из облака. Локальные черновики сохранены на устройстве.";
+      }
     } finally {
       if (movieCloudState.loadingUser === userId) movieCloudState.loadingUser = null;
       if (movieCloudState.pending) {
