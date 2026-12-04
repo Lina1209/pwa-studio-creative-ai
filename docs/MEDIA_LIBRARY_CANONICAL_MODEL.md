@@ -34,7 +34,7 @@ The link table must enforce same-owner asset and project references in the datab
 
 1. Prepare upload: authenticated owner, allowed bucket/MIME/size, random server-generated object key under the owner's UUID, idempotency token.
 2. Upload: private bucket; verify actual bytes, magic signature and safe decode/transcode server-side. Do not trust browser MIME, dimensions, duration or SHA.
-3. Complete: compute SHA-256 server-side; atomically insert canonical row; attach workspace/project link. Retries must be idempotent.
+3. Complete: compute SHA-256 server-side and register the legacy asset row. A workspace link is created through the separate link API. Atomic cross-upload deduplication remains future work.
 4. Read: owner-filtered list/detail; public serializers omit owner IDs, object paths, prompts, provenance secrets and signed URLs.
 5. Download: short-lived signed URL generated only after owner authorization; never persist it in metadata or logs.
 6. Archive/restore: metadata-only state transition.
@@ -54,8 +54,8 @@ The link table must enforce same-owner asset and project references in the datab
 
 ## Current implementation boundary
 
-Implemented in the companion PR (draft): authenticated owner-scoped list/detail API; read-only exact-duplicate discovery by verified SHA-256; signed upload preparation; server-side byte-length, magic-signature and SHA-256 verification; legacy `media_assets` registration; ordinary retry idempotency by owner + storage path; and owner-scoped five-minute signed download URLs. New uploads record `bucket_id` in private metadata. The download endpoint refuses legacy rows without an explicit recognized bucket rather than guessing their Storage bucket.
+Implemented in the companion PR (draft): authenticated owner-scoped list/detail API; read-only exact-duplicate discovery by verified SHA-256; signed upload preparation; server-side byte-length, magic-signature and SHA-256 verification; legacy `media_assets` registration; ordinary retry idempotency by owner + storage path; owner-scoped five-minute signed download URLs; and owner-scoped create/list/unlink workspace-link API with safe metadata allowlisting. New uploads record `bucket_id` in private metadata. The download endpoint refuses legacy rows without an explicit recognized bucket rather than guessing their Storage bucket.
 
-Proposed only: additive canonical columns, checks, indexes and same-owner project/parent trigger in `supabase/proposed/20261204_media_library_canonical_assets.sql`; the reusable link table; and service-role grants. No production SQL has been run.
+Proposed only: additive canonical columns, checks, indexes and same-owner project/parent trigger in `supabase/proposed/20261204_media_library_canonical_assets.sql`; the `media_asset_links` table migration and its same-owner asset/project trigger; and service-role grants. No production SQL has been run.
 
-Not implemented yet: database-enforced cross-upload deduplication, atomic completion under concurrent requests, archive/restore, workspace-link API, media library UI, safe media decoding/transcoding, and physical retention policy. The SHA-256 is currently recorded in legacy JSON metadata; the canonical column and unique owner/hash index are not live. No production SQL, Storage write/delete, merge or deployment has been performed.
+Not implemented yet: database-enforced cross-upload deduplication, atomic completion under concurrent requests, archive/restore, media library UI, safe media decoding/transcoding, and physical retention policy. The SHA-256 is currently recorded in legacy JSON metadata; the canonical column and non-unique owner/hash discovery index are not live. Workspace-link endpoints depend on applying the proposed link-table migration and grants. No production SQL, Storage write/delete, merge or deployment has been performed.
