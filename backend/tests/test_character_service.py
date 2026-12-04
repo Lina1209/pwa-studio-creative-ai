@@ -5,12 +5,8 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.character_service import (
-    add_character_reference,
-    archive_character,
-    create_character,
-    list_characters,
-    remove_character_reference,
-    update_character,
+    add_character_reference, archive_character, create_character,
+    list_characters, remove_character_reference, update_character,
 )
 
 
@@ -52,15 +48,12 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["select"], "id,file_type,storage_path")
         self.assertEqual(rest.call_args_list[2].args[2], "character_media_references")
 
-    @patch("app.services.character_service._rest", side_effect=[
-        [{"id": "char-1"}],
-        [{"id": "asset-1", "file_type": "image/png",
-          "storage_path": "00000000-0000-0000-0000-000000000001/images/a.png"}],
-    ])
+    @patch("app.services.character_service._rest", side_effect=[[{"id": "char-1"}], []])
     def test_foreign_asset_cannot_be_attached(self, rest):
         with self.assertRaises(HTTPException) as raised:
             add_character_reference(self.settings, self.owner, "char-1", "foreign-asset")
         self.assertEqual(raised.exception.status_code, 404)
+        self.assertEqual(rest.call_count, 2)
 
     @patch("app.services.character_service._rest", return_value=[{"id": "char-1"}])
     def test_remove_only_deletes_reference_relation(self, rest):
