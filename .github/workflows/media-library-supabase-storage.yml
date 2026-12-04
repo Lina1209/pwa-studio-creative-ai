@@ -39,12 +39,15 @@ jobs:
         shell: bash
         run: |
           supabase --workdir tests/supabase-media-library status -o env > /tmp/supabase-local.env
-          grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY|DB_URL)=' /tmp/supabase-local.env >> "$GITHUB_ENV"
-          while IFS= read -r line; do
-            case "$line" in
-              API_URL=*|ANON_KEY=*|SERVICE_ROLE_KEY=*|DB_URL=*) echo "::add-mask::${line#*=}" ;;
-            esac
-          done < /tmp/supabase-local.env
+          set -a
+          source /tmp/supabase-local.env
+          set +a
+          for name in API_URL ANON_KEY SERVICE_ROLE_KEY DB_URL; do
+            value="${!name}"
+            test -n "$value"
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done
       - name: Apply proposal SQL to disposable Supabase Postgres
         run: |
           sudo apt-get update
@@ -60,4 +63,4 @@ jobs:
         run: node tests/supabase-media-library/storage-roundtrip.mjs
       - name: Stop disposable local Supabase stack
         if: always()
-        run: supabase --workdir tests/supabase-media-library stop --no-backup
+        run: supabase --workdir tests/supabase-media-library stop --no-backup || true
