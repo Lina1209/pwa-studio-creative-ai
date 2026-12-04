@@ -4,6 +4,7 @@ create table if not exists public.generation_quota_reservations (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   kind text not null check (kind in ('image','video','speech','music')),
+  job_id uuid references public.generation_jobs(id) on delete cascade,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null
 );
@@ -37,7 +38,7 @@ begin
         and created_at >= v_now - make_interval(secs => p_window_seconds))
     +
     (select count(*) from public.generation_quota_reservations
-      where owner_id = p_owner_id and kind = p_kind and expires_at > v_now)
+      where owner_id = p_owner_id and kind = p_kind and expires_at > v_now and job_id is null)
   into v_count;
   if v_count >= p_limit then
     return jsonb_build_object('allowed', false, 'reservation_id', null);
@@ -58,6 +59,21 @@ as $$
   where id = p_reservation_id
   returning true;
 $$;
+
+create or replace function public.attach_generation_quota_reservation(
+  p_reservation_id uuid, p_job_id uuid
+) returns boolean
+language sql security definer
+set search_path = pg_catalog, public
+as $
+  update public.generation_quota_reservations
+     set job_id = p_job_id
+   where id = p_reservation_id
+  returning true;
+$;
+revoke all on function public.attach_generation_quota_reservation(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.attach_generation_quota_reservation(uuid,uuid) to service_role;
+
 revoke all on function public.reserve_generation_quota(uuid,text,integer,integer) from public, anon, authenticated;
 revoke all on function public.release_generation_quota(uuid) from public, anon, authenticated;
 grant execute on function public.reserve_generation_quota(uuid,text,integer,integer) to service_role;
