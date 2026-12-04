@@ -1,6 +1,4 @@
 import logging
-from uuid import UUID
-
 import httpx
 from fastapi import HTTPException
 
@@ -15,6 +13,7 @@ WORKSPACES = {
     "script_scenes", "prompt_studio", "character_studio", "other",
 }
 RELATIONS = {"input", "reference", "output", "attachment", "cover", "soundtrack"}
+SAFE_LINK_METADATA = {"label", "note"}
 LINK_FIELDS = "id,asset_id,project_id,workspace_key,relation_type,display_order,metadata,created_at"
 
 
@@ -64,6 +63,8 @@ def create_media_asset_link(
 ) -> dict:
     uid = _valid_uuid(owner_id, "account ID")
     asset = _valid_uuid(asset_id, "media asset ID")
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Media storage is not configured.")
     if workspace_key not in WORKSPACES:
         raise HTTPException(status_code=422, detail="Unsupported media workspace.")
     if relation_type not in RELATIONS:
@@ -79,11 +80,11 @@ def create_media_asset_link(
     payload = {
         "owner_id": uid,
         "asset_id": asset,
-        "project_id": project_id,
+        "project_id": project if project_id is not None else None,
         "workspace_key": workspace_key,
         "relation_type": relation_type,
         "display_order": display_order,
-        "metadata": metadata if isinstance(metadata, dict) else {},
+        "metadata": {key: value[:300] for key, value in (metadata or {}).items() if key in SAFE_LINK_METADATA and isinstance(value, str)} if isinstance(metadata, dict) else {},
     }
     rows = _request(settings, "POST", params={"select": LINK_FIELDS}, json=payload, prefer="return=representation")
     if not rows:
@@ -122,7 +123,7 @@ def _public_link(row: dict) -> dict:
         "workspace_key": row["workspace_key"],
         "relation_type": row["relation_type"],
         "display_order": row.get("display_order", 0),
-        "metadata": row.get("metadata") if isinstance(row.get("metadata"), dict) else {},
+        "metadata": {key: value for key, value in (row.get("metadata") or {}).items() if key in SAFE_LINK_METADATA and isinstance(value, str)} if isinstance(row.get("metadata"), dict) else {},
         "created_at": row["created_at"],
     }
 
