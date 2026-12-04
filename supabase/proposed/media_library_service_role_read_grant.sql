@@ -1,7 +1,8 @@
 -- PROPOSAL ONLY — do not run against production without explicit approval.
--- Live inspection on 2026-12-04 found that service_role cannot SELECT from
--- public.media_assets or public.projects. The backend media read endpoints
--- therefore need this narrow read grant before they can be enabled.
+-- Live inspection on 2026-12-04 found that service_role has no SELECT or INSERT
+-- privileges on public.media_assets and no SELECT on public.projects. The
+-- backend needs SELECT for owner-scoped reads/project checks and INSERT only
+-- for registering verified uploads. It does not need UPDATE or DELETE.
 --
 -- The backend authenticates the caller with Supabase Auth, then scopes every
 -- media_assets query by owner_id and verifies project ownership before
