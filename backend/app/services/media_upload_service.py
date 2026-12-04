@@ -194,6 +194,45 @@ def complete_media_upload(
         "sha256": digest,
         "verification": "server_content_signature_and_sha256",
     }
+    # Make ordinary client retries idempotent. A DB unique constraint is still
+    # required to close the narrow concurrent-request race (proposed separately).
+    lookup_headers = dict(headers)
+    lookup_url = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
+    try:
+        existing_response = httpx.get(
+            lookup_url,
+            headers=lookup_headers,
+            params={
+                "select": "id,owner_id,project_id,file_name,file_type,metadata,created_at,storage_path",
+                "owner_id": f"eq.{uid}",
+                "storage_path": f"eq.{object_path}",
+                "limit": "1",
+            },
+            timeout=12.0,
+        )
+        existing_response.raise_for_status()
+        existing_rows = existing_response.json()
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Media asset retry lookup failed: status_code=%s", exc.response.status_code)
+        raise HTTPException(status_code=502, detail="The media library could not verify this upload.") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Media asset retry lookup failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="The media library is temporarily unavailable.") from exc
+    if existing_rows:
+        existing = existing_rows[0]
+        if existing.get("file_type") != detected_mime or existing.get("metadata", {}).get("sha256") != digest:
+            raise HTTPException(status_code=409, detail="This upload identifier is already registered with different content.")
+        if existing.get("project_id") != project:
+            raise HTTPException(status_code=409, detail="This upload is already linked to a different project.")
+        return {
+            "id": existing["id"],
+            "project_id": existing.get("project_id"),
+            "file_name": existing["file_name"],
+            "file_type": existing.get("file_type"),
+            "metadata": existing.get("metadata") or {},
+            "created_at": existing.get("created_at"),
+        }
+
     insert_payload = {
         "owner_id": uid,
         "project_id": project,
