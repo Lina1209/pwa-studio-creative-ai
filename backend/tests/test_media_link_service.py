@@ -51,20 +51,21 @@ class MediaAssetLinkTests(unittest.TestCase):
         owner_lookup.assert_called_once_with(self.settings, OWNER, ASSET)
 
     @patch.object(links, "_asset_owner_lookup", return_value=[{"id": ASSET}])
-    @patch.object(links, "_find_equivalent_link", return_value=[link_row()])
-    @patch.object(links.httpx, "request")
-    def test_equivalent_link_request_returns_existing_row(self, request, find_existing, owner_lookup):
+    @patch.object(links, "_ensure_owned_project")
+    @patch.object(links, "_request", return_value=[link_row()])
+    def test_equivalent_link_request_returns_existing_row(self, request, ensure_project, owner_lookup):
         result = links.create_media_asset_link(
             self.settings, OWNER, asset_id=ASSET, project_id=PROJECT,
             workspace_key="mini_cinema", relation_type="reference",
         )
         self.assertEqual(result["id"], LINK)
-        request.assert_not_called()
-        find_existing.assert_called_once()
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(request.call_args.args[1], "GET")
 
     @patch.object(links, "_asset_owner_lookup", return_value=[{"id": ASSET}])
+    @patch.object(links, "_ensure_owned_project")
     @patch.object(links, "_request", side_effect=[[], HTTPException(status_code=409, detail="conflict"), [link_row()]])
-    def test_unique_conflict_reads_back_existing_link(self, request, owner_lookup):
+    def test_unique_conflict_reads_back_existing_link(self, request, ensure_project, owner_lookup):
         result = links.create_media_asset_link(
             self.settings, OWNER, asset_id=ASSET, project_id=PROJECT,
             workspace_key="mini_cinema", relation_type="reference",
