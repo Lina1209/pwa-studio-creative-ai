@@ -323,7 +323,7 @@ const movieHistoryStyle = document.createElement("style");
     const query = mediaSearchQuery.trim().toLocaleLowerCase();
     const visible = mediaItems.filter(item =>
       (mediaFilter === "all" || mediaCategory(item) === mediaFilter) &&
-      (!query || String(item.file_name || "").toLocaleLowerCase().includes(query)) &&
+      (!query || String(item.file_name || "").toLocaleLowerCase().includes(query))
     );
     visible.sort((a, b) => {
       if (mediaSort === "name") return String(a.file_name || "").localeCompare(String(b.file_name || ""), "ru");
