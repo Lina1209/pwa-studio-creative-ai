@@ -43,3 +43,19 @@ test("invalid format, schema and empty project lists are rejected",()=>{
  assert.throws(()=>backup.restoreProjects({format:"PWA Studio guest project",schemaVersion:9,project:{name:"x"}},{makeId:()=>"x"}));
  assert.throws(()=>backup.restoreProjects({format:"PWA Studio guest workspace",schemaVersion:2,projects:[{name:" "}]},{makeId:()=>"x"}));
 });
+
+test("JSON file round-trip preserves active and archived project content without duplicate archive entries",()=>{
+ const active={...sourceProject,id:"active",name:"Активный проект"};
+ const archived={...sourceProject,id:"archived",name:"Архивный проект",story:"Архивный сюжет"};
+ const payload=backup.makeWorkspaceBackup([active],[active,archived],stamp);
+ const fileContents=JSON.stringify(payload);
+ const parsedFile=JSON.parse(fileContents);
+ const restored=backup.restoreProjects(parsedFile,{currentProjects:[{id:"already-used"}],stages,makeId:(()=>{let n=0;return()=>`restored-${++n}`;})(),now:stamp,expiresAt:"2026-12-05T00:00:00.000Z"});
+ assert.equal(parsedFile.archivedProjects.length,1);
+ assert.equal(restored.length,2);
+ assert.deepEqual(restored.map(p=>p.name),["Активный проект","Архивный проект"]);
+ assert.equal(restored[1].story,"Архивный сюжет");
+ assert.equal(restored[0].charactersData[0].voice,"Евгения");
+ assert.equal(restored[0].versions[0].data.story,"Предыдущая версия");
+ assert.deepEqual(restored.map(p=>p.id),["restored-1","restored-2"]);
+});
