@@ -15,6 +15,7 @@ WORKSPACES = {
 RELATIONS = {"input", "reference", "output", "attachment", "cover", "soundtrack"}
 SAFE_LINK_METADATA = {"label", "note"}
 LINK_FIELDS = "id,asset_id,project_id,workspace_key,relation_type,display_order,metadata,created_at"
+LINK_LIST_FIELDS = LINK_FIELDS + ",media_assets!inner(archived_at)"
 
 
 def _request(settings: Settings, method: str, *, params=None, json=None, prefer=None):
@@ -135,16 +136,19 @@ def list_media_asset_links(
     workspace_key: str | None = None,
     project_id: str | None = None,
     limit: int = 50,
+    include_archived: bool = False,
 ) -> list[dict]:
     uid = _valid_uuid(owner_id, "account ID")
     if workspace_key is not None and workspace_key not in WORKSPACES:
         raise HTTPException(status_code=422, detail="Unsupported media workspace.")
     params = {
-        "select": LINK_FIELDS,
+        "select": LINK_LIST_FIELDS,
         "owner_id": f"eq.{uid}",
         "order": "display_order.asc,created_at.desc,id.desc",
         "limit": str(max(1, min(limit, 100))),
     }
+    if not include_archived:
+        params["media_assets.archived_at"] = "is.null"
     if workspace_key:
         params["workspace_key"] = f"eq.{workspace_key}"
     if project_id is not None:
