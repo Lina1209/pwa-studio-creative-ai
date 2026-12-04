@@ -8,7 +8,8 @@ create table if not exists public.media_asset_links (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   asset_id uuid not null references public.media_assets(id) on delete restrict,
-  project_id uuid references public.projects(id) on delete set null,
+  -- Deleting a project removes only its workspace links; canonical media assets remain untouched.
+  project_id uuid references public.projects(id) on delete cascade,
   workspace_key text not null check (workspace_key in (
     'mini_cinema','image_studio','video_studio','audio_studio','music_studio',
     'editor','advertising','coaching','education','social_video','afisha',
