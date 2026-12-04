@@ -171,6 +171,25 @@ class VideoServiceTests(unittest.TestCase):
         get_operation.assert_called_once_with(settings, "gemini-interaction-1")
 
 
+    def test_supabase_headers_support_opaque_secret_key(self):
+        from app.services.video_service import _headers
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="sb_secret_test_key")
+        headers = _headers(settings, "video/mp4")
+        self.assertEqual(headers["apikey"], "sb_secret_test_key")
+        self.assertNotIn("Authorization", headers)
+        self.assertEqual(headers["Content-Type"], "video/mp4")
+
+    def test_supabase_headers_keep_bearer_for_legacy_jwt_key(self):
+        from app.services.video_service import _headers
+        key = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key=key)
+        headers = _headers(settings)
+        self.assertEqual(headers["apikey"], key)
+        self.assertEqual(headers["Authorization"], f"Bearer {key}")
+
+
 
 if __name__ == "__main__":
     unittest.main()
