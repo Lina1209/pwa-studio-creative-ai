@@ -2454,7 +2454,9 @@ const movieHistoryStyle = document.createElement("style");
       const copy=makeAction("⧉ Создать копию","secondary-button",()=>{
         const latest=movieRead(); const original=latest.find(item=>item.id===project.id); if(!original)return;
         const clone={...movieSnapshot(original),id:movieId(),name:(original.name||"Фильм")+" — копия",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),versions:[]};
-        latest.unshift(clone); if(movieWrite(latest)){activeMovieId=clone.id;renderMovieProjects();$("#movieFeedback").textContent="Копия создана. Оригинальный фильм не изменён.";}
+        // Media links belong to the original project; clear copied reference IDs to avoid stale references.
+        if(Array.isArray(clone.charactersData))clone.charactersData=clone.charactersData.map(character=>({...character,reference_asset_ids:[]}));
+        latest.unshift(clone); if(movieWrite(latest)){activeMovieId=clone.id;renderMovieProjects();$("#movieFeedback").textContent="Копия создана. Сценарий и персонажи скопированы; материалы и референсы нужно прикрепить к копии отдельно. Оригинал не изменён.";}
       });
       const version=makeAction("↶ История версий ("+(project.versions||[]).length+")","secondary-button",()=>{
         const current=movieRead().find(item=>item.id===project.id); if(!current)return;
