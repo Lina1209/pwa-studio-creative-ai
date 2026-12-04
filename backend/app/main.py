@@ -1,7 +1,7 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -14,6 +14,7 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
+from app.services.media_library_service import list_media_assets, get_media_asset
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -220,6 +221,23 @@ def admin_suspensions(user: StudioUser = Depends(require_admin)):
 @app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
 def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
+
+
+@app.get(f"{settings.api_prefix}/media/assets", response_model=list[MediaAssetListItem])
+def media_assets(
+    project_id: str | None = None,
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: StudioUser = Depends(get_current_user),
+):
+    return list_media_assets(
+        settings, user.user_id, project_id=project_id, limit=limit, offset=offset
+    )
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}", response_model=MediaAssetListItem)
+def media_asset_detail(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    return get_media_asset(settings, user.user_id, asset_id)
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
