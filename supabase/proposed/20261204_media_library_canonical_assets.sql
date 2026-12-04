@@ -58,7 +58,7 @@ begin
     select 1 from pg_attribute
     where attrelid = 'public.projects'::regclass
       and attname = 'owner_id'
-      and atttypid = 'uuid'
+      and atttypid = 'uuid'::regtype
       and attnum > 0
       and not attisdropped
   ) then
