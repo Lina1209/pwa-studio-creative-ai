@@ -2829,16 +2829,19 @@ const movieHistoryStyle = document.createElement("style");
         const expiry=document.createElement("div");expiry.className="guest-project-expiry";expiry.textContent="Срок хранения истёк · проект сохранён в архиве";
         const actions=document.createElement("div");actions.className="guest-project-actions";
         const restore=document.createElement("button");restore.type="button";restore.className="primary-button";restore.textContent="↶ Восстановить на 24 часа";restore.addEventListener("click",()=>{
-          const current=movieRead();if(current.some(item=>item.id===project.id)){window.alert("Этот проект уже есть в активном списке.");return;}
-          const restored={...project,guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString(),updatedAt:new Date().toISOString()};
-          // Save the active copy first. If browser storage is full, the archive remains untouched.
-          if(!movieWrite([restored,...current]))return;
-          // Archive cleanup is secondary: if it fails, keep the active copy and the archive
-          // safety copy rather than risking loss of the only remaining copy.
-          const nextArchive=readGuestArchive().filter(item=>item.id!==project.id);
-          const archiveCleaned=writeGuestArchive(nextArchive);
+          const current=movieRead();
+          const result=window.PWAGuestBackup.restoreArchivedProject(project,current,readGuestArchive(),{
+            writeActive:movieWrite,
+            writeArchive:writeGuestArchive,
+            now:new Date().toISOString(),
+            expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()
+          });
+          if(!result.restored){
+            if(result.reason==="already-active")window.alert("Этот проект уже есть в активном списке.");
+            return;
+          }
           renderGuestSpace();renderMovieProjects();
-          if(!archiveCleaned){
+          if(!result.archiveCleaned){
             const feedback=$("#movieFeedback");
             if(feedback)feedback.textContent="Проект восстановлен на 24 часа. Архивная копия пока сохранена как резервная — повторная очистка не удалась.";
           }
