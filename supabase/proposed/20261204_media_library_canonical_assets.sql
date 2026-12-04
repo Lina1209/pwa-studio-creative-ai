@@ -102,7 +102,9 @@ create index if not exists idx_media_assets_parent
   on public.media_assets(parent_asset_id) where parent_asset_id is not null;
 create index if not exists idx_media_assets_version_group
   on public.media_assets(owner_id, version_group_id) where version_group_id is not null;
-create unique index if not exists uq_media_assets_owner_sha256_live
+-- Non-unique by design: exact duplicates remain separately owned records until
+-- the user explicitly chooses how to handle them. Never auto-delete a second upload.
+create index if not exists idx_media_assets_owner_sha256
   on public.media_assets(owner_id, sha256)
   where sha256 is not null and deleted_at is null;
 
