@@ -36,6 +36,20 @@ The current `index.html` contains these view IDs: `home`, `movie`, `create`, `pr
 - The table currently has no uniqueness constraint for repeated equivalent links. Repeated user actions can create duplicate link rows. Decide whether exact duplicate links should be idempotent before adding a constraint; nullable `project_id` needs deliberate treatment.
 - Link routes depend on the proposed `media_asset_links` table and service-role grants. The migration is not applied to the live Supabase project, so these routes are not production-ready.
 
+## First integration slice added to the draft branch
+
+The Mini Cinema workspace now has a first UI connection in `app.js`:
+
+- The film workflow panel exposes a **Материалы фильма** action.
+- For signed-in users, the UI ensures the film project row exists in the owner's `projects` table before asking the backend to create links.
+- The picker loads up to 100 active media assets and existing `mini_cinema` links for that exact project.
+- Users can attach multiple selected assets with a chosen relation (`reference`, `input`, `attachment`, `cover`, `soundtrack`, `output`).
+- Existing links can be unlinked; the underlying asset and Storage object are not deleted.
+- After a partial/network failure, the picker reloads server state before another attempt, reducing accidental duplicate submissions.
+- Guest drafts remain local and cannot create cloud media links.
+
+This is a first vertical slice, not a production-ready integration: it has only been syntax-checked locally through the connector runtime. The latest commit has no GitHub Actions run visible yet, and the live Supabase migration/grants are still unapplied.
+
 ## Integration work still required
 
 1. Define stable workspace contracts for each real UI flow (asset picker, accepted asset kinds, relation types, project context, and return behavior).
