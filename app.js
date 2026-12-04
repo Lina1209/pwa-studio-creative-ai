@@ -1087,9 +1087,95 @@ const movieHistoryStyle = document.createElement("style");
       : "Сначала напишите тему или идею будущего видео.";
   });
 
+  let promptMediaAssets = [];
+  let promptMediaLinks = [];
+  const promptMediaPanel = $("#promptMediaPanel");
+  const promptMediaStatus = $("#promptMediaStatus");
+  const loadPromptMediaPages = async path => {
+    const rows = [];
+    for (let offset = 0; ; offset += 100) {
+      const page = await apiRequest(path + (path.includes("?") ? "&" : "?") + "limit=100&offset=" + offset);
+      if (!Array.isArray(page)) throw new Error("Сервер вернул неверный формат медиатеки.");
+      rows.push(...page);
+      if (page.length < 100) return rows;
+    }
+  };
+  const renderPromptMediaPicker = () => {
+    if (!promptMediaPanel) return;
+    promptMediaPanel.replaceChildren();
+    const search = document.createElement("input");
+    search.type = "search"; search.className = "prompt-media-search";
+    search.placeholder = "Найти материал по названию…";
+    search.setAttribute("aria-label", "Поиск материалов для Prompt Studio");
+    const list = document.createElement("div"); list.className = "prompt-media-list";
+    const renderRows = () => {
+      list.replaceChildren();
+      const query = search.value.trim().toLocaleLowerCase();
+      const filtered = promptMediaAssets.filter(asset => String(asset.file_name || "").toLocaleLowerCase().includes(query));
+      if (!filtered.length) {
+        const empty = document.createElement("p"); empty.className = "helper-text";
+        empty.textContent = query ? "Ничего не найдено." : "В активной медиатеке пока нет материалов.";
+        list.append(empty); return;
+      }
+      filtered.forEach(asset => {
+        const link = promptMediaLinks.find(item => item.asset_id === asset.id);
+        const row = document.createElement("label"); row.className = "prompt-media-row";
+        const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = !!link;
+        checkbox.setAttribute("aria-label", "Использовать " + (asset.file_name || "материал"));
+        const info = document.createElement("span"); info.className = "prompt-media-info";
+        const name = document.createElement("b"); name.textContent = asset.file_name || "Материал без названия";
+        const meta = document.createElement("small"); meta.textContent = (asset.mime_type || asset.file_type || "Файл") + (asset.file_size_bytes ? " · " + Math.round(asset.file_size_bytes / 1024) + " КБ" : "");
+        info.append(name, meta); row.append(checkbox, info); list.append(row);
+        checkbox.addEventListener("change", async () => {
+          checkbox.disabled = true;
+          try {
+            if (checkbox.checked) {
+              const created = await apiRequest("/api/media/links", {method:"POST",body:JSON.stringify({
+                asset_id:asset.id, workspace_key:"prompt_studio", relation_type:"reference",
+                metadata:{label:asset.file_name || "Prompt Studio reference"}
+              })});
+              if (!promptMediaLinks.some(item => item.id === created.id)) promptMediaLinks.push(created);
+            } else if (link) {
+              await apiRequest("/api/media/links/" + encodeURIComponent(link.id), {method:"DELETE"});
+              promptMediaLinks = promptMediaLinks.filter(item => item.id !== link.id);
+            }
+            promptMediaStatus.textContent = "Прикреплено материалов: " + promptMediaLinks.length + ".";
+            renderRows();
+          } catch (error) {
+            checkbox.checked = !checkbox.checked;
+            promptMediaStatus.textContent = error.message || "Не удалось изменить список материалов.";
+          } finally { checkbox.disabled = false; }
+        });
+      });
+    };
+    search.addEventListener("input", renderRows);
+    promptMediaPanel.append(search, list); renderRows();
+  };
+  $("#openPromptMediaPicker")?.addEventListener("click", async () => {
+    if (!authSession?.access_token) {
+      setAuthMode("signup"); setAuthMessage("Войдите в аккаунт, чтобы использовать личную медиатеку.");
+      return;
+    }
+    const button = $("#openPromptMediaPicker");
+    button.disabled = true; promptMediaStatus.textContent = "Загружаем вашу медиатеку…";
+    try {
+      const [assets, links] = await Promise.all([
+        loadPromptMediaPages("/api/media/assets?archived_only=false"),
+        loadPromptMediaPages("/api/media/links?workspace_key=prompt_studio")
+      ]);
+      promptMediaAssets = assets; promptMediaLinks = links;
+      renderPromptMediaPicker();
+      promptMediaStatus.textContent = "Загружено материалов: " + assets.length + ". Выберите нужные файлы.";
+    } catch (error) { promptMediaStatus.textContent = error.message || "Не удалось загрузить медиатеку."; }
+    finally { button.disabled = false; }
+  });
+
   $("#buildPrompt").addEventListener("click", async () => {
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы пользоваться AI-инструментами."); return; }
-    const idea = $("#promptIdea").value.trim();
+    const baseIdea = $("#promptIdea").value.trim();
+    const idea = promptMediaLinks.length
+      ? baseIdea + "\\n\\nМатериалы, прикреплённые в Prompt Studio (переданы только названия и типы, содержимое файлов не отправлялось):\\n" + promptMediaLinks.map(link => { const asset = promptMediaAssets.find(item => item.id === link.asset_id); return "- " + (asset?.file_name || link.metadata?.label || "Материал") + " (" + (asset?.mime_type || asset?.file_type || "файл") + ")"; }).join("\\n")
+      : baseIdea;
     if (!idea) {
       $("#promptFeedback").textContent = "Добавьте описание вашей задумки, чтобы сформировать промт.";
       return;
