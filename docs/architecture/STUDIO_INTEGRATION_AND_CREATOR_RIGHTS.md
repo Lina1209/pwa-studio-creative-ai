@@ -240,3 +240,25 @@ Before any production enablement:
 - Keep Kati's companion memory and Pixel's production/work execution budgets separate.
 - Use Graphify as a navigation and dependency-analysis aid, not as proof that runtime behavior is correct.
 - Clearly label implemented, candidate, prototype and planned features in code, docs and UI.
+
+## 12. Product architecture principle — one creative space and one working fund
+
+PWA Studio is one connected creative space with specialized rooms. The studios are focused workspaces inside the same product, not separate applications or isolated asset repositories. The user moves through doors between rooms while retaining the same account, project context, permissions and reusable resources.
+
+The **shared working fund** is the common resource pool available to authorized rooms:
+- 2D/3D characters and visual identities;
+- voice profiles and authorized voice assets;
+- the Phonotheque: music, orchestral and instrumental recordings, sound effects, nature ambience, animal and bird sounds;
+- images, video, textures, models and other media;
+- prompts, templates, reusable scene elements and production presets.
+
+Each room can provide its own specialized view and tools over this common fund. A resource created in one room may be reused in another when its owner, permissions, license and consent allow it. Reuse is by canonical resource/asset ID; it must not create duplicate originals or bypass access controls.
+
+The implementation should therefore provide:
+1. one shared navigation shell and persistent project context;
+2. canonical resource identities and typed domain cards linked to canonical media assets;
+3. shared search, preview, filtering, favorites/collections and “use in project” behavior where applicable;
+4. room-specific workflows that preserve resource assignments and project versions;
+5. consistent ownership, privacy, licensing, consent, provenance and moderation checks across every room.
+
+This principle is the approved product direction. It is **not** a claim that every room, library or cross-room handoff is already implemented. Coverage must be verified against main, candidate branches, tests and the primary Supabase schema before any feature is marked live.
