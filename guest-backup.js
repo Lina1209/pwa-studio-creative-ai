@@ -23,5 +23,6 @@
       return copy;
     });
   };
-  const persistImportedProjects=(restored,currentProjects,write)=>{if(typeof write!=="function")throw new Error("Не задано сохранение проектов.");try{return write([...restored,...currentProjects])===true;}catch(_){return false;}};\n  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects};
+  const persistImportedProjects=(restored,currentProjects,write)=>{if(typeof write!=="function")throw new Error("Не задано сохранение проектов.");try{return write([...restored,...currentProjects])===true;}catch(_){return false;}};
+  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects};
 });
