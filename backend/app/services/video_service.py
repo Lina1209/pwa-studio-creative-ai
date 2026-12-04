@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
+from app.services.generation_quota import create_job_with_quota
 from app.services.video_provider import (
     VideoProviderError, extract_gemini_video, get_gemini_video_operation, start_gemini_video,
 )
@@ -122,19 +123,15 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
                 "select": "id", "limit": "1"}) or []
     if used_quote:
         raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед запуском.")
-    since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
-    recent = _rest(settings, "GET", "generation_jobs", params={
-        "owner_id": f"eq.{owner_id}", "kind": "eq.video",
-        "created_at": f"gte.{since}", "select": "id", "limit": "2",
-    }) or []
-    if len(recent) >= 2:
-        raise HTTPException(status_code=429, detail="Лимит видео: не более двух генераций за 24 часа.")
-    job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
-        kind="video", prompt=prompt.strip(),
-        settings={"provider": "gemini_omni", "model": quote["model"], "quote_id": quote_id,
-                  "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds, "resolution": "720p",
-                  "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
-    ))
+    job = create_job_with_quota(
+        settings, owner_id, "video", 2, 86400,
+        lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
+            kind="video", prompt=prompt.strip(),
+            settings={"provider": "gemini_omni", "model": quote["model"], "quote_id": quote_id,
+                      "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds, "resolution": "720p",
+                      "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
+        )), _rest,
+    )
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
     _rest(settings, "PATCH", "generation_jobs",
