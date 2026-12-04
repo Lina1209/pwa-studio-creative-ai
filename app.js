@@ -1319,6 +1319,7 @@ const movieHistoryStyle = document.createElement("style");
   const storyboardSelect = $("#storyboardProjectSelect");
   const storyboardList = $("#storyboardSceneList");
   const storyboardStatus = $("#storyboardStatus");
+  const storyboardCharacterList = $("#storyboardCharacterList");
   let storyboardAssets = null;
   const storyboardSave = project => {
     const projects = movieRead();
@@ -1333,6 +1334,51 @@ const movieHistoryStyle = document.createElement("style");
     const rows=[];
     for(let offset=0;;offset+=100){const page=await apiRequest(path+(path.includes("?")?"&":"?")+"limit=100&offset="+offset);if(!Array.isArray(page))throw new Error("Сервер вернул неверный формат медиатеки.");rows.push(...page);if(page.length<100)return rows;}
   };
+  const renderStoryboardCharacters = project => {
+    if (!storyboardCharacterList) return;
+    storyboardCharacterList.replaceChildren();
+    if (!Array.isArray(project.charactersData)) project.charactersData = [];
+    project.charactersData.forEach((character, index) => {
+      const card = document.createElement("article");
+      card.className = "storyboard-character-card";
+      const heading = document.createElement("h3");
+      heading.textContent = character.name || "Новый персонаж";
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "Удалить";
+      remove.addEventListener("click", () => {
+        if (!window.confirm("Удалить карточку персонажа? Сцены сохранятся, но связь с этим персонажем будет снята.")) return;
+        project.charactersData.splice(index, 1);
+        const remaining = new Set(project.charactersData.map(item => item.id));
+        (project.scenes || []).forEach(scene => { scene.character_ids = (Array.isArray(scene.character_ids) ? scene.character_ids : []).filter(id => remaining.has(id)); });
+        storyboardSave(project); renderStoryboard();
+      });
+      const top = document.createElement("div"); top.className = "storyboard-character-head"; top.append(heading, remove); card.append(top);
+      const fields = [
+        ["name","Имя персонажа","Например, Астра","input",120],
+        ["role","Роль в истории","Главная героиня, наставник…","input",300],
+        ["appearance","Постоянная внешность","Лицо, возрастной образ, волосы, глаза, телосложение, отличительные черты…","textarea",1800],
+        ["wardrobe","Одежда и постоянные детали","Основной костюм, цвета, украшения, предметы, которые не меняются…","textarea",1200],
+        ["personality","Характер и поведение","Манера двигаться, привычки, темперамент…","textarea",1000],
+        ["voice","Голос и речь","Язык, тембр, темп, акцент, манера речи. Не является подключённым голосовым профилем.","textarea",1000],
+        ["continuity_notes","Правила непрерывности образа","Что должно оставаться неизменным между сценами и фильмами…","textarea",1200]
+      ];
+      fields.forEach(([key,label,placeholder,type,max]) => {
+        const wrap=document.createElement("label"); wrap.className="storyboard-field";
+        wrap.append(document.createTextNode(label));
+        const input=document.createElement(type==="textarea"?"textarea":"input");
+        if(type==="textarea") input.rows=2;
+        input.maxLength=max; input.value=String(character[key]||""); input.placeholder=placeholder;
+        input.addEventListener("change",()=>{character[key]=input.value.trim(); storyboardSave(project); if(key==="name") heading.textContent=character.name||"Новый персонаж";});
+        wrap.append(input); card.append(wrap);
+      });
+      storyboardCharacterList.append(card);
+    });
+    if (!project.charactersData.length) {
+      const empty=document.createElement("p"); empty.className="helper-text";
+      empty.textContent="Добавьте карточки героев: здесь хранится их постоянная внешность, одежда, характер и голос для сохранения единого образа.";
+      storyboardCharacterList.append(empty);
+    }
+  };
   const renderStoryboard = () => {
     const projects=movieRead(), selected=storyboardSelect.value;
     storyboardSelect.replaceChildren();
@@ -1342,7 +1388,10 @@ const movieHistoryStyle = document.createElement("style");
     const project=storyboardCurrent();storyboardList.replaceChildren();$("#addStoryboardScene").disabled=!project;
     if(!project){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Пока нет проектов. Нажмите «Новый проект», чтобы начать раскадровку.";storyboardList.append(empty);return;}
     if(!Array.isArray(project.scenes))project.scenes=[];
+    if(!Array.isArray(project.charactersData))project.charactersData=[];
+    renderStoryboardCharacters(project);
     project.scenes.forEach((scene,index)=>{
+      if(!Array.isArray(scene.character_ids))scene.character_ids=[];
       const card=document.createElement("article");card.className="storyboard-scene-card";
       const head=document.createElement("div");head.className="storyboard-scene-head";
       const heading=document.createElement("h3");heading.textContent="Сцена "+(index+1);
@@ -1356,6 +1405,20 @@ const movieHistoryStyle = document.createElement("style");
       actions.append(up,down,remove);head.append(heading,actions);card.append(head);
       const fields=[["title","Название сцены","Например, Встреча у старого маяка","input"],["description","Действие и диалоги","Что происходит? Что говорят персонажи?","textarea"],["visual_prompt","Визуальный образ / промт","Внешность, окружение, свет, атмосфера…","textarea"],["camera","Кадр и движение камеры","Крупный план, общий план, движение…","input"],["characters","Персонажи","Кто участвует в этой сцене?","input"],["voice","Голос и реплики","Голос персонажа, язык, манера речи, текст…","textarea"],["soundtrack","Музыка и звуки","Музыкальная тема, шумы, эффекты…","input"]];
       fields.forEach(([key,label,placeholder,type])=>{const wrap=document.createElement("label");wrap.className="storyboard-field";wrap.append(document.createTextNode(label));const field=document.createElement(type==="textarea"?"textarea":"input");if(type==="textarea")field.rows=2;field.value=String(scene[key]||"");field.placeholder=placeholder;field.maxLength=key==="description"||key==="visual_prompt"||key==="voice"?3000:500;field.addEventListener("change",()=>{scene[key]=field.value;storyboardSave(project);});wrap.append(field);card.append(wrap);});
+      const characterWrap=document.createElement("fieldset");characterWrap.className="storyboard-character-assignment";
+      const characterLegend=document.createElement("legend");characterLegend.textContent="Герои этой сцены";characterWrap.append(characterLegend);
+      if(project.charactersData.length){
+        project.charactersData.forEach(character=>{
+          const label=document.createElement("label");label.className="storyboard-character-option";
+          const check=document.createElement("input");check.type="checkbox";check.checked=scene.character_ids.includes(character.id);
+          const name=document.createElement("span");name.textContent=character.name||"Без имени";
+          check.addEventListener("change",()=>{scene.character_ids=scene.character_ids.filter(id=>id!==character.id);if(check.checked)scene.character_ids.push(character.id);storyboardSave(project);});
+          label.append(check,name);characterWrap.append(label);
+        });
+      } else {
+        const hint=document.createElement("p");hint.className="helper-text";hint.textContent="Сначала добавьте персонажей в «Библиотеку образов» выше.";characterWrap.append(hint);
+      }
+      card.append(characterWrap);
       const duration=document.createElement("label");duration.className="storyboard-field";duration.append(document.createTextNode("Длительность (секунды)"));const seconds=document.createElement("input");seconds.type="number";seconds.min="1";seconds.max="3600";seconds.step="1";seconds.value=String(Math.max(1,Number(scene.duration_seconds)||8));seconds.addEventListener("change",()=>{scene.duration_seconds=Math.min(3600,Math.max(1,Number(seconds.value)||8));storyboardSave(project);});duration.append(seconds);card.append(duration);
       const mediaButton=document.createElement("button");mediaButton.type="button";mediaButton.className="secondary-button";mediaButton.textContent="＋ Материалы этой сцены";const mediaPanel=document.createElement("div");mediaPanel.className="storyboard-scene-media";
       mediaButton.addEventListener("click",async()=>{
@@ -1374,6 +1437,7 @@ const movieHistoryStyle = document.createElement("style");
     });
   };
   $("#newStoryboardProject")?.addEventListener("click",()=>{$("#storyboardNewProjectForm").hidden=!$("#storyboardNewProjectForm").hidden;});
+  $("#addStoryboardCharacter")?.addEventListener("click",()=>{const project=storyboardCurrent();if(!project)return;if(!Array.isArray(project.charactersData))project.charactersData=[];project.charactersData.push({id:movieId(),name:"Новый персонаж",role:"",appearance:"",wardrobe:"",personality:"",voice:"",continuity_notes:""});storyboardSave(project);renderStoryboard();storyboardStatus.textContent="Карточка персонажа добавлена. Заполните постоянные характеристики образа.";});
   $("#storyboardNewProjectForm")?.addEventListener("submit",event=>{event.preventDefault();const name=$("#storyboardProjectName").value.trim();if(!name)return;const now=new Date().toISOString();const project={id:movieId(),name,idea:$("#storyboardProjectIdea").value.trim(),story:$("#storyboardProjectIdea").value.trim(),scenes:[],createdAt:now,updatedAt:now,completedSteps:[],versions:[],...(!authSession?.user?{guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString()}:{})};storyboardSave(project);$("#storyboardNewProjectForm").reset();$("#storyboardNewProjectForm").hidden=true;renderStoryboard();storyboardSelect.value=project.id;renderStoryboard();storyboardStatus.textContent="Проект создан. Добавьте первую сцену.";});
   storyboardSelect?.addEventListener("change",renderStoryboard);
   $("#addStoryboardScene")?.addEventListener("click",()=>{const project=storyboardCurrent();if(!project)return;if(!Array.isArray(project.scenes))project.scenes=[];project.scenes.push({id:movieId(),title:"Новая сцена",description:"",visual_prompt:"",camera:"",characters:"",voice:"",soundtrack:"",duration_seconds:8});storyboardSave(project);renderStoryboard();storyboardStatus.textContent="Сцена добавлена. Заполните её описание и параметры.";});
