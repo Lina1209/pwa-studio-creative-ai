@@ -149,3 +149,8 @@ class MediaUploadCompleteResponse(BaseModel):
     file_type: str | None = None
     metadata: dict = Field(default_factory=dict)
     created_at: str | None = None
+
+
+class MediaAssetDownloadResponse(BaseModel):
+    signed_url: str
+    expires_in: int
