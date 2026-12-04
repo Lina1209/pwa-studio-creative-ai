@@ -24,6 +24,8 @@ test("workspace export includes active and archived projects in schema v2", () =
   assert.match(exportCode, /format:\s*"PWA Studio guest workspace"/);
   assert.match(exportCode, /schemaVersion:\s*2/);
   assert.match(exportCode, /projects,\s*archivedProjects/);
+  assert.match(exportCode, /const activeIds=new Set\(projects\.map\(project=>project\.id\)\)/);
+  assert.match(exportCode, /readGuestArchive\(\)\.filter\(project=>!activeIds\.has\(project\.id\)\)/);
 });
 
 test("import accepts only known formats and schema versions", () => {
