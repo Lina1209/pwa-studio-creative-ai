@@ -44,7 +44,7 @@ test("media library browser flow: upload, search, filters, pagination, archive, 
     `
   }));
   await page.route("https://cdn.tailwindcss.com", route => route.fulfill({ contentType: "application/javascript", body: "" }));
-  await page.addInitScript(() => localStorage.setItem("pwa-studio-api-url", "https://pwa-studio-creative-ai.onrender.com"));
+  await page.addInitScript(() => localStorage.setItem("pwa-studio-api-url", "http://127.0.0.1:4173"));
   await page.route("http://127.0.0.1:4173/mock-storage/**", route => route.fulfill({ status: 200, body: "" }));
   await page.route("http://127.0.0.1:4173/mock-download/**", route => route.fulfill({ status: 200, body: "download-ok" }));
 
