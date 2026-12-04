@@ -118,6 +118,37 @@ class MediaLibraryReadTests(unittest.TestCase):
         self.assertEqual(result, [])
         request.assert_called_once()
 
+
+    @patch.object(media.httpx, "request")
+    def test_archive_updates_only_archived_at_and_is_owner_scoped(self, request):
+        updated = SimpleNamespace(content=b"[{}]", json=lambda: [{"id": ASSET, "archived_at": "2026-12-04T12:00:00+00:00"}], raise_for_status=lambda: None)
+        request.return_value = updated
+        result = media.set_media_asset_archived(self.settings, OWNER, ASSET, archived=True)
+        self.assertTrue(result["archived"])
+        self.assertEqual(request.call_args.args[0], "PATCH")
+        self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(set(request.call_args.kwargs["json"].keys()), {"archived_at"})
+        self.assertEqual(request.call_args.kwargs["headers"]["Prefer"], "return=representation")
+
+    @patch.object(media.httpx, "request")
+    def test_restore_sets_only_archived_at_to_null(self, request):
+        updated = SimpleNamespace(content=b"[{}]", json=lambda: [{"id": ASSET, "archived_at": None}], raise_for_status=lambda: None)
+        request.return_value = updated
+        result = media.set_media_asset_archived(self.settings, OWNER, ASSET, archived=False)
+        self.assertFalse(result["archived"])
+        self.assertIsNone(request.call_args.kwargs["json"]["archived_at"])
+        self.assertEqual(set(request.call_args.kwargs["json"].keys()), {"archived_at"})
+
+    @patch.object(media.httpx, "request")
+    def test_archive_hides_foreign_asset(self, request):
+        missing = SimpleNamespace(content=b"[]", json=lambda: [], raise_for_status=lambda: None)
+        request.return_value = missing
+        with self.assertRaises(HTTPException) as error:
+            media.set_media_asset_archived(self.settings, OWNER, ASSET, archived=True)
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+
     def test_public_serializer_allowlists_metadata_and_hides_internal_fields(self):
         row = asset_row()
         row["metadata"] = {
