@@ -34,7 +34,7 @@ class MediaArchiveLifecycleTests(unittest.TestCase):
         self.assertIsNone(result["archived_at"])
         self.assertEqual(request.call_args.kwargs["json_body"], {"archived_at": None})
 
-    @patch.object(library, "_request", side_effect=[[], [{"id": ASSET, "archived_at": None}]])
+    @patch.object(library, "_request", side_effect=[[], [{"id": ASSET, "archived_at": "2026-12-04T12:00:00Z"}]])
     def test_repeated_archive_is_idempotent_when_asset_already_archived(self, request):
         result = library.set_media_asset_archived(self.settings, OWNER, ASSET, archived=True)
         self.assertTrue(result["archived"])
