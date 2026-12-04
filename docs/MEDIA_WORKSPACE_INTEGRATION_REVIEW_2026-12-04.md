@@ -1,0 +1,49 @@
+# Media workspace integration review
+
+Date: 2026-12-04  
+Branch: `feature/media-library-api-foundation-2026-12-04`  
+Status: review only; no production deployment or SQL execution.
+
+## Executive finding
+
+The media-link API foundation is present, but the existing application workspaces are **not yet connected** to it. The supported `workspace_key` values are currently an API/database vocabulary, not proof of end-to-end integration. The media library UI uploads, lists, downloads, archives and restores assets; it does not yet create or consume workspace links.
+
+## Existing UI inventory and conservative mapping
+
+The current `index.html` contains these view IDs: `home`, `movie`, `create`, `prompts`, `assistant`, `editor`, `library`, `voice`, `scenes`, `guide`, `about`, `guestspace`, `account`, `rules`, `settings`.
+
+| Existing UI view | Candidate API workspace key | Evidence / limitation |
+| --- | --- | --- |
+| `view-movie` (Миникиностудия) | `mini_cinema` | Direct conceptual match; no link calls in the UI yet. |
+| `view-create` (Создать видео) | `video_studio` | Candidate mapping only; actual generator integration remains incomplete. |
+| `view-editor` (Видеоредактор) | `editor` | UI currently says the editing workspace is coming soon. |
+| `view-prompts` (Prompt Studio) | `prompt_studio` | Direct conceptual match; no link calls in the UI yet. |
+| `view-voice` (Голос и музыка) | `audio_studio` or `music_studio` | One combined UI view; do not split into two keys until the UI has distinct audio/music workflows. |
+| `view-scenes` (Сценарий и сцены) | `script_scenes` | Candidate mapping; verify the actual workflow before wiring. |
+| No distinct current view | `image_studio` | No dedicated image-studio view found in current navigation. |
+| No distinct current view | `advertising`, `coaching`, `education`, `social_video` | Product directions, not current standalone views. Keep reserved until those flows exist. |
+| No distinct current view | `afisha`, `character_studio` | No dedicated current view found; do not infer that a movie subpanel is a separate workspace. |
+| N/A | `other` | Safe fallback only when a real workflow cannot be classified. |
+
+## API and data-layer review
+
+- `POST /api/media/links`, `GET /api/media/links`, and `DELETE /api/media/links/{link_id}` are authenticated routes.
+- Create/list/delete operations scope rows by the authenticated owner. Asset ownership is checked server-side; optional project ownership is checked server-side and again by the proposed database trigger.
+- The proposed SQL trigger validates that the linked asset and optional project belong to the link owner. It does not currently reject an asset that becomes archived between the API pre-check and the insert. Add an atomic database-side active-asset check before production use.
+- `DELETE` removes only the link row; it does not delete the media asset or Storage object.
+- Normal link listing excludes archived assets; `include_archived=true` is an explicit archive-management path.
+- Link metadata is allowlisted to `label` and `note`, with values truncated to 300 characters; public serialization excludes owner IDs and arbitrary private metadata.
+- The table currently has no uniqueness constraint for repeated equivalent links. Repeated user actions can create duplicate link rows. Decide whether exact duplicate links should be idempotent before adding a constraint; nullable `project_id` needs deliberate treatment.
+- Link routes depend on the proposed `media_asset_links` table and service-role grants. The migration is not applied to the live Supabase project, so these routes are not production-ready.
+
+## Integration work still required
+
+1. Define stable workspace contracts for each real UI flow (asset picker, accepted asset kinds, relation types, project context, and return behavior).
+2. Add authenticated link creation/list/unlink calls to the relevant screens; start with Mini Cinema and Prompt Studio, then Editor and Voice & Music.
+3. Build a reusable asset picker so one original can be referenced in multiple workspaces without copying or deleting it.
+4. Add integration tests for workspace-specific filtering, archived assets, duplicate link submissions, and owner/project isolation.
+5. Before applying SQL, test the canonical migration and link trigger against a disposable PostgreSQL database and verify live migration history/grants. Do not apply to the production project as part of this review.
+
+## Safety boundaries
+
+No production SQL was run. No Supabase project was changed. No Storage objects were moved or deleted. No PR was merged and no deployment was triggered.
