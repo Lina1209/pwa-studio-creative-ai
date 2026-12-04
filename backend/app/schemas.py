@@ -112,6 +112,6 @@ class MediaAssetListItem(BaseModel):
     id: str
     project_id: str | None = None
     file_name: str
-    file_type: str
+    file_type: str | None = None
     metadata: dict = Field(default_factory=dict)
     created_at: str
