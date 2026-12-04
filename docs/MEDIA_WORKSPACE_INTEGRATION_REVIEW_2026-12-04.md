@@ -117,3 +117,12 @@ No production SQL was run. No Supabase project was changed. No Storage objects w
 - Changing the selected video direction clears the current picker display; the next load fetches links for that distinct workspace key, avoiding accidental mixing between social, advertising, coaching, and education projects.
 - These additions still store metadata-level relationships only. They do not send file bytes to providers, start generation, create a campaign, or publish to social platforms.
 - No SQL or live Supabase changes were made; PR #133 remains a draft and no deployment or merge was triggered.
+
+
+## Structured storyboard editor (first functional slice)
+
+- Replaced the former storyboard placeholder with a project selector, create-project form, and structured scene cards. A scene stores a stable ID, title, action/dialogue, visual prompt, camera framing/movement, characters, voice/lines, soundtrack/sound notes, and duration in seconds.
+- Scene cards can be added, deleted, and moved up/down. Every field saves into the existing movie project object; signed-in projects use the existing owner-scoped project sync, while guest projects retain the existing 24-hour browser-only expiry behavior. No new database schema or migration is required for these scene fields because they are stored inside the existing project settings JSON snapshot.
+- Authenticated users can open a scene-specific media picker. Existing media links are scoped to the project and tagged with the scene ID in the allowlisted metadata note; audio assets default to soundtrack, video assets to input, and other files to reference. Unlinking removes only that scene relation, never the original asset.
+- This is a structured pre-production storyboard, not a video editor: no generated scenes, image/audio/video bytes are sent to providers, no playback/rendering/export is performed, and character identity/voice profiles are descriptive text fields only at this stage.
+- Browser end-to-end behavior and live Supabase persistence have not been verified in this change. The API's project/asset owner checks and unapplied media-link SQL prerequisites remain in force.
