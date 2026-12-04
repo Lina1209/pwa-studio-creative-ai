@@ -1,0 +1,147 @@
+# PWA Studio — consolidation register and branch retirement policy
+
+**Date:** 2026-12-04  
+**Owner-approved working direction:** gradually assemble the existing serious components into one coherent product, then retire redundant branches only after their work is safely integrated and verified.
+
+## 1. The working plan (preserve this order)
+
+This is the active project plan and must be used as the checklist for implementation and progress reporting:
+
+1. Сверить все существующие ветки, PR, экраны, API и таблицы.
+2. Утвердить общие технические связи между студиями.
+3. Настроить единые карточки проекта, персонажа, голоса и медиаматериала.
+4. Связать сценарий → генераторы → аудио → монтаж → экспорт.
+5. Добавить публикацию работ и авторские права.
+6. Подключить «Афишу», взаимодействие авторов и поддержку создателей.
+7. Проверить безопасность, расходы и работу на телефоне.
+
+This is a staged integration plan, not permission to merge all open PRs or delete branches in bulk.
+
+## 2. Branch consolidation rule
+
+The goal is to reduce branch sprawl progressively, but **not by deleting branches first**.
+
+A branch may be retired only after all of the following are true:
+1. Its unique changes have been identified and classified as useful, obsolete, superseded, or unsafe.
+2. Useful changes have been ported into the chosen canonical integration branch or deliberately merged through an approved PR.
+3. Dependencies and migration order are recorded; no stacked child PR is left pointing to a deleted or rewritten parent.
+4. Focused tests and CI pass on the integrated result.
+5. The integrated behavior is verified against the intended primary Supabase schema and staging environment where applicable.
+6. No unique user content, generated sample, migration, reference, or commit is lost.
+7. Open PRs are retargeted, merged, or closed with a clear explanation.
+8. The branch is confirmed redundant and can be deleted without removing the only copy of any useful work.
+
+Keep a branch while it is the only safe home of unique work. Do not delete a branch merely because a newer branch has a similar name or purpose. Prefer a small number of durable verticals and one canonical integration/release line, with short-lived fix branches only when needed.
+
+## 3. Initial repository inventory — 2026-12-04
+
+This is a first-pass map from GitHub branch and open-PR searches, not a complete semantic diff review. Branch search was queried by prefixes; exact parent/child relationships and file overlap still need comparison.
+
+### 3.1 Integration and release checkpoints
+- **PR #88 — integration/canonical-studio-assembly**: earlier canonical assembly/release checkpoint; its listed scope includes earlier security, creative-core, auth, media and UI verticals. Inspect its full changed-file set, CI and merge base before deciding whether it is reusable or superseded.
+- **PR #2 — integration/clean-review**: large candidate integration of security/reliability, finance and generation foundation. It has a known conflict/compatibility history and must not be merged wholesale or treated as live schema.
+- **PR #131 — docs/studio-integration-authorship-gallery-2026-12-04**: this architecture and consolidation documentation; draft, docs-only.
+
+### 3.2 Character and Mini Cinema vertical
+- **PR #129 — fix/character-library-canonical-schema-2026-12-04**: character library alignment with canonical characters and media assets; migration and branch stack need schema/CI review before adoption.
+- **PR #7 / #39**: character-library foundations and private references; compare unique work against #129 before consolidation.
+- **PR #42 / #43 / #44 / #45**: Mini Cinema casting, production cards, saved character links and handoff of scene prompts/references to image/video generators. Likely a coherent product vertical, but review as a dependency stack, not in arbitrary order.
+- **PR #40 / #46**: saved character reference reuse and authenticated private reference proxy; compare with the current canonical media API and #129.
+
+### 3.3 Private media vertical
+- **PR #118**: private Media Library backend API on current main; strongest initial mainline candidate to verify as a shared foundation.
+- **PR #122**: private Media Library UI and Mini Cinema asset links; depends on a compatible backend API and deliberately defers cloud project selection because Mini Cinema drafts are browser-local in that branch.
+- **PR #30 / #33 / #34 / #36**: personal image gallery, favorites, collections and version history. Compare with canonical media assets and the private Media Library before deciding which functions become shared Media Library features and which remain image-specific views.
+- **PR #57 / #59 / #60 / #62 / #66** and related PR #63–65: private generated-media ingestion, atomic repository, cleanup worker, generation job status/history. These are stacked and include SQL proposal dependencies. Do not transplant individual child branches without preserving the full verified dependency chain.
+
+### 3.4 Generator and durable job vertical
+- **PR #24** and branch feature/studio-generators-foundation: broad generator foundation; not assumed production-integrated.
+- **PR #54 / #55**: legacy media compatibility and reconciliation of generator quote flow with the finance foundation. #55 warns that generator-specific quote/job contracts can bypass the candidate finance architecture.
+- **PR #58 / #60**: proposed durable owner-scoped generation jobs/outbox and atomic media commit/cleanup SQL. Proposals require live-schema reconciliation and isolated PostgreSQL testing before any production migration.
+- **PR #126 / #127 / #128**: atomic per-owner quota reservation and safe recovery of uncertain video submissions. Preserve with their stacked dependencies.
+- **PR #123 / #124 / #125**: shared Supabase secret-key header compatibility and quote replay conflict handling. Review overlaps and select one canonical helper rather than duplicating fixes.
+- **Graphify branch experiment/graphify-readonly-audit**: static code graph only; useful for locating dependency paths and duplicate logic, not runtime proof.
+
+### 3.5 Other important verticals
+- **Kati voice/live test PRs #112 / #113 and related branches**: keep separate from production video/audio integration until microphone, consent, cost and runtime behavior are verified.
+- **Kati memory PRs #130 / #73 etc.**: distinct assistant-memory scope; preserve Kati companion role and separate Pixel production-work budgets.
+- **Owner finance / Pixel Work PRs #48, #76–#87**: separate owner/agent operational budget and customer-generation wallet. Do not collapse these ledgers.
+- **Community profile/moderation/security PRs**: foundations for creator identity and safety, but a profile directory is not proof of a published-work feed, creator tips or boost payments.
+
+## 4. Initial recommended integration order
+
+The order prioritizes substantial reusable foundations and minimizes duplicated work.
+
+### Track A — shared private media foundation
+1. Verify PR #118 against current main, live primary Supabase schema, storage bucket and owner-isolation tests.
+2. Verify PR #122 against #118; confirm browser account-switch handling, upload/preview/download and Mini Cinema asset-ID handoff.
+3. Compare #30/#33/#34/#36 image gallery features and move compatible collection/favorite/version behaviors onto the canonical media asset model without duplicating original files.
+4. Integrate only after CI and staging upload/list/download roundtrip pass.
+
+### Track B — character and scene continuity
+1. Compare #129 with #7/#39/#40/#42–46.
+2. Confirm one canonical character schema and one private media-reference relationship.
+3. Preserve scene cards and current Mini Cinema project snapshots.
+4. Ensure a character reference is passed by canonical asset ID through the authenticated backend; never expose a raw private storage path.
+5. Test account switching, cross-owner denial and no accidental source deletion.
+
+### Track C — durable generator pipeline
+1. Reconcile generator branch with the existing finance/quote architecture before porting routes.
+2. Choose one canonical job, quote, reservation, ledger and outbox contract.
+3. Integrate provider adapters only after the canonical media ingestion contract is settled.
+4. Preserve quota reservation, idempotency, uncertain-provider recovery and cleanup safeguards.
+5. Run disposable PostgreSQL integration tests and staging provider tests with bounded spend.
+
+### Track D — project-to-export handoff
+1. Map Mini Cinema's local draft/project model against backend projects and scenes.
+2. Introduce a versioned project brief and canonical IDs through compatibility adapters.
+3. Connect script/scenes → character/voice assignments → generator jobs → private media assets → editor timeline → export.
+4. Keep browser-local drafts working until cloud persistence is proven; do not upload fake project IDs.
+5. Add regression tests for old projects and account switching.
+
+### Track E — publication and creator economy
+1. Reuse verified creator profiles and moderation foundation.
+2. Add explicit publication records and public derivatives with rights/consent snapshots.
+3. Build «Афиша» interactions only after public/private serializers and report flows pass.
+4. Add tips/boosts only after payment, refund, fraud, tax and payout rules are tested in sandbox.
+
+## 5. First implementation milestone
+
+**Milestone 1: verify and consolidate the private Media Library + Mini Cinema asset handoff.**
+
+Why this first:
+- It is a serious shared component used by multiple studios.
+- It reduces duplicate storage and inconsistent asset handling.
+- It provides stable asset IDs required by character references, generation outputs, editor tracks and future public derivatives.
+- It can be verified without first enabling creator payments or a public social feed.
+
+Acceptance criteria:
+- One canonical owner-scoped media asset record and private storage object.
+- Upload/list/detail/preview/download work through authenticated API.
+- Browser never receives service-role keys or raw storage paths.
+- Mini Cinema attaches existing media by canonical asset ID without copying/deleting the original.
+- Account switch clears stale UI requests and preview object URLs.
+- File size/MIME/signature and owner/path checks are enforced server-side.
+- Existing local drafts and generated samples remain intact.
+- CI passes and staging roundtrip is recorded before considering merge.
+
+## 6. Status vocabulary
+
+Every feature and PR must be labelled with one of:
+- **LIVE-VERIFIED** — verified in the intended deployed environment.
+- **MAIN-CODE** — present in current main source, but not necessarily runtime verified.
+- **CANDIDATE-PR** — implemented in an unmerged branch/PR.
+- **PROTOTYPE** — proof of concept or isolated test.
+- **DOCS-ONLY** — design/specification only.
+- **PLANNED** — not implemented.
+
+Never describe a candidate or documentation item as already deployed.
+
+## 7. Safety boundaries
+
+- Primary Supabase project only after explicit target confirmation; never touch the separate Mirror project.
+- No production SQL, schema changes, Storage mutations, Render deployment, billing activation or paid provider calls as part of a read-only inventory.
+- No branch deletion, force-push, history rewrite, bulk PR merge or mass close in this phase.
+- Preserve user-generated sample media and all recoverable project drafts.
+- Keep secrets out of repository files and client code.
+- A clean branch strategy is an outcome of verified integration, not a shortcut around it.
