@@ -73,8 +73,13 @@ def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_
 def _headers(settings: Settings, content_type: str = "application/json") -> dict[str, str]:
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.")
-    key = settings.supabase_service_role_key
-    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": content_type}
+    key = settings.supabase_service_role_key.strip()
+    headers = {"apikey": key, "Content-Type": content_type}
+    # Legacy service_role keys are JWTs. New sb_secret_* keys are opaque API
+    # keys and must not be sent as Authorization Bearer credentials.
+    if key.startswith("eyJ") and key.count(".") == 2:
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 
 def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=None, headers=None):
