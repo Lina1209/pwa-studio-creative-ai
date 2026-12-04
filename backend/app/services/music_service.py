@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.music_provider import generate_lyria_music
@@ -44,7 +45,7 @@ def _headers(settings: Settings, content_type: str = "application/json") -> dict
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.")
     key = settings.supabase_service_role_key
-    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": content_type}
+    return service_role_headers(key, prefer=None) | {"Content-Type": content_type}
 
 
 def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=None, headers=None):
