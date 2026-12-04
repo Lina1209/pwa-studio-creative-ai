@@ -1462,7 +1462,25 @@ const movieHistoryStyle = document.createElement("style");
       const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Удалить";
       up.addEventListener("click",()=>{[project.scenes[index-1],project.scenes[index]]=[project.scenes[index],project.scenes[index-1]];storyboardSave(project);renderStoryboard();});
       down.addEventListener("click",()=>{[project.scenes[index+1],project.scenes[index]]=[project.scenes[index],project.scenes[index+1]];storyboardSave(project);renderStoryboard();});
-      remove.addEventListener("click",()=>{project.scenes.splice(index,1);storyboardSave(project);renderStoryboard();});
+      remove.addEventListener("click",async()=>{
+        if(!window.confirm("Удалить эту сцену и снять только её связи с материалами? Сами файлы останутся в Медиатеке."))return;
+        remove.disabled=true;
+        try{
+          if(authSession?.access_token&&isUuid(project.id)&&scene.id){
+            const links=await storyboardLoadPages("/api/media/links?workspace_key=script_scenes&project_id="+encodeURIComponent(project.id));
+            const sceneLinks=links.filter(link=>String(link.metadata?.note||"")==="scene:"+scene.id);
+            for(const link of sceneLinks){
+              await apiRequest("/api/media/links/"+encodeURIComponent(link.id),{method:"DELETE"});
+            }
+          }
+          project.scenes.splice(index,1);
+          storyboardSave(project);
+          renderStoryboard();
+        }catch(error){
+          remove.disabled=false;
+          storyboardStatus.textContent=error.message||"Не удалось снять связи сцены. Сцена оставлена без изменений.";
+        }
+      });
       actions.append(up,down,remove);head.append(heading,actions);card.append(head);
       const fields=[["title","Название сцены","Например, Встреча у старого маяка","input"],["description","Действие и диалоги","Что происходит? Что говорят персонажи?","textarea"],["visual_prompt","Визуальный образ / промт","Внешность, окружение, свет, атмосфера…","textarea"],["camera","Кадр и движение камеры","Крупный план, общий план, движение…","input"],["characters","Персонажи","Кто участвует в этой сцене?","input"],["voice","Голос и реплики","Голос персонажа, язык, манера речи, текст…","textarea"],["soundtrack","Музыка и звуки","Музыкальная тема, шумы, эффекты…","input"]];
       fields.forEach(([key,label,placeholder,type])=>{const wrap=document.createElement("label");wrap.className="storyboard-field";wrap.append(document.createTextNode(label));const field=document.createElement(type==="textarea"?"textarea":"input");if(type==="textarea")field.rows=2;field.value=String(scene[key]||"");field.placeholder=placeholder;field.maxLength=key==="description"||key==="visual_prompt"||key==="voice"?3000:500;field.addEventListener("change",()=>{scene[key]=field.value;storyboardSave(project);});wrap.append(field);card.append(wrap);});
