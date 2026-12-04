@@ -233,9 +233,9 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
 def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> list[dict]:
     """Return only the caller's image metadata with short-lived private playback URLs."""
     rows = _rest(settings, "GET", "media_assets", params={
-        "owner_id": f"eq.{owner_id}", "kind": "eq.image",
-        "bucket_id": "eq.studio-media",
-        "select": "id,generation_job_id,object_path,mime_type,file_size_bytes,metadata,created_at",
+        "owner_id": f"eq.{owner_id}",
+        "file_type": "in.(image/png,image/jpeg,image/webp)",
+        "select": "id,file_name,file_type,storage_path,metadata,created_at",
         "order": "created_at.desc", "limit": str(max(1, min(limit, 60))),
     }) or []
     favorite_rows = _rest(settings, "GET", "media_asset_favorites", params={
@@ -244,7 +244,7 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
     favorite_ids = {str(item.get("asset_id")) for item in favorite_rows}
     results = []
     for row in rows:
-        path = row.get("object_path")
+        path = row.get("storage_path")
         if not isinstance(path, str) or not path.startswith(f"{owner_id}/images/"):
             continue
         try:
@@ -261,9 +261,9 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
             continue
         metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
         results.append({
-            "id": row["id"], "generation_job_id": row.get("generation_job_id"),
-            "image_url": image_url, "mime_type": row.get("mime_type"),
-            "file_size_bytes": row.get("file_size_bytes"),
+            "id": row["id"], "generation_job_id": metadata.get("generation_job_id"),
+            "image_url": image_url, "mime_type": row.get("file_type"),
+            "file_size_bytes": metadata.get("file_size_bytes"),
             "prompt": metadata.get("prompt", ""),
             "aspect_ratio": metadata.get("aspect_ratio"),
             "image_size": metadata.get("image_size"),
@@ -277,7 +277,7 @@ def set_image_favorite(settings: Settings, owner_id: str, asset_id: str, is_favo
     """Change only the caller's favorite relation; never modify or delete the media asset."""
     owned = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}",
-        "kind": "eq.image", "select": "id", "limit": "1",
+        "file_type": "in.(image/png,image/jpeg,image/webp)", "select": "id", "limit": "1",
     }) or []
     if not owned:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
