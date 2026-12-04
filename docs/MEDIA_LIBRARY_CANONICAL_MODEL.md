@@ -17,7 +17,7 @@ The existing `public.media_assets` row remains the canonical identity. Its legac
 
 The additive proposal adds typed metadata: `asset_kind`, `bucket_id`, `mime_type`, `file_size_bytes`, dimensions, duration, verified `sha256`, parent/version links, source/provenance, rights status, visibility, archive and soft-delete timestamps.
 
-Do not backfill a guessed bucket or hash for old records. Compute SHA-256 on the server from verified bytes after upload. The unique owner/hash index prevents two active canonical rows for the same exact bytes; on conflict the API should return the existing owner's asset and remove only a newly created temporary upload after verifying that it is not referenced. Never merge across owners.
+Do not backfill a guessed bucket or hash for old records. Compute SHA-256 on the server from verified bytes after upload. An owner/hash index supports exact-duplicate discovery, but it is deliberately non-unique: a second upload remains the user's content. Never auto-merge or delete it. The UI can offer an explicit choice to reuse the existing asset, keep both copies, or delete the duplicate only after the owner confirms.
 
 ## Reuse across studio modules
 
