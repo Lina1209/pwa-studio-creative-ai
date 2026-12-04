@@ -180,3 +180,9 @@ class MediaAssetLinkResponse(BaseModel):
 class MediaAssetLinkDeleteResponse(BaseModel):
     id: str
     unlinked: bool
+
+
+class MediaAssetArchiveResponse(BaseModel):
+    id: str
+    archived: bool
+    archived_at: str | None = None
