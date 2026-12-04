@@ -41,7 +41,9 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
+    # Keep the origin allowlist explicit; accept browser-added request headers
+    # from those trusted origins so new client headers do not break preflight.
+    allow_headers=["*"],
     expose_headers=["X-Kati-Session-Id"],
 )
 
