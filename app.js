@@ -259,7 +259,11 @@ const movieHistoryStyle = document.createElement("style");
     const response = await fetch(base + path, { ...options, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(options.headers || {}) } });
     let data = {};
     try { data = await response.json(); } catch {}
-    if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
+    if (!response.ok) {
+      const error = new Error(data.detail || "Ошибка API (" + response.status + ").");
+      error.status = response.status;
+      throw error;
+    }
     return data;
   };
   // Private media library UI. All file metadata is rendered with textContent; storage paths stay server-side.
@@ -387,6 +391,18 @@ const movieHistoryStyle = document.createElement("style");
   });
   $("#mediaRefresh")?.addEventListener("click", () => loadMediaLibrary(true));
   $("#mediaLoadMore")?.addEventListener("click", () => loadMediaLibrary(false));
+  const completeMediaUploadWithRetry = async payload => {
+    try {
+      return await apiRequest("/api/media/uploads/complete", { method: "POST", body: JSON.stringify(payload) });
+    } catch (error) {
+      // A lost response may hide a successful DB insert. Repeating complete with
+      // the same server-issued asset UUID is safe because registration is idempotent.
+      if (Number.isInteger(error.status) && error.status < 500) throw error;
+      await new Promise(resolve => setTimeout(resolve, 700));
+      return apiRequest("/api/media/uploads/complete", { method: "POST", body: JSON.stringify(payload) });
+    }
+  };
+
   mediaUploadInput?.addEventListener("change", async () => {
     const file = mediaUploadInput.files?.[0];
     if (!file) return;
@@ -402,7 +418,7 @@ const movieHistoryStyle = document.createElement("style");
       const uploaded = await fetch(prepared.upload_url, { method: "PUT", headers: { "Content-Type": prepared.mime_type, "x-upsert": "false" }, body: file });
       if (!uploaded.ok) throw new Error("Хранилище не приняло файл (HTTP " + uploaded.status + ").");
       mediaSetStatus("Проверяем содержимое файла и регистрируем его в медиатеке…");
-      await apiRequest("/api/media/uploads/complete", { method: "POST", body: JSON.stringify({ ...payload, asset_id: prepared.asset_id }) });
+      await completeMediaUploadWithRetry({ ...payload, asset_id: prepared.asset_id });
       mediaSetStatus("Файл загружен и проверен. Обновляем медиатеку…");
       await loadMediaLibrary(true);
     } catch (error) {
