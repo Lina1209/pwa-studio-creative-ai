@@ -22,6 +22,27 @@ create table if not exists public.media_asset_links (
   created_at timestamptz not null default now()
 );
 
+-- Exact equivalent links are unique, including the nullable-project case.
+-- Two partial indexes avoid NULL-distinct behavior in ordinary UNIQUE indexes.
+do $
+begin
+  if exists (
+    select 1 from public.media_asset_links
+    group by owner_id, asset_id, project_id, workspace_key, relation_type
+    having count(*) > 1
+  ) then
+    raise exception 'Duplicate media_asset_links exist; reconcile them before adding uniqueness';
+  end if;
+end;
+$;
+
+create unique index if not exists uq_media_asset_links_with_project
+  on public.media_asset_links(owner_id, asset_id, project_id, workspace_key, relation_type)
+  where project_id is not null;
+create unique index if not exists uq_media_asset_links_without_project
+  on public.media_asset_links(owner_id, asset_id, workspace_key, relation_type)
+  where project_id is null;
+
 create index if not exists idx_media_asset_links_owner_workspace
   on public.media_asset_links(owner_id, workspace_key, created_at desc);
 create index if not exists idx_media_asset_links_asset
