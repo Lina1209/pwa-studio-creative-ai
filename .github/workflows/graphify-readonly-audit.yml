@@ -25,14 +25,15 @@ concurrency:
 
 jobs:
   graphify:
-    name: Build local code and SQL graph (no LLM keys)
+    name: Build read-only graphs for main and generator branch
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout isolated audit branch
         uses: actions/checkout@v4
         with:
           ref: experiment/graphify-readonly-audit
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -45,7 +46,7 @@ jobs:
           python -m pip install "graphifyy[sql]"
           graphify --version
 
-      - name: Build local code and SQL graph without provider keys
+      - name: Build main branch code and SQL graph without provider keys
         env:
           GRAPHIFY_OUT: graphify-out
         run: |
@@ -55,16 +56,36 @@ jobs:
           test -s graphify-out/graph.json
           graphify cluster-only . 2>&1 | tee graphify-cluster.log
 
-      - name: Query architecture paths with expanded budget
+      - name: Build candidate generator branch graph (separate worktree)
+        env:
+          GRAPHIFY_OUT: graphify-out
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin feature/studio-generators-foundation
+          git worktree add --detach /tmp/pwa-studio-generators FETCH_HEAD
+          cd /tmp/pwa-studio-generators
+          graphify extract . --code-only --timing 2>&1 | tee "$GITHUB_WORKSPACE/graphify-generators-extract.log"
+          test -s graphify-out/graph.json
+          graphify cluster-only . 2>&1 | tee "$GITHUB_WORKSPACE/graphify-generators-cluster.log"
+          cp -R graphify-out "$GITHUB_WORKSPACE/graphify-out-generators"
+
+      - name: Query main architecture
         env:
           GRAPHIFY_OUT: graphify-out
         run: |
           set -euo pipefail
           mkdir -p graphify-audit
-          graphify query "How does authentication connect API routes to Supabase, JWT verification, and row-level security?" --budget 4000 --depth 3 2>&1 | tee graphify-audit/auth-to-database.txt
-          graphify query "How are image and video generation requests connected to providers, jobs, storage, and media assets?" --budget 4000 --depth 3 2>&1 | tee graphify-audit/generation-pipeline.txt
-          graphify query "How do Mini Cinema projects, scenes, characters, and video generation connect?" --budget 4000 --depth 3 2>&1 | tee graphify-audit/mini-cinema.txt
-          graphify query "Where are quotas, pricing, reservations, usage tracking, wallets, and payment flows implemented?" --budget 4000 --depth 3 2>&1 | tee graphify-audit/credits-and-costs.txt
+          graphify query "How does authentication connect API routes to Supabase, JWT verification, and row-level security?" --budget 3000 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/main-auth-to-database.txt
+          graphify query "Where are AI chat, prompt generation, usage tracking, and provider configuration connected?" --budget 3000 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/main-ai-and-costs.txt
+
+      - name: Query candidate generator architecture
+        env:
+          GRAPHIFY_OUT: graphify-out-generators
+        run: |
+          set -euo pipefail
+          graphify query "How do video generation routes, provider adapters, asynchronous operations, polling, storage, and media assets connect?" --budget 3500 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/generator-video-pipeline.txt
+          graphify query "How do Mini Cinema projects, scenes, characters, prompts, and generated video connect?" --budget 3500 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/generator-mini-cinema.txt
+          graphify query "How do image, music, speech, quotas, reservations, and generation jobs connect?" --budget 3500 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/generator-other-media-and-costs.txt
 
       - name: Summarize graph coverage
         run: |
@@ -72,38 +93,45 @@ jobs:
           import json
           from collections import Counter
           from pathlib import Path
-          g = json.loads(Path("graphify-out/graph.json").read_text(encoding="utf-8"))
-          nodes = g.get("nodes", [])
-          links = g.get("links", g.get("edges", []))
-          sources = sorted({n.get("source_file") for n in nodes if n.get("source_file")})
-          extensions = Counter(Path(s).suffix.lower() or "[no extension]" for s in sources)
-          confidence = Counter((e.get("confidence") or "unlabelled") for e in links)
-          report = [
-              "# Graphify code-only coverage",
-              "",
-              f"- Nodes: {len(nodes)}",
-              f"- Edges: {len(links)}",
-              f"- Source files represented: {len(sources)}",
-              f"- Source extensions: {dict(extensions)}",
-              f"- Edge confidence: {dict(confidence)}",
-              "",
-              "## Indexed source files",
-              *[f"- {s}" for s in sources],
-          ]
+          sections = ["main", "generator candidate"]
+          roots = [Path("graphify-out"), Path("graphify-out-generators")]
+          report = ["# Graphify read-only coverage", ""]
+          for section, root in zip(sections, roots):
+              g = json.loads((root / "graph.json").read_text(encoding="utf-8"))
+              nodes = g.get("nodes", [])
+              links = g.get("links", g.get("edges", []))
+              sources = sorted({n.get("source_file") for n in nodes if n.get("source_file")})
+              extensions = Counter(Path(s).suffix.lower() or "[no extension]" for s in sources)
+              confidence = Counter((e.get("confidence") or "unlabelled") for e in links)
+              report += [
+                  f"## {section}",
+                  f"- Nodes: {len(nodes)}",
+                  f"- Edges: {len(links)}",
+                  f"- Source files represented: {len(sources)}",
+                  f"- Source extensions: {dict(extensions)}",
+                  f"- Edge confidence: {dict(confidence)}",
+                  "",
+                  "### Indexed source files",
+                  *[f"- {s}" for s in sources],
+                  "",
+              ]
+              if not nodes or not links:
+                  raise SystemExit(f"Graphify produced an empty or disconnected graph for {section}")
           Path("graphify-audit/COVERAGE.md").write_text("\\n".join(report), encoding="utf-8")
-          print("\\n".join(report[:8]))
-          if not nodes or not links:
-              raise SystemExit("Graphify produced an empty or disconnected graph")
+          print("\\n".join(report[:12]))
           PY
 
-      - name: Upload graph, report and query results (7 days)
+      - name: Upload graphs, reports and query results (7 days)
         uses: actions/upload-artifact@v4
         with:
           name: pwa-studio-graphify-readonly-audit
           path: |
             graphify-out/
+            graphify-out-generators/
             graphify-audit/
             graphify-extract.log
             graphify-cluster.log
+            graphify-generators-extract.log
+            graphify-generators-cluster.log
           if-no-files-found: error
           retention-days: 7
