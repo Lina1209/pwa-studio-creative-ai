@@ -286,12 +286,13 @@ def list_media_links_route(
     workspace_key: str | None = None,
     project_id: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     include_archived: bool = Query(default=False),
     user: StudioUser = Depends(get_current_user),
 ):
     return list_media_asset_links(
         settings, user.user_id, workspace_key=workspace_key, project_id=project_id,
-        limit=limit, include_archived=include_archived,
+        limit=limit, offset=offset, include_archived=include_archived,
     )
 
 
