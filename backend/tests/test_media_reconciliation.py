@@ -50,7 +50,10 @@ class MediaReconciliationTests(unittest.TestCase):
             {"object_id": "orphan"}
         ])
         self.assertEqual(result["assets_missing_storage_objects"], [
-            {"asset_id": ASSET, "file_name": "cover.png"}
+            {
+                "asset_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+                "file_name": "missing.png",
+            }
         ])
         self.assertEqual(result["automatic_changes"], 0)
         self.assertNotIn("storage_path", str(result))
