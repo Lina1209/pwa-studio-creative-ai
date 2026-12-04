@@ -1,7 +1,7 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -14,6 +14,10 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
+from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
+from app.services.media_service import list_media, get_media
+from app.services.media_upload_service import upload_media
+from app.services.media_download_service import download_media
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -23,6 +27,8 @@ app = FastAPI(
     description="Private API for PWA Studio — Creative AI.",
     version="0.3.0",
 )
+
+app.add_middleware(UploadBodyLimitMiddleware, upload_path=f"{settings.api_prefix.rstrip('/')}/media/upload")
 
 app.add_middleware(
     CORSMiddleware,
@@ -220,6 +226,46 @@ def admin_suspensions(user: StudioUser = Depends(require_admin)):
 @app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
 def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
+
+
+@app.post(f"{settings.api_prefix}/media/upload", status_code=201)
+def upload_private_media(
+    file: UploadFile = File(...),
+    project_id: str | None = None,
+    user: StudioUser = Depends(get_current_user),
+):
+    """Upload a private media object through the backend after type/size checks."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    try:
+        return upload_media(settings, user.user_id, file.file, file.filename or "upload",
+                            file.content_type or "", project_id)
+    finally:
+        file.file.close()
+
+
+@app.get(f"{settings.api_prefix}/media")
+def media_library(
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    user: StudioUser = Depends(get_current_user),
+):
+    """List safe metadata for the authenticated user's private media assets."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return list_media(settings, user.user_id, limit=limit, offset=offset)
+
+
+@app.post(f"{settings.api_prefix}/media/{{asset_id}}/download")
+def download_private_media(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    """Stream an owned private object; never expose a signed Storage URL."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return download_media(settings, user.user_id, asset_id)
+
+
+@app.get(f"{settings.api_prefix}/media/{{asset_id}}")
+def media_asset(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    """Read one private media asset; ownership is always derived from the verified JWT."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return get_media(settings, user.user_id, asset_id)
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
