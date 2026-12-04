@@ -1830,8 +1830,9 @@ const movieHistoryStyle = document.createElement("style");
           if (authSession?.user?.id !== userId) return;
           writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
         }
-        const localProjects = movieRead().filter(project => !deletedIds.includes(project.id) && !project.cloudConflict);
-        const rows = localProjects.map(project => movieToCloudRow(project, userId));
+        const localProjects = movieRead().filter(project => !deletedIds.includes(project.id));
+        const syncableProjects = localProjects.filter(project => !project.cloudConflict);
+        const rows = syncableProjects.map(project => movieToCloudRow(project, userId));
         // Persist any UUID normalization before sending rows to Supabase.
         localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(localProjects));
         if (authSession?.user?.id !== userId) return;
@@ -1839,7 +1840,7 @@ const movieHistoryStyle = document.createElement("style");
         for (let index = 0; index < rows.length; index += 1) {
           if (authSession?.user?.id !== userId) return;
           const row = rows[index];
-          const localProject = localProjects[index];
+          const localProject = syncableProjects[index];
           // Atomic compare-and-save in Postgres prevents an older device from overwriting
           // a project that another device has changed since this device last loaded it.
           const { data, error } = await supabaseClient.rpc("save_movie_project", {
@@ -1924,7 +1925,7 @@ const movieHistoryStyle = document.createElement("style");
       (data || []).filter(row => row.owner_id === userId && !latestDeletedSet.has(row.id)).forEach(row => {
         const cloudProject = movieFromCloudRow(row);
         const localProject = merged.get(cloudProject.id);
-        if (!localProject || new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0)) {
+        if (!localProject || (!localProject.cloudConflict && new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0))) {
           merged.set(cloudProject.id, cloudProject);
         }
       });
@@ -2480,8 +2481,36 @@ const movieHistoryStyle = document.createElement("style");
       const idea=document.createElement("p"); idea.textContent=movieCardDescription(project);
       const progress=document.createElement("small"); progress.className="movie-project-progress"; progress.textContent=movieProgress(project);
       const date=document.createElement("span"); date.className="movie-project-date"; date.textContent="Изменён: "+movieDate(project.updatedAt||project.createdAt);
+      const conflictNotice=document.createElement("small"); conflictNotice.className="movie-project-progress";
+      conflictNotice.hidden=!project.cloudConflict;
+      conflictNotice.setAttribute("role","alert");
+      conflictNotice.textContent="⚠ Конфликт версий: облачный фильм изменён на другом устройстве. Локальный черновик сохранён и не будет отправлен поверх облачной версии.";
       const actions=document.createElement("div"); actions.className="movie-project-actions";
       const makeAction=(label,style,handler)=>{const button=document.createElement("button");button.type="button";button.className=style;button.textContent=label;button.addEventListener("click",handler);return button;};
+      if(project.cloudConflict){
+        const resolve=makeAction("Загрузить облачную версию","secondary-button",async()=>{
+          if(!window.confirm("Перед загрузкой облачной версии будет скачана резервная копия вашего локального черновика. Продолжить?"))return;
+          try{
+            const {data,error}=await supabaseClient.from("projects")
+              .select("id,owner_id,title,description,project_type,status,settings,created_at,updated_at")
+              .eq("id",project.id).eq("owner_id",authSession?.user?.id).eq("project_type","movie").maybeSingle();
+            if(error)throw error;
+            if(!data)throw new Error("Облачная версия не найдена. Локальный черновик не изменён.");
+            const backup={format:"PWA Studio movie conflict backup",schemaVersion:1,exportedAt:new Date().toISOString(),project};
+            const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json;charset=utf-8"});
+            const url=URL.createObjectURL(blob);
+            const safeName=String(project.name||"movie").replace(/[^a-zа-яё0-9_-]+/gi,"-").slice(0,60)||"movie";
+            const link=document.createElement("a");link.href=url;link.download="pwa-studio-conflict-"+safeName+".json";
+            document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+            const latest=movieRead().filter(item=>item.id!==project.id);
+            latest.push(movieFromCloudRow(data));
+            if(!movieWrite(latest))throw new Error("Резервная копия скачана, но не удалось сохранить облачную версию локально.");
+            renderMovieProjects();
+            $("#movieFeedback").textContent="Облачная версия загружена. Локальный конфликтный черновик предварительно скачан отдельным JSON-файлом.";
+          }catch(error){window.alert("Не удалось разрешить конфликт: "+(error.message||"ошибка синхронизации."));}
+        });
+        actions.append(resolve);
+      }
       const edit=makeAction("✎ Этапы и материалы","secondary-button",()=>{
         activeMovieId=project.id; openMovieOverview(project.id);
       });
@@ -2636,7 +2665,7 @@ const movieHistoryStyle = document.createElement("style");
         const next=movieStages.findIndex(stage=>!(project.completedSteps||[]).includes(stage.key));
         openMovieStage(project.id,next<0?0:next);
       });
-      actions.append(rename,edit,editDetails,copy,version,remove,stageButton); panel.append(idea,progress,date,actions);
+      actions.append(rename,edit,editDetails,copy,version,remove,stageButton); panel.append(idea,progress,date,conflictNotice,actions);
       toggle.addEventListener("click",()=>{
         const opening=panel.hidden; panel.hidden=!opening; toggle.setAttribute("aria-expanded",String(opening)); chevron.textContent=opening?"⌃":"⌄";
         if(opening){activeMovieId=project.id;updateMovieStageCards();$$(".movie-project-card").forEach(item=>item.classList.remove("is-active"));card.classList.add("is-active");}
