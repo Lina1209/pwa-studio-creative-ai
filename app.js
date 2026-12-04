@@ -2628,16 +2628,22 @@ const movieHistoryStyle = document.createElement("style");
             const restoreUserId=authSession?.user?.id||null;
             const restoreAuthVersion=authContextVersion;
             const restoreBaseUpdatedAt=project.updatedAt||null;
-            const restoreContextIsCurrent=()=>restoreAuthVersion===authContextVersion
-              && restoreUserId===(authSession?.user?.id||null);
+            const restoreContextIsCurrent=updatedAt=>window.PWAGuestBackup.canApplyVersionRestore({
+              currentUpdatedAt:updatedAt,
+              expectedUpdatedAt:restoreBaseUpdatedAt,
+              currentAuthVersion:authContextVersion,
+              expectedAuthVersion:restoreAuthVersion,
+              currentUserId:authSession?.user?.id||null,
+              expectedUserId:restoreUserId
+            });
             try{
               const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
-              if((live.updatedAt||null)!==restoreBaseUpdatedAt)throw new Error("Проект уже изменился. Обновите историю и повторите восстановление.");
+              if(!restoreContextIsCurrent(live.updatedAt||null))throw new Error("Проект или аккаунт изменился. Обновите историю и повторите восстановление.");
               const restored=window.PWAGuestBackup.prepareVersionRestore(versions[selectedIndex],live.versions);
               if(!restored)throw new Error("Выбранная версия повреждена или недоступна. Текущий проект не изменён.");
               if(restoreUserId&&authSession?.access_token&&isUuid(project.id)&&Array.isArray(restored.charactersData)){
                 const links=await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id));
-                if(!restoreContextIsCurrent())throw new Error("Аккаунт изменился во время восстановления. Повторите попытку.");
+                if(!restoreContextIsCurrent((movieRead().find(item=>item.id===project.id)||{}).updatedAt||null))throw new Error("Проект или аккаунт изменился во время восстановления. Повторите попытку.");
                 restored.charactersData=restored.charactersData.map(character=>({
                   ...character,
                   reference_asset_ids:links
@@ -2647,9 +2653,9 @@ const movieHistoryStyle = document.createElement("style");
               }else if(Array.isArray(restored.charactersData)){
                 restored.charactersData=restored.charactersData.map(character=>({...character,reference_asset_ids:[]}));
               }
-              if(!restoreContextIsCurrent())throw new Error("Контекст аккаунта изменился. Версия не применена.");
+              if(!restoreContextIsCurrent((movieRead().find(item=>item.id===project.id)||{}).updatedAt||null))throw new Error("Проект или аккаунт изменился. Версия не применена.");
               const current=movieRead(); const liveIndex=current.findIndex(item=>item.id===project.id); if(liveIndex<0)return;
-              if((current[liveIndex].updatedAt||null)!==restoreBaseUpdatedAt)throw new Error("Проект изменился во время проверки. Восстановление отменено, чтобы не затереть новые правки.");
+              if(!restoreContextIsCurrent(current[liveIndex].updatedAt||null))throw new Error("Проект или аккаунт изменился во время проверки. Восстановление отменено, чтобы не затереть новые правки.");
               const currentProject=current[liveIndex]; addMovieVersion(currentProject);
               restored.versions=currentProject.versions;
               restored.updatedAt=new Date().toISOString();
