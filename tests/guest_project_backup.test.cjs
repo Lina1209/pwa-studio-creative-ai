@@ -120,3 +120,31 @@ test("archive restore refuses duplicate active project without writing storage",
  });
  assert.equal(result.restored,false);assert.equal(result.reason,"already-active");assert.equal(writes,0);
 });
+
+test("version preview preparation clones the selected snapshot without mutating it",()=>{
+ const snapshot={id:"film",name:"Версия 1",story:"Первоначальный сценарий",storyboard:"Старая раскадровка",characters:"Старые герои",voices:"Евгения",edit:"Старый монтаж",charactersData:[{id:"hero",name:"Героиня"}],completedSteps:["story","characters"]};
+ const entry={savedAt:stamp,data:snapshot};
+ const restored=backup.prepareVersionRestore(entry,[{savedAt:"now",data:{story:"Текущая"}}]);
+ assert.equal(restored.story,"Первоначальный сценарий");
+ assert.equal(restored.storyboard,"Старая раскадровка");
+ assert.equal(restored.characters,"Старые герои");
+ assert.equal(restored.voices,"Евгения");
+ assert.equal(restored.edit,"Старый монтаж");
+ assert.equal(restored.completedSteps.length,2);
+ assert.equal(restored.versions.length,1);
+ restored.charactersData[0].name="Изменено после восстановления";
+ assert.equal(snapshot.charactersData[0].name,"Героиня");
+ assert.equal(snapshot.story,"Первоначальный сценарий");
+});
+test("version restore preparation rejects missing or malformed snapshots",()=>{
+ assert.equal(backup.prepareVersionRestore(null,[]),null);
+ assert.equal(backup.prepareVersionRestore({data:null},[]),null);
+ assert.equal(backup.prepareVersionRestore({data:[]},[]),null);
+});
+test("restoring an older snapshot keeps the current bounded version history",()=>{
+ const history=Array.from({length:20},(_,i)=>({savedAt:String(i),data:{name:"v"+i}}));
+ const restored=backup.prepareVersionRestore({data:{name:"Старая версия",story:"Сценарий"}},history);
+ assert.equal(restored.name,"Старая версия");
+ assert.equal(restored.versions.length,20);
+ assert.equal(restored.versions[0].data.name,"v0");
+});
