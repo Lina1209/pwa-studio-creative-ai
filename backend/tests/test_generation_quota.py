@@ -25,7 +25,8 @@ class GenerationQuotaTests(unittest.TestCase):
         self.assertEqual(result, {"id": "job-1"})
         self.assertEqual(calls[0][1], "rpc/reserve_generation_quota")
         self.assertEqual(calls[0][2]["json_body"]["p_limit"], 5)
-        self.assertEqual(calls[1][1], "rpc/release_generation_quota")
+        self.assertEqual(calls[1][1], "rpc/attach_generation_quota_reservation")
+        self.assertEqual(calls[2][1], "rpc/release_generation_quota")
         create.assert_called_once_with()
 
     def test_denied_reservation_never_creates_job(self):
