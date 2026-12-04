@@ -115,6 +115,7 @@ class MediaAssetListItem(BaseModel):
     file_type: str | None = None
     metadata: dict = Field(default_factory=dict)
     created_at: str
+    archived_at: str | None = None
 
 
 class MediaUploadPrepareRequest(BaseModel):
