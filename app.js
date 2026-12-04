@@ -2505,13 +2505,35 @@ const movieHistoryStyle = document.createElement("style");
           addSection("Персонажи",data.characters);
           addSection("Голоса и звук",data.voices);
           addSection("План монтажа",data.edit);
-          const restore=makeAction("Восстановить эту версию","primary-button",()=>{
-            if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории перед заменой. Важно: связи материалов с персонажами и сценами хранятся отдельно и автоматически не откатываются. После восстановления проверьте и при необходимости прикрепите референсы и материалы заново."))return;
-            const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
-            const restored=versions[selectedIndex].data;
-            addMovieVersion(live); const keepVersions=live.versions;
-            latest[latest.findIndex(item=>item.id===project.id)]={...restored,versions:keepVersions,updatedAt:new Date().toISOString()};
-            if(movieWrite(latest)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Предыдущая версия восстановлена. Связи с материалами не откатывались — проверьте референсы персонажей и материалы сцен.";}
+          const restore=makeAction("Восстановить эту версию","primary-button",async()=>{
+            if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории. Связи с материалами хранятся отдельно и останутся текущими; референсы персонажей будут сверены с Медиатекой."))return;
+            restore.disabled=true; restore.textContent="Проверяем связи с Медиатекой…";
+            try{
+              const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
+              const restored=movieSnapshot(versions[selectedIndex].data);
+              if(authSession?.access_token&&isUuid(project.id)&&Array.isArray(restored.charactersData)){
+                const links=await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id));
+                if(authSession?.user?.id!==movieCloudState.loadingUser&&movieCloudState.loadingUser)return;
+                restored.charactersData=restored.charactersData.map(character=>({
+                  ...character,
+                  reference_asset_ids:links
+                    .filter(link=>String(link.metadata?.note||"")==="character:"+character.id&&link.relation_type==="reference")
+                    .map(link=>link.asset_id)
+                }));
+              }else if(Array.isArray(restored.charactersData)){
+                restored.charactersData=restored.charactersData.map(character=>({...character,reference_asset_ids:[]}));
+              }
+              const current=movieRead(); const liveIndex=current.findIndex(item=>item.id===project.id); if(liveIndex<0)return;
+              const currentProject=current[liveIndex]; addMovieVersion(currentProject);
+              restored.versions=currentProject.versions;
+              restored.updatedAt=new Date().toISOString();
+              current[liveIndex]=restored;
+              if(movieWrite(current)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Версия восстановлена. Референсы персонажей сверены с текущими связями Медиатеки; сами файлы и остальные связи не удалялись.";}
+            }catch(error){
+              $("#movieFeedback").textContent="Не удалось проверить связи с Медиатекой, версия не восстановлена. Повторите попытку. "+(error.message||"");
+            }finally{
+              if(restore.isConnected){restore.disabled=false;restore.textContent="Восстановить эту версию";}
+            }
           });
           restore.classList.add("movie-history-restore"); preview.append(restore);
         };
