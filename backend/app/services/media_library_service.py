@@ -7,6 +7,15 @@ from app.core.config import Settings
 
 
 ASSET_PUBLIC_FIELDS = "id,project_id,file_name,file_type,metadata,created_at"
+SAFE_METADATA_FIELDS = {
+    "mime_type", "file_size_bytes", "width_px", "height_px",
+    "duration_ms", "sha256", "verification",
+}
+
+
+def _safe_media_metadata(value: dict | None) -> dict:
+    metadata = value if isinstance(value, dict) else {}
+    return {key: metadata[key] for key in SAFE_METADATA_FIELDS if key in metadata}
 
 
 def _valid_uuid(value: str, label: str) -> str:
@@ -47,7 +56,7 @@ def _public_asset(row: dict) -> dict:
         "project_id": row.get("project_id"),
         "file_name": row["file_name"],
         "file_type": row["file_type"],
-        "metadata": row.get("metadata") or {},
+        "metadata": _safe_media_metadata(row.get("metadata")),
         "created_at": row["created_at"],
     }
 
