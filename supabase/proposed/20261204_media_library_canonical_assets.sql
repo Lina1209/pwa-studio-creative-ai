@@ -11,6 +11,62 @@
 
 begin;
 
+-- Fail early with an actionable message if the live legacy contract is not present.
+-- This is a guard only: it does not create or alter any legacy table.
+do $
+declare
+  v_table regclass := to_regclass('public.media_assets');
+  v_column record;
+  v_actual_type text;
+begin
+  if v_table is null then
+    raise exception 'public.media_assets is missing; apply only after the legacy table is explicitly provisioned in the isolated test schema';
+  end if;
+
+  for v_column in
+    select * from (values
+      ('id', 'uuid'),
+      ('owner_id', 'uuid'),
+      ('project_id', 'uuid'),
+      ('storage_path', 'text'),
+      ('metadata', 'jsonb'),
+      ('created_at', 'timestamp with time zone')
+    ) as required(column_name, expected_type)
+  loop
+    select format_type(a.atttypid, a.atttypmod)
+      into v_actual_type
+    from pg_attribute a
+    where a.attrelid = v_table
+      and a.attname = v_column.column_name
+      and a.attnum > 0
+      and not a.attisdropped;
+
+    if v_actual_type is null then
+      raise exception 'public.media_assets.% is required by the canonical migration', v_column.column_name;
+    end if;
+
+    if v_actual_type <> v_column.expected_type then
+      raise exception 'public.media_assets.% must be %, found %',
+        v_column.column_name, v_column.expected_type, v_actual_type;
+    end if;
+  end loop;
+
+  if to_regclass('public.projects') is null then
+    raise exception 'public.projects is required by the canonical migration';
+  end if;
+  if not exists (
+    select 1 from pg_attribute
+    where attrelid = 'public.projects'::regclass
+      and attname = 'owner_id'
+      and atttypid = 'uuid'
+      and attnum > 0
+      and not attisdropped
+  ) then
+    raise exception 'public.projects.owner_id uuid is required by the canonical migration';
+  end if;
+end;
+$;
+
 alter table public.media_assets
   add column if not exists asset_kind text not null default 'other',
   add column if not exists bucket_id text,
@@ -31,47 +87,47 @@ alter table public.media_assets
 
 do $$
 begin
-  if not exists (select 1 from pg_constraint where conname='media_assets_asset_kind_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_asset_kind_check') then
     alter table public.media_assets add constraint media_assets_asset_kind_check
       check (asset_kind in ('image','video','audio','music','voice','document','text','3d_model','other'));
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_bucket_id_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_bucket_id_check') then
     alter table public.media_assets add constraint media_assets_bucket_id_check
       check (bucket_id is null or bucket_id in ('studio-media','studio-exports'));
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_file_size_bytes_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_file_size_bytes_check') then
     alter table public.media_assets add constraint media_assets_file_size_bytes_check
       check (file_size_bytes is null or file_size_bytes >= 0);
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_dimensions_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_dimensions_check') then
     alter table public.media_assets add constraint media_assets_dimensions_check
       check ((width_px is null or width_px > 0) and (height_px is null or height_px > 0));
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_duration_ms_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_duration_ms_check') then
     alter table public.media_assets add constraint media_assets_duration_ms_check
       check (duration_ms is null or duration_ms >= 0);
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_sha256_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_sha256_check') then
     alter table public.media_assets add constraint media_assets_sha256_check
       check (sha256 is null or sha256 ~ '^[0-9a-f]{64}$');
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_source_kind_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_source_kind_check') then
     alter table public.media_assets add constraint media_assets_source_kind_check
       check (source_kind in ('legacy','upload','generated','imported','derived','recorded'));
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_rights_status_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_rights_status_check') then
     alter table public.media_assets add constraint media_assets_rights_status_check
       check (rights_status in ('unknown','user_owned','licensed','public_domain','generated','restricted'));
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_visibility_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_visibility_check') then
     alter table public.media_assets add constraint media_assets_visibility_check
       check (visibility in ('private','unlisted','public'));
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_archive_delete_check') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_archive_delete_check') then
     alter table public.media_assets add constraint media_assets_archive_delete_check
       check (archived_at is null or deleted_at is null);
   end if;
-  if not exists (select 1 from pg_constraint where conname='media_assets_parent_asset_id_fkey') then
+  if not exists (select 1 from pg_constraint where conrelid = 'public.media_assets'::regclass and conname='media_assets_parent_asset_id_fkey') then
     alter table public.media_assets add constraint media_assets_parent_asset_id_fkey
       foreign key (parent_asset_id) references public.media_assets(id) on delete restrict;
   end if;
