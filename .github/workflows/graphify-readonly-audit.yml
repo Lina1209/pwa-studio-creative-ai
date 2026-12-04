@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           unset GEMINI_API_KEY GOOGLE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY
-          graphify extract . --code-only --exclude '^\\.github/workflows/graphify-readonly-audit\\.yml$' --timing 2>&1 | tee graphify-extract.log
+          graphify extract . --code-only --exclude '^\.github/workflows/graphify-readonly-audit\.yml$' --timing 2>&1 | tee graphify-extract.log
           test -s graphify-out/graph.json
           graphify cluster-only . 2>&1 | tee graphify-cluster.log
 
@@ -75,17 +75,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p graphify-audit
-          graphify query "How does authentication connect API routes to Supabase, JWT verification, and row-level security?" --budget 3000 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/main-auth-to-database.txt
-          graphify query "Where are AI chat, prompt generation, usage tracking, and provider configuration connected?" --budget 3000 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/main-ai-and-costs.txt
+          graphify query "How does authentication connect API routes to Supabase, JWT verification, and row-level security?" --budget 3000 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/main-auth-to-database.txt
+          graphify query "Where are AI chat, prompt generation, usage tracking, and provider configuration connected?" --budget 3000 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/main-ai-and-costs.txt
 
       - name: Query candidate generator architecture
         env:
           GRAPHIFY_OUT: graphify-out-generators
         run: |
           set -euo pipefail
-          graphify query "How do video generation routes, provider adapters, asynchronous operations, polling, storage, and media assets connect?" --budget 3500 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/generator-video-pipeline.txt
-          graphify query "How do Mini Cinema projects, scenes, characters, prompts, and generated video connect?" --budget 3500 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/generator-mini-cinema.txt
-          graphify query "How do image, music, speech, quotas, reservations, and generation jobs connect?" --budget 3500 --depth 2 --no-tests --exclude '^\\.github/workflows/' 2>&1 | tee graphify-audit/generator-other-media-and-costs.txt
+          graphify query "How do video generation routes, provider adapters, asynchronous operations, polling, storage, and media assets connect?" --budget 3500 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/generator-video-pipeline.txt
+          graphify query "How do Mini Cinema projects, scenes, characters, prompts, and generated video connect?" --budget 3500 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/generator-mini-cinema.txt
+          graphify query "How do image, music, speech, quotas, reservations, and generation jobs connect?" --budget 3500 --depth 2 --no-tests --exclude '^\.github/workflows/' 2>&1 | tee graphify-audit/generator-other-media-and-costs.txt
 
       - name: Summarize graph coverage
         run: |
@@ -117,8 +117,8 @@ jobs:
               ]
               if not nodes or not links:
                   raise SystemExit(f"Graphify produced an empty or disconnected graph for {section}")
-          Path("graphify-audit/COVERAGE.md").write_text("\\n".join(report), encoding="utf-8")
-          print("\\n".join(report[:12]))
+          Path("graphify-audit/COVERAGE.md").write_text("\n".join(report), encoding="utf-8")
+          print("\n".join(report[:12]))
           PY
 
       - name: Upload graphs, reports and query results (7 days)
