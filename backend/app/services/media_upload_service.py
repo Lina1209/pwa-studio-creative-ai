@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from pathlib import PurePosixPath
 from urllib.parse import quote
@@ -112,8 +113,6 @@ def prepare_media_upload(
     }
 
 
-import hashlib
-import mimetypes
 from urllib.parse import quote as quote_path
 
 
