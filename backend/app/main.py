@@ -16,6 +16,7 @@ from app.services.messaging_service import list_conversations, send_message, lis
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.media_library_service import list_media_assets, get_media_asset, list_exact_duplicate_assets, set_media_asset_archived
 from app.services.media_upload_service import prepare_media_upload, complete_media_upload
+from app.services.media_reconciliation_service import reconcile_owned_media
 from app.services.media_download_service import create_media_download_url
 from app.services.media_link_service import create_media_asset_link, list_media_asset_links, delete_media_asset_link
 
@@ -224,6 +225,12 @@ def admin_suspensions(user: StudioUser = Depends(require_admin)):
 @app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
 def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
+
+
+@app.get(f"{settings.api_prefix}/media/reconciliation")
+def reconcile_media_library(user: StudioUser = Depends(get_current_user)):
+    """Read-only owner-scoped comparison; never deletes or changes media."""
+    return reconcile_owned_media(settings, user.user_id)
 
 
 @app.post(f"{settings.api_prefix}/media/uploads/prepare", response_model=MediaUploadPrepareResponse)
