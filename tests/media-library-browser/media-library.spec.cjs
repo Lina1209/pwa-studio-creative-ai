@@ -48,7 +48,7 @@ test("media library browser flow: upload, search, filters, pagination, archive, 
   await page.route("http://127.0.0.1:4173/mock-storage/**", route => route.fulfill({ status: 200, body: "" }));
   await page.route("http://127.0.0.1:4173/mock-download/**", route => route.fulfill({ status: 200, body: "download-ok" }));
 
-  await page.route("https://pwa-studio-creative-ai.onrender.com/api/**", async route => {
+  await page.route("http://127.0.0.1:4173/api/**", async route => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
@@ -128,7 +128,7 @@ test("media library browser flow: upload, search, filters, pagination, archive, 
   await page.locator("#mediaArchiveFilter").selectOption("archived");
   await expect(page.locator(".media-card b")).toHaveText("first-image.png");
   await page.locator(".media-card").getByRole("button", { name: "Восстановить" }).click();
-  await expect(page.locator("#mediaLibraryStatus")).toContainText("В архиве: 0");
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Архив пуст.");
   await page.locator("#mediaArchiveFilter").selectOption("active");
 
   await page.locator("#mediaUploadInput").setInputFiles({ name: "browser-upload.png", mimeType: "image/png", buffer: pngBytes });
