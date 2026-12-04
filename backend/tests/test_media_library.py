@@ -6,6 +6,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.services import media_library_service as media
+from app.services import media_link_service as links
 
 
 OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -164,6 +165,58 @@ class MediaLibraryReadTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 404)
         self.assertEqual(request.call_count, 2)
         self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+
+    @patch.object(links, "_request")
+    @patch.object(media.httpx, "request")
+    def test_asset_lifecycle_preserves_workspace_link_through_archive_and_restore(self, request, link_request):
+        row = asset_row()
+        link = {
+            "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            "asset_id": ASSET, "project_id": PROJECT, "workspace_key": "mini_cinema",
+            "relation_type": "reference", "display_order": 0,
+            "metadata": {"label": "Storyboard"}, "created_at": "2026-12-04T12:00:00Z",
+        }
+
+        def database_request(method, url, **kwargs):
+            params = kwargs.get("params") or {}
+            if method == "PATCH":
+                row["archived_at"] = kwargs["json"]["archived_at"]
+                result = [{"id": ASSET, "archived_at": row["archived_at"]}]
+            elif params.get("select") == "id,archived_at":
+                result = [{"id": ASSET, "archived_at": row["archived_at"]}]
+            elif params.get("archived_at") == "is.null":
+                result = [row] if row["archived_at"] is None else []
+            elif params.get("archived_at") == "not.is.null":
+                result = [row] if row["archived_at"] is not None else []
+            else:
+                result = []
+            return SimpleNamespace(
+                content=b"[{}]" if result else b"[]",
+                json=lambda result=result: result,
+                raise_for_status=lambda: None,
+            )
+
+        request.side_effect = database_request
+        link_request.return_value = [link]
+
+        links_before = links.list_media_asset_links(self.settings, OWNER, workspace_key="mini_cinema")
+        archived = media.set_media_asset_archived(self.settings, OWNER, ASSET, archived=True)
+        active_during_archive = media.list_media_assets(self.settings, OWNER)
+        archive_view = media.list_media_assets(self.settings, OWNER, archived_only=True)
+        links_during_archive = links.list_media_asset_links(self.settings, OWNER, workspace_key="mini_cinema")
+        restored = media.set_media_asset_archived(self.settings, OWNER, ASSET, archived=False)
+        active_after_restore = media.list_media_assets(self.settings, OWNER)
+        links_after_restore = links.list_media_asset_links(self.settings, OWNER, workspace_key="mini_cinema")
+
+        self.assertTrue(archived["archived"])
+        self.assertEqual(active_during_archive, [])
+        self.assertEqual([item["id"] for item in archive_view], [ASSET])
+        self.assertFalse(restored["archived"])
+        self.assertEqual([item["id"] for item in active_after_restore], [ASSET])
+        self.assertEqual(links_before, links_during_archive)
+        self.assertEqual(links_during_archive, links_after_restore)
+        self.assertEqual(link_request.call_count, 3)
+        self.assertTrue(all(call.args[0] == self.settings for call in link_request.call_args_list))
 
     def test_public_serializer_allowlists_metadata_and_hides_internal_fields(self):
         row = asset_row()
