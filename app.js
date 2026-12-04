@@ -1821,8 +1821,11 @@ const movieHistoryStyle = document.createElement("style");
         const deletedIds = readMovieTombstones();
         if (deletedIds.length) {
           const { error: deleteError } = await supabaseClient.from("projects").delete()
-            .in("id", deletedIds).eq("owner_id", authSession.user.id).eq("project_type", "movie");
+            .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
           if (deleteError) throw deleteError;
+          // A session may change while the network request is in flight. Never mutate
+          // the next account's local queue from this previous account's sync.
+          if (authSession?.user?.id !== userId) return;
           writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
         }
         const localProjects = movieRead().filter(project => !deletedIds.includes(project.id));
@@ -1868,7 +1871,9 @@ const movieHistoryStyle = document.createElement("style");
         const { error: deleteError } = await supabaseClient.from("projects").delete()
           .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
         if (deleteError) throw deleteError;
-        writeMovieTombstones([]);
+        if (authSession?.user?.id !== userId) return;
+        // Preserve tombstones created while the cloud delete was in flight.
+        writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
       }
       const deletedSet = new Set(deletedIds);
       const local = movieRead().filter(project => !deletedSet.has(project.id));
