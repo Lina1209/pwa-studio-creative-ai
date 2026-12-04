@@ -32,5 +32,14 @@
     const archiveCleaned=typeof writeArchive==="function"&&writeArchive(nextArchive)===true;
     return {restored:true,project:restored,archiveCleaned,nextArchive:archiveCleaned?nextArchive:archiveProjects};
   };
-  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects,restoreArchivedProject};
+  const prepareVersionRestore=(version,currentVersions=[])=>{
+    if(!version||!version.data||typeof version.data!=="object"||Array.isArray(version.data))return null;
+    try{
+      const restored=typeof structuredClone==="function"?structuredClone(version.data):JSON.parse(JSON.stringify(version.data));
+      delete restored.versions;
+      restored.versions=Array.isArray(currentVersions)?currentVersions.slice(0,20):[];
+      return restored;
+    }catch(_){return null;}
+  };
+  return {makeProjectBackup,makeWorkspaceBackup,restoreProjects,persistImportedProjects,restoreArchivedProject,prepareVersionRestore};
 });
