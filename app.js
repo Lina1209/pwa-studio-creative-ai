@@ -1309,12 +1309,16 @@ const movieHistoryStyle = document.createElement("style");
     if(workspaceSelectId)$("#"+workspaceSelectId)?.addEventListener("change",()=>{panel.replaceChildren();status.textContent="Нажмите «Выбрать материалы», чтобы загрузить выбранную мастерскую.";});
   };
   bindWorkspaceMediaPicker({
-    buttonId:"openVideoStudioMediaPicker",panelId:"videoStudioMediaPanel",statusId:"videoStudioMediaStatus",workspaceKey:"video_studio",
+    buttonId:"openVideoStudioMediaPicker",panelId:"videoStudioMediaPanel",statusId:"videoStudioMediaStatus",workspaceKey:"video_studio",workspaceSelectId:"createVideoMediaWorkspace",
     relations:[["input","Исходник"],["reference","Референс"],["cover","Обложка"],["soundtrack","Звуковая дорожка"],["output","Результат"]]
   });
   bindWorkspaceMediaPicker({
     buttonId:"openAudioStudioMediaPicker",panelId:"audioStudioMediaPanel",statusId:"audioStudioMediaStatus",workspaceKey:"audio_studio",workspaceSelectId:"audioMediaWorkspace",
     relations:[["input","Аудиоисточник"],["reference","Референс"],["attachment","Вложение"],["soundtrack","Музыка"],["output","Результат"]]
+  });
+  bindWorkspaceMediaPicker({
+    buttonId:"openScenesMediaPicker",panelId:"scenesMediaPanel",statusId:"scenesMediaStatus",workspaceKey:"script_scenes",
+    relations:[["input","Исходный материал"],["reference","Визуальный референс"],["attachment","Вложение к сценарию"],["cover","Обложка / кадр"],["soundtrack","Музыка / звук"],["output","Результат сцены"]]
   });
 
   $("#buildPrompt").addEventListener("click", async () => {
