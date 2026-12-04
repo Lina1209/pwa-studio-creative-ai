@@ -50,6 +50,16 @@ The Mini Cinema workspace now has a first UI connection in `app.js`:
 
 This is a first vertical slice, not a production-ready integration. The latest commit `ee3ba675bc9bfe29666219f966234a20aafd7186` passed GitHub Actions run #1229: the job completed successfully, including auth tests, JavaScript syntax, Python syntax, and Kati UI checks. The UI has not been browser-tested against a live backend, and the live Supabase migration/grants are still unapplied.
 
+
+## Mini Cinema verification notes (latest review)
+
+- GitHub Actions run for the latest reviewed branch head completed successfully: auth tests, JavaScript syntax, Python syntax, and Kati UI checks all passed.
+- Backend lifecycle coverage is present in `backend/tests/test_media_library.py`: active listing, archive-only listing, archive, restore, hidden foreign asset, archived download refusal, and the end-to-end link-preservation lifecycle are tested. Link service coverage is in `backend/tests/test_media_link_service.py`.
+- The picker queries the cloud project by all three identifiers (`id`, authenticated `owner_id`, and `project_type=movie`). If it does not find that exact row, it attempts an insert; it never overwrites an existing row during picker open. This avoids the earlier stale-draft upsert risk. If a legacy row with the same ID has a different project_type, the insert will fail visibly rather than silently rewriting it; that edge case should be checked against the actual projects schema before production rollout.
+- The picker currently loads only the first 100 active assets and first 100 links. It states the asset limit to the user; pagination or server-side search is still needed for larger libraries.
+- Link creation is not database-idempotent yet. The UI refreshes server state after a partial/network failure to avoid most accidental retries, but if both the POST response and subsequent refresh fail, a repeated attempt could create a duplicate link. Define the product's duplicate-link semantics and add an appropriate unique/idempotency strategy before production.
+- The frontend picker has passed syntax and static checks, not a browser end-to-end test against a configured backend. The backend tests do not substitute for that browser test.
+
 ## Integration work still required
 
 1. Define stable workspace contracts for each real UI flow (asset picker, accepted asset kinds, relation types, project context, and return behavior).
