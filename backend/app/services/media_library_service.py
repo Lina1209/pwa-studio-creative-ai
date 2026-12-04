@@ -122,7 +122,7 @@ def set_media_asset_archived(settings: Settings, owner_id: str, asset_id: str, *
     uid = _valid_uuid(owner_id, "account ID")
     asset = _valid_uuid(asset_id, "media asset ID")
     desired_value = datetime.now(timezone.utc).isoformat() if archived else None
-    current_filter = "not.is.null" if archived else "is.null"
+    current_filter = "is.null" if archived else "not.is.null"
     updated = _request(settings, "media_assets", "PATCH", params={
         "id": f"eq.{asset}", "owner_id": f"eq.{uid}",
         "archived_at": current_filter, "select": "id,archived_at",
