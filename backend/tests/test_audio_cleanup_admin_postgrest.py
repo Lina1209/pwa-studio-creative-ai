@@ -5,12 +5,10 @@ import os
 from uuid import uuid4
 import httpx
 
-BASE = os.environ["POSTGREST_URL"].rstrip("/")
-DATABASE_URL = os.environ["DATABASE_URL"]
 
-def rpc(job_id, actor_id):
+def rpc(base, job_id, actor_id):
     response = httpx.post(
-        f"{BASE}/rpc/admin_requeue_audio_cleanup",
+        f"{base}/rpc/admin_requeue_audio_cleanup",
         json={"p_job_id": str(job_id), "p_actor_user_id": str(actor_id)},
         timeout=10.0,
     )
@@ -23,6 +21,8 @@ def main():
     except ImportError as exc:
         raise SystemExit('psycopg is required for the disposable PostgREST integration test') from exc
 
+    base = os.environ['POSTGREST_URL'].rstrip('/')
+    database_url = os.environ['DATABASE_URL']
     owner_id, actor_id = uuid4(), uuid4()
     job_id, busy_job_id = uuid4(), uuid4()
     marker = {
@@ -31,7 +31,7 @@ def main():
         "object_cleanup_pending": True, "media_asset_id": str(uuid4()),
         "object_path": f"{owner_id}/music/example.mp3",
     }
-    with psycopg.connect(DATABASE_URL) as conn:
+    with psycopg.connect(database_url) as conn:
         conn.execute("insert into auth.users(id) values (%s)", (actor_id,))
         for current_job_id in (job_id, busy_job_id):
             conn.execute(
@@ -46,7 +46,7 @@ def main():
             (busy_job_id, owner_id, uuid4()),
         )
 
-    queued = rpc(job_id, actor_id)
+    queued = rpc(base, job_id, actor_id)
     assert queued["status"] == "queued", queued
     with psycopg.connect(DATABASE_URL) as conn:
         row = conn.execute(
@@ -62,7 +62,7 @@ def main():
         ).fetchone()
         assert audit == ("audio_cleanup.manual_retry", "generation_job")
 
-    busy = rpc(busy_job_id, actor_id)
+    busy = rpc(base, busy_job_id, actor_id)
     assert busy["status"] == "lease_active", busy
     with psycopg.connect(DATABASE_URL) as conn:
         count = conn.execute(
