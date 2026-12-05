@@ -2703,6 +2703,24 @@ const movieHistoryStyle = document.createElement("style");
     const imageCharacterSelect=$("#imageCharacterSelect");
     loadReusableCharacterOptions(imageCharacterSelect);
     imageCharacterSelect?.addEventListener("change",()=>resetImageQuote());
+    const saveCharacterReferenceButton=$("#saveGeneratedAsCharacterReference");
+    saveCharacterReferenceButton?.addEventListener("click",async()=>{
+      const characterId=saveCharacterReferenceButton.dataset.characterId;
+      const assetId=saveCharacterReferenceButton.dataset.assetId;
+      if(!isUuid(characterId)||!isUuid(assetId)||!supabaseClient)return;
+      saveCharacterReferenceButton.disabled=true;
+      try{
+        const {data,error}=await supabaseClient.from("character_library")
+          .update({reference_asset_id:assetId,updated_at:new Date().toISOString()})
+          .eq("id",characterId).select("id").maybeSingle();
+        if(error)throw error;
+        if(!data)throw new Error("Персонаж не найден или нет доступа к нему.");
+        if(generationFeedback)generationFeedback.textContent="Эталонный портрет закреплён. Он будет использоваться в следующих генерациях изображений и видео.";
+        saveCharacterReferenceButton.hidden=true;
+      }catch(error){
+        if(generationFeedback)generationFeedback.textContent="Не удалось закрепить портрет: "+(error.message||"ошибка");
+      }finally{saveCharacterReferenceButton.disabled=false;}
+    });
     const imageStyleLabels = {
       "cinematic portrait": "кинематографичный портрет",
       photorealistic: "фотореализм",
@@ -2805,6 +2823,7 @@ const movieHistoryStyle = document.createElement("style");
       imageGenerateButton.disabled = true;
       if (generationFeedback) generationFeedback.textContent = "Создаём изображение. Это может занять до нескольких минут…";
       try {
+        const selectedCharacterId=activeImageQuote.payload.character_id||null;
         const result = await apiRequest("/api/generation/image", {
           method: "POST",
           body: JSON.stringify({...activeImageQuote.payload, quote_id: activeImageQuote.quote_id, confirm_provider_charge: true})
@@ -2820,6 +2839,11 @@ const movieHistoryStyle = document.createElement("style");
         if (generationResult) generationResult.textContent =
           result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
         if (generationFeedback) generationFeedback.textContent = "Готово! Изображение сохранено в личной медиатеке.";
+        if(saveCharacterReferenceButton){
+          saveCharacterReferenceButton.dataset.characterId=selectedCharacterId||"";
+          saveCharacterReferenceButton.dataset.assetId=result.asset_id||"";
+          saveCharacterReferenceButton.hidden=!(selectedCharacterId&&isUuid(result.asset_id));
+        }
         activeImageQuote = null;
         if (imageConsent) imageConsent.checked = false;
         if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
