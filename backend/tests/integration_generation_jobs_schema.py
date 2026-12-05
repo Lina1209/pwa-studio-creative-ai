@@ -82,12 +82,28 @@ def run():
             "media_assets.generation_job_id",
         )
         # Valid same-owner references remain accepted.
+        asset_a = str(uuid.uuid4())
         conn.execute(
-            "insert into public.media_assets(owner_id,project_id,generation_job_id,kind,"
+            "insert into public.media_assets(id,owner_id,project_id,generation_job_id,kind,"
             "object_path,mime_type,file_size_bytes) "
-            "values (%s,%s,%s,'image',%s,'image/png',10)",
-            (OWNER_A, project_a, job_a, f"{OWNER_A}/valid.png"),
+            "values (%s,%s,%s,%s,'image',%s,'image/png',10)",
+            (asset_a, OWNER_A, project_a, job_a, f"{OWNER_A}/valid.png"),
         )
+        # Deleting a referenced project/job detaches only the optional FK column;
+        # owner_id is preserved and the media metadata row remains owned by A.
+        conn.execute("delete from public.projects where id=%s", (project_a,))
+        assert conn.execute(
+            "select project_id from public.generation_jobs where id=%s", (job_a,)
+        ).fetchone()[0] is None
+        assert conn.execute(
+            "select project_id, generation_job_id from public.media_assets where id=%s",
+            (asset_a,),
+        ).fetchone() == (None, job_a)
+        conn.execute("delete from public.generation_jobs where id=%s", (job_a,))
+        assert conn.execute(
+            "select owner_id, generation_job_id from public.media_assets where id=%s",
+            (asset_a,),
+        ).fetchone() == (OWNER_A, None)
 
         with conn.transaction():
             conn.execute("set local role authenticated")
