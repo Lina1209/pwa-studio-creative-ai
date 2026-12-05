@@ -132,10 +132,15 @@ test("media library browser flow: upload, search, filters, pagination, archive, 
   await page.locator("#mediaArchiveFilter").selectOption("active");
 
   await page.locator("#mediaUploadInput").setInputFiles({ name: "browser-upload.png", mimeType: "image/png", buffer: pngBytes });
-  await expect(page.locator("#mediaLibraryStatus")).toContainText("Активных материалов: 32");
+  // The UI reports the number of currently loaded rows, not the server-wide
+  // total. A reset intentionally returns to the first 30-item page.
   await expect(page.locator(".media-card b").filter({ hasText: "browser-upload.png" })).toBeVisible();
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Активных материалов: 30");
   expect(calls.some(call => call.path.endsWith("/uploads/prepare"))).toBeTruthy();
   expect(calls.some(call => call.path.endsWith("/uploads/complete"))).toBeTruthy();
+  await page.locator("#mediaLoadMore").click();
+  await expect(page.locator(".media-card")).toHaveCount(32);
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Активных материалов: 32");
 
   await page.evaluate(user => window.__switchTestUser(user), ownerB);
   await expect(page.locator("#mediaLibraryStatus")).toContainText("Активных материалов: 1");
