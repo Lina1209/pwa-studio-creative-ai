@@ -28,7 +28,7 @@ def estimate_music(settings: Settings, prompt: str, model: str) -> dict:
     if model not in MODEL_PRICES_USD:
         raise HTTPException(status_code=422, detail="Выбрана неподдерживаемая музыкальная модель.")
     cost = MODEL_PRICES_USD[model]
-    quote_basis = {"prompt": text, "model": model, "price_usd": cost, "price_reviewed": "2026-11-29"}
+    quote_basis = {"prompt": text, "model": model, "price_usd": cost, "price_reviewed": "2026-12-05"}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return {
         "quote_id": quote_id, "provider": "Google Lyria", "model": model,
@@ -38,7 +38,7 @@ def estimate_music(settings: Settings, prompt: str, model: str) -> dict:
         "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
         "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
         "can_generate": bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key and settings.gemini_api_tier.strip().lower() == "paid"),
-        "notice": "Цена за один успешный запрос по тарифу Gemini API на 29.11.2026. Полная композиция — около двух минут; короткий клип — 30 секунд. Фактическая доступность модели и итоговый счёт зависят от проекта Google.",
+        "notice": "Цена за один успешный запрос по тарифу Gemini API на 05.12.2026. Полная композиция — около двух минут; короткий клип — 30 секунд. Фактическая доступность модели и итоговый счёт зависят от проекта Google.",
     }
 
 
@@ -98,6 +98,13 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
                 or not (music.content.startswith(b"ID3") or
                         (len(music.content) >= 2 and music.content[0] == 0xFF and (music.content[1] & 0xE0) == 0xE0))):
             raise HTTPException(status_code=502, detail="Провайдер вернул некорректный MP3-файл.")
+        # Lyria is billed per successful generation request at the published
+        # fixed price; record this provider-confirmed success before Storage I/O.
+        actual_cost = MODEL_PRICES_USD[model]
+        billed_at = datetime.now(timezone.utc).isoformat()
+        _rest(settings, "PATCH", "generation_jobs",
+              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+              json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "audio/mpeg")
         headers.update({"x-upsert": "false", "Cache-Control": "3600"})
@@ -121,18 +128,22 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
             "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
             "mime_type": music.mime_type, "file_size_bytes": len(music.content),
             "metadata": {"source": "google_lyria", "model": model, "prompt": prompt.strip(),
-                         "lyrics": music.lyrics, "estimated_cost_usd": quote["estimated_cost_usd"]},
+                         "lyrics": music.lyrics, "estimated_cost_usd": quote["estimated_cost_usd"],
+                         "actual_cost_usd": actual_cost,
+                         "actual_cost_basis": "google_published_per_successful_request"},
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось добавить композицию в медиатеку.")
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"status": "succeeded", "completed_at": completed, "updated_at": completed})
+              json_body={"status": "succeeded", "actual_cost_usd": actual_cost,
+                         "completed_at": completed, "updated_at": completed})
         return {"asset_id": asset_id, "job_id": job_id, "audio_url": audio_url,
                 "mime_type": music.mime_type, "file_size_bytes": len(music.content),
                 "provider": "Google Lyria", "model": model, "lyrics": music.lyrics,
                 "estimated_cost_usd": quote["estimated_cost_usd"],
+                "actual_cost_usd": actual_cost,
                 "message": "Композиция создана и сохранена в вашей личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
         cleanup_audio_artifacts(
