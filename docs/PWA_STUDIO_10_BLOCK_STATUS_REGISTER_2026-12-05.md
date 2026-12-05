@@ -485,3 +485,25 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 2. Add tests for lease contention/skip in reconciler, expiry takeover, PATCH failure, and two parallel reconciler invocations.
 3. Add bounded retry/backoff and monitoring for pending count, oldest pending age, attempts, and failures; never log object paths or credentials.
 4. Confirm the latest CI on PR #143/#144 and then continue the unified generator/quota review; no production rollout until all stacked candidates are reviewed together.
+
+
+## Atomic generation quota hardening — PR #147 — CI verified — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/147
+- Branch: `fix/owner-safe-quota-attachment-2026-12-05`
+- Head SHA: `4475ff02895cdfc3173f18ea681e8017456dc1e1`.
+- Open, draft, unmerged; stacked on PR #137.
+- Review found that `attach_generation_quota_reservation(p_reservation_id, p_job_id)` in migration 0018 updated by reservation ID only. Although RPC execution is service-role-only, it did not itself enforce that the job owner and modality match the reservation.
+- Migration 0021 replaces this function with owner + kind match, pending-only, unexpired-only attachment; prevents reservation rebinding.
+- Added disposable PostgreSQL tests for cross-owner attachment rejection, wrong-modality rejection, and preventing a second job from reusing an already attached reservation.
+- PostgreSQL atomic quota integration run `47510481020`, run #17 — **PASS**; migration chain 0018/0019/0021 and integration tests passed on disposable PostgreSQL 16.
+- Backend unit tests run `47510481048`, run #1017 — **PASS**.
+- No production migration, merge, or deployment.
+
+## Latest quota/video recovery CI confirmation for PR #137
+
+- PR #137 head `88328df53fe1b73ccd4eaf4558b8f73db38fae69` now has confirmed CI:
+  - Backend unit run `47489926192`, run #995 — **PASS**.
+  - PostgreSQL atomic quota integration run `47489926202`, run #16 — **PASS**.
+- This confirms the latest PR #137 head after owner/kind quote-claim guard and cross-owner attach integration test. Provider-accepted/video-interaction persistence crash window remains an operational recovery gap; no durable background provider reconciliation worker is yet enabled.
+
