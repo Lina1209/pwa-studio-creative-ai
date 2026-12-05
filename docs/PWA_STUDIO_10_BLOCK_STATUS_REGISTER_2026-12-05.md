@@ -368,3 +368,18 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 - Блок 7: orphan metadata/storage objects.
 - Блоки 8/9: job state integrity, ownership, безопасная повторная обработка.
 - Никаких merge/deploy/migrations в production Supabase, Render или Mirror не выполнялось.
+
+
+## Audio cleanup reconciler — PR #143 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/143
+- Branch: `feat/audio-cleanup-reconciler-2026-12-05`
+- Head SHA: `6c282806170fc7cb2d62291baec19153a7b5bcee`
+- Статус: open, draft, unmerged.
+- Backend unit CI run `47506815393` — **IN PROGRESS** при обновлении реестра; PASS пока не подтверждён.
+- Добавлен `backend/app/services/audio_cleanup_reconciler.py`: ограниченный batch (1–100), выборка job с cleanup marker, удаление media metadata по asset ID + owner, удаление объекта только из фиксированного bucket `studio-media`, проверка owner/modality prefix и защита от path traversal, 404 считается уже выполненной очисткой.
+- Сохраняются attempt_count, last_attempt_at, sanitized last_error; при завершении marker остаётся как audit record с `required=false` и completed_at.
+- Добавлены mocked unit tests: успешная очистка обоих артефактов, частичная ошибка Storage с сохранением pending marker, небезопасный object path, ограничение batch size.
+- Важно: это callable core, не расписание и не включённый worker. Не добавлен публичный API route; запускать можно только из одного планировщика/экземпляра, так как distributed lease пока отсутствует. Повторные DELETE идемпотентны, но параллельный запуск нескольких worker instances пока не разрешён.
+- До включения cron/worker нужны подтверждённый CI, тест на отказ PATCH самого job marker, operational alerting и решение о single-instance scheduling/lease.
+- Production Render, production Supabase и Mirror не затрагивались; миграций нет.
