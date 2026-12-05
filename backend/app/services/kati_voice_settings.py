@@ -36,7 +36,7 @@ def _request(settings: Settings, method: str, owner_id: str, payload: dict | Non
             method,
             f"{settings.supabase_url.rstrip('/')}/rest/v1/kati_voice_settings",
             headers=headers,
-            params={"owner_id": f"eq.{owner}", "select": "owner_id,voice_id,language_code,style,updated_at"},
+            params=({"select": "owner_id,voice_id,language_code,style,updated_at"} if method == "GET" else {"on_conflict": "owner_id", "select": "owner_id,voice_id,language_code,style,updated_at"}),
             json=payload,
             timeout=12.0,
         )
