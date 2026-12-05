@@ -116,16 +116,16 @@ def generate_and_store_speech(
         )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
-    now = datetime.now(timezone.utc).isoformat()
-    _rest(settings, "PATCH", "generation_jobs",
-          params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-          json_body={"status": "processing", "provider": "gemini", "model": current_quote["model"],
-                     "confirmed_at": now, "estimated_cost_usd": current_quote["estimated_cost_max_usd"],
-                     "updated_at": now})
     object_path = f"{owner_id}/speech/{uuid4()}.wav"
     uploaded = False
     metadata_inserted = False
     try:
+        now = datetime.now(timezone.utc).isoformat()
+        _rest(settings, "PATCH", "generation_jobs",
+              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+              json_body={"status": "processing", "provider": "gemini", "model": current_quote["model"],
+                         "confirmed_at": now, "estimated_cost_usd": current_quote["estimated_cost_max_usd"],
+                         "updated_at": now})
         audio = generate_gemini_speech(settings, text, voice=voice, style=style, language_code=language_code)
         if (audio.mime_type != "audio/wav" or len(audio.content) < 44
                 or audio.content[:4] != b"RIFF" or audio.content[8:12] != b"WAVE"):
