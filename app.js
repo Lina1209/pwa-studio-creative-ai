@@ -66,6 +66,7 @@
       katiCloudVoiceOwnerId = null;
       const cloudVoicePanel = $("#katiVoiceSettingsPanel"); if (cloudVoicePanel) cloudVoicePanel.hidden = true;
       authContextVersion += 1;
+      window.dispatchEvent(new Event("pwa-auth-context-changed"));
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
