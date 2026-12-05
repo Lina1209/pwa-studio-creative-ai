@@ -855,3 +855,24 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - CI check `145661692994` was queued at register time; result pending.
 - No live Gemini calls, charges, production DB, Render, Supabase, Mirror or user data changes.
 
+
+
+### PR #160 CI diagnosis and correction
+
+- Initial backend unit run `47516038505` / check `145661692994` — **FAIL** in `test_uses_supported_generate_content_endpoint`: the new test asserted preserved usage metadata, but that mock response fixture did not include `usageMetadata`. The implementation returned `usage=None` as designed.
+- Corrected the endpoint mock to include a representative Google `usageMetadata` payload in commit `f836ea7a4f68c21c838c72ceaa2d5ba6b57d749a`.
+- PR #160 latest head is now `f836ea7a4f68c21c838c72ceaa2d5ba6b57d749a`; rerun CI pending.
+- This is a test-fixture correction, not a provider implementation failure.
+
+## Lyria fixed per-success cost — PR #161 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/161
+- Branch: `feat/lyria-success-cost-accounting-2026-12-05`.
+- Head SHA: `b798a85177bc79e45ba3f7c44af91c56526e2855`.
+- After a valid MP3 is returned, the published fixed per-success Lyria price ($0.08 full song / $0.04 30-second clip) is recorded as `actual_cost_usd` before Storage upload.
+- The same value is written to the job, media metadata and response; media metadata records the cost basis as the published successful-request rate.
+- This is the provider list-price amount for a successful generation, not a claim that the downstream invoice/credits/tax ledger has been reconciled.
+- Added roundtrip assertions that the fixed cost is persisted and survives media-registration failure.
+- CI check `145661906647` was queued at register time; result pending.
+- No real Lyria calls or charges; no production DB, Render, Supabase, Mirror or user data changes.
+
