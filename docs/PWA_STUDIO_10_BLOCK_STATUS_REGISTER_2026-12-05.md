@@ -655,3 +655,26 @@ A draft test file was briefly created on `main` by a file-write call that did no
 4. Отдельно оценить стоимость и риск Render Cron Job (включая тариф/частоту/таймауты); не создавать и не включать его без явного согласия.
 5. Затем — provider sandbox contract tests и сверка реального usage/cost по image/video/music/speech.
 
+
+
+## CI confirmation for one-shot worker entrypoint — PR #153 — 2026-12-05
+
+- PR #153 head SHA `a2636b432a7091b2014ba85517dc636931e10a92`.
+- Backend unit workflow run `47513992161`, run #1031 — **PASS**.
+- Job `backend-tests`: setup, checkout, Python setup, dependency install and backend unit test step all completed successfully.
+- This confirms unit CI for the opt-in worker entrypoint; it does not prove a scheduled worker deployment or live Supabase Storage operation.
+- PR remains open/draft/unmerged. No Render Cron Job, production setting, migration, or live data change.
+
+## Owner-admin exhausted audio cleanup controls — PR #154 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/154
+- Branch: `feat/audio-cleanup-operator-controls-2026-12-05`.
+- Head SHA: `ce86384be4fb966ba0eac589c3271c1bea4cff5d`.
+- Open, draft, unmerged; stacked on PR #153.
+- Adds GET `/admin/audio-cleanup/exhausted` using existing `require_admin`; response is deliberately sanitized and excludes prompts, object paths, provider payloads and credentials.
+- Adds POST `/admin/audio-cleanup/{job_id}/retry`; only the configured studio owner can reach it.
+- Migration 0024 adds a service_role-only SECURITY DEFINER RPC. It requeues only still-required, exhausted music/speech cleanup jobs; resets retry count and makes next retry due; refuses if a live worker lease exists.
+- The database requeue and append-only admin audit record are in the same transaction. If audit insertion fails, the state change rolls back.
+- Added unit tests plus a real PostgREST contract test intended for disposable PostgreSQL 17. It checks requeue state, audit record, and refusal while a live lease exists.
+- At time of this register update, CI for PR #154 has not yet appeared; no PASS is claimed.
+- Migration 0024 has not been applied to any live database. No production Supabase, Render, Mirror, or production data changes.
