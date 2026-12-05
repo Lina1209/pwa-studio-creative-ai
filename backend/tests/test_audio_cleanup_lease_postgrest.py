@@ -9,7 +9,10 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 import uuid
 
-import psycopg
+try:
+    import psycopg
+except ModuleNotFoundError:  # Installed only in the dedicated disposable PostgreSQL workflow.
+    psycopg = None
 
 from app.core.config import Settings
 from app.services.audio_cleanup_reconciler import reconcile_audio_cleanup_markers
@@ -70,6 +73,8 @@ class StorageClient:
 
 
 def main():
+    if psycopg is None:
+        raise RuntimeError("psycopg is required for this disposable PostgREST integration test")
     settings = Settings(
         supabase_url="https://storage.invalid",
         supabase_service_role_key="disposable-test-role",
