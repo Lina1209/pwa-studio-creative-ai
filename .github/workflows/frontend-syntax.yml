@@ -12,6 +12,7 @@ on:
     branches:
       - main
       - "feature/**"
+      - "feat/character-library-version-history-2026-12-05"
     paths:
       - "app.js"
       - "audio-lab.js"
