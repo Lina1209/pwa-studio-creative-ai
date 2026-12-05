@@ -22,7 +22,7 @@ class MusicProviderTests(unittest.TestCase):
             {"type": "text", "text": "Verse one"},
             {"type": "audio", "mime_type": "audio/mpeg", "data": base64.b64encode(b"ID3track").decode("ascii")},
         ]}]}
-        audio, lyrics = _extract_music(payload)
+        audio, mime, lyrics = _extract_music(payload)
         self.assertEqual(audio, b"ID3track")
         self.assertEqual(mime, "audio/mpeg")
         self.assertEqual(lyrics, "Verse one")
