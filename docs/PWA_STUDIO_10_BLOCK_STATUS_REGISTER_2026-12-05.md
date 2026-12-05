@@ -606,3 +606,27 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Conclusion: useful methodology and future native Android roadmap reference, not a reason to add Android SDK/Compose/AppFunctions to the current web PWA.
 - Selectively applicable now: independent change review, visual verification on target screen sizes, reusable narrowly-scoped project skills.
 - Defer Android CLI, AppFunctions/Android MCP, and Compose A2UI until a separate native Android client is approved; AppFunctions is experimental and requires Android 16+ / Connected Apps early access.
+
+
+## Atomic lease-token fencing for cleanup marker finalization — PR #152 — CI verified — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/152
+- Branch: `fix/audio-cleanup-finalize-fencing-2026-12-05`
+- Latest head SHA: `40280394d412bc1f52e168e8ba76f26c387aff85`.
+- Open, draft, unmerged; stacked on PR #151 (which itself is stacked on PR #150).
+- Replaced the reconciler's direct `generation_jobs` PATCH with `rpc/finalize_generation_worker_cleanup`.
+- Migration 0023 creates a SECURITY DEFINER finalizer restricted to service_role. It validates job_id + owner_id + live lease_token, locks the lease row `FOR UPDATE`, then atomically merges only the `storage_cleanup` marker and updates `updated_at`.
+- Locking the lease row prevents another worker from reclaiming it while finalization is in flight. An expired/reclaimed token cannot finalize or overwrite the newer worker's marker.
+- Added real HTTP/PostgREST integration coverage: expire the first lease, acquire a replacement token, prove the stale token returns false and leaves the job unchanged, then prove the live token finalizes successfully.
+- Backend unit run `47513426494`, run #1030 — **PASS**.
+- PostgreSQL 17 + PostgREST v12.2.3 run `47513426497`, run #12 — **PASS**.
+- Integration log explicitly confirms stale-token rejection after lease reclamation.
+- No scheduler/public route, production Supabase, Render, or Mirror access; no merge/deployment.
+
+### Current cleanup workstream status
+
+- PR #150 wires lease acquire/release into the reconciler.
+- PR #151 adds exponential backoff, an 8-attempt ceiling, exhausted/dead-letter markers, backlog age metrics and sanitized alert codes.
+- PR #152 completes the lease fencing guarantee for the durable marker write itself.
+- All three remain draft/open/unmerged and must be reviewed/reconciled as one dependent stack before any staging or production rollout.
+- Remaining: scheduler/worker entry point, operator handling for exhausted jobs, sandbox provider E2E and actual usage/cost reconciliation.
