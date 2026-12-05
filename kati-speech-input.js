@@ -86,7 +86,7 @@
     };
 
     start.addEventListener("click", () => {
-      if (!Recognition || active) return;
+      if (!Recognition || active || recognition) return;
       if (!window.isSecureContext && location.hostname !== "localhost") {
         setStatus("Для доступа к микрофону откройте студию через защищённое HTTPS-соединение.");
         return;
