@@ -48,7 +48,7 @@ class VideoProviderTests(unittest.TestCase):
         operation = start_gemini_video(settings, "A cinematic sunrise over a quiet sea.", aspect_ratio="16:9", duration_seconds=5)
         args, kwargs = client_class.return_value.__enter__.return_value.post.call_args
         self.assertEqual(args[0], "https://generativelanguage.googleapis.com/v1beta/interactions")
-        self.assertEqual(kwargs["json"]["model"], "gemini-omni-1.1-flash")
+        self.assertEqual(kwargs["json"]["model"], "gemini-omni-1.2-flash")
         self.assertTrue(kwargs["json"]["background"])
         self.assertEqual(kwargs["json"]["response_format"]["duration"], "5s")
         self.assertEqual(operation.interaction_id, "interaction-123")
