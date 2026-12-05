@@ -1160,6 +1160,39 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus(message);
     } finally { button.disabled = !!guestSession; }
   });
+  // Local Kati voice audition uses installed browser voices; no microphone or provider call.
+  const katiVoiceSelect=$("#katiVoiceSelect"), katiVoiceRate=$("#katiVoiceRate"), katiVoicePitch=$("#katiVoicePitch"), katiVoiceAuto=$("#katiVoiceAuto"), katiVoiceStatus=$("#katiVoiceStatus");
+  const katiVoiceKey="pwa-studio-kati-voice-v1";
+  let katiVoices=[]; let katiVoicePrefs={voiceURI:"",rate:1,pitch:1,auto:false};
+  try { katiVoicePrefs={...katiVoicePrefs,...JSON.parse(localStorage.getItem(katiVoiceKey)||"{}")}; } catch {}
+  const saveKatiVoicePrefs=()=>{
+    katiVoicePrefs={voiceURI:katiVoiceSelect?.value||"",rate:Number(katiVoiceRate?.value||1),pitch:Number(katiVoicePitch?.value||1),auto:!!katiVoiceAuto?.checked};
+    try { localStorage.setItem(katiVoiceKey,JSON.stringify(katiVoicePrefs)); } catch {}
+    const r=$("#katiVoiceRateValue"),p=$("#katiVoicePitchValue"); if(r)r.textContent=katiVoicePrefs.rate.toFixed(2).replace(".",",")+"×"; if(p)p.textContent=katiVoicePrefs.pitch.toFixed(2).replace(".",",");
+  };
+  const loadKatiVoices=()=>{
+    if(!("speechSynthesis" in window)||!katiVoiceSelect)return;
+    katiVoices=window.speechSynthesis.getVoices(); const ru=katiVoices.filter(v=>/^ru([_-]|$)/i.test(v.lang)); const ordered=[...ru,...katiVoices.filter(v=>!ru.includes(v))];
+    katiVoiceSelect.replaceChildren(new Option(ru.length?"Автоматический русский голос":"Голос по умолчанию",""));
+    ordered.forEach(v=>katiVoiceSelect.add(new Option(v.name+" · "+v.lang,v.voiceURI)));
+    if(ordered.some(v=>v.voiceURI===katiVoicePrefs.voiceURI))katiVoiceSelect.value=katiVoicePrefs.voiceURI;
+    if(katiVoiceStatus)katiVoiceStatus.textContent=ordered.length?"Доступно голосов устройства: "+ordered.length+". Системный голос браузера, не Gemini и не HeyGen.":"Браузер пока не сообщил установленные голоса. Проверьте настройки синтеза речи устройства.";
+  };
+  const katiSpeak=(value)=>{
+    if(!("speechSynthesis" in window)){if(katiVoiceStatus)katiVoiceStatus.textContent="Браузер не поддерживает синтез речи.";return;}
+    const utterance=new SpeechSynthesisUtterance(String(value||"").replace(/[*_#>]/g," ").trim().slice(0,5000));
+    const selected=katiVoices.find(v=>v.voiceURI===katiVoiceSelect?.value); utterance.voice=selected||katiVoices.find(v=>/^ru([_-]|$)/i.test(v.lang))||null;
+    utterance.lang=selected?.lang||"ru-RU";utterance.rate=Number(katiVoiceRate?.value||1);utterance.pitch=Number(katiVoicePitch?.value||1);
+    utterance.onstart=()=>{if(katiVoiceStatus)katiVoiceStatus.textContent="Кати говорит…";};utterance.onend=()=>{if(katiVoiceStatus)katiVoiceStatus.textContent="Прослушивание завершено.";};
+    utterance.onerror=()=>{if(katiVoiceStatus)katiVoiceStatus.textContent="Не удалось воспроизвести голос. Проверьте звук устройства.";};
+    window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance);
+  };
+  if(katiVoiceRate)katiVoiceRate.value=String(katiVoicePrefs.rate);if(katiVoicePitch)katiVoicePitch.value=String(katiVoicePrefs.pitch);if(katiVoiceAuto)katiVoiceAuto.checked=!!katiVoicePrefs.auto;
+  loadKatiVoices();if("speechSynthesis" in window)window.speechSynthesis.addEventListener("voiceschanged",loadKatiVoices);
+  [katiVoiceSelect,katiVoiceRate,katiVoicePitch,katiVoiceAuto].forEach(el=>el?.addEventListener("change",saveKatiVoicePrefs));
+  katiVoiceRate?.addEventListener("input",saveKatiVoicePrefs);katiVoicePitch?.addEventListener("input",saveKatiVoicePrefs);
+  $("#katiVoicePreview")?.addEventListener("click",()=>katiSpeak("Привет! Я Кати, твоя творческая помощница. Давай вместе превратим идею в красивую историю."));
+  $("#katiVoiceStop")?.addEventListener("click",()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();if(katiVoiceStatus)katiVoiceStatus.textContent="Воспроизведение остановлено.";});
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
@@ -1180,6 +1213,7 @@ const movieHistoryStyle = document.createElement("style");
         guestChatHistory.push({ role: "user", content: value }, { role: "assistant", content: result.reply });
         guestChatHistory = guestChatHistory.slice(-20);
         renderAssistantMessage("assistant", result.reply);
+        if(katiVoiceAuto?.checked)katiSpeak(result.reply);
         setAssistantStatus("Гостевой диалог активен · история хранится только в памяти этой вкладки.");
       } catch (error) {
         setAssistantStatus("Кати не смогла ответить: " + error.message);
@@ -1223,7 +1257,9 @@ const movieHistoryStyle = document.createElement("style");
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
-      renderAssistantMessage("assistant", result.reply); await renderAssistantHistory();
+      renderAssistantMessage("assistant", result.reply);
+      if(katiVoiceAuto?.checked)katiSpeak(result.reply);
+      await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
