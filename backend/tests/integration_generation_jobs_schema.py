@@ -119,6 +119,22 @@ def run():
                 else:
                     raise AssertionError(f"RLS allowed {label}")
 
+        # Deleting a referenced project/job detaches only the optional FK column;
+        # owner_id is preserved and the media metadata row remains owned by A.
+        conn.execute("delete from public.projects where id=%s", (project_a,))
+        assert conn.execute(
+            "select project_id from public.generation_jobs where id=%s", (job_a,)
+        ).fetchone()[0] is None
+        assert conn.execute(
+            "select project_id, generation_job_id from public.media_assets where id=%s",
+            (asset_a,),
+        ).fetchone() == (None, job_a)
+        conn.execute("delete from public.generation_jobs where id=%s", (job_a,))
+        assert conn.execute(
+            "select owner_id, generation_job_id from public.media_assets where id=%s",
+            (asset_a,),
+        ).fetchone() == (OWNER_A, None)
+
     print("PASS: canonical migration, owner RLS, private media path and same-owner references.")
     print("PASS: cross-owner project/job references are rejected by composite foreign keys.")
 
