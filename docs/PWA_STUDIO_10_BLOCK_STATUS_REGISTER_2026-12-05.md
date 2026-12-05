@@ -779,3 +779,35 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - CI check `145660463053` был queued на момент записи; итог пока не подтверждён.
 - Нет реальных Gemini вызовов, списаний, миграций, production/Supabase/Render/Mirror действий.
 
+
+
+### PR #157 — CI result
+
+- PR #157 head SHA `42c0ecff14a095cbadf1635decc3c6c1b56e214a`.
+- Backend unit run `47515643109` / check `145660463053` — **PASS**.
+- This validates deterministic pricing schedule tests only; no paid provider calls.
+- PR #157 remains draft/open/unmerged and stacked on PR #156.
+
+## Omni 1.2 full provider-cost accounting — PR #158 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/158
+- Branch: `fix/gemini-omni-full-usage-cost-2026-12-05`.
+- Head SHA: `5026dd810eb22053f0b43f614576535941a1d8e3`.
+- Audit finding: PR #156 corrected the video output rate, but the actual-cost helper still counted only video output tokens. Published Omni 1.2 Standard rates also charge input/tool-use tokens at $1.50/1M and text/reasoning output at $9/1M; video output is $12/1M.
+- New helper calculates:
+  - input + tool-use tokens × $1.50/1M;
+  - video output tokens × $12/1M;
+  - text output + thought tokens × $9/1M.
+- It requires a complete non-negative Interactions usage record and explicit video modality; otherwise `actual_cost_usd` stays unset.
+- Quote now includes estimated prompt input tokens and reference-image input tokens; notice says reasoning tokens and final invoice can alter the amount.
+- Tests cover all billing components and fail-closed behavior for missing/invalid usage.
+- PR #158 draft/open/unmerged; CI pending at register time.
+- No live Gemini calls, billing, production database, Render, Supabase or Mirror changes.
+
+### Provider cost audit — image, music and speech
+
+- Image: Standard Gemini 3.1 Flash Image 1K/2K prices in code ($0.067/$0.101) match Google pricing. GenerateContent's current Gemini API usage metadata may not expose the same billing usage fields as Vertex; do not populate `actual_cost_usd` from estimates or from unverified fields. Current adapter does not preserve provider usage.
+- Music: Lyria 3.5 ($0.08/full song) and Lyria 3 Clip Preview ($0.04/30s) match Google's per-request Standard paid-tier pricing. Adapter currently extracts audio/lyrics but does not persist a provider billing receipt; keep actual cost unset until a reliable provider usage/billing record exists.
+- Speech: Interactions adapter currently returns audio/model only and discards usage. Next audit should preserve `usage.total_input_tokens`, `total_output_tokens`, `total_thought_tokens`, and modality data when present, then compute only with a verified rate schedule; no estimate-to-actual copying.
+- Video: PR #158 corrects the known omission of Omni 1.2 input/tool and text/thought components. Actual remains unset when usage is incomplete.
+
