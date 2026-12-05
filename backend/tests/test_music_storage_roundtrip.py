@@ -54,7 +54,7 @@ class MusicStorageRoundtripTests(unittest.TestCase):
     @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
     @patch("app.services.music_service.generate_lyria_music", return_value=GeneratedMusic(MP3,"audio/mpeg","lyria-3.5"))
     @patch("app.services.music_service._rest")
-    def test_success_upload_asset_signed_url_and_job(self, rest_mock, provider, quota, client):
+    def test_success_upload_asset_signed_url_and_job(self, rest_mock, provider, quota):
         calls, rest = self.rest_stub()
         rest_mock.side_effect = rest
         result = generate_and_store_music(self.settings, OWNER, prompt=self.prompt, model="lyria-3.5", quote_id=self.quote)
