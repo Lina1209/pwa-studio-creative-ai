@@ -47,13 +47,13 @@ def _rates_for_date(model: str, pricing_date: date) -> dict | None:
     return None
 
 
-def _quote(settings: Settings, text: str, voice: str, style: str, language_code: str) -> dict:
+def _quote(settings: Settings, text: str, voice: str, style: str, language_code: str, *, pricing_date: date | None = None) -> dict:
     transcript = text.strip() if isinstance(text, str) else ""
     if not transcript or len(transcript) > 5000:
         raise HTTPException(status_code=422, detail="Текст должен содержать от 1 до 5000 символов.")
     model = settings.gemini_tts_model.strip()
-    pricing_date = datetime.now(timezone.utc).date()
-    rates = _rates_for_date(model, pricing_date)
+    effective_date = pricing_date or datetime.now(timezone.utc).date()
+    rates = _rates_for_date(model, effective_date)
     if not rates:
         raise HTTPException(status_code=503, detail="Для выбранной модели на текущую дату нет проверенного тарифа.")
     words = max(1, len(transcript.split()))
@@ -81,6 +81,8 @@ def _quote(settings: Settings, text: str, voice: str, style: str, language_code:
         "estimated_duration_max_seconds": seconds_max,
         "pricing_valid_from": rates["valid_from"],
         "pricing_valid_until": rates["valid_until"],
+        "pricing_input_per_million_usd": rates["input_per_million"],
+        "pricing_audio_per_million_usd": rates["audio_per_million"],
         "pricing_tier": "Standard paid tier",
         "provider_configured": bool(settings.gemini_api_key),
         "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
