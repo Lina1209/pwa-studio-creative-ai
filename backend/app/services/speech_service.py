@@ -14,6 +14,7 @@ from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
 from app.services.speech_provider import generate_gemini_speech
+from app.services.audio_cleanup import cleanup_audio_artifacts
 
 
 PRICING_VALID_UNTIL = "2026-12-31"
@@ -118,6 +119,7 @@ def generate_and_store_speech(
     job_id = job["id"]
     object_path = f"{owner_id}/speech/{uuid4()}.wav"
     uploaded = False
+    metadata_attempted = False
     try:
         now = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
@@ -148,6 +150,7 @@ def generate_and_store_speech(
             raise HTTPException(status_code=502, detail="Не удалось получить ссылку для прослушивания аудио.")
         audio_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
         asset_id = str(uuid4())
+        metadata_attempted = True
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
             "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
@@ -170,27 +173,20 @@ def generate_and_store_speech(
                 "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"],
                 "message": "Озвучка создана и сохранена в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
-        if metadata_inserted:
-            try:
-                _rest(settings, "DELETE", "media_assets", params={"generation_job_id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"})
-            except Exception:
-                pass
-        if uploaded:
-            try:
-                delete_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
-                with httpx.Client(timeout=15.0) as client:
-                    client.delete(delete_url, headers=_supabase_headers(settings))
-            except Exception:
-                pass
-        try:
-            completed = datetime.now(timezone.utc).isoformat()
-            _rest(settings, "PATCH", "generation_jobs",
-                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"status": "failed", "error_code": "speech_generation_failed",
-                             "error_message": "Не удалось создать или сохранить аудиофайл.",
-                             "completed_at": completed, "updated_at": completed})
-        except Exception:
-            pass
+        cleanup_audio_artifacts(
+            settings,
+            owner_id=owner_id,
+            job=job,
+            job_id=job_id,
+            job_kind="speech",
+            object_path=object_path,
+            asset_id=asset_id if "asset_id" in locals() else None,
+            metadata_attempted=metadata_attempted,
+            uploaded=uploaded,
+            rest_call=_rest,
+            storage_client_factory=httpx.Client,
+            headers_factory=_supabase_headers,
+        )
         if isinstance(exc, HTTPException):
             raise
         if isinstance(exc, httpx.HTTPStatusError):
