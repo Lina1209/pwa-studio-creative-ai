@@ -1031,3 +1031,12 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - New backend CI run `47517095830` queued at update time; do not claim PASS until completed.
 - This also closes a real accounting gap: documented Interactions responses without a tool-use count can now produce evidence-based TTS actual cost.
 
+
+
+### PR #162 — follow-up hardening
+
+- Further audit found TTS's usage helper still required optional `total_tool_use_tokens`; corrected it to default omission to zero. This matches the Interactions schema.
+- Lyria charge assignment moved immediately after a successful provider response and before local MP3 validation. A provider-success response with invalid media still carries the fixed provider request charge into the failure-path accounting attempt.
+- Added regression assertion for invalid MP3 response retaining the provider charge while avoiding Storage upload.
+- Latest head: `925170ebf9bcd244b8e184bd48faac57c0f7a606`.
+- New Backend CI run `47517153625` queued; result pending.
