@@ -119,7 +119,7 @@ jobs:
             0025_owner_consistent_generation_references.sql \
             0026_project_scenes_and_characters.sql \
             0027_reusable_character_library.sql \
-            0028_character_library_version_history.sql \\
+            0028_character_library_version_history.sql \
             0029_kati_voice_settings.sql; do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "supabase/migrations/$migration"
