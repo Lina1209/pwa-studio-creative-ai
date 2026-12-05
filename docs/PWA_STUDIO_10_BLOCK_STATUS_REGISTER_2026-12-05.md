@@ -1112,7 +1112,7 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - При последующей проверке обнаружено дублирование migration 0025 в pull_request path filter и отсутствие migration 0025 в push path filter.
 - Исправлен workflow `.github/workflows/generation-quota-postgres.yml`: duplicate удалён, migration 0025 добавлена в push paths.
 - Workflow file blob после записи проверен: `f16fb317e5f1090f2a6be9b0ffd4b4682a4c1990`; commit `b383a2788a2c85a874fc527a53e00cfea8109c99`.
-- На corrected commit `b383a2788a2c85a874fc527a53e00cfea8109c99`: Backend unit run `475198...`? **Не фиксировать неполный run ID**; фактически GitHub вернул Backend unit run #1068 — **PASS** и PostgreSQL atomic quota integration run #20 — **PASS**. Точные numeric run IDs не были возвращены в текущем ответе, поэтому здесь указаны workflow names/numbers only.
+- На corrected commit `b383a2788a2c85a874fc527a53e00cfea8109c99`: Backend unit tests run #1068 — **PASS**; PostgreSQL atomic quota integration run #20 — **PASS**. Numeric run IDs не были возвращены инструментом, поэтому не выдумываются.
 - PR #163 остаётся draft/open/unmerged, stacked on PR #149; migration 0025 не применялась к live Supabase.
 
 ### Provider submit ambiguity and customer credits — follow-up audit
