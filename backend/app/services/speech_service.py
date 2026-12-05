@@ -188,7 +188,8 @@ def generate_and_store_speech(
     object_path = f"{owner_id}/speech/{uuid4()}.wav"
     uploaded = False
     metadata_attempted = False
-    try:
+    actual_cost = None
+    try
         now = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
