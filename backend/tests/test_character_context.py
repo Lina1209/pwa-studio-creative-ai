@@ -67,6 +67,48 @@ class CharacterContextTests(unittest.TestCase):
                 character_context.resolve_character_context(settings(), "owner-a", "char-1")
         self.assertEqual(error.exception.status_code, 422)
 
+    def test_private_reference_image_is_downloaded_and_hashed(self):
+        import base64
+        import hashlib
+
+        image_bytes = b"safe-test-image"
+        def rows(_settings, table, _params):
+            if table == "character_library":
+                return [{
+                    "id": "char-1", "owner_id": "owner-a", "name": "Hero",
+                    "description": "Same hero", "appearance_lock": {"hair": "red"},
+                    "reference_asset_id": "asset-1", "archived_at": None,
+                }]
+            return [{
+                "id": "asset-1", "owner_id": "owner-a", "bucket_id": "studio-media",
+                "object_path": "owner-a/images/reference.png", "mime_type": "image/png",
+                "file_size_bytes": len(image_bytes),
+            }]
+
+        class FakeResponse:
+            content = image_bytes
+            def raise_for_status(self):
+                return None
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs):
+                self.requested_url = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def get(self, url, headers):
+                self.requested_url = url
+                return FakeResponse()
+
+        with patch.object(character_context, "_get_rows", side_effect=rows), \
+             patch.object(character_context.httpx, "Client", FakeClient):
+            result = character_context.resolve_character_context(settings(), "owner-a", "char-1")
+
+        self.assertEqual(result["reference_image_mime"], "image/png")
+        self.assertEqual(result["reference_image_sha256"], hashlib.sha256(image_bytes).hexdigest())
+        self.assertEqual(base64.b64decode(result["reference_image_base64"]), image_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()
