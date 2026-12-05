@@ -256,7 +256,7 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
       $("#accountRole").textContent = data.role === "admin" ? "Владелец студии" : "Автор";
       panel.hidden = data.role !== "admin";
-      if (data.role === "admin") loadAdminWorkspace();
+      if (data.role === "admin") { loadAdminWorkspace(); if (typeof loadKatiVoiceSettings === "function") loadKatiVoiceSettings(); }
     } catch {
       if (version === authContextVersion && authSession?.user?.id === userId) panel.hidden = true;
     }
@@ -272,6 +272,86 @@ const movieHistoryStyle = document.createElement("style");
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
   };
+
+  const geminiVoiceCatalog = [
+    ["Achernar","Мягкий","женский"],["Achird","Дружелюбный","мужской"],["Algenib","Хрипловатый","мужской"],
+    ["Algieba","Плавный","мужской"],["Alnilam","Уверенный","мужской"],["Aoede","Лёгкий, воздушный","женский"],
+    ["Autonoe","Яркий","женский"],["Callirrhoe","Непринуждённый","женский"],["Charon","Информативный","мужской"],
+    ["Despina","Плавный","женский"],["Enceladus","Мягкий, придыхающий","мужской"],["Erinome","Чёткий","женский"],
+    ["Fenrir","Возбуждённый, энергичный","мужской"],["Gacrux","Зрелый","женский"],["Iapetus","Чёткий","мужской"],
+    ["Kore","Твёрдый, собранный","женский"],["Laomedeia","Бодрый","женский"],["Leda","Молодой","женский"],
+    ["Orus","Уверенный","мужской"],["Puck","Живой, энергичный","мужской"],["Pulcherrima","Выразительный","женский"],
+    ["Rasalgethi","Информативный","мужской"],["Sadachbia","Оживлённый","мужской"],["Sadaltager","Знающий","мужской"],
+    ["Schedar","Ровный","мужской"],["Sulafat","Тёплый","женский"],["Umbriel","Непринуждённый","мужской"],
+    ["Vindemiatrix","Мягкий, нежный","женский"],["Zephyr","Светлый, яркий","женский"],["Zubenelgenubi","Разговорный","мужской"]
+  ];
+  const fillGeminiVoiceSelect = (select, selected = "Kore") => {
+    if (!select) return;
+    select.replaceChildren();
+    geminiVoiceCatalog.forEach(([id, description, gender]) => {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = id + " · " + description + " · " + gender;
+      select.append(option);
+    });
+    select.value = geminiVoiceCatalog.some(row => row[0] === selected) ? selected : "Kore";
+  };
+  fillGeminiVoiceSelect($("#audioSpeechVoice"));
+  fillGeminiVoiceSelect($("#katiGeminiVoiceSelect"));
+
+  const katiVoicePanel = $("#katiVoiceSettingsPanel");
+  const katiGeminiVoiceStatus = $("#katiGeminiVoiceStatus");
+  const loadKatiVoiceSettings = async () => {
+    if (!authSession?.user || !katiVoicePanel) return;
+    try {
+      const profile = await apiRequest("/api/admin/kati-voice");
+      if (!authSession?.user) return;
+      katiVoicePanel.hidden = false;
+      fillGeminiVoiceSelect($("#katiGeminiVoiceSelect"), profile.voice_id || "Kore");
+      if ($("#katiGeminiVoiceLanguage")) $("#katiGeminiVoiceLanguage").value = profile.language_code || "ru-RU";
+      if ($("#katiGeminiVoiceStyle")) $("#katiGeminiVoiceStyle").value = profile.style || "warm, friendly, clear Russian female conversational voice";
+      if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Постоянный Gemini-профиль Кати загружен из защищённой базы.";
+    } catch (error) {
+      if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Настройки доступны только владельцу и после обновления backend: " + error.message;
+      try {
+        const me = await apiRequest("/api/admin/me");
+        if (me?.role === "admin") katiVoicePanel.hidden = false;
+      } catch { katiVoicePanel.hidden = true; }
+    }
+  };
+  $("#saveKatiGeminiVoice")?.addEventListener("click", async () => {
+    const button = $("#saveKatiGeminiVoice");
+    if (button) button.disabled = true;
+    if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Сохраняем постоянный голосовой профиль Кати…";
+    try {
+      const saved = await apiRequest("/api/admin/kati-voice", {
+        method: "PUT",
+        body: JSON.stringify({
+          voice_id: $("#katiGeminiVoiceSelect")?.value || "Kore",
+          language_code: $("#katiGeminiVoiceLanguage")?.value || "ru-RU",
+          style: $("#katiGeminiVoiceStyle")?.value.trim() || ""
+        })
+      });
+      if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Сохранено: " + saved.voice_id + " · " + saved.language_code + ". Это облачный профиль по умолчанию для Кати.";
+    } catch (error) {
+      if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Не удалось сохранить: " + error.message;
+    } finally { if (button) button.disabled = false; }
+  });
+  $("#auditionKatiGeminiVoice")?.addEventListener("click", () => {
+    const voice = $("#katiGeminiVoiceSelect")?.value || "Kore";
+    const language = $("#katiGeminiVoiceLanguage")?.value || "ru-RU";
+    const style = $("#katiGeminiVoiceStyle")?.value || "warm, friendly, clear Russian female conversational voice";
+    if ($("#audioSpeechText")) $("#audioSpeechText").value = "Привет! Я Кати, твоя творческая помощница. Давай вместе превратим твою идею в нечто удивительное!";
+    if ($("#audioSpeechVoice")) $("#audioSpeechVoice").value = voice;
+    if ($("#audioSpeechLanguage")) $("#audioSpeechLanguage").value = language;
+    if ($("#audioSpeechStyle")) $("#audioSpeechStyle").value = style;
+    if ($("#audioSpeechCharacter")) $("#audioSpeechCharacter").value = "";
+    updateSpeechCount();
+    resetSpeechQuote();
+    $('.nav-item[data-view="voice"]')[0]?.click();
+    $("#audioSpeechText")?.focus();
+    if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Тестовая фраза подготовлена. Рассчитайте стоимость и подтвердите генерацию, чтобы услышать именно Gemini-голос.";
+  });
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
@@ -1364,7 +1444,7 @@ const movieHistoryStyle = document.createElement("style");
           record.voice_language_code=record.voice_language_code||"ru-RU";
           const voiceWrap=document.createElement("label");voiceWrap.textContent="Голос Gemini";
           const voiceSelect=document.createElement("select");voiceSelect.style.cssText="width:100%;padding:9px;background:#0f0e1d;color:#eee9fa;border-radius:8px;";
-          [["Kore","Kore · мягкий"],["Aoede","Aoede · мелодичный"],["Leda","Leda · спокойный"],["Zephyr","Zephyr · энергичный"],["Puck","Puck · живой"],["Charon","Charon · низкий"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;voiceSelect.append(option);});
+          geminiVoiceCatalog.forEach(([value,description,gender])=>{const option=document.createElement("option");option.value=value;option.textContent=value+" · "+description+" · "+gender;voiceSelect.append(option);});
           voiceSelect.value=record.voice_id;voiceSelect.addEventListener("change",()=>{record.voice_id=voiceSelect.value;});
           voiceWrap.append(voiceSelect);card.append(voiceWrap);
           const languageWrap=document.createElement("label");languageWrap.textContent="Язык голоса";
