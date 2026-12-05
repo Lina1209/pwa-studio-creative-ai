@@ -51,6 +51,7 @@
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
       authContextVersion += 1;
+      window.dispatchEvent(new Event("pwa-auth-context-changed"));
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -261,6 +262,30 @@ const movieHistoryStyle = document.createElement("style");
     try { data = await response.json(); } catch {}
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
+  };
+
+
+  // Private bridge for the opt-in Kati speech-input module. The bearer token
+  // remains in this page context and is sent only to the configured backend.
+  window.PWAStudioSpeechBridge = {
+    async transcribe(blob) {
+      if (!authSession?.user || !authSession?.access_token) throw new Error("Войдите в аккаунт, чтобы проверить голосовой ввод.");
+      if (!(blob instanceof Blob) || !blob.size) throw new Error("Аудиозапись пуста.");
+      const base = getApiBase();
+      if (!base) throw new Error("Не указан адрес backend API.");
+      const contentType = String(blob.type || "").split(";", 1)[0].trim().toLowerCase();
+      const allowed = ["audio/webm","audio/ogg","audio/mp4","audio/mpeg","audio/wav","audio/x-wav","audio/aac","audio/3gpp"];
+      if (!allowed.includes(contentType)) throw new Error("Браузер создал неподдерживаемый формат аудио.");
+      const response = await fetch(base + "/api/speech/transcriptions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + authSession.access_token, "Content-Type": contentType },
+        body: blob,
+      });
+      let data = {};
+      try { data = await response.json(); } catch {}
+      if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
+      return data;
+    },
   };
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
