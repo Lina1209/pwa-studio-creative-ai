@@ -47,12 +47,10 @@ def list_generation_reconciliation(settings: Settings, limit: int = 100) -> list
             category = "unknown_submit"
         elif submission_state == "submitting":
             category = "submitting"
-        elif submission_state == "rejected":
-            category = "known_rejection"
-        elif row.get("status") == "succeeded":
-            category = "provider_accepted"
         elif cost_unknown:
-            category = "unknown_cost"
+            # This is the application's terminal success record, not independent
+            # proof of provider acceptance or a verified provider-side charge.
+            category = "succeeded_cost_unknown"
         else:
             category = "needs_review"
 
