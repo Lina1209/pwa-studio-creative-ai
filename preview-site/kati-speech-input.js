@@ -52,6 +52,8 @@
     let interimText = "";
     let stopWatchdog = null;
     let receivedResult = false;
+    let speechEvents = [];
+    let lastSpeechError = "";
 
     const setStatus = (message) => { preview.textContent = message; };
     const resetControls = () => {
@@ -110,13 +112,23 @@
         interimText = "";
         discard = false;
         receivedResult = false;
+        speechEvents = ["start() вызван"];
+        lastSpeechError = "";
         active = true;
         start.disabled = true;
         start.textContent = "● Идёт распознавание";
         stop.hidden = false;
         cancel.hidden = false;
         setStatus("● Микрофон активен. Говорите; нажмите «Остановить», когда закончите.");
+        session.onstart = () => { if (recognition === session) speechEvents.push("onstart"); };
+        session.onaudiostart = () => { if (recognition === session) speechEvents.push("onaudiostart"); };
+        session.onsoundstart = () => { if (recognition === session) speechEvents.push("onsoundstart"); };
+        session.onspeechstart = () => { if (recognition === session) speechEvents.push("onspeechstart"); };
+        session.onspeechend = () => { if (recognition === session) speechEvents.push("onspeechend"); };
+        session.onaudioend = () => { if (recognition === session) speechEvents.push("onaudioend"); };
+        session.onnomatch = () => { if (recognition === session) speechEvents.push("onnomatch"); };
         session.onresult = (event) => {
+          speechEvents.push("onresult");
           if (recognition !== session || !active || discard) return;
           receivedResult = true;
           interimText = "";
@@ -130,6 +142,8 @@
         };
         session.onerror = (event) => {
           if (recognition !== session) return;
+          lastSpeechError = event.error || "unknown";
+          speechEvents.push("onerror:" + lastSpeechError);
           if (stopWatchdog) { clearTimeout(stopWatchdog); stopWatchdog = null; }
           discard = true;
           finalText = "";
@@ -147,6 +161,7 @@
         };
         session.onend = () => {
           if (recognition !== session) return;
+          speechEvents.push("onend");
           if (stopWatchdog) { clearTimeout(stopWatchdog); stopWatchdog = null; }
           const shouldDiscard = discard;
           const transcript = finalText.trim().slice(0, 5000);
@@ -178,7 +193,7 @@
         resetControls();
         const diagnostic = receivedResult
           ? "Браузер передал результат, но не завершил сессию."
-          : "Браузер не передал ни одного события с распознанным текстом. Вероятно, служба распознавания на устройстве не вернула результат (сеть/служба/разрешение).";
+          : "Браузер не передал распознанный текст. Последовательность событий: " + (speechEvents.join(" → ") || "нет данных") + (lastSpeechError ? ". Ошибка службы: " + lastSpeechError : ". Ошибка службы не сообщена.");
         finalText = "";
         interimText = "";
         setStatus(diagnostic + " Попробуйте ещё раз в Google Chrome с включённым интернетом и разрешением микрофона.");
