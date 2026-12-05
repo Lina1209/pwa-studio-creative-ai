@@ -142,3 +142,58 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 3. Проследить persisted video interaction ID и recovery after process restart.
 4. Добавить контрактные tests на MIME/signature и provider usage parsing.
 5. Проверить idempotency и orphan cleanup в isolated tests.
+
+
+## Корректировка route-to-quota audit — 2026-12-05 (проверка ветки PR #126)
+
+Проверены фактические FastAPI routes в `backend/app/main.py` (blob `424551ff867a1e47fb11577892a04b66f8a56bef`) и modality services в ветке `fix/atomic-generation-quota-reservations-2026-12-04`. Эта проверка уточняет и **заменяет устаревшее утверждение** выше о том, что image/music/speech не подключены к atomic reservation.
+
+### Подтверждено: PR #126 reservation wiring уже подключён
+
+Все четыре modality service вызывают `create_job_with_quota` перед созданием generation job:
+
+- Image: `image_service.py`, лимит 5 за 24 часа.
+- Video: `video_service.py`, лимит 2 за 24 часа.
+- Music: `music_service.py`, лимит 3 за 24 часа.
+- Speech: `speech_service.py`, лимит 3 за 1 час.
+
+Общий helper `generation_quota.py` вызывает RPC `reserve_generation_quota`, создаёт job, пытается прикрепить reservation к job и затем освобождает временный hold в `finally`. SQL-функция считает уже созданные jobs плюс активные незакреплённые reservations. Следовательно, reservation wiring в этих четырёх прямых modality flows **подтверждено исходным кодом PR #126**, хотя миграция всё ещё не применена к Supabase, а runtime execution не проверен.
+
+### Найденные route/lifecycle разрывы
+
+1. `POST /generation/{speech|music|image|video}` вызывает соответствующий modality service; это прямые provider execution routes. Для этих четырёх routes wiring с atomic reservation подтверждено.
+2. `POST /generation/jobs` отдельно вызывает `create_generation_job` напрямую, без `create_job_with_quota`. Generic job API разрешает kinds image/video/speech/music. `POST /generation/jobs/{job_id}/confirm` лишь меняет статус на `queued` и возвращает `execution: not_configured`; provider не вызывается. Это отдельный неисполняемый workflow, но он создаёт строки в `generation_jobs`, которые учитываются SQL quota count. Риск: generic pending/queued jobs могут расходовать пользовательскую квоту и загрязнять лимиты, хотя генерацию не запускают. Нужны отдельные kind/status rules или единая orchestrator boundary.
+3. Во всех modality services остаётся предварительный GET по `settings->>quote_id` перед atomic reservation. Atomic quota не делает проверку уникальности quote атомарной: два параллельных запроса с одним quote_id могут оба пройти GET, затем каждый создать job, если quota позволяет. Нужна DB unique/idempotency constraint или atomic consume-quote RPC.
+4. Video interaction ID сохраняется после ответа provider в двух местах: `generation_jobs.provider_job_id` и `settings.interaction_id`. Status route `GET /generation/video/{job_id}` читает эти поля и опрашивает provider. Это даёт восстановление polling после перезапуска процесса **если provider submission ID успел сохраниться**. Полная durable recovery при падении между успешным provider submit и PATCH записи interaction ID не доказана; такой uncertain-submit window остаётся.
+5. В generic job endpoints `GET /generation/jobs`, `GET /generation/jobs/{job_id}`, confirm и cancel работают через generation_service. Generic confirm не исполняет provider, поэтому не должен трактоваться как завершённая генерация.
+6. Orphan cleanup остаётся best-effort: в просмотренных modality services нет подтверждённого durable sweeper/periodic reconciliation. Нужен отдельный recovery job для Storage objects, media_assets и generation_jobs.
+
+### Новые/уточнённые findings
+
+| ID | Severity | Finding | Blocks | Статус |
+|---|---|---|---|---|
+| GEN-01 | Resolved in PR #126 code; rollout pending | Четыре direct modality service подключены к `create_job_with_quota`; migration не применена, runtime не проверен | 4, 8, 9 | Код подтверждён; не production |
+| GEN-09 | Medium | Generic `/generation/jobs` create route обходит reservation helper; confirm только ставит queued/not_configured, но созданные строки учитываются в quota count | 4, 8 | Подтверждено кодом |
+| GEN-10 | Medium | Повторное использование quote проверяется GET-ом до reservation; один quote может быть принят конкурентными запросами | 4, 8 | Подтверждено кодом |
+| GEN-11 | High | Video provider interaction ID сохраняется только после provider submit; падение/ошибка PATCH в этом окне может оставить неизвестный исход и job без recovery ID | 4, 8 | Риск подтверждён порядком операций; failure-injection test нужен |
+| GEN-07 | Medium | Durable orphan sweeper/reconciliation не найден в проверенных services | 4, 7, 8 | Остаётся открытым |
+| GEN-08 | Medium | Idempotency/retry safety для платных provider submissions не подтверждена | 4, 5, 8 | Остаётся открытым |
+
+### Обновлённый следующий план
+
+- [ ] Не переписывать quota wiring в четырёх modality services: оно уже присутствует в PR #126.
+- [ ] Проверить и изолировать generic jobs API: запретить direct creation для billable modality kinds либо включить единый reservation lifecycle; определить отдельные лимиты для non-billable draft jobs.
+- [ ] Добавить atomic quote consumption/idempotency key, чтобы один quote нельзя было использовать конкурентно.
+- [ ] Добавить failure-injection test на video submit success → persistence failure; сохранять uncertain state и reconciliation marker, не помечать job обычным failed.
+- [ ] Проверить SQL migration и helper на disposable PostgreSQL/Supabase только; production и Mirror не трогать.
+- [ ] Добавить durable orphan sweeper и проверку provider usage/actual cost.
+- [ ] Contract tests на WAV/MP3/MP4/image signatures и provider MIME/usage parsing.
+
+### Evidence / границы
+
+- Ветка проверяемого кода: `fix/atomic-generation-quota-reservations-2026-12-04`.
+- PR #126 head SHA по последней известной проверке: `4ebff2729162c72e56185113fca40a443d718d4d`; blob SHA отдельных файлов зафиксированы в audit notes, но CI не запускался повторно в рамках этого route audit.
+- Route source: `backend/app/main.py`, blob `424551ff867a1e47fb11577892a04b66f8a56bef`.
+- Helper source: `backend/app/services/generation_quota.py`, blob `fa30e60e6c3c44682862c25389cbee8bc08005df`.
+- SQL migration: `supabase/migrations/0018_atomic_generation_quota_reservations.sql`, blob `e261cc9afb18896f41f3adbecca1eb6d098038cd`.
+- Ни одна миграция не применялась; production Render, production Supabase и Mirror не изменялись.
