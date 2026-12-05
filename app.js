@@ -268,7 +268,7 @@ const movieHistoryStyle = document.createElement("style");
   // Private bridge for the opt-in Kati speech-input module. The bearer token
   // remains in this page context and is sent only to the configured backend.
   window.PWAStudioSpeechBridge = {
-    async transcribe(blob) {
+    async transcribe(blob, durationMs) {
       if (!authSession?.user || !authSession?.access_token) throw new Error("Войдите в аккаунт, чтобы проверить голосовой ввод.");
       if (!(blob instanceof Blob) || !blob.size) throw new Error("Аудиозапись пуста.");
       const base = getApiBase();
@@ -278,7 +278,7 @@ const movieHistoryStyle = document.createElement("style");
       if (!allowed.includes(contentType)) throw new Error("Браузер создал неподдерживаемый формат аудио.");
       const response = await fetch(base + "/api/speech/transcriptions", {
         method: "POST",
-        headers: { "Authorization": "Bearer " + authSession.access_token, "Content-Type": contentType },
+        headers: { "Authorization": "Bearer " + authSession.access_token, "Content-Type": contentType, ...(Number.isFinite(durationMs) ? { "X-Audio-Duration-Ms": String(Math.round(durationMs)) } : {}) },
         body: blob,
       });
       let data = {};
