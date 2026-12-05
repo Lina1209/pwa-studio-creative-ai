@@ -64,5 +64,43 @@ class MusicQuoteTests(unittest.TestCase):
         self.assertTrue(any(call.args[2].endswith("release_generation_quote_claim") for call in rest.call_args_list))
 
 
+    @patch("app.services.music_service.generate_lyria_music")
+    @patch("app.services.music_service.create_generation_job", return_value={"id": "music-unknown", "settings": {}})
+    @patch("app.services.music_service._rest")
+    def test_ambiguous_lyria_submit_is_held_and_not_marked_failed(
+        self, rest, create_job, generate_music
+    ):
+        from app.services.music_provider import MusicSubmissionUncertainError
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        prompt = "A cinematic orchestral theme for a fantasy film."
+        quote = estimate_music(settings, prompt, "lyria-3.5")
+        calls = []
+
+        def rest_call(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if path.endswith("claim_generation_quote"):
+                return {"allowed": True, "claim_id": "claim-music"}
+            if path.endswith("reserve_generation_quota"):
+                return {"allowed": True, "reservation_id": "reservation-music"}
+            if path.endswith("attach_generation_quote_claim"):
+                return True
+            if path.endswith("attach_generation_quota_reservation") or path.endswith("release_generation_quota"):
+                return True
+            return True
+
+        rest.side_effect = rest_call
+        generate_music.side_effect = MusicSubmissionUncertainError("timeout")
+        result = generate_and_store_music(
+            settings, "00000000-0000-0000-0000-000000000001",
+            prompt=prompt, model="lyria-3.5", quote_id=quote["quote_id"],
+        )
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        patches = [k["json_body"] for m, p, k in calls if m == "PATCH" and p == "generation_jobs"]
+        self.assertTrue(any(x.get("settings", {}).get("submission_state") == "unknown" for x in patches))
+        self.assertNotIn("failed", [x.get("status") for x in patches])
+
+
 if __name__ == "__main__":
     unittest.main()

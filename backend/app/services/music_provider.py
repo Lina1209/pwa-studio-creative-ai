@@ -18,6 +18,12 @@ class MusicProviderError(RuntimeError):
     pass
 
 
+class MusicSubmissionUncertainError(MusicProviderError):
+    """The provider may have accepted the paid request, but no result was received."""
+
+    pass
+
+
 @dataclass(frozen=True)
 class GeneratedMusic:
     content: bytes
@@ -88,18 +94,30 @@ def generate_lyria_music(settings: Settings, prompt: str, model: str) -> Generat
                     "Content-Type": "application/json",
                     "Accept": "application/json",
                 },
-                json={"model": model, "input": text},
+                json={"model": model, "input": text, "store": False},
             )
             response.raise_for_status()
             payload = response.json()
     except httpx.HTTPStatusError as exc:
+        if exc.response.status_code >= 500:
+            raise MusicSubmissionUncertainError(
+                f"Lyria submission returned HTTP {exc.response.status_code}; acceptance is uncertain."
+            ) from exc
         raise MusicProviderError(f"Lyria request failed with HTTP {exc.response.status_code}.") from exc
     except (httpx.HTTPError, ValueError) as exc:
-        raise MusicProviderError("Lyria music service is temporarily unavailable.") from exc
+        raise MusicSubmissionUncertainError(
+            "Lyria submission outcome is unknown; do not submit it again automatically."
+        ) from exc
 
-    audio, mime_type, lyrics = _extract_music(payload)
+    try:
+        audio, mime_type, lyrics = _extract_music(payload)
+    except MusicProviderError as exc:
+        # A malformed/incomplete response can still follow a successful paid generation.
+        raise MusicSubmissionUncertainError(
+            "Lyria returned an incomplete result; provider acceptance and billing are uncertain."
+        ) from exc
     if mime_type != "audio/mpeg":
-        raise MusicProviderError("Lyria returned an unsupported audio encoding.")
+        raise MusicSubmissionUncertainError("Lyria returned an unsupported audio encoding after generation; do not resubmit automatically.")
     if not (audio.startswith(b"ID3") or (len(audio) >= 2 and audio[0] == 0xFF and (audio[1] & 0xE0) == 0xE0)):
-        raise MusicProviderError("Lyria returned data that is not a valid MP3 stream.")
+        raise MusicSubmissionUncertainError("Lyria returned malformed audio after generation; provider billing may have occurred.")
     return GeneratedMusic(content=audio, mime_type=mime_type, model=model, lyrics=lyrics)
