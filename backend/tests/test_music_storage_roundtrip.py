@@ -137,6 +137,8 @@ class MusicStorageRoundtripTests(unittest.TestCase):
             generate_and_store_music(self.settings, OWNER, prompt=self.prompt, model="lyria-3.5", quote_id=self.quote)
         self.assertFalse(any("/object/studio-media/" in u for c in StorageClient.instances for u,k in c.posts))
         self.assertFalse(any(m=="POST" and p=="media_assets" for m,p,k in calls))
+        self.assertTrue(any(k["json_body"].get("actual_cost_usd") == 0.08
+                            for m,p,k in calls if m == "PATCH"))
 
 
     @patch("app.services.music_service.httpx.Client", StorageClient)
