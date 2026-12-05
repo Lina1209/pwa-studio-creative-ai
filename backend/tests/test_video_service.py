@@ -4,7 +4,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.video_service import estimate_video, create_video_generation
+from app.services.video_service import estimate_video, create_video_generation, _actual_video_cost_usd
 
 
 class VideoServiceTests(unittest.TestCase):
@@ -17,6 +17,22 @@ class VideoServiceTests(unittest.TestCase):
         self.assertEqual(five["estimated_cost_usd"], 0.34752)
         self.assertEqual(ten["estimated_cost_usd"], 0.69504)
         self.assertTrue(five["can_generate"])\n        self.assertEqual(five["model"], "gemini-omni-1.2-flash")\n        self.assertEqual(five["price_per_second_usd"], 0.069504)
+
+    def test_actual_video_cost_uses_omni_1_2_standard_rate(self):
+        # 5,792 output tokens represent one second of 720p video.
+        self.assertEqual(
+            _actual_video_cost_usd({"output_tokens_by_modality": [
+                {"modality": "video", "tokens": 5792},
+            ]}),
+            0.069504,
+        )
+
+    def test_actual_video_cost_stays_unset_without_provider_usage(self):
+        self.assertIsNone(_actual_video_cost_usd(None))
+        self.assertIsNone(_actual_video_cost_usd({"output_tokens_by_modality": []}))
+        self.assertIsNone(_actual_video_cost_usd({"output_tokens_by_modality": [
+            {"modality": "video", "tokens": "unknown"},
+        ]}))
 
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
