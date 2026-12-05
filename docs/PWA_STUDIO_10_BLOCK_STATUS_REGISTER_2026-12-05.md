@@ -1174,18 +1174,20 @@ A draft test file was briefly created on `main` by a file-write call that did no
 ### PR #167 — owner-only reconciliation API foundation
 - URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/167
 - Branch: `feat/owner-generation-reconciliation-2026-12-05`
-- Latest verified head SHA: `3d48724b84a3b58d83cd3df902704669987bc7e8`
+- Latest verified head SHA: `43afd7415563ee27e44426e50413d9090543d06c`
 - Backend unit run #1079 / `47530610198` — PASS.
 - Endpoint: `GET /api/admin/generation-reconciliation`, protected by `require_admin`.
-- Read-only bounded queue (limit max 100); safe allow-list excludes prompts, raw settings, object paths, provider payloads and credentials.
+- Read-only bounded queue (limit max 100); safe allow-list excludes prompts, raw settings, object paths, provider payloads, credentials and raw provider `error_message`.
 - Categories: `unknown_submit`, `submitting`, `succeeded_cost_unknown`, `needs_review`.
 - Crucial semantic rule: local job status `succeeded` is not independent proof of provider acceptance or provider billing. The queue is an operator worklist, not provider reconciliation.
+- Added route tests for owner 200 / non-owner 403 (latest CI pending).
+- Added disposable PostgreSQL + PostgREST JSONB OR-filter fixture and dedicated workflow; execution pending because the new workflow file is not yet present on the PR base branch.
 - No retry, refund, quota release, provider call, database mutation or migration.
 
 ### PR #168 — owner-facing reconciliation UI
 - URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/168
 - Branch: `feat/owner-generation-reconciliation-ui-2026-12-05`
-- Latest verified head SHA after static cache-bust update: `0022cae5ac26162594fd2efa522175d7d4ec6310`
+- Latest verified head SHA after static cache-bust update: `0022cae5ac26162594fd2efa522175d7d4ec6310`; branch was created from the earlier PR #167 head and must be synchronized with latest PR #167 before merge.
 - Stacked on PR #167; frontend branch is 4 commits ahead of PR #167 base and 0 behind at the last compare.
 - Adds a section inside the existing owner account panel, displays safe job metadata and estimate/actual cost, unknown-cost state, timestamps and error code; refresh action is separate.
 - Existing moderation list loading is isolated from reconciliation API failures.
@@ -1205,9 +1207,18 @@ A draft test file was briefly created on `main` by a file-write call that did no
 ### Updated next actions
 1. Validate PR #167 endpoint contract against a disposable PostgREST fixture, especially JSONB `or` filter semantics and owner authorization (no production database).
 2. Review whether raw `error_message` is sufficiently sanitized before exposure; prefer error code or curated safe text.
-3. Run frontend syntax/browser smoke tests for PR #168 in isolated CI or local test harness.
+3. Synchronize PR #168 with latest PR #167, then rerun frontend syntax/browser smoke tests in isolated CI or local test harness.
 4. Once PR #167 is accepted/deployed with explicit approval, verify owner-only 200 and non-owner 403 plus empty/populated queue; do not use production until authorized.
 5. Build evidence attachment and manual resolution workflow with audit trail; never infer provider acceptance from local job status.
 6. Keep both PRs draft/open and do not deploy until full review and explicit user approval.
 
 **Safety:** production Render, production Supabase and separate Mirror were not accessed or changed during this work. No provider calls, migrations, merges or deployments.
+
+
+### PR #167 hardening follow-up — 2026-12-05
+- Latest head SHA: `43afd7415563ee27e44426e50413d9090543d06c`.
+- Owner queue no longer returns raw `error_message`; only curated `error_code` is retained for display.
+- Added FastAPI route tests: non-owner receives 403; owner receives 200 and the queue service is invoked.
+- Added disposable Postgres/PostgREST fixture with the exact JSONB OR expression used by the endpoint, including positive unknown-submit/cost-unknown rows and a negative ordinary failed row.
+- Added dedicated GitHub Actions workflow. It is present in the PR branch, but GitHub does not execute a newly introduced pull_request workflow until that workflow exists on the PR base branch; integration result therefore remains pending.
+- Latest unit CI has not yet been observed for the new route tests; prior run #1079 only validates the earlier head.
