@@ -135,7 +135,7 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
         marker=failed_updates[-1]
         self.assertEqual(marker["error_code"],"speech_cleanup_pending")
         self.assertTrue(marker["settings"]["storage_cleanup"]["object_cleanup_pending"])
-        self.assertIn(f"/{OWNER}/speech/",marker["settings"]["storage_cleanup"]["object_path"])
+        self.assertTrue(marker["settings"]["storage_cleanup"]["object_path"].startswith(f"{OWNER}/speech/"))
 
 
     @patch("app.services.speech_service.httpx.Client",StorageClient)
@@ -146,7 +146,7 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
         calls=[]
         def rest(_settings,method,path,**kwargs):
             calls.append((method,path,kwargs))
-            if method=="POST" and path=="media_assets": return [{"id":"asset"}]
+            if method=="POST" and path=="media_assets": return [{"id":kwargs["json_body"]["id"]}]
             if method=="PATCH" and kwargs.get("json_body",{}).get("status")=="succeeded":
                 raise HTTPException(status_code=502,detail="job update failed")
             if method=="DELETE" and path=="media_assets":
@@ -159,6 +159,7 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
         marker=failed[-1]["settings"]["storage_cleanup"]
         self.assertTrue(marker["metadata_cleanup_pending"])
         self.assertFalse(marker["object_cleanup_pending"])
-        self.assertEqual(marker["media_asset_id"],"asset")
+        asset_id=next(k["json_body"]["id"] for m,p,k in calls if m=="POST" and p=="media_assets")
+        self.assertEqual(marker["media_asset_id"],asset_id)
 
 if __name__ == "__main__": unittest.main()
