@@ -136,7 +136,68 @@ def main():
         asset = conn.execute("select id from public.media_assets where id = %s", (ASSET,)).fetchone()
         assert asset is None, "metadata row should have been deleted exactly once"
 
-    print("PASS: two concurrent reconcilers contend through real PostgREST RPC; exactly one performs cleanup, persists completion, and releases its fenced lease")
+    # Prove the finalizer itself rejects a stale token after a lease is reclaimed.
+    stale_job = str(uuid.uuid4())
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            """insert into public.generation_jobs(id, owner_id, kind, settings, updated_at)
+               values (%s, %s, 'music', %s::jsonb, clock_timestamp())""",
+            (stale_job, OWNER, json.dumps({"storage_cleanup": {"required": True}})),
+        )
+
+    stale_token = rest_call(
+        settings, "POST", "rpc/acquire_generation_worker_lease",
+        json_body={"p_job_id": stale_job, "p_owner_id": OWNER,
+                   "p_worker_id": "stale-worker", "p_ttl_seconds": 15},
+    )
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            """update public.generation_worker_leases
+                  set expires_at = clock_timestamp() - interval '1 second'
+                where job_id = %s and owner_id = %s and lease_token = %s""",
+            (stale_job, OWNER, stale_token),
+        )
+    live_token = rest_call(
+        settings, "POST", "rpc/acquire_generation_worker_lease",
+        json_body={"p_job_id": stale_job, "p_owner_id": OWNER,
+                   "p_worker_id": "replacement-worker", "p_ttl_seconds": 15},
+    )
+    assert live_token and live_token != stale_token, (stale_token, live_token)
+
+    stale_finalize = rest_call(
+        settings, "POST", "rpc/finalize_generation_worker_cleanup",
+        json_body={"p_job_id": stale_job, "p_owner_id": OWNER,
+                   "p_lease_token": stale_token,
+                   "p_cleanup_marker": {"required": False, "completed_at": "stale"}},
+    )
+    assert stale_finalize is False, f"stale token unexpectedly finalized job: {stale_finalize}"
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        unchanged = conn.execute(
+            "select settings->'storage_cleanup'->>'required' from public.generation_jobs where id = %s",
+            (stale_job,),
+        ).fetchone()
+    assert unchanged == ("true",), unchanged
+
+    live_finalize = rest_call(
+        settings, "POST", "rpc/finalize_generation_worker_cleanup",
+        json_body={"p_job_id": stale_job, "p_owner_id": OWNER,
+                   "p_lease_token": live_token,
+                   "p_cleanup_marker": {"required": False, "completed_at": "current"}},
+    )
+    assert live_finalize is True, f"current token failed to finalize: {live_finalize}"
+    rest_call(
+        settings, "POST", "rpc/release_generation_worker_lease",
+        json_body={"p_job_id": stale_job, "p_owner_id": OWNER,
+                   "p_lease_token": live_token},
+    )
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        finalized = conn.execute(
+            "select settings->'storage_cleanup'->>'required' from public.generation_jobs where id = %s",
+            (stale_job,),
+        ).fetchone()
+    assert finalized == ("false",), finalized
+
+    print("PASS: two workers contend safely; the real PostgREST finalizer rejects a stale token after lease reclamation")
 
 
 if __name__ == "__main__":
