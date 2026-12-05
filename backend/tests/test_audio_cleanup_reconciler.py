@@ -43,6 +43,7 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         StorageClient.response = DeleteResponse()
         self.settings = Settings(supabase_url="https://example.supabase.co",
                                  supabase_service_role_key="test-role")
+        self.lease_token = "00000000-0000-0000-0000-000000000099"
         self.job = {
             "id": JOB, "owner_id": OWNER, "kind": "music",
             "settings": {"provider": "lyria", "storage_cleanup": {
@@ -61,13 +62,17 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             calls.append((method, path, kwargs))
             if method == "GET":
                 return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return self.lease_token
+            if method == "POST" and path == "rpc/release_generation_worker_lease":
+                return True
             return None
 
         stats = reconcile_audio_cleanup_markers(
             self.settings, rest_call=rest, storage_client_factory=StorageClient,
             headers_factory=lambda _settings: {"Authorization": "Bearer test"},
         )
-        self.assertEqual(stats, {"scanned": 1, "completed": 1, "pending": 0, "skipped": 0})
+        self.assertEqual(stats, {"scanned": 1, "completed": 1, "pending": 0, "skipped": 0, "lease_conflict": 0, "lease_release_failed": 0})
         delete_call = next(c for c in calls if c[0] == "DELETE")
         self.assertEqual(delete_call[1], "media_assets")
         self.assertEqual(delete_call[2]["params"]["id"], f"eq.{ASSET}")
@@ -87,6 +92,10 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             calls.append((method, path, kwargs))
             if method == "GET":
                 return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return self.lease_token
+            if method == "POST" and path == "rpc/release_generation_worker_lease":
+                return True
             return None
 
         stats = reconcile_audio_cleanup_markers(
@@ -109,6 +118,10 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             calls.append((method, path, kwargs))
             if method == "GET":
                 return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return self.lease_token
+            if method == "POST" and path == "rpc/release_generation_worker_lease":
+                return True
             return None
 
         stats = reconcile_audio_cleanup_markers(
@@ -127,6 +140,10 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             calls.append((method, path, kwargs))
             if method == "GET":
                 return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return self.lease_token
+            if method == "POST" and path == "rpc/release_generation_worker_lease":
+                return True
             if method == "PATCH":
                 raise RuntimeError("database unavailable")
             return None
@@ -141,6 +158,52 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         # update failed. The source row remains eligible for a later retry.
         self.assertEqual(len([call for call in calls if call[0] == "PATCH"]), 1)
         self.assertEqual(len(StorageClient.instances[0].deletes), 1)
+
+    def test_live_lease_conflict_skips_all_cleanup_side_effects(self):
+        calls = []
+
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET":
+                return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return None
+            return True
+
+        stats = reconcile_audio_cleanup_markers(
+            self.settings, rest_call=rest, storage_client_factory=StorageClient,
+            headers_factory=lambda _settings: {},
+        )
+        self.assertEqual(stats["lease_conflict"], 1)
+        self.assertEqual(stats["completed"], 0)
+        self.assertEqual(StorageClient.instances, [])
+        self.assertFalse(any(method in {"DELETE", "PATCH"} for method, _, _ in calls))
+        self.assertFalse(any(path == "rpc/release_generation_worker_lease" for _, path, _ in calls))
+
+    def test_acquires_and_releases_lease_around_durable_marker_patch(self):
+        calls = []
+
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET":
+                return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return self.lease_token
+            if method == "POST" and path == "rpc/release_generation_worker_lease":
+                return True
+            return None
+
+        reconcile_audio_cleanup_markers(
+            self.settings, rest_call=rest, storage_client_factory=StorageClient,
+            headers_factory=lambda _settings: {},
+        )
+        acquire_index = next(i for i, call in enumerate(calls) if call[1] == "rpc/acquire_generation_worker_lease")
+        patch_index = next(i for i, call in enumerate(calls) if call[0] == "PATCH")
+        release_index = next(i for i, call in enumerate(calls) if call[1] == "rpc/release_generation_worker_lease")
+        self.assertLess(acquire_index, patch_index)
+        self.assertLess(patch_index, release_index)
+        release_body = calls[release_index][2]["json_body"]
+        self.assertEqual(release_body["p_lease_token"], self.lease_token)
 
     def test_bounds_batch_size(self):
         with self.assertRaises(ValueError):

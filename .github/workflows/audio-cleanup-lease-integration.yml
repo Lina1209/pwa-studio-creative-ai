@@ -1,0 +1,101 @@
+name: Audio cleanup reconciler lease integration
+on:
+  pull_request:
+    paths:
+      - "backend/app/services/audio_cleanup_reconciler.py"
+      - "backend/tests/test_audio_cleanup_reconciler.py"
+      - "backend/tests/test_audio_cleanup_lease_postgrest.py"
+      - "supabase/migrations/0020_generation_worker_leases.sql"
+      - ".github/workflows/audio-cleanup-lease-integration.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "backend/app/services/audio_cleanup_reconciler.py"
+      - "backend/tests/test_audio_cleanup_reconciler.py"
+      - "backend/tests/test_audio_cleanup_lease_postgrest.py"
+      - "supabase/migrations/0020_generation_worker_leases.sql"
+      - ".github/workflows/audio-cleanup-lease-integration.yml"
+permissions:
+  contents: read
+jobs:
+  audio-cleanup-lease-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: audio_cleanup_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d audio_cleanup_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/audio_cleanup_test
+      POSTGREST_URL: http://127.0.0.1:3000
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend and PostgreSQL test dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install "psycopg[binary]"
+      - name: Create isolated database schema and roles
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+            if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+            if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+          end
+          $$;
+          create table public.generation_jobs (
+            id uuid primary key,
+            owner_id uuid not null,
+            kind text not null,
+            settings jsonb not null default '{}'::jsonb,
+            updated_at timestamptz not null default clock_timestamp()
+          );
+          create table public.media_assets (
+            id uuid primary key,
+            owner_id uuid not null
+          );
+          grant usage on schema public to service_role;
+          grant select, update on public.generation_jobs to service_role;
+          grant select, delete on public.media_assets to service_role;
+          SQL
+      - name: Apply fenced lease migration to disposable PostgreSQL only
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../supabase/migrations/0020_generation_worker_leases.sql
+      - name: Start pinned PostgREST against disposable PostgreSQL
+        run: |
+          docker run -d --name audio-cleanup-postgrest --network host \
+            -e PGRST_DB_URI="postgres://postgres:postgres@127.0.0.1:5432/audio_cleanup_test" \
+            -e PGRST_DB_SCHEMAS=public \
+            -e PGRST_DB_ANON_ROLE=service_role \
+            -e PGRST_JWT_SECRET="disposable-ci-only-secret-with-at-least-32-bytes" \
+            postgrest/postgrest:v12.2.3
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "$POSTGREST_URL/" >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs audio-cleanup-postgrest
+          exit 1
+      - name: Run audio cleanup reconciler unit tests
+        run: python -m unittest discover -s tests -p 'test_audio_cleanup_reconciler.py' -v
+      - name: Run two-worker real PostgREST lease integration
+        run: python tests/test_audio_cleanup_lease_postgrest.py
+      - name: Stop disposable PostgREST
+        if: always()
+        run: docker rm -f audio-cleanup-postgrest || true
