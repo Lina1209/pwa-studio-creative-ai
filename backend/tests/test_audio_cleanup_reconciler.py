@@ -91,8 +91,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         delete_call = next(c for c in calls if c[0] == "DELETE")
         self.assertEqual(delete_call[1], "media_assets")
         self.assertEqual(delete_call[2]["params"]["id"], f"eq.{ASSET}")
-        patch = next(c for c in calls if c[0] == "PATCH")[2]["json_body"]
-        marker = patch["settings"]["storage_cleanup"]
+        finalize_body = next(c for c in calls if c[1] == "rpc/finalize_generation_worker_cleanup")[2]["json_body"]
+        marker = finalize_body["p_cleanup_marker"]
         self.assertFalse(marker["required"])
         self.assertFalse(marker["metadata_cleanup_pending"])
         self.assertFalse(marker["object_cleanup_pending"])
@@ -161,8 +161,6 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return [self.job]
             if method == "POST" and path == "rpc/acquire_generation_worker_lease":
                 return self.lease_token
-            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
-                return True
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
             if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
