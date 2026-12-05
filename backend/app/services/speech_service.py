@@ -189,7 +189,7 @@ def generate_and_store_speech(
     uploaded = False
     metadata_attempted = False
     actual_cost = None
-    try
+    try:
         now = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
