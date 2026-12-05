@@ -1020,3 +1020,14 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Gemini 3.1 Flash Image Standard: input $0.50/M, text/thought output $3/M, image output $60/M; 1K = 1,120 image tokens, 2K = 1,680.
 - Sources: https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/interactions-api ; https://aistudio.google.com/docs/pricing
 
+
+
+### PR #162 — CI failure analysis and correction
+
+- First run `47517016848` failed in the new TTS regression test.
+- Root cause found: the Interactions schema marks `total_tool_use_tokens` optional, but the TTS helper still required it. The mocked documented payload omitted the field, so actual cost remained null and the test incorrectly treated the terminal success PATCH as the early telemetry write.
+- Fixed the TTS parser to treat an omitted optional tool-use field as zero while still rejecting malformed/negative values.
+- Corrected head: `8fdb1b4f06ff3a7080cc8cf8e175181366ac5603`.
+- New backend CI run `47517095830` queued at update time; do not claim PASS until completed.
+- This also closes a real accounting gap: documented Interactions responses without a tool-use count can now produce evidence-based TTS actual cost.
+
