@@ -30,9 +30,17 @@ class ImageProviderTests(unittest.TestCase):
     @patch("app.services.image_provider.httpx.Client")
     def test_uses_supported_generate_content_endpoint(self, client_class):
         response = client_class.return_value.__enter__.return_value.post.return_value
-        response.json.return_value = {"candidates": [{"content": {"parts": [
-            {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
-        ]}}]}
+        response.json.return_value = {
+            "usageMetadata": {
+                "promptTokenCount": 20,
+                "candidatesTokenCount": 1120,
+                "thoughtsTokenCount": 0,
+                "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1120}],
+            },
+            "candidates": [{"content": {"parts": [
+                {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
+            ]}}],
+        }
         settings = Settings(gemini_api_key="test-only")
         image = generate_gemini_image(settings, "A warm portrait of a fictional red-haired studio mascot.",
                                       aspect_ratio="1:1", image_size="1K")
