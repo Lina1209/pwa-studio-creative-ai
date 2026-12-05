@@ -130,6 +130,7 @@ class GenerationJobResponse(BaseModel):
 
 class SpeechEstimateRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
+    character_id: str | None = Field(default=None, min_length=36, max_length=36)
     voice: str = Field(default="Kore", min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     style: str = Field(default="friendly, warm, clear Russian female narration", max_length=300)
     language_code: str = Field(default="ru-RU", pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
