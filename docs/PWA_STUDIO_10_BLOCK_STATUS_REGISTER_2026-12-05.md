@@ -1156,3 +1156,18 @@ A draft test file was briefly created on `main` by a file-write call that did no
 1. Verify PR #164 CI and review provider error semantics against official Gemini API behavior.
 2. Design provider-specific uncertain-submit state for image/music/speech; do not assume HTTP 4xx/5xx semantics are identical across endpoints without evidence.
 3. Design an operator reconciliation queue and a customer-facing safe status. Customer credit wallet/ledger remains design-only and must be implemented separately with atomic job-linked idempotency constraints before monetization.
+
+
+## PR #164 — ambiguous paid video submission hold
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/164
+- Branch: `fix/video-ambiguous-submit-reconciliation-2026-12-05`
+- Base: `fix/provider-cost-persistence-failures-2026-12-05` (PR #162 provider-cost head `75aa0abce99f4269fd8cd3fb23443e19ac4e2f21`)
+- Head SHA: `18f0c60e2cde0237e6ec37ca1c91525a384c8f19`
+- State: open, draft, unmerged; latest PR snapshot says mergeable=true.
+- CI: Backend unit tests run #1069 — PASS. No PostgreSQL integration run was returned for this PR.
+- Changes: new `VideoSubmissionUncertainError`; provider timeout/transport error, 5xx, malformed response and missing interaction ID are treated as uncertain; 4xx remains definitive rejection. The job stays `processing`, persists `submission_state=unknown` and `reconciliation_required=true`; polling preserves the hold and warns against retry.
+- Tests: mocked timeout, 5xx, 4xx, service hold-state persistence, and polling.
+- Limitation: this is a safe hold, not automatic reconciliation. Without a provider interaction ID or documented idempotency/lookup key, an operator must reconcile against provider-side evidence before retrying or refunding. Do not infer that all 4xx responses are safe to retry; review provider semantics before any retry policy.
+- Safety: no live provider calls, charges, production Supabase/Render/Mirror changes, migrations, merge, or deployment.
+- Next: extend the same uncertain-submit contract to image/music/speech only after each provider's official idempotency and request-lookup semantics are verified; keep all modalities non-retryable on ambiguous outcomes until then.
