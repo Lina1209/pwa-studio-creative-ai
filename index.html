@@ -171,7 +171,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <form class="panel generation-form" id="imageGenerationForm">
       <div class="generation-kicker">✦ GEMINI 3.1 FLASH IMAGE · NANO BANANA 2</div>
       <h2>Генератор изображений и аватаров</h2>
-      <p class="helper-text">Создавайте персонажей, портреты, обложки и кадры для фильмов. Ключ Gemini хранится только на сервере. Для постоянного совпадения внешности персонажа понадобится следующий этап — загрузка и закрепление эталонного изображения.</p>
+      <p class="helper-text">Создавайте персонажей, портреты, обложки и кадры для фильмов. Ключ Gemini хранится только на сервере. Для постоянства внешности выберите персонажа из общей библиотеки: его описание и сохранённый эталонный портрет автоматически передаются генератору.</p>
       <label for="imagePrompt">Опишите изображение или персонажа</label>
       <textarea id="imagePrompt" rows="7" maxlength="3000" required placeholder="Опишите внешность, одежду, позу, настроение, фон и художественный стиль."></textarea>
       <button class="secondary-button" id="useKatiAvatarPrompt" type="button">✦ Вставить фирменное описание Кати</button>
@@ -207,7 +207,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <form class="panel generation-form" id="videoGenerationForm">
       <div class="generation-kicker">✦ GEMINI OMNI FLASH · VIDEO LAB</div>
       <h2>Видеогенератор</h2>
-      <p class="helper-text">Создавайте короткие кинематографичные ролики из текстового описания. Генерация выполняется в фоне, статус обновляется автоматически. Для точного повторения внешности Кати позже подключим эталонный портрет как референс.</p>
+      <p class="helper-text">Создавайте короткие кинематографичные ролики из текстового описания. Генерация выполняется в фоне, статус обновляется автоматически. Для постоянства внешности выберите персонажа из общей библиотеки или прикрепите отдельный эталонный кадр.</p>
       <label for="videoPrompt">Опишите сцену и движение камеры</label>
       <textarea id="videoPrompt" rows="6" maxlength="3000" required placeholder="Например: камера плавно приближается к старому маяку на рассвете, ветер колышет траву, море мерцает в золотом свете..."></textarea>
       <button class="secondary-button" id="useKatiVideoPrompt" type="button">✦ Сценка: Кати приветствует студию</button>
