@@ -4,6 +4,7 @@ on:
     paths:
       - "supabase/migrations/**"
       - "backend/tests/integration_generation_jobs_schema.py"
+      - "backend/tests/integration_reusable_character_library.py"
       - ".github/workflows/full-historical-migration-replay.yml"
   push:
     branches:
@@ -112,9 +113,12 @@ jobs:
             0023_fenced_audio_cleanup_finalize.sql \
             0024_audio_cleanup_operator_retry.sql \
             0025_owner_consistent_generation_references.sql \
-            0026_project_scenes_and_characters.sql; do
+            0026_project_scenes_and_characters.sql \\
+            0027_reusable_character_library.sql; do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "supabase/migrations/$migration"
           done
       - name: Verify generation schema, ownership and RLS
         run: python backend/tests/integration_generation_jobs_schema.py
+      - name: Verify reusable character library ownership and reuse
+        run: python backend/tests/integration_reusable_character_library.py
