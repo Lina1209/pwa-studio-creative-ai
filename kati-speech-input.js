@@ -7,6 +7,9 @@
     if (!form || !input || document.getElementById("katiSpeechControls")) return;
 
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const style = document.createElement("style");
+    style.textContent = ".kati-speech-controls{display:grid;gap:9px;margin:10px 0;padding:12px;border:1px solid rgba(170,140,255,.22);border-radius:12px;background:rgba(120,90,170,.07)}.kati-speech-disclosure,.kati-speech-preview{margin:0;color:var(--muted);font-size:12px;line-height:1.5}.kati-speech-actions{display:flex;gap:8px;flex-wrap:wrap}.kati-speech-actions button[hidden]{display:none}";
+    document.head.appendChild(style);
     const controls = document.createElement("section");
     controls.id = "katiSpeechControls";
     controls.className = "kati-speech-controls";
