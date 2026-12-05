@@ -744,3 +744,11 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - No live provider calls or charges. No Render, production Supabase, Mirror or production data changes.
 - CI for latest PR #156 head is pending/not yet confirmed at register time.
 
+
+
+### PR #156 CI diagnosis and fix
+
+- First backend unit run `47514746436` / run #1037 — **FAIL** due a test-file syntax error: three assertions were written with literal escaped newline characters on one line. The other 83 discovered tests passed before the loader reported the malformed module.
+- Corrected `backend/tests/test_video_service.py` in commit `5c20606da9f3c9417b1036b7330dccd830b7445a`; verified the affected source lines are now separate Python statements.
+- PR #156 latest HEAD: `5c20606da9f3c9417b1036b7330dccd830b7445a`.
+- CI for this corrected HEAD is pending/not yet confirmed. Do not mark PR #156 green until the rerun completes.
