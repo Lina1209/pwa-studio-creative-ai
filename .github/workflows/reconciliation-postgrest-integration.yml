@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install integration test dependencies
-        run: python -m pip install httpx "psycopg[binary]>=3.2,<4"
+        run: python -m pip install httpx "psycopg[binary]>=3.2,<4" PyJWT
       - name: Wait for PostgREST
         run: |
           python - <<'PY'
