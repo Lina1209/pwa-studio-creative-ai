@@ -255,6 +255,7 @@ def admin_get_kati_voice(user: StudioUser = Depends(require_admin)):
 
 @app.put(f"{settings.api_prefix}/admin/kati-voice")
 def admin_save_kati_voice(payload: KatiVoiceSettingsRequest, user: StudioUser = Depends(require_admin)):
+    check_content(payload.style)
     return save_kati_voice_settings(
         settings, user.user_id, payload.voice_id, payload.language_code, payload.style,
     )
