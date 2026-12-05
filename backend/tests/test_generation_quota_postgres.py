@@ -116,6 +116,31 @@ def main():
     replay = claim_quote(OWNER_A, "speech", quote_id)
     assert replay["allowed"] is False, "attached quote must remain consumed"
 
+    # An expired pending claim must rotate its token; a delayed original request
+    # must not be able to attach the newly reclaimed claim to its own job.
+    stale_quote_id = "b" * 64
+    stale_claim = claim_quote(OWNER_B, "speech", stale_quote_id)
+    assert stale_claim["allowed"], "initial pending claim should be allowed"
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            "update public.generation_quote_claims set expires_at = now() - interval '1 second' where id = %s",
+            (stale_claim["claim_id"],),
+        )
+    reclaimed = claim_quote(OWNER_B, "speech", stale_quote_id)
+    assert reclaimed["allowed"], "expired pending claim should be reclaimable"
+    assert reclaimed["claim_id"] != stale_claim["claim_id"], "reclaim must rotate the claim token"
+    stale_job_id = str(uuid.uuid4())
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            "insert into public.generation_jobs(id, owner_id, kind) values (%s, %s, 'speech')",
+            (stale_job_id, OWNER_B),
+        )
+        stale_attach = conn.execute(
+            "select public.attach_generation_quote_claim(%s, %s)",
+            (stale_claim["claim_id"], stale_job_id),
+        ).fetchone()[0]
+        assert stale_attach is None, "expired/stale claim token must not attach"
+
     print("PASS: quota concurrency, quote claim concurrency, quote replay protection, owner isolation, release and job attachment")
 
 
