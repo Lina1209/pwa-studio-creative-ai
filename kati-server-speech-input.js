@@ -44,6 +44,7 @@
   let recordingStartedAt = 0;
   let timer = null;
   let audioBlob = null;
+  let audioDurationMs = null;
   let audioUrl = null;
   let busy = false;
 
@@ -54,6 +55,7 @@
   };
   const clearBlob = () => {
     audioBlob = null;
+    audioDurationMs = null;
     chunks = [];
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = null;
@@ -120,6 +122,7 @@
           setStatus("Запись превысила 30 секунд и удалена.");
         } else {
           audioBlob = blob;
+          audioDurationMs = duration;
           audioUrl = URL.createObjectURL(blob);
           player.src = audioUrl;
           player.hidden = false;
@@ -171,7 +174,7 @@
     startButton.disabled = true;
     setStatus("Отправляем тестовую запись после вашего согласия…");
     try {
-      const result = await window.PWAStudioSpeechBridge.transcribe(audioBlob);
+      const result = await window.PWAStudioSpeechBridge.transcribe(audioBlob, audioDurationMs);
       if (result?.mode === "mock") {
         setStatus("✓ Тестовый backend получил аудио (" + result.bytes_received + " байт). Настоящая расшифровка не выполнялась; текст чата не изменён.");
       } else if (typeof result?.transcript === "string" && result.transcript.trim()) {
