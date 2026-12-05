@@ -2471,7 +2471,8 @@ const movieHistoryStyle = document.createElement("style");
     text: speechTextInput?.value.trim() || "",
     voice: $("#audioSpeechVoice")?.value || "Kore",
     language_code: $("#audioSpeechLanguage")?.value || "ru-RU",
-    style: $("#audioSpeechStyle")?.value || "friendly, warm, clear Russian female narration"
+    style: $("#audioSpeechStyle")?.value || "friendly, warm, clear Russian female narration",
+    character_id: $("#audioSpeechCharacter")?.value || null
   });
   const resetSpeechQuote = () => {
     activeSpeechQuote = null;
@@ -2676,6 +2677,9 @@ const movieHistoryStyle = document.createElement("style");
       console.warn("Character library selector:",error.message);
     }
   };
+  const speechCharacterSelect=$("#audioSpeechCharacter");
+  loadReusableCharacterOptions(speechCharacterSelect);
+  speechCharacterSelect?.addEventListener("change",resetSpeechQuote);
   const loadGenerationJobs = async () => {
     loadGenerationCapabilities();
     loadReusableCharacterOptions($("#imageCharacterSelect"));
