@@ -45,6 +45,9 @@ jobs:
       - name: Create isolated Supabase-like fixture
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create role service_role;
           create schema auth;
           create table auth.users (id uuid primary key);
           insert into auth.users(id) values
@@ -60,4 +63,4 @@ jobs:
       - name: Apply migration to disposable PostgreSQL only
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0018_atomic_generation_quota_reservations.sql
       - name: Test concurrency and quota lifecycle
-        run: python -m unittest backend.tests.test_generation_quota_postgres -v
+        run: python backend/tests/test_generation_quota_postgres.py
