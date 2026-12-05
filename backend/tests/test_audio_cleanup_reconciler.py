@@ -72,7 +72,17 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         self.assertEqual(delete_call[1], "media_assets")
         self.assertEqual(delete_call[2]["params"]["id"], f"eq.{ASSET}")
         self.assertEqual(delete_call[2]["params"]["owner_id"], f"eq.{OWNER}")
-        patch = next(c for c in calls if c[0] == "PATCH")[2]["json_body"]
+        get_call = next(c for c in calls if c[0] == "GET")
+        self.assertEqual(get_call[1], "generation_jobs")
+        self.assertEqual(get_call[2]["params"]["settings->storage_cleanup->>required"], "eq.true")
+        self.assertEqual(get_call[2]["params"]["limit"], "25")
+        self.assertEqual(get_call[2]["params"]["order"], "updated_at.asc")
+        patch_call = next(c for c in calls if c[0] == "PATCH")
+        self.assertEqual(patch_call[1], "generation_jobs")
+        self.assertEqual(patch_call[2]["params"]["id"], f"eq.{JOB}")
+        self.assertEqual(patch_call[2]["params"]["owner_id"], f"eq.{OWNER}")
+        patch = patch_call[2]["json_body"]
+        self.assertEqual(patch["settings"]["provider"], "lyria")
         marker = patch["settings"]["storage_cleanup"]
         self.assertFalse(marker["required"])
         self.assertFalse(marker["metadata_cleanup_pending"])
