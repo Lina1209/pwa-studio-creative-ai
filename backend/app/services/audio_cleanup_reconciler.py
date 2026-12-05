@@ -68,6 +68,22 @@ def reconcile_audio_cleanup_markers(
 
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     now_iso = current.isoformat()
+    # Sample the oldest unresolved markers separately from the due-work
+    # batch, so monitoring still sees jobs currently waiting in backoff.
+    metric_jobs = rest_call(
+        settings,
+        "GET",
+        "generation_jobs",
+        params={
+            "select": "settings,created_at",
+            "settings->storage_cleanup->>required": "eq.true",
+            "limit": "100",
+            "order": "created_at.asc",
+        },
+    )
+    if not isinstance(metric_jobs, list):
+        raise ValueError("generation_jobs cleanup metrics query returned an invalid payload")
+
     # The OR keeps legacy markers (without next_retry_at) eligible, while
     # PostgREST filters defer jobs whose backoff window has not elapsed.
     due_filter = (
@@ -105,6 +121,30 @@ def reconcile_audio_cleanup_markers(
         "alert_codes": [],
     }
     alert_codes: set[str] = set()
+    stats["pending_sampled"] = 0
+    stats["exhausted_sampled"] = 0
+    for metric_job in metric_jobs:
+        metric_settings = metric_job.get("settings") if isinstance(metric_job, dict) else None
+        metric_marker = metric_settings.get("storage_cleanup") if isinstance(metric_settings, dict) else None
+        if not isinstance(metric_marker, dict) or metric_marker.get("required") is not True:
+            continue
+        stats["pending_sampled"] += 1
+        if metric_marker.get("exhausted") is True:
+            stats["exhausted_sampled"] += 1
+        first_failed = (
+            metric_marker.get("first_failed_at")
+            or metric_job.get("created_at")
+        )
+        first_dt = _parse_datetime(first_failed)
+        if first_dt:
+            age = max(0, int((current - first_dt).total_seconds()))
+            stats["oldest_pending_age_seconds"] = max(
+                stats["oldest_pending_age_seconds"], age
+            )
+    if stats["oldest_pending_age_seconds"] >= STALE_PENDING_ALERT_SECONDS:
+        alert_codes.add("AUDIO_CLEANUP_PENDING_OVER_1H")
+    if stats["exhausted_sampled"]:
+        alert_codes.add("AUDIO_CLEANUP_RETRIES_EXHAUSTED")
 
     for job in jobs:
         if not isinstance(job, dict):
@@ -244,14 +284,6 @@ def reconcile_audio_cleanup_markers(
             )
 
             if updated_marker["required"]:
-                first_dt = _parse_datetime(first_failed_at)
-                if first_dt:
-                    age = max(0, int((current - first_dt).total_seconds()))
-                    stats["oldest_pending_age_seconds"] = max(
-                        stats["oldest_pending_age_seconds"], age
-                    )
-                if stats["oldest_pending_age_seconds"] >= STALE_PENDING_ALERT_SECONDS:
-                    alert_codes.add("AUDIO_CLEANUP_PENDING_OVER_1H")
             else:
                 stats["completed"] += 1
         finally:
