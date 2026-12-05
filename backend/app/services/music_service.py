@@ -93,14 +93,15 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
                          "confirmed_at": now, "estimated_cost_usd": quote["estimated_cost_usd"],
                          "updated_at": now})
         music = generate_lyria_music(settings, prompt, model)
+        # The provider returned a successful generation response, so record the
+        # fixed request charge even if local media validation/storage later fails.
+        actual_cost = MODEL_PRICES_USD[model]
         if (music.mime_type != "audio/mpeg" or not music.content
                 or len(music.content) > MAX_AUDIO_BYTES
                 or not (music.content.startswith(b"ID3") or
                         (len(music.content) >= 2 and music.content[0] == 0xFF and (music.content[1] & 0xE0) == 0xE0))):
             raise HTTPException(status_code=502, detail="Провайдер вернул некорректный MP3-файл.")
-        # Lyria is billed per successful generation request at the published
-        # fixed price; record this provider-confirmed success before Storage I/O.
-        actual_cost = MODEL_PRICES_USD[model]
+        # Persist provider-confirmed success before Storage I/O.
         billed_at = datetime.now(timezone.utc).isoformat()
         try:
             _rest(settings, "PATCH", "generation_jobs",
