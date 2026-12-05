@@ -305,7 +305,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <div class="audio-form-row">
           <label for="audioSpeechVoice">Голос<select id="audioSpeechVoice"><option value="Kore">Kore · мягкий, выразительный</option><option value="Aoede">Aoede · лёгкий, мелодичный</option><option value="Leda">Leda · спокойный</option><option value="Zephyr">Zephyr · энергичный</option><option value="Puck">Puck · живой</option><option value="Charon">Charon · низкий</option></select></label>
           <label for="audioSpeechLanguage">Язык<select id="audioSpeechLanguage"><option value="ru-RU">Русский</option><option value="en-US">English</option></select></label>
-          <label for="audioSpeechStyle">Подача<select id="audioSpeechStyle"><option value="friendly, warm, clear Russian female narration">Дружелюбная</option><option value="calm, gentle, reassuring narration">Спокойная</option><option value="expressive, lively, bright narration">Эмоциональная</option><option value="dramatic, cinematic narration with deliberate pauses">Драматичная</option></select></label>
+          <label for="audioSpeechStyle">Манера речи<input id="audioSpeechStyle" type="text" maxlength="300" value="warm, friendly, clear Russian female conversational voice"></label>
         </div>
         <button class="secondary-button" id="estimateSpeechCost" type="button">Рассчитать примерную стоимость</button>
         <div id="speechQuote" class="audio-live-status" role="status" aria-live="polite">Сначала получите оценку. Она рассчитывается по текущему тарифу Gemini Standard и может отличаться от фактического счёта.</div>
@@ -569,6 +569,20 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <button class="secondary-button" id="refreshGenerationCapabilities" type="button">Обновить статусы</button>
             <p class="helper-text" id="generationCapabilitiesMessage" aria-live="polite">Войдите в аккаунт и проверьте соединение с Backend API.</p>
             <ul id="generationCapabilitiesList" class="generation-capabilities-list"></ul>
+          </div>
+          <div class="backend-setup" id="katiVoiceSettingsPanel" hidden>
+            <div><b>Постоянный облачный голос Кати</b><span>Профиль сохраняется в защищённой базе и доступен только владельцу студии. Это настройка Gemini TTS; локальное прослушивание в разделе «Кати» работает отдельно через голоса устройства.</span></div>
+            <label for="katiGeminiVoiceSelect">Голос Gemini — 30 встроенных вариантов</label>
+            <select id="katiGeminiVoiceSelect"></select>
+            <label for="katiGeminiVoiceLanguage">Язык</label>
+            <select id="katiGeminiVoiceLanguage"><option value="ru-RU">Русский</option><option value="en-US">English</option></select>
+            <label for="katiGeminiVoiceStyle">Манера речи</label>
+            <input id="katiGeminiVoiceStyle" type="text" maxlength="300" value="warm, friendly, clear Russian female conversational voice">
+            <div class="backend-actions">
+              <button class="primary-button" id="saveKatiGeminiVoice" type="button">Сохранить облачный голос Кати</button>
+              <button class="secondary-button" id="auditionKatiGeminiVoice" type="button">Подготовить тест Gemini</button>
+            </div>
+            <p class="helper-text" id="katiGeminiVoiceStatus" role="status" aria-live="polite">Загружаем настройки владельца…</p>
           </div>
           <div><b>Хранение проектов</b><span>Фильмы авторизованных пользователей синхронизируются с Supabase; гостевые черновики сохраняются локально в браузере.</span></div>
         </div>
