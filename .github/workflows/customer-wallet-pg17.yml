@@ -178,11 +178,11 @@ jobs:
         run: python backend/tests/test_generation_worker_lease_postgres.py
       - name: Start disposable PostgREST server
         run: |
-          docker run -d --name audio-postgrest --network host \\
-            -e PGRST_DB_URI="postgres://postgres:postgres@127.0.0.1:5432/audio_lease_test" \\
-            -e PGRST_DB_SCHEMAS=public \\
-            -e PGRST_DB_ANON_ROLE=service_role \\
-            -e PGRST_JWT_SECRET="disposable-ci-only-secret-with-at-least-32-bytes" \\
+          docker run -d --name audio-postgrest --network host \
+            -e PGRST_DB_URI="postgres://postgres:postgres@127.0.0.1:5432/audio_lease_test" \
+            -e PGRST_DB_SCHEMAS=public \
+            -e PGRST_DB_ANON_ROLE=service_role \
+            -e PGRST_JWT_SECRET="disposable-ci-only-secret-with-at-least-32-bytes" \
             postgrest/postgrest:v12.2.3
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
