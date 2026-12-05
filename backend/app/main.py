@@ -23,9 +23,21 @@ from app.services.profile_service import get_own_profile, update_own_profile, se
 from app.services.audio_cleanup_admin import list_exhausted_audio_cleanup, requeue_exhausted_audio_cleanup
 from app.services.generation_reconciliation_admin import list_generation_reconciliation
 from app.services.character_context import resolve_character_context
+from app.services.character_speech_context import resolve_character_speech_settings
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
+
+def _speech_character_inputs(settings, owner_id, payload):
+    resolved = resolve_character_speech_settings(
+        settings, owner_id, payload.character_id,
+        fallback_voice=payload.voice,
+        fallback_style=payload.style,
+        fallback_language_code=payload.language_code,
+    )
+    check_content(resolved["style"])
+    return resolved
+
 
 
 def _generation_character_inputs(settings, owner_id, payload):
@@ -90,7 +102,8 @@ def generation_provider_capabilities(user: StudioUser = Depends(get_current_user
 def estimate_speech_request(payload: SpeechEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.text)
-    return estimate_speech(settings, payload.text, payload.voice, payload.style, payload.language_code)
+    speech = _speech_character_inputs(settings, user.user_id, payload)
+    return estimate_speech(settings, payload.text, speech["voice"], speech["style"], speech["language_code"])
 
 
 @app.post(f"{settings.api_prefix}/generation/speech", status_code=201)
@@ -101,9 +114,11 @@ def create_speech_request(payload: SpeechGenerateRequest, user: StudioUser = Dep
     check_content(payload.text)
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    speech = _speech_character_inputs(settings, user.user_id, payload)
     return generate_and_store_speech(
-        settings, user.user_id, text=payload.text, voice=payload.voice,
-        style=payload.style, language_code=payload.language_code, quote_id=payload.quote_id,
+        settings, user.user_id, text=payload.text, voice=speech["voice"],
+        style=speech["style"], language_code=speech["language_code"], quote_id=payload.quote_id,
+        character_id=speech["character_id"],
     )
 
 
