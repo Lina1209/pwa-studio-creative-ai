@@ -876,3 +876,12 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - CI check `145661906647` was queued at register time; result pending.
 - No real Lyria calls or charges; no production DB, Render, Supabase, Mirror or user data changes.
 
+
+
+### PR #161 stacked CI correction
+
+- First PR #161 backend unit run `47516111311` / check `145661906647` — **FAIL** because PR #161 inherited the earlier PR #160 test fixture without `usageMetadata`; the test asserted metadata on a mock that did not provide it.
+- Applied the same fixture correction directly to PR #161 branch in commit `a077af338159341463ee7c4bc9929d540677cbec`.
+- Latest PR #161 head now `a077af338159341463ee7c4bc9929d540677cbec`; backend unit run `47516187991` / run #1046 is in progress.
+- PR #160 corrected-head unit run `47516146068` is also in progress.
+
