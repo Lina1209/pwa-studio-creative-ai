@@ -79,7 +79,7 @@ def main():
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         conn.execute("alter table public.generation_jobs add column settings jsonb not null default '{}'::jsonb")
         conn.execute("alter table public.generation_jobs add column updated_at timestamptz not null default clock_timestamp()")
-        conn.execute("create table public.media_assets (id uuid primary key, owner_id uuid not null)")
+        conn.execute("create table if not exists public.media_assets (id uuid primary key, owner_id uuid not null)")
         cleanup_ids = [str(uuid.uuid4()) for _ in range(3)]
         for index, cleanup_id in enumerate(cleanup_ids):
             conn.execute(
