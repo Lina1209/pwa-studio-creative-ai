@@ -28,6 +28,12 @@ class SpeechProviderError(RuntimeError):
     pass
 
 
+class SpeechSubmissionUncertainError(SpeechProviderError):
+    """The speech request may have been accepted, but its outcome is unknown."""
+
+    pass
+
+
 @dataclass(frozen=True)
 class SpeechAudio:
     content: bytes
@@ -131,12 +137,25 @@ def generate_gemini_speech(
             data = response.json()
     except httpx.HTTPStatusError as exc:
         # Do not return provider response bodies or credentials to clients/logs.
+        if exc.response.status_code >= 500:
+            raise SpeechSubmissionUncertainError(
+                f"Gemini speech submission returned HTTP {exc.response.status_code}; acceptance is uncertain."
+            ) from exc
         raise SpeechProviderError(
             f"Gemini speech request failed with HTTP {exc.response.status_code}."
         ) from exc
     except (httpx.HTTPError, ValueError) as exc:
-        raise SpeechProviderError("Gemini speech service is temporarily unavailable.") from exc
+        raise SpeechSubmissionUncertainError(
+            "Gemini speech submission outcome is unknown; do not submit it again automatically."
+        ) from exc
 
-    audio, mime_type = _audio_part(data)
+    try:
+        audio, mime_type = _audio_part(data)
+    except SpeechProviderError as exc:
+        # The provider responded successfully; malformed/missing audio does not
+        # prove rejection and may still incur a charge.
+        raise SpeechSubmissionUncertainError(
+            "Gemini accepted the speech request but returned no usable audio; reconciliation is required."
+        ) from exc
     usage = data.get('usage') if isinstance(data.get('usage'), dict) else None
     return SpeechAudio(content=audio, mime_type=mime_type, model=model, usage=usage)
