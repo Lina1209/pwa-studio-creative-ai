@@ -298,9 +298,14 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         actual_cost = _actual_video_cost_usd(usage)
         billed_at = datetime.now(timezone.utc).isoformat()
         if actual_cost is not None:
-            _rest(settings, "PATCH", "generation_jobs",
-                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            except Exception:
+                # Keep the completed provider output; terminal success/failure
+                # updates below retry the provider-confirmed actual cost.
+                pass
         object_path = f"{owner_id}/videos/{uuid4()}.mp4"
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "video/mp4")
