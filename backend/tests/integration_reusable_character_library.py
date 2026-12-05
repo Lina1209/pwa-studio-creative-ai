@@ -21,11 +21,11 @@ def run():
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         # Existing fixture setup from the preceding migration replay test is repeated
         # intentionally: this test is independently executable in the same CI job.
-        conn.execute("insert into auth.users(id) values (%s), (%s)", (OWNER_A, OWNER_B))
-        project_a, project_b = str(uuid.uuid4()), str(uuid.uuid4())
+        conn.execute("insert into auth.users(id) values (%s), (%s) on conflict (id) do nothing", (OWNER_A, OWNER_B))
+        project_a, project_b, project_c = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
         conn.execute(
-            "insert into public.projects(id,owner_id,title) values (%s,%s,'A'),(%s,%s,'B')",
-            (project_a, OWNER_A, project_b, OWNER_A),
+            "insert into public.projects(id,owner_id,title) values (%s,%s,'A'),(%s,%s,'B'),(%s,%s,'C')",
+            (project_a, OWNER_A, project_b, OWNER_A, project_c, OWNER_B),
         )
 
         library_id = str(uuid.uuid4())
@@ -53,7 +53,7 @@ def run():
             conn,
             "insert into public.project_characters(owner_id,project_id,name,library_character_id) "
             "values (%s,%s,'Foreign link',%s)",
-            (OWNER_B, project_b, library_id),
+            (OWNER_B, project_c, library_id),
             "project character linked to another owner's library identity",
         )
 
