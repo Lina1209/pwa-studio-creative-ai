@@ -51,7 +51,7 @@ def _actual_speech_cost_usd(
     usage: object, model: str, input_rate: float, audio_rate: float,
 ) -> float | None:
     """Compute Standard TTS cost only from complete, modality-specific usage."""
-    if not isinstance(usage, dict):
+    if not isinstance(usage, dict) or model not in MODEL_RATE_SCHEDULE:
         return None
     required = ("total_input_tokens", "total_tool_use_tokens",
                 "total_output_tokens", "total_thought_tokens")
