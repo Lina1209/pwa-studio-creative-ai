@@ -678,3 +678,14 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Added unit tests plus a real PostgREST contract test intended for disposable PostgreSQL 17. It checks requeue state, audit record, and refusal while a live lease exists.
 - At time of this register update, CI for PR #154 has not yet appeared; no PASS is claimed.
 - Migration 0024 has not been applied to any live database. No production Supabase, Render, Mirror, or production data changes.
+
+
+## CI разбор PR #154 и исправления тестового изолятора — 2026-12-05
+
+- Первоначальный backend unit run `47514286480` / run #1032 — **FAIL**, причина установлена по job log: `test_audio_cleanup_admin_postgrest.py` импортировал `psycopg` при discovery, хотя эта библиотека устанавливается только в отдельном PostgreSQL integration workflow. При этом сами пять unit-тестов operator service прошли.
+- Исправление commit `f964db49aa87565dc43f8f96a6b2fb699712c943`: отложен импорт `psycopg` до запуска интеграционного сценария.
+- Дополнительная проверка выявила второй риск test discovery: интеграционный модуль читал `POSTGREST_URL` и `DATABASE_URL` на уровне импорта, хотя в backend unit job эти переменные не заданы. Исправление commit `2a1a29a17139d3d52c17fabe3abceee415dd39ff`: чтение env перенесено внутрь `main()`, URL передаётся явно.
+- PR #154 latest HEAD на момент записи: `2a1a29a17139d3d52c17fabe3abceee415dd39ff`.
+- Отдельный PostgreSQL 17 + PostgREST integration run `47514286345` / run #13 — **PASS** на disposable CI DB: применены migrations 0020, 0023 и 0024; прошли lease integration (два конкурирующих worker), operator requeue, atomic audit insert и отказ при активном lease.
+- Важно: PASS относится к integration workflow, выполненному до последних двух test-discovery-only правок; backend unit workflow для latest HEAD после исправлений ещё не подтвердил PASS. Не считать PR #154 полностью зелёным до повторного unit CI.
+- Live Supabase / Render / Mirror не затронуты; миграция 0024 остаётся только в PR.
