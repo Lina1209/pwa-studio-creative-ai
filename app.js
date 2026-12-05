@@ -1232,6 +1232,12 @@ const movieHistoryStyle = document.createElement("style");
               })
             });
             if (!isCurrent()) return;
+            if (result.reconciliation_required || result.status === "processing") {
+              controls.remove();
+              status.textContent = "Провайдер мог принять запрос, но результат пока не подтверждён. Не запускайте озвучку повторно. Задание передано на сверку.";
+              action.disabled = true;
+              return;
+            }
             if (!result.audio_url) throw new Error("Сервер не вернул ссылку на аудио.");
             player.src = result.audio_url;
             player.hidden = false;
@@ -1243,9 +1249,10 @@ const movieHistoryStyle = document.createElement("style");
             if (typeof loadGenerationJobs === "function") loadGenerationJobs();
           } catch (error) {
             if (!isCurrent()) return;
-            status.textContent = "Не удалось создать аудио: " + error.message;
-            confirm.disabled = false;
-            cancel.disabled = false;
+            controls.remove();
+            status.textContent = "Не удалось подтвердить результат отправки. Запрос мог дойти до провайдера; во избежание повторного списания не запускайте его снова. Проверьте задания и сверку.";
+            action.disabled = true;
+            action.title = "Повторный запуск заблокирован после неопределённого результата отправки.";
           }
         }, { once: true });
       } catch (error) {
