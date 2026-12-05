@@ -129,10 +129,6 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое изображение.")
         extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[image.mime_type]
         object_path = f"{owner_id}/images/{object_id}.{extension}"
-        billed_at = datetime.now(timezone.utc).isoformat()
-        _rest(settings, "PATCH", "generation_jobs",
-              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"actual_cost_usd": quote["estimated_cost_usd"], "updated_at": billed_at})
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, image.mime_type)
         headers.update({"x-upsert": "false", "Cache-Control": "3600"})
@@ -165,8 +161,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"status": "succeeded", "actual_cost_usd": quote["estimated_cost_usd"],
-                         "completed_at": completed, "updated_at": completed})
+              json_body={"status": "succeeded", "completed_at": completed, "updated_at": completed})
         return {"asset_id": asset_id, "job_id": job_id, "image_url": image_url,
                 "mime_type": image.mime_type, "file_size_bytes": len(image.content),
                 "provider": "Google Gemini Nano Banana 2", "model": image.model,

@@ -92,10 +92,6 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
     metadata_inserted = False
     try:
         music = generate_lyria_music(settings, prompt, model)
-        billed_at = datetime.now(timezone.utc).isoformat()
-        _rest(settings, "PATCH", "generation_jobs",
-              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"actual_cost_usd": quote["estimated_cost_usd"], "updated_at": billed_at})
         if music.mime_type != "audio/mpeg" or not music.content or len(music.content) > MAX_AUDIO_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустой или слишком большой аудиофайл.")
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
@@ -128,8 +124,7 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"status": "succeeded", "actual_cost_usd": quote["estimated_cost_usd"],
-                         "completed_at": completed, "updated_at": completed})
+              json_body={"status": "succeeded", "completed_at": completed, "updated_at": completed})
         return {"asset_id": asset_id, "job_id": job_id, "audio_url": audio_url,
                 "mime_type": music.mime_type, "file_size_bytes": len(music.content),
                 "provider": "Google Lyria", "model": model, "lyrics": music.lyrics,
