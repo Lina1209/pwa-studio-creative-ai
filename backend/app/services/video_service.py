@@ -15,6 +15,7 @@ from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
+from app.services.provider_submission import mark_provider_submission_started
 from app.services.video_provider import (
     VideoProviderError, VideoSubmissionUncertainError, extract_gemini_video,
     get_gemini_video_operation, start_gemini_video,
@@ -194,6 +195,7 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
                      "updated_at": now})
     operation = None
     try:
+        mark_provider_submission_started(settings, owner_id, job, _rest, provider="google", model=quote["model"])
         operation = start_gemini_video(settings, prompt, aspect_ratio=aspect_ratio, duration_seconds=duration_seconds,
                                         reference_image=reference_bytes, reference_image_mime=reference_mime)
         # Once the provider returns an operation ID, never mark this job as an
