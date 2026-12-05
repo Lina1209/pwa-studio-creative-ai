@@ -437,3 +437,28 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 3. Не называть PostgreSQL-only тест PostgREST integration: HTTP filter parsing требует настоящего PostgREST либо отдельного совместимого сервиса.
 4. После contract test спроектировать атомарный per-job lease (job_id + owner_id + token + expiry), включая expiry/reclaim, stale-token rejection и конкурентное получение.
 5. До lease, retry/backoff и monitoring не подключать cron/scheduler и не запускать несколько reconciler workers параллельно.
+
+
+## Disposable PostgreSQL lease + cleanup contract — PR #145 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/145
+- Branch: `test/audio-cleanup-postgres-lease-contract-2026-12-05`
+- Current head SHA: `d0ff3502335d97b058b17b71e46c795390b81836`.
+- Stacked on PR #144; open/draft/unmerged.
+- Added migration candidate `supabase/migrations/0020_generation_worker_leases.sql`: atomic per-job lease acquisition, owner check, expiry reclaim with a new random fencing token, and release requiring job ID + owner ID + current token.
+- Added disposable PostgreSQL 17 contract test for 24-way concurrent acquisition (exactly one winner), owner isolation, expiry/reclaim, stale-token release rejection, safe current-token release and reacquisition.
+- Extended the same test for PostgreSQL JSONB marker selection, stable ordering/limit, owner-scoped metadata deletion, and preservation of unrelated job settings.
+- Added `.github/workflows/audio-cleanup-lease-pg17.yml`; it provisions a disposable PostgreSQL 17 service and applies migration 0020 only to that CI database.
+- GitHub Actions run lookup for the current head returned no runs at the time of this update. CI is therefore **NOT CONFIRMED**; do not report these tests as passed until a run is observed.
+- Scope boundary: PostgreSQL JSONB semantics are tested, not PostgREST HTTP query parsing. The lease schema is not yet wired into `reconcile_audio_cleanup_markers`; no scheduler/cron is added.
+- Migration is a candidate only. It has not been applied to production Supabase, Render, or Mirror. No merge/deploy.
+
+### Remaining work before calling generator/audio recovery closed
+
+1. Confirm PR #145 PostgreSQL 17 CI and fix any SQL/test failures.
+2. Wire lease acquire/release around each cleanup job in reconciler; release only after durable marker PATCH, and ensure exceptions cannot release a replacement token.
+3. Add integration tests for lease-held jobs being skipped, partial cleanup retry, marker PATCH failure, expired-lease takeover and two concurrent reconciler processes.
+4. Add bounded retry/backoff and operational counters/alerts (pending count, oldest pending age, attempt ceiling); keep logs free of object paths and credentials.
+5. Verify all four generator routes (image/video/music/speech) use the atomic quota and quote-claim APIs on one coherent candidate branch; confirm latest CI for stacked PR #137 and route-level integration.
+6. Run isolated provider/storage round-trips and reconcile provider-reported usage separately from estimates before any production rollout.
+
