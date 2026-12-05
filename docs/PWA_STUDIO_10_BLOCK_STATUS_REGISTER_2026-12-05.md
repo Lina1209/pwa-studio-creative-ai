@@ -148,7 +148,6 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 
 Проверены фактические FastAPI routes в `backend/app/main.py` (blob `424551ff867a1e47fb11577892a04b66f8a56bef`) и modality services в ветке `fix/atomic-generation-quota-reservations-2026-12-04`. Эта проверка уточняет и **заменяет устаревшее утверждение** выше о том, что image/music/speech не подключены к atomic reservation.
 ### Подтверждено: PR #126 reservation wiring уже подключён
-
 Все четыре modality service вызывают `create_job_with_quota` перед созданием generation job:
 
 - Image: `image_service.py`, лимит 5 за 24 часа.
@@ -296,8 +295,7 @@ Commits: SQL fix c3b708b5d250121f27fbbc691a68b4328a09d959; integration test 26e3
 
 Затем code review выявил ещё один invariant: RPC attach ранее проверял claim ID и TTL, но не сверял owner_id и kind у generation job. Добавлено условие EXISTS: claim разрешено прикреплять только к job того же владельца и той же modality. Добавлен PostgreSQL integration test, который пытается прикрепить claim владельца A к job владельца B и ожидает отказ.
 Последние commits PR #137:
-- `357940a99ed7f19f2cd3ada30b4015bf20738cbc` — owner/kind match guard в migration 0019.
-- `88328df53fe1b73ccd4eaf4558b8f73db38fae69` — cross-owner attach integration test.
+- `357940a99ed7f19f2cd3ada30b4015bf20738cbc` — owner/kind match guard в migration 0019.- `88328df53fe1b73ccd4eaf4558b8f73db38fae69` — cross-owner attach integration test.
 
 Текущий PR head: `88328df53fe1b73ccd4eaf4558b8f73db38fae69`. На момент обновления реестра workflow runs для этого head ещё не появились; PASS на предыдущем head не распространяется автоматически на новый commit. Четыре quote generators формируют quote_id как SHA-256 hex digest от canonical JSON (64 символа), что соответствует SQL length check; payload basis различается по modality и включает значимые параметры/модель.
 
@@ -406,11 +404,12 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 
 - PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/144
 - Branch: `test/audio-cleanup-idempotent-retries-2026-12-05`
-- Head SHA: `9b19180cef3b2443092fa59fd721fd66620249ea`.
+- Latest head SHA: `7e94c5e44fcb436bf10d8535a7914890dabda1a3` (initial CI-tested commit `9b19180cef3b2443092fa59fd721fd66620249ea`).
 - Backend unit CI run `47508845008`, run #1011 — **PASS**; job `backend-tests` completed/success, including dependency installation and backend unit tests.
 - Added `test_already_absent_metadata_and_storage_object_are_idempotent_success`: owner-scoped metadata DELETE with an empty response and Storage HTTP 404 both count as already-clean; marker becomes complete with both pending flags false.
 - Added `test_missing_asset_id_stays_pending_without_unscoped_metadata_delete`: missing asset ID remains pending and no metadata DELETE is issued.
 - Strengthened the successful metadata DELETE assertion to verify both asset ID and owner ID filters.
+- Latest follow-up commit `7e94c5e44fcb436bf10d8535a7914890dabda1a3` adds assertions for the exact PostgREST JSON-path filter, batch limit/order, owner-scoped PATCH filters, and preservation of unrelated `settings` keys. CI for this latest commit has not yet been observed; the PASS below applies to the initial commit only.
 - Tests use mocked PostgREST/Storage clients. This is not a real PostgREST contract test, disposable database integration, or live Supabase verification.
 - PR #144 remains open/draft/unmerged and is stacked on PR #143. No migrations, deployment, production Supabase, Render, or Mirror changes.
 
