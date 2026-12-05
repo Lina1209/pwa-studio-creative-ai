@@ -72,7 +72,6 @@ def list_generation_reconciliation(settings: Settings, limit: int = 100) -> list
             "cost_unknown": cost_unknown,
             "currency": row.get("currency") or "USD",
             "error_code": row.get("error_code"),
-            "error_message": row.get("error_message"),
             "created_at": row.get("created_at"),
             "updated_at": row.get("updated_at"),
             "completed_at": row.get("completed_at"),
