@@ -49,6 +49,8 @@ def resolve_character_context(settings: Settings, owner_id: str, character_id: s
         # Do not reveal whether another owner's character exists.
         raise HTTPException(status_code=404, detail="Персонаж не найден в вашей библиотеке.")
     character = rows[0]
+    if character.get("id") != character_id or character.get("owner_id") != owner_id:
+        raise HTTPException(status_code=404, detail="Персонаж не найден в вашей библиотеке.")
     if character.get("archived_at"):
         raise HTTPException(status_code=409, detail="Этот персонаж находится в архиве.")
     appearance = character.get("appearance_lock")
@@ -79,6 +81,8 @@ def resolve_character_context(settings: Settings, owner_id: str, character_id: s
         if not assets:
             raise HTTPException(status_code=409, detail="Эталонное изображение персонажа недоступно.")
         asset = assets[0]
+        if asset.get("id") != asset_id or asset.get("owner_id") != owner_id:
+            raise HTTPException(status_code=409, detail="Эталонное изображение персонажа недоступно.")
         object_path = asset.get("object_path")
         mime = asset.get("mime_type")
         size = asset.get("file_size_bytes")
