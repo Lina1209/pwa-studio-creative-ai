@@ -1403,3 +1403,16 @@ Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror c
 - **Block 5 — Voice/music:** candidate code connects character voice profile to quote-first Gemini TTS; provider generation/storage round-trip and browser E2E remain unverified.
 
 **Safety:** PR #183 is draft/unmerged and stacked on #182 → #181 → #180 → #179. No production changes, provider calls, merge or deployment.
+
+
+### PR #184 — Kati local voice audition and spoken replies (2026-12-05)
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/184
+- Draft/open/unmerged; branch `feat/kati-voice-preview-settings-2026-12-05`; stacked on PR #183.
+- Kati assistant screen now has local browser voice selection, rate/pitch controls, sample playback, stop, and optional automatic speech for assistant replies.
+- Settings are stored in localStorage on the current device only; they are not synced to the account.
+- Uses browser/device speech synthesis. It is not Gemini TTS, HeyGen, ElevenLabs, voice cloning, or microphone input. No mic auto-activation, network call, provider charge, Supabase write or migration.
+- CI at head `b66d7921e67e16e6439bbc9b70cd5a98fb45e1ca`: frontend syntax check queued at time of register update; Android/desktop browser playback not yet verified.
+- **Block 1 — Kati:** local voice preview and optional spoken replies are implemented in candidate PR #184; account-synced voice preference and real-time microphone conversation remain open.
+- **Block 5 — Voice/music:** character-linked Gemini TTS profile support is in PR #183; actual provider-backed voice auditions and HeyGen/ElevenLabs integration remain open.
+- Dependency chain: #179 → #180 → #181 → #182 → #183 → #184. All draft/unmerged; no merge/deploy or production change.
