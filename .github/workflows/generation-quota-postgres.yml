@@ -6,6 +6,7 @@ on:
       - "supabase/migrations/0019_atomic_generation_quote_claims.sql"
       - "supabase/migrations/0021_owner_safe_quota_reservation_attachment.sql"
       - "supabase/migrations/0022_prevent_quote_replay_after_job_creation.sql"
+      - "supabase/migrations/0025_short_lived_generation_quota_holds.sql"
       - "backend/tests/test_generation_quota_postgres.py"
       - ".github/workflows/generation-quota-postgres.yml"
   push:
@@ -73,5 +74,6 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0019_atomic_generation_quote_claims.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0021_owner_safe_quota_reservation_attachment.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0022_prevent_quote_replay_after_job_creation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0025_short_lived_generation_quota_holds.sql
       - name: Test concurrency and quota lifecycle
         run: python backend/tests/test_generation_quota_postgres.py
