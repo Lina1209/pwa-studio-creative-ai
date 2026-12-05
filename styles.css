@@ -406,3 +406,14 @@ body.light .local-player-options select{background:#fff;color:#28223c}
 #generatedVideoPreview{max-height:520px;aspect-ratio:16/9;background:#080712}
 #generatedVideoPreview[hidden],#videoDownloadLink[hidden]{display:none}
 #videoDownloadLink{display:block;text-align:center;text-decoration:none;margin:10px 0}
+
+
+/* Owner-only generation reconciliation queue */
+.admin-reconciliation-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.admin-reconciliation-note{color:var(--muted);font-size:10px;line-height:1.6}
+.admin-reconciliation-costs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0}
+.admin-reconciliation-costs>div{display:grid;gap:5px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#8b6cf20d}
+.admin-reconciliation-costs span{font-size:9px;color:var(--muted)}
+.admin-reconciliation-costs b{font-size:13px;color:var(--text);overflow-wrap:anywhere}
+.admin-reconciliation-item .admin-status{white-space:normal;max-width:55%;text-align:right;line-height:1.4}
+@media(max-width:600px){.admin-reconciliation-tools{width:100%;justify-content:space-between}.admin-reconciliation-costs{grid-template-columns:1fr}.admin-reconciliation-item .admin-item-head{align-items:flex-start;flex-direction:column}.admin-reconciliation-item .admin-status{max-width:100%;text-align:left}}
