@@ -69,14 +69,15 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
         asset=next(k["json_body"] for m,p,k in calls if m=="POST" and p=="media_assets")
         self.assertEqual((asset["owner_id"],asset["generation_job_id"],asset["bucket_id"],asset["mime_type"],asset["file_size_bytes"]),
             (OWNER,JOB,"studio-media","audio/wav",len(WAV)))
-        self.assertIn("signed",result["audio_url"])
+        self.assertIn("/object/sign/studio-media/",result["audio_url"])
+        self.assertIn("token=",result["audio_url"])
         self.assertTrue(any(k["json_body"].get("status")=="succeeded" for m,p,k in calls if m=="PATCH"))
 
     @patch("app.services.speech_service.httpx.Client",StorageClient)
     @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB})
     @patch("app.services.speech_service.generate_gemini_speech",return_value=SpeechAudio(WAV,"audio/wav","gemini-3.8-flash-tts"))
     @patch("app.services.speech_service._rest")
-    def test_cleanup_after_asset_registration_failure(self,rest_mock,provider,quota,client):
+    def test_cleanup_after_asset_registration_failure(self,rest_mock,provider,quota):
         calls,rest=self.rest_stub([]); rest_mock.side_effect=rest
         with self.assertRaises(HTTPException): self.generate()
         deletes=[x for c in StorageClient.instances for x in c.deletes]
@@ -87,7 +88,7 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
     @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB})
     @patch("app.services.speech_service.generate_gemini_speech",return_value=SpeechAudio(b"bad","audio/wav","gemini-3.8-flash-tts"))
     @patch("app.services.speech_service._rest")
-    def test_rejects_bad_wav_before_upload(self,rest_mock,provider,quota,client):
+    def test_rejects_bad_wav_before_upload(self,rest_mock,provider,quota):
         calls,rest=self.rest_stub(); rest_mock.side_effect=rest
         with self.assertRaises(HTTPException): self.generate()
         self.assertFalse(any("/object/studio-media/" in u for c in StorageClient.instances for u,k in c.posts))
