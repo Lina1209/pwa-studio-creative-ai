@@ -293,9 +293,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
     metadata_inserted = False
     actual_cost = None
     try:
-        video = extract_gemini_video(operation)
-        if video.mime_type != "video/mp4" or not video.content or len(video.content) > MAX_VIDEO_BYTES:
-            raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое видео.")
+        # Usage is available even if extracting/validating the returned media fails.
         usage = operation.get("usage") if isinstance(operation.get("usage"), dict) else {}
         actual_cost = _actual_video_cost_usd(usage)
         billed_at = datetime.now(timezone.utc).isoformat()
@@ -308,6 +306,9 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
                 # Keep the completed provider output; terminal success/failure
                 # updates below retry the provider-confirmed actual cost.
                 pass
+        video = extract_gemini_video(operation)
+        if video.mime_type != "video/mp4" or not video.content or len(video.content) > MAX_VIDEO_BYTES:
+            raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое видео.")
         object_path = f"{owner_id}/videos/{uuid4()}.mp4"
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "video/mp4")
