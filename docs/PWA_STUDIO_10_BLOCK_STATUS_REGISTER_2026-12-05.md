@@ -1331,3 +1331,14 @@ Audit findings:
 8. Before any migration or staging action, verify actual deployed `generation_jobs` schema from a controlled, owner-approved schema snapshot. The historical PostgreSQL 17 proposal #58 uses a different schema and is not compatible by assumption.
 
 Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror changes, migrations or paid provider calls.
+
+
+### Manual-resolution schema gate and append-only audit test (2026-12-05)
+
+- Confirmed from the current generator service in PR #167 that application code uses `public.generation_jobs` and accesses: `id, owner_id, project_id, scene_id, kind, provider, model, status, prompt, settings, estimated_cost_usd, actual_cost_usd, currency, confirmation_required, confirmed_at, created_at, updated_at, completed_at, error_code, error_message` (some are selected only by specific routes).
+- Confirmed historical proposed migration `supabase/proposed/20261203_generation_reconciliation.sql` instead references `public.customer_generation_jobs`, `generation_outbox`, worker leases/fencing tokens, and a different state model. It is not a valid drop-in schema for current generation service.
+- Repository search did not locate an authoritative CREATE TABLE migration for the deployed `generation_jobs`. Thus current source proves application assumptions, not the exact deployed Supabase schema. A controlled schema-only snapshot is still required before any resolution migration/API that updates job state.
+- Verified existing `supabase/migrations/0005_moderation_admin.sql`: `admin_audit_log` columns are `id bigint identity`, `actor_user_id uuid`, `action text`, `target_user_id uuid nullable`, `entity_type text`, `entity_id text nullable (max 120)`, `metadata jsonb`, `created_at timestamptz`. Migration grants service_role SELECT/INSERT and explicitly revokes UPDATE/DELETE/TRUNCATE; anon/authenticated receive no access.
+- Created draft PR #171: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/171`, branch `test/admin-audit-append-only-postgres-2026-12-05`, head `1326cd571749d07843241555c50e90821d4b4ac`. It adds a disposable PostgreSQL integration test applying the existing moderation migration and checking audit append-only grants, alongside the existing PostgREST filter test. No live database is contacted.
+- PR #171 is open/draft/unmerged. CI run has not yet been observed for its head; do not mark test as passed until GitHub Actions reports success.
+- No manual-resolution write path, SQL migration, schema changes, or production actions have been created. Next safe step after CI: use a controlled owner-approved schema-only export to compare live column types/defaults/constraints/indexes/RLS/grants against source assumptions; redact all row data and secrets. Then implement manual resolution against verified schema in disposable PostgreSQL first.
