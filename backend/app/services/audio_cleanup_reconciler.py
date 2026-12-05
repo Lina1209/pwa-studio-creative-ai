@@ -75,7 +75,7 @@ def reconcile_audio_cleanup_markers(
         "GET",
         "generation_jobs",
         params={
-            "select": "settings,created_at",
+            "select": "settings,created_at,updated_at",
             "settings->storage_cleanup->>required": "eq.true",
             "limit": "100",
             "order": "created_at.asc",
@@ -95,7 +95,7 @@ def reconcile_audio_cleanup_markers(
         "GET",
         "generation_jobs",
         params={
-            "select": "id,owner_id,kind,settings,created_at",
+            "select": "id,owner_id,kind,settings,created_at,updated_at",
             "settings->storage_cleanup->>required": "eq.true",
             "settings->storage_cleanup->>exhausted": "not.is.true",
             "or": due_filter,
@@ -133,6 +133,8 @@ def reconcile_audio_cleanup_markers(
             stats["exhausted_sampled"] += 1
         first_failed = (
             metric_marker.get("first_failed_at")
+            or metric_marker.get("last_attempt_at")
+            or metric_job.get("updated_at")
             or metric_job.get("created_at")
         )
         first_dt = _parse_datetime(first_failed)
@@ -235,6 +237,8 @@ def reconcile_audio_cleanup_markers(
             attempt_count = int(marker.get("attempt_count") or 0) + 1
             first_failed_at = (
                 marker.get("first_failed_at")
+                or marker.get("last_attempt_at")
+                or job.get("updated_at")
                 or job.get("created_at")
                 or now_iso
             )
