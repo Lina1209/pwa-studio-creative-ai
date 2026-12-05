@@ -1360,7 +1360,29 @@ const movieHistoryStyle = document.createElement("style");
             }catch(error){status.textContent="Не удалось открыть библиотеку: "+(error.message||"ошибка загрузки");}
             finally{loadButton.disabled=false;}
           });
-          libraryActions.append(saveButton,loadButton,status);card.append(libraryActions);
+          const historyButton=document.createElement("button");historyButton.type="button";historyButton.className="secondary-button";historyButton.textContent="История версий";
+          historyButton.addEventListener("click",async()=>{
+            const libraryId=record.library_character_id;
+            if(!isUuid(libraryId)){status.textContent="Сначала сохраните персонажа в общую библиотеку.";return;}
+            historyButton.disabled=true;status.textContent="Загружаем историю…";
+            try{
+              const {data,error}=await supabaseClient.from("character_library_versions").select("version,snapshot,created_at").eq("character_id",libraryId).order("version",{ascending:false}).limit(30);
+              if(error)throw error;
+              const historyPanel=document.createElement("div");historyPanel.style.cssText="display:grid;gap:7px;margin-top:8px;";
+              if(!data?.length){status.textContent="Это первая версия. История появится после первого изменения профиля.";return;}
+              data.forEach(item=>{
+                const entry=document.createElement("div");entry.style.cssText="padding:8px;border:1px solid rgba(166,154,187,.2);border-radius:8px;";
+                const title=document.createElement("b");title.textContent="Версия "+item.version+" · "+new Date(item.created_at).toLocaleString();
+                const details=document.createElement("small");details.style.cssText="display:block;white-space:pre-wrap;color:#bcb3ce;margin-top:4px;";
+                details.textContent=(item.snapshot?.name||"Без имени")+"\n"+(item.snapshot?.description||"")+(item.snapshot?.voice_profile?.notes?"\nГолос: "+item.snapshot.voice_profile.notes:"");
+                entry.append(title,details);historyPanel.append(entry);
+              });
+              const old=libraryActions.querySelector("[data-character-history]");old?.remove();historyPanel.dataset.characterHistory="true";libraryActions.append(historyPanel);
+              status.textContent="Показаны последние "+data.length+" сохранённых версий.";
+            }catch(error){status.textContent="История пока недоступна: "+(error.message||"ошибка загрузки");}
+            finally{historyButton.disabled=false;}
+          });
+          libraryActions.append(saveButton,loadButton,historyButton,status);card.append(libraryActions);
         }
         if(stageKey==="story"){
           const duration=structuredField("Длительность, секунд",String(record.duration_seconds||""));
@@ -1411,6 +1433,7 @@ const movieHistoryStyle = document.createElement("style");
       id:isUuid(c.id)?c.id:structuredMovieId(),owner_id:userId,project_id:project.id,
       name:String(c.name||"Без имени").trim().slice(0,120)||"Без имени",
       description:String(c.description||""),voice_settings:{notes:String(c.voice_notes||"")},
+      library_character_id:isUuid(c.library_character_id)?c.library_character_id:null,
       consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1
     }));
     // Upsert records first; scoped cleanup removes only records belonging to this project and owner.
