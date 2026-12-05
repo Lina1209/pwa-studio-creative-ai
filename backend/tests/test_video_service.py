@@ -166,6 +166,25 @@ class VideoServiceTests(unittest.TestCase):
         self.assertEqual(failed[-1]["actual_cost_usd"], 0.3501)
         extract_mock.assert_called_once()
 
+    @patch("app.services.video_service._signed_video_url", return_value="https://example.supabase.co/signed/video")
+    @patch("app.services.video_service._rest")
+    def test_completed_video_poll_keeps_estimated_and_actual_cost_separate(self, rest_mock, signed_url):
+        from uuid import UUID
+        owner = "00000000-0000-0000-0000-000000000001"
+        job_id = UUID("00000000-0000-0000-0000-000000000002")
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        rest_mock.return_value = [{
+            "id": str(job_id), "status": "succeeded",
+            "settings": {"object_path": f"{owner}/videos/result.mp4"},
+            "estimated_cost_usd": 0.34754, "actual_cost_usd": 0.3501,
+        }]
+        from app.services.video_service import check_video_generation
+        result = check_video_generation(settings, owner, job_id)
+        self.assertEqual(result["estimated_cost_usd"], 0.34754)
+        self.assertEqual(result["actual_cost_usd"], 0.3501)
+        signed_url.assert_called_once()
+
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
                             supabase_service_role_key="test-role", gemini_api_tier="unverified")
