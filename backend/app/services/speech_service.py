@@ -108,19 +108,12 @@ def generate_and_store_speech(
     if not current_quote["can_generate"]:
         raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API и личное хранилище Supabase.")
     _supabase_headers(settings)
-    used_quote = _rest(
-        settings, "GET", "generation_jobs",
-        params={"owner_id": f"eq.{owner_id}", "settings->>quote_id": f"eq.{quote_id}",
-                "select": "id", "limit": "1"},
-    ) or []
-    if used_quote:
-        raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед повторной генерацией.")
     job = create_job_with_quota(
         settings, owner_id, "speech", 3, 3600,
         lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
             kind="speech", prompt=text.strip(),
             settings={"voice": voice, "style": style, "language_code": language_code, "quote_id": quote_id},
-        )), _rest,
+        )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()

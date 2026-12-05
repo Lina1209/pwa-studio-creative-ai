@@ -42,18 +42,26 @@ class VideoServiceTests(unittest.TestCase):
         eight = estimate_video(settings, prompt, "16:9", 8)
         self.assertNotEqual(five["quote_id"], eight["quote_id"])
 
-    @patch("app.services.video_service._rest", side_effect=[[], [{"id": "1"}, {"id": "2"}]])
+    @patch("app.services.video_service._rest")
     @patch("app.services.video_service.create_generation_job")
     def test_third_daily_video_is_blocked(self, create_job, rest):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
                             supabase_service_role_key="test-role", gemini_api_tier="paid")
         quote = estimate_video(settings, "A cinematic sunrise over a quiet sea.", "16:9", 5)
+        def rest_call(_settings, method, path, **kwargs):
+            if path.endswith("claim_generation_quote"):
+                return {"allowed": True, "claim_id": "claim-limit"}
+            if path.endswith("reserve_generation_quota"):
+                return {"allowed": False, "reservation_id": None}
+            return True
+        rest.side_effect = rest_call
         with self.assertRaises(HTTPException) as raised:
             create_video_generation(settings, "00000000-0000-0000-0000-000000000001",
                                     prompt="A cinematic sunrise over a quiet sea.",
                                     aspect_ratio="16:9", duration_seconds=5, quote_id=quote["quote_id"])
         self.assertEqual(raised.exception.status_code, 429)
         create_job.assert_not_called()
+        self.assertTrue(any(call.args[2].endswith("release_generation_quote_claim") for call in rest.call_args_list))
 
     @patch("app.services.video_service._rest", return_value=[{"id": "used"}])
     @patch("app.services.video_service.create_generation_job")
@@ -67,6 +75,50 @@ class VideoServiceTests(unittest.TestCase):
                                     aspect_ratio="16:9", duration_seconds=5, quote_id=quote["quote_id"])
         self.assertEqual(raised.exception.status_code, 409)
         create_job.assert_not_called()
+
+    @patch("app.services.video_service.start_gemini_video")
+    @patch("app.services.video_service.create_generation_job", return_value={"id": "job-recovery", "settings": {}})
+    @patch("app.services.video_service._rest")
+    def test_provider_accepted_job_is_not_marked_failed_when_id_persistence_retries(
+        self, rest, create_job, start_video
+    ):
+        from types import SimpleNamespace
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        prompt = "A cinematic sunrise over a quiet sea."
+        quote = estimate_video(settings, prompt, "16:9", 5)
+        start_video.return_value = SimpleNamespace(interaction_id="gemini-op-123")
+        persistence_attempts = []
+
+        def rest_call(_settings, method, path, **kwargs):
+            body = kwargs.get("json_body") or {}
+            if path.endswith("claim_generation_quote"):
+                return {"allowed": True, "claim_id": "claim-123"}
+            if path.endswith("reserve_generation_quota"):
+                return {"allowed": True, "reservation_id": "reservation-123"}
+            if path.endswith("attach_generation_quote_claim"):
+                return True
+            if path.endswith("attach_generation_quota_reservation") or path.endswith("release_generation_quota"):
+                return True
+            if method == "PATCH" and body.get("status") == "processing" and "provider_job_id" not in body:
+                return True
+            if method == "PATCH" and body.get("provider_job_id") == "gemini-op-123":
+                persistence_attempts.append(body)
+                if len(persistence_attempts) == 1:
+                    raise HTTPException(status_code=502, detail="temporary persistence error")
+                return True
+            raise AssertionError(f"Unexpected REST call: {method} {path} {body}")
+
+        rest.side_effect = rest_call
+        result = create_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            prompt=prompt, aspect_ratio="16:9", duration_seconds=5, quote_id=quote["quote_id"],
+        )
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["recovery_pending"])
+        self.assertEqual(len(persistence_attempts), 2)
+        self.assertEqual(persistence_attempts[1]["provider_job_id"], "gemini-op-123")
+        self.assertNotIn("failed", [call.kwargs.get("json_body", {}).get("status") for call in rest.call_args_list])
 
 
 if __name__ == "__main__":

@@ -118,11 +118,6 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
     if not quote["can_generate"]:
         raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API, платный API-уровень и личное хранилище.")
     _headers(settings)
-    used_quote = _rest(settings, "GET", "generation_jobs",
-        params={"owner_id": f"eq.{owner_id}", "settings->>quote_id": f"eq.{quote_id}",
-                "select": "id", "limit": "1"}) or []
-    if used_quote:
-        raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед запуском.")
     job = create_job_with_quota(
         settings, owner_id, "video", 2, 86400,
         lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
@@ -130,7 +125,7 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
             settings={"provider": "gemini_omni", "model": quote["model"], "quote_id": quote_id,
                       "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds, "resolution": "720p",
                       "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
-        )), _rest,
+        )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
@@ -139,18 +134,51 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
           json_body={"status": "processing", "provider": "google", "model": quote["model"],
                      "confirmed_at": now, "estimated_cost_usd": quote["estimated_cost_usd"],
                      "updated_at": now})
+    operation = None
     try:
         operation = start_gemini_video(settings, prompt, aspect_ratio=aspect_ratio, duration_seconds=duration_seconds,
                                         reference_image=reference_bytes, reference_image_mime=reference_mime)
+        # Once the provider returns an operation ID, never mark this job as an
+        # ordinary failure: the paid request may already be running remotely.
+        persisted_at = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
               json_body={"provider_job_id": operation.interaction_id,
                          "settings": {**job.get("settings", {}), "interaction_id": operation.interaction_id},
-                         "updated_at": datetime.now(timezone.utc).isoformat()})
+                         "updated_at": persisted_at})
         return {"job_id": job_id, "status": "processing", "model": quote["model"],
                 "estimated_cost_usd": quote["estimated_cost_usd"], "poll_after_seconds": 10,
                 "message": "Видеозадание запущено. Генерация обычно занимает больше минуты; статус можно обновлять на этой странице."}
     except Exception as exc:
+        if operation is not None and getattr(operation, "interaction_id", None):
+            # Provider accepted the request. Retry persistence once and preserve
+            # an explicit recoverable state instead of falsely marking it failed.
+            interaction_id = operation.interaction_id
+            recovery_settings = {
+                **job.get("settings", {}),
+                "interaction_id": interaction_id,
+                "reconciliation_required": True,
+            }
+            recovery_update = {
+                "status": "processing",
+                "provider_job_id": interaction_id,
+                "settings": recovery_settings,
+                "error_code": "video_provider_accepted_persistence_retry",
+                "error_message": "Провайдер принял задание; восстанавливаем связь со статусом.",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body=recovery_update)
+                return {"job_id": job_id, "status": "processing", "recovery_pending": True,
+                        "poll_after_seconds": 10,
+                        "message": "Провайдер уже принял видеозадание. Сохранили идентификатор для восстановления; не запускайте повторную генерацию."}
+            except Exception as persistence_exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Провайдер мог принять видеозадание, но связь со статусом пока не сохранена. Не запускайте генерацию повторно; обновите задание позже.",
+                ) from persistence_exc
         try:
             failed = datetime.now(timezone.utc).isoformat()
             _rest(settings, "PATCH", "generation_jobs",

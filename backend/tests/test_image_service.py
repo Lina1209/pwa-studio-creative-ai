@@ -49,18 +49,26 @@ class ImageServiceTests(unittest.TestCase):
         b = estimate_image(settings, "A watercolor portrait of a fictional studio mascot.", "1:1", "1K")
         self.assertNotEqual(a["quote_id"], b["quote_id"])
 
-    @patch("app.services.image_service._rest", side_effect=[[], [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "4"}, {"id": "5"}]])
+    @patch("app.services.image_service._rest")
     @patch("app.services.image_service.create_generation_job")
     def test_sixth_daily_generation_is_blocked(self, create_job, rest):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
                             supabase_service_role_key="test-role", gemini_api_tier="paid")
         quote = estimate_image(settings, "A cinematic portrait of a fictional studio mascot.", "1:1", "1K")
+        def rest_call(_settings, method, path, **kwargs):
+            if path.endswith("claim_generation_quote"):
+                return {"allowed": True, "claim_id": "claim-limit"}
+            if path.endswith("reserve_generation_quota"):
+                return {"allowed": False, "reservation_id": None}
+            return True
+        rest.side_effect = rest_call
         with self.assertRaises(HTTPException) as raised:
             generate_and_store_image(settings, "00000000-0000-0000-0000-000000000001",
                                      prompt="A cinematic portrait of a fictional studio mascot.",
                                      aspect_ratio="1:1", image_size="1K", quote_id=quote["quote_id"])
         self.assertEqual(raised.exception.status_code, 429)
         create_job.assert_not_called()
+        self.assertTrue(any(call.args[2].endswith("release_generation_quote_claim") for call in rest.call_args_list))
 
     @patch("app.services.image_service._rest", return_value=[{"id": "already-used"}])
     @patch("app.services.image_service.create_generation_job")

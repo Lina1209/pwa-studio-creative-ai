@@ -39,7 +39,7 @@ class SpeechQuoteTests(unittest.TestCase):
         paid_quote = estimate_speech(paid_settings, "Привет, Кати!", "Kore", "friendly", "ru-RU")
         self.assertTrue(paid_quote["can_generate"])
 
-    @patch("app.services.speech_service._rest", side_effect=[[], [{"id": "1"}, {"id": "2"}, {"id": "3"}]])
+    @patch("app.services.speech_service._rest")
     @patch("app.services.speech_service.create_generation_job")
     def test_hourly_limit_blocks_fourth_paid_request(self, create_job, rest):
         settings = Settings(
@@ -49,6 +49,13 @@ class SpeechQuoteTests(unittest.TestCase):
             gemini_api_tier="paid",
         )
         quote = estimate_speech(settings, "Привет, Кати!", "Kore", "friendly", "ru-RU")
+        def rest_call(_settings, method, path, **kwargs):
+            if path.endswith("claim_generation_quote"):
+                return {"allowed": True, "claim_id": "claim-limit"}
+            if path.endswith("reserve_generation_quota"):
+                return {"allowed": False, "reservation_id": None}
+            return True
+        rest.side_effect = rest_call
         with self.assertRaises(HTTPException) as raised:
             generate_and_store_speech(
                 settings, "00000000-0000-0000-0000-000000000001",
@@ -57,6 +64,7 @@ class SpeechQuoteTests(unittest.TestCase):
             )
         self.assertEqual(raised.exception.status_code, 429)
         create_job.assert_not_called()
+        self.assertTrue(any(call.args[2].endswith("release_generation_quote_claim") for call in rest.call_args_list))
 
     def test_quote_changes_when_text_changes(self):
         settings = Settings(gemini_tts_model="gemini-3.8-flash-tts")
