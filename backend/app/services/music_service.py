@@ -102,9 +102,14 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         # fixed price; record this provider-confirmed success before Storage I/O.
         actual_cost = MODEL_PRICES_USD[model]
         billed_at = datetime.now(timezone.utc).isoformat()
-        _rest(settings, "PATCH", "generation_jobs",
-              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+        try:
+            _rest(settings, "PATCH", "generation_jobs",
+                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+        except Exception:
+            # Do not discard a successful paid generation because accounting
+            # telemetry is temporarily unavailable; the terminal update retries it.
+            pass
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "audio/mpeg")
         headers.update({"x-upsert": "false", "Cache-Control": "3600"})
@@ -160,6 +165,14 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
             storage_client_factory=httpx.Client,
             headers_factory=_headers,
         )
+        if "actual_cost" in locals():
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={"actual_cost_usd": actual_cost,
+                                 "updated_at": datetime.now(timezone.utc).isoformat()})
+            except Exception:
+                pass
         if isinstance(exc, HTTPException):
             raise
         if isinstance(exc, httpx.HTTPStatusError):
