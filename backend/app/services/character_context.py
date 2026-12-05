@@ -17,9 +17,9 @@ ALLOWED_REFERENCE_MIME = {"image/png", "image/jpeg", "image/webp"}
 
 def _matches_image_signature(data: bytes, mime: str) -> bool:
     if mime == "image/png":
-        return data.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
     if mime == "image/jpeg":
-        return data.startswith(b"\\xff\\xd8\\xff")
+        return data.startswith(b"\xff\xd8\xff")
     if mime == "image/webp":
         return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     return False
