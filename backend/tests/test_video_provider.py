@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import patch
 
 from app.core.config import Settings
-from app.services.video_provider import VideoProviderError, extract_gemini_video, start_gemini_video
+from app.services.video_provider import (VideoProviderError, VideoSubmissionUncertainError,
+                                          extract_gemini_video, start_gemini_video)
 
 
 class VideoProviderTests(unittest.TestCase):
@@ -52,6 +53,48 @@ class VideoProviderTests(unittest.TestCase):
         self.assertTrue(kwargs["json"]["background"])
         self.assertEqual(kwargs["json"]["response_format"]["duration"], "5s")
         self.assertEqual(operation.interaction_id, "interaction-123")
+
+
+    @patch("app.services.video_provider.httpx.Client")
+    def test_timeout_after_submit_is_classified_as_uncertain(self, client_class):
+        import httpx
+        client = client_class.return_value.__enter__.return_value
+        client.post.side_effect = httpx.ReadTimeout("response timed out after request send")
+        with self.assertRaises(VideoSubmissionUncertainError):
+            start_gemini_video(Settings(gemini_api_key="test-only"),
+                               "A cinematic sunrise over a quiet sea.",
+                               aspect_ratio="16:9", duration_seconds=5)
+
+    @patch("app.services.video_provider.httpx.Client")
+    def test_provider_5xx_after_submit_is_classified_as_uncertain(self, client_class):
+        import httpx
+        response = client_class.return_value.__enter__.return_value.post.return_value
+        response.status_code = 503
+        request = httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/interactions")
+        response.request = request
+        response.raise_for_status.side_effect = httpx.HTTPStatusError(
+            "provider error", request=request, response=response
+        )
+        with self.assertRaises(VideoSubmissionUncertainError):
+            start_gemini_video(Settings(gemini_api_key="test-only"),
+                               "A cinematic sunrise over a quiet sea.",
+                               aspect_ratio="16:9", duration_seconds=5)
+
+    @patch("app.services.video_provider.httpx.Client")
+    def test_provider_4xx_is_a_definitive_rejection(self, client_class):
+        import httpx
+        response = client_class.return_value.__enter__.return_value.post.return_value
+        response.status_code = 400
+        request = httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/interactions")
+        response.request = request
+        response.raise_for_status.side_effect = httpx.HTTPStatusError(
+            "bad request", request=request, response=response
+        )
+        with self.assertRaises(VideoProviderError) as raised:
+            start_gemini_video(Settings(gemini_api_key="test-only"),
+                               "A cinematic sunrise over a quiet sea.",
+                               aspect_ratio="16:9", duration_seconds=5)
+        self.assertNotIsInstance(raised.exception, VideoSubmissionUncertainError)
 
 
 if __name__ == "__main__":
