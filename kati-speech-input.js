@@ -54,7 +54,7 @@
     const setStatus = (message) => { preview.textContent = message; };
     const resetControls = () => {
       active = false;
-      start.disabled = !Recognition;
+      start.disabled = !Recognition || !!recognition;
       stop.hidden = true;
       cancel.hidden = true;
       start.textContent = "🎙 Говорить";
@@ -63,7 +63,11 @@
       if (!active || !recognition) return;
       discard = true;
       try { recognition.abort(); } catch (_) {}
-      resetControls();
+      active = false;
+      start.disabled = true;
+      stop.hidden = true;
+      cancel.hidden = true;
+      start.textContent = "🎙 Говорить";
       finalText = "";
       interimText = "";
       setStatus("Голосовой ввод отменён. Текст не добавлен.");
@@ -93,6 +97,7 @@
         return;
       }
       try {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         const session = new Recognition();
         recognition = session;
         session.lang = "ru-RU";
@@ -139,8 +144,8 @@
           if (recognition !== session) return;
           const shouldDiscard = discard;
           const transcript = finalText.trim().slice(0, 5000);
-          resetControls();
           recognition = null;
+          resetControls();
           finalText = "";
           interimText = "";
           if (!shouldDiscard && transcript) appendTranscript(transcript);
@@ -164,6 +169,7 @@
       }
     });
     cancel.addEventListener("click", stopAndDiscard);
+    window.addEventListener("pwa-kati-stop-speech-input", stopAndDiscard);
 
     const stopForLeaving = () => stopAndDiscard();
     document.addEventListener("visibilitychange", () => {
