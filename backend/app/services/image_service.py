@@ -140,7 +140,8 @@ def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=
 def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
                              aspect_ratio: str, image_size: str, quote_id: str,
                              reference_image_base64: str | None = None,
-                             reference_image_mime: str | None = None) -> dict:
+                             reference_image_mime: str | None = None,
+                             character_id: str | None = None) -> dict:
     reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
     quote = estimate_image(settings, prompt, aspect_ratio, image_size, reference_image_base64, reference_image_mime)
     if quote_id != quote["quote_id"]:
@@ -154,7 +155,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             kind="image", prompt=prompt.strip(),
             settings={"provider": "gemini_image", "model": quote["model"], "quote_id": quote_id,
                       "aspect_ratio": aspect_ratio, "image_size": image_size,
-                      "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
+                      "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime,
+                      "character_id": character_id},
         )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
