@@ -18,6 +18,13 @@ class _Response:
     def __init__(self, payload=None):
         self.status_code = 200
         self.payload = payload or {
+            "usage": {
+                "total_input_tokens": 10,
+                "total_tool_use_tokens": 0,
+                "total_output_tokens": 250,
+                "total_thought_tokens": 0,
+                "output_tokens_by_modality": [{"modality": "audio", "tokens": 250}],
+            },
             "steps": [{
                 "type": "model_output",
                 "content": [{
@@ -120,6 +127,7 @@ class SpeechProviderTests(unittest.TestCase):
         self.assertEqual(result.content, _VALID_WAV)
         self.assertEqual(result.mime_type, "audio/wav")
         self.assertEqual(result.model, "gemini-3.8-flash-tts")
+        self.assertEqual(result.usage["output_tokens_by_modality"][0]["tokens"], 250)
 
         url, headers, body = _Client.last_request
         self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/interactions")
