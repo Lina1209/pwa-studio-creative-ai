@@ -406,3 +406,16 @@ body.light .local-player-options select{background:#fff;color:#28223c}
 #generatedVideoPreview{max-height:520px;aspect-ratio:16/9;background:#080712}
 #generatedVideoPreview[hidden],#videoDownloadLink[hidden]{display:none}
 #videoDownloadLink{display:block;text-align:center;text-decoration:none;margin:10px 0}
+
+/* Kati local voice audition and accessibility controls */
+.kati-voice-settings{margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:13px;background:rgba(124,101,190,.07)}
+.kati-voice-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.kati-voice-heading b{font-size:13px}.kati-voice-heading span,.kati-voice-controls small{font-size:10px;color:var(--muted)}
+.kati-voice-controls{display:grid;grid-template-columns:1fr;gap:7px}
+.kati-voice-controls>label:not(.kati-voice-auto){font-size:11px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.kati-voice-controls select{width:100%;min-height:38px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
+.kati-voice-controls input[type=range]{width:100%;accent-color:#a78bfa}
+.kati-voice-auto{display:flex;align-items:center;gap:8px;font-size:11px}
+.kati-voice-auto input{accent-color:#a78bfa}
+.kati-voice-actions{display:flex;gap:8px;flex-wrap:wrap}.kati-voice-actions button{font-size:11px;padding:8px 11px}
+.kati-voice-controls small{line-height:1.5}
