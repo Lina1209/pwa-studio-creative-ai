@@ -16,6 +16,7 @@ on:
       - ".github/workflows/customer-wallet-pg17.yml"
       - "supabase/migrations/0020_generation_worker_leases.sql"
       - "backend/tests/test_generation_worker_lease_postgres.py"
+      - "backend/tests/test_audio_cleanup_postgrest_contract.py"
   push:
     branches: ["integration/canonical-studio-assembly"]
     paths:
