@@ -236,3 +236,23 @@ CI пока не PASS; дальнейшие исправления завися�
 - Блок 7 (медиатека): indirect — video job lifecycle; orphan cleanup всё ещё нужен.
 
 **Безопасность:** PR #137 остаётся draft/open; не merge, не deploy. Production Render, production Supabase и Mirror не изменялись.
+
+
+## CI follow-up PR #137 — исправление тестовых сценариев квот — 2026-12-05
+
+Проверены фактические логи run `47488843290` на merge SHA `ca775ce0c24516d5739fb6dace784365cda18aab`:
+- 48/52 backend unit tests прошли; четыре старых теста лимитов генерации завершились ошибкой.
+- Причина установлена по логам и исходникам: тесты использовали старую mock-последовательность GET `used_quote` → GET recent jobs. После перехода на атомарный RPC `claim_generation_quote` mock возвращал список вместо ожидаемого объекта claim, поэтому helper корректно отвечал 409 ещё до проверки quota.
+- Это ошибка тестовых заглушек/сценариев, а не доказательство того, что реальный quota limit отвечает 409 вместо 429.
+
+В PR #137 обновлены четыре теста:
+- `backend/tests/test_image_service.py`
+- `backend/tests/test_music_service.py`
+- `backend/tests/test_speech_service.py`
+- `backend/tests/test_video_service.py`
+
+Теперь каждый тест явно моделирует успешный атомарный quote claim, отказ quota reservation и освобождение pending claim; ожидаемый ответ лимита — 429, job не создаётся. Изменения отправлены отдельными commits в ту же draft ветку; последний из этих commits: `00edfdfd6861f63d2cc3e407f62d79906b42a5e7`.
+
+PostgreSQL integration workflow для предыдущего head `3a43631105a9216e211519eaf7a12cd626344d6d` — PASS (run `47488843297`). Backend unit workflow на том же старом head — FAIL (run `47488843290`, четыре устаревших mocks). Для новых commits новый CI run пока не найден, поэтому исправление тестов ещё не считается подтверждённым PASS.
+
+Следующий шаг: добиться/получить новый backend CI run для актуального PR head, проверить полный результат и затем повторить PostgreSQL integration workflow на том же актуальном head. PR остаётся draft/open/unmerged; migrations 0018/0019 не применялись; production Render/Supabase и Mirror не менялись.
