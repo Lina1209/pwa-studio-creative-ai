@@ -1323,6 +1323,20 @@ const movieHistoryStyle = document.createElement("style");
           f.input.addEventListener("input",()=>{if(stageKey==="story")record[["title","script","visual_prompt"][fieldIndex]]=f.input.value;else record[["name","description","voice_notes"][fieldIndex]]=f.input.value;});
           card.append(f.wrap);
         });
+        if(stageKey!=="story"){
+          record.voice_id=record.voice_id||"Kore";
+          record.voice_language_code=record.voice_language_code||"ru-RU";
+          const voiceWrap=document.createElement("label");voiceWrap.textContent="Голос Gemini";
+          const voiceSelect=document.createElement("select");voiceSelect.style.cssText="width:100%;padding:9px;background:#0f0e1d;color:#eee9fa;border-radius:8px;";
+          [["Kore","Kore · мягкий"],["Aoede","Aoede · мелодичный"],["Leda","Leda · спокойный"],["Zephyr","Zephyr · энергичный"],["Puck","Puck · живой"],["Charon","Charon · низкий"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;voiceSelect.append(option);});
+          voiceSelect.value=record.voice_id;voiceSelect.addEventListener("change",()=>{record.voice_id=voiceSelect.value;});
+          voiceWrap.append(voiceSelect);card.append(voiceWrap);
+          const languageWrap=document.createElement("label");languageWrap.textContent="Язык голоса";
+          const languageSelect=document.createElement("select");languageSelect.style.cssText=voiceSelect.style.cssText;
+          [["ru-RU","Русский"],["en-US","English"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;languageSelect.append(option);});
+          languageSelect.value=record.voice_language_code;languageSelect.addEventListener("change",()=>{record.voice_language_code=languageSelect.value;});
+          languageWrap.append(languageSelect);card.append(languageWrap);
+        }
         if(stageKey!=="story" && authSession?.user?.id){
           const libraryActions=document.createElement("div");libraryActions.style.cssText="display:grid;gap:8px;margin:12px 0;";
           const saveButton=document.createElement("button");saveButton.type="button";saveButton.className="secondary-button";saveButton.textContent=record.library_character_id?"Обновить связь с библиотекой":"Сохранить персонажа в общую библиотеку";
@@ -1332,7 +1346,7 @@ const movieHistoryStyle = document.createElement("style");
             try{
               const userId=authSession?.user?.id;if(!userId)throw new Error("Войдите в аккаунт.");
               const libraryId=isUuid(record.library_character_id)?record.library_character_id:structuredMovieId();
-              const payload={id:libraryId,owner_id:userId,name:String(record.name||"Без имени").trim().slice(0,120)||"Без имени",description:String(record.description||""),appearance_lock:{description:String(record.description||"")},voice_profile:{notes:String(record.voice_notes||"")},consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1,updated_at:new Date().toISOString()};
+              const payload={id:libraryId,owner_id:userId,name:String(record.name||"Без имени").trim().slice(0,120)||"Без имени",description:String(record.description||""),appearance_lock:{description:String(record.description||"")},voice_profile:{voice:record.voice_id||"Kore",language_code:record.voice_language_code||"ru-RU",notes:String(record.voice_notes||"")},consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1,updated_at:new Date().toISOString()};
               const {error}=await supabaseClient.from("character_library").upsert(payload,{onConflict:"id"});
               if(error)throw error;
               record.library_character_id=libraryId;status.textContent="✓ Персонаж сохранён в общей библиотеке. Сохраните проект, чтобы закрепить связь.";
@@ -1353,7 +1367,7 @@ const movieHistoryStyle = document.createElement("style");
               data.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.name+" · версия "+item.version;picker.append(option);});
               picker.addEventListener("change",()=>{
                 const selected=data.find(item=>item.id===picker.value);if(!selected)return;
-                record.library_character_id=selected.id;record.name=selected.name||"";record.description=selected.description||selected.appearance_lock?.description||"";record.voice_notes=selected.voice_profile?.notes||"";
+                record.library_character_id=selected.id;record.name=selected.name||"";record.description=selected.description||selected.appearance_lock?.description||"";record.voice_notes=selected.voice_profile?.notes||"";record.voice_id=selected.voice_profile?.voice||"Kore";record.voice_language_code=selected.voice_profile?.language_code||"ru-RU";
                 status.textContent="✓ Персонаж выбран. Сохраните проект, чтобы закрепить его в этом фильме.";render();
               });
               libraryActions.append(picker);status.textContent="Выберите запись из списка.";
@@ -2471,7 +2485,8 @@ const movieHistoryStyle = document.createElement("style");
     text: speechTextInput?.value.trim() || "",
     voice: $("#audioSpeechVoice")?.value || "Kore",
     language_code: $("#audioSpeechLanguage")?.value || "ru-RU",
-    style: $("#audioSpeechStyle")?.value || "friendly, warm, clear Russian female narration"
+    style: $("#audioSpeechStyle")?.value || "friendly, warm, clear Russian female narration",
+    character_id: $("#audioSpeechCharacter")?.value || null
   });
   const resetSpeechQuote = () => {
     activeSpeechQuote = null;
@@ -2652,8 +2667,38 @@ const movieHistoryStyle = document.createElement("style");
     }
   });
   updateMusicCount();
+  const loadReusableCharacterOptions = async select => {
+    if (!select) return;
+    if (!authSession?.access_token || !supabaseClient) {
+      select.replaceChildren(new Option("Войдите, чтобы увидеть своих персонажей",""));
+      return;
+    }
+    const previous = select.value;
+    try {
+      const {data,error}=await supabaseClient.from("character_library")
+        .select("id,name,description,updated_at").is("archived_at",null)
+        .order("updated_at",{ascending:false}).limit(100);
+      if(error)throw error;
+      select.replaceChildren(new Option("Без закреплённого персонажа",""));
+      (data||[]).forEach(character=>{
+        const option=new Option(character.name||"Без имени",character.id);
+        option.title=(character.description||"").slice(0,240);
+        select.add(option);
+      });
+      if(previous && [...select.options].some(option=>option.value===previous))select.value=previous;
+    } catch(error) {
+      select.replaceChildren(new Option("Библиотека пока недоступна",""));
+      console.warn("Character library selector:",error.message);
+    }
+  };
+  const speechCharacterSelect=$("#audioSpeechCharacter");
+  loadReusableCharacterOptions(speechCharacterSelect);
+  speechCharacterSelect?.addEventListener("change",resetSpeechQuote);
   const loadGenerationJobs = async () => {
     loadGenerationCapabilities();
+    loadReusableCharacterOptions($("#imageCharacterSelect"));
+    loadReusableCharacterOptions($("#videoCharacterSelect"));
+    loadReusableCharacterOptions($("#audioSpeechCharacter"));
     if (!generationJobsList) return;
     if (!authSession?.access_token) {
       generationJobsList.textContent = "Войдите в аккаунт, чтобы увидеть личные задания.";
@@ -2674,6 +2719,27 @@ const movieHistoryStyle = document.createElement("style");
     let referenceImageMime = null;
     const referenceFileInput = $("#imageReferenceFile");
     const referenceStatus = $("#imageReferenceStatus");
+    const imageCharacterSelect=$("#imageCharacterSelect");
+    loadReusableCharacterOptions(imageCharacterSelect);
+    imageCharacterSelect?.addEventListener("change",()=>resetImageQuote());
+    const saveCharacterReferenceButton=$("#saveGeneratedAsCharacterReference");
+    saveCharacterReferenceButton?.addEventListener("click",async()=>{
+      const characterId=saveCharacterReferenceButton.dataset.characterId;
+      const assetId=saveCharacterReferenceButton.dataset.assetId;
+      if(!isUuid(characterId)||!isUuid(assetId)||!supabaseClient)return;
+      saveCharacterReferenceButton.disabled=true;
+      try{
+        const {data,error}=await supabaseClient.from("character_library")
+          .update({reference_asset_id:assetId,updated_at:new Date().toISOString()})
+          .eq("id",characterId).select("id").maybeSingle();
+        if(error)throw error;
+        if(!data)throw new Error("Персонаж не найден или нет доступа к нему.");
+        if(generationFeedback)generationFeedback.textContent="Эталонный портрет закреплён. Он будет использоваться в следующих генерациях изображений и видео.";
+        saveCharacterReferenceButton.hidden=true;
+      }catch(error){
+        if(generationFeedback)generationFeedback.textContent="Не удалось закрепить портрет: "+(error.message||"ошибка");
+      }finally{saveCharacterReferenceButton.disabled=false;}
+    });
     const imageStyleLabels = {
       "cinematic portrait": "кинематографичный портрет",
       photorealistic: "фотореализм",
@@ -2687,6 +2753,7 @@ const movieHistoryStyle = document.createElement("style");
       prompt: [imagePromptInput?.value.trim() || "", "Визуальный стиль: " + (imageStyleLabels[$("#imageStyle")?.value] || "кинематографичный портрет") + ". Высокое качество, выразительная композиция, чистая детализация."].join("\n\n"),
       aspect_ratio: $("#imageAspect")?.value || "1:1",
       image_size: $("#imageSize")?.value || "1K",
+      ...(imageCharacterSelect?.value ? {character_id:imageCharacterSelect.value} : {}),
       ...(referenceImageBase64 ? {reference_image_base64: referenceImageBase64, reference_image_mime: referenceImageMime} : {})
     });
     const resetImageQuote = (message = "Параметры изменены. Рассчитайте стоимость заново.") => {
@@ -2775,6 +2842,7 @@ const movieHistoryStyle = document.createElement("style");
       imageGenerateButton.disabled = true;
       if (generationFeedback) generationFeedback.textContent = "Создаём изображение. Это может занять до нескольких минут…";
       try {
+        const selectedCharacterId=activeImageQuote.payload.character_id||null;
         const result = await apiRequest("/api/generation/image", {
           method: "POST",
           body: JSON.stringify({...activeImageQuote.payload, quote_id: activeImageQuote.quote_id, confirm_provider_charge: true})
@@ -2790,6 +2858,13 @@ const movieHistoryStyle = document.createElement("style");
         if (generationResult) generationResult.textContent =
           result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
         if (generationFeedback) generationFeedback.textContent = "Готово! Изображение сохранено в личной медиатеке.";
+        if(saveCharacterReferenceButton){
+          saveCharacterReferenceButton.dataset.characterId=selectedCharacterId||"";
+          saveCharacterReferenceButton.dataset.assetId=result.asset_id||"";
+          const canPinReference=selectedCharacterId&&isUuid(result.asset_id)&&Number(result.file_size_bytes)<=5*1024*1024;
+          saveCharacterReferenceButton.hidden=!canPinReference;
+          if(selectedCharacterId&&!canPinReference&&generationFeedback)generationFeedback.textContent+=" Портрет больше 5 МБ — его нельзя закрепить как эталон.";
+        }
         activeImageQuote = null;
         if (imageConsent) imageConsent.checked = false;
         if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
@@ -2816,12 +2891,16 @@ const movieHistoryStyle = document.createElement("style");
     let videoReferenceImageMime = null;
     const videoReferenceFileInput = $("#videoReferenceFile");
     const videoReferenceStatus = $("#videoReferenceStatus");
+    const videoCharacterSelect=$("#videoCharacterSelect");
+    loadReusableCharacterOptions(videoCharacterSelect);
+    videoCharacterSelect?.addEventListener("change",()=>resetVideoQuote());
     let videoPollTimer = null;
     let activeVideoJobId = null;
     const videoRequestPayload = () => ({
       prompt: videoPromptInput?.value.trim() || "",
       aspect_ratio: $("#videoAspect")?.value || "16:9",
       duration_seconds: Number($("#videoDuration")?.value || 5),
+      ...(videoCharacterSelect?.value ? {character_id:videoCharacterSelect.value} : {}),
       ...(videoReferenceImageBase64 ? {reference_image_base64: videoReferenceImageBase64, reference_image_mime: videoReferenceImageMime} : {})
     });
     const resetVideoQuote = () => {

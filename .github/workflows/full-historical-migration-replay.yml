@@ -6,6 +6,7 @@ on:
       - "backend/tests/integration_generation_jobs_schema.py"
       - "backend/tests/integration_reusable_character_library.py"
       - "backend/tests/integration_character_library_versions.py"
+      - "backend/tests/test_character_context.py"
       - ".github/workflows/full-historical-migration-replay.yml"
   push:
     branches:

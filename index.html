@@ -171,10 +171,13 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <form class="panel generation-form" id="imageGenerationForm">
       <div class="generation-kicker">✦ GEMINI 3.1 FLASH IMAGE · NANO BANANA 2</div>
       <h2>Генератор изображений и аватаров</h2>
-      <p class="helper-text">Создавайте персонажей, портреты, обложки и кадры для фильмов. Ключ Gemini хранится только на сервере. Для постоянного совпадения внешности персонажа понадобится следующий этап — загрузка и закрепление эталонного изображения.</p>
+      <p class="helper-text">Создавайте персонажей, портреты, обложки и кадры для фильмов. Ключ Gemini хранится только на сервере. Для постоянства внешности выберите персонажа из общей библиотеки: его описание и сохранённый эталонный портрет автоматически передаются генератору.</p>
       <label for="imagePrompt">Опишите изображение или персонажа</label>
       <textarea id="imagePrompt" rows="7" maxlength="3000" required placeholder="Опишите внешность, одежду, позу, настроение, фон и художественный стиль."></textarea>
       <button class="secondary-button" id="useKatiAvatarPrompt" type="button">✦ Вставить фирменное описание Кати</button>
+      <label for="imageCharacterSelect">Персонаж из общей библиотеки</label>
+      <select id="imageCharacterSelect"><option value="">Без закреплённого персонажа</option></select>
+      <p class="helper-text">При выборе персонажа генератор сохранит его визуальное описание и, если есть, приватный эталонный портрет. Загруженный ниже файл имеет приоритет как референс.</p>
       <label for="imageReferenceFile">Эталонное фото или рисунок персонажа (необязательно)</label>
       <input id="imageReferenceFile" type="file" accept="image/png,image/jpeg,image/webp">
       <p class="helper-text" id="imageReferenceStatus">Можно прикрепить PNG, JPEG или WebP до 5 МБ. Используйте только изображения, на которые у вас есть права или разрешение. Файл передаётся провайдеру для этой генерации и не сохраняется в истории задания.</p>
@@ -196,6 +199,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <div class="generation-preview-art" id="imagePlaceholder" aria-hidden="true"><span>✧</span><small>YOUR CHARACTER<br>YOUR VISUAL STORY</small></div>
       <img id="imageGeneratedPreview" class="generated-image-preview" alt="Созданное изображение" hidden>
       <a id="imageDownloadLink" class="secondary-button full-button" download="mirror-studio-avatar.png" hidden>Скачать изображение</a>
+      <button id="saveGeneratedAsCharacterReference" class="secondary-button full-button" type="button" hidden>Закрепить портрет как эталон персонажа</button>
       <div id="imageGenerationResult" class="generation-result" aria-live="polite">Здесь появится созданный портрет, персонаж или кадр.</div>
       <button class="secondary-button full-button" id="refreshGenerationJobs" type="button">Обновить мои задания</button>
     </div>
@@ -204,10 +208,13 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <form class="panel generation-form" id="videoGenerationForm">
       <div class="generation-kicker">✦ GEMINI OMNI FLASH · VIDEO LAB</div>
       <h2>Видеогенератор</h2>
-      <p class="helper-text">Создавайте короткие кинематографичные ролики из текстового описания. Генерация выполняется в фоне, статус обновляется автоматически. Для точного повторения внешности Кати позже подключим эталонный портрет как референс.</p>
+      <p class="helper-text">Создавайте короткие кинематографичные ролики из текстового описания. Генерация выполняется в фоне, статус обновляется автоматически. Для постоянства внешности выберите персонажа из общей библиотеки или прикрепите отдельный эталонный кадр.</p>
       <label for="videoPrompt">Опишите сцену и движение камеры</label>
       <textarea id="videoPrompt" rows="6" maxlength="3000" required placeholder="Например: камера плавно приближается к старому маяку на рассвете, ветер колышет траву, море мерцает в золотом свете..."></textarea>
       <button class="secondary-button" id="useKatiVideoPrompt" type="button">✦ Сценка: Кати приветствует студию</button>
+      <label for="videoCharacterSelect">Персонаж из общей библиотеки</label>
+      <select id="videoCharacterSelect"><option value="">Без закреплённого персонажа</option></select>
+      <p class="helper-text">Выбранный персонаж задаёт постоянные черты внешности; сохранённый эталонный портрет используется, если не загружен отдельный кадр.</p>
       <label for="videoReferenceFile">Эталонный кадр Кати (необязательно)</label>
       <input id="videoReferenceFile" type="file" accept="image/png,image/jpeg,image/webp">
       <p class="helper-text" id="videoReferenceStatus">Прикрепите созданный портрет Кати, чтобы использовать его как первый кадр ролика. PNG/JPEG/WebP до 5 МБ; нужны права или разрешение на изображение.</p>
@@ -279,6 +286,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <label for="audioSpeechText">Текст для озвучивания</label>
         <textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Привет! Я Кати. Добро пожаловать в нашу творческую вселенную…"></textarea>
         <div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>До подтверждения текст не отправляется в Gemini</span></div>
+        <label for="audioSpeechCharacter">Голосовой профиль персонажа из общей библиотеки</label>
+        <select id="audioSpeechCharacter"><option value="">Без закреплённого персонажа — настройки ниже</option></select>
+        <p class="helper-text">Если у персонажа сохранены голос и манера речи, они будут применены автоматически. После выбора пересчитайте стоимость.</p>
         <div class="audio-form-row">
           <label for="audioSpeechVoice">Голос<select id="audioSpeechVoice"><option value="Kore">Kore · мягкий, выразительный</option><option value="Aoede">Aoede · лёгкий, мелодичный</option><option value="Leda">Leda · спокойный</option><option value="Zephyr">Zephyr · энергичный</option><option value="Puck">Puck · живой</option><option value="Charon">Charon · низкий</option></select></label>
           <label for="audioSpeechLanguage">Язык<select id="audioSpeechLanguage"><option value="ru-RU">Русский</option><option value="en-US">English</option></select></label>

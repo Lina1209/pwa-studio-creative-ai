@@ -172,7 +172,7 @@ def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=
 
 def generate_and_store_speech(
     settings: Settings, owner_id: str, *, text: str, voice: str, style: str,
-    language_code: str, quote_id: str,
+    language_code: str, quote_id: str, character_id: str | None = None,
 ) -> dict:
     current_quote = _quote(settings, text, voice, style, language_code)
     if quote_id != current_quote["quote_id"]:
@@ -184,7 +184,8 @@ def generate_and_store_speech(
         settings, owner_id, "speech", 3, 3600,
         lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
             kind="speech", prompt=text.strip(),
-            settings={"voice": voice, "style": style, "language_code": language_code, "quote_id": quote_id},
+            settings={"voice": voice, "style": style, "language_code": language_code,
+                      "quote_id": quote_id, "character_id": character_id},
         )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
