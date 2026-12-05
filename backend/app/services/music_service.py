@@ -72,7 +72,8 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         raise HTTPException(status_code=409, detail="Оценка изменилась. Рассчитайте стоимость заново.")
     if not quote["can_generate"]:
         raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API, платный API-уровень и личное хранилище.")
-    _headers(settings)    job = create_job_with_quota(
+    _headers(settings)
+    job = create_job_with_quota(
         settings, owner_id, "music", 3, 86400,
         lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
             kind="music", prompt=prompt.strip(),
