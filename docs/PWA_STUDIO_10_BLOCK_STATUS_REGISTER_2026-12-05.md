@@ -1383,3 +1383,23 @@ Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror c
 - **Block 7 — Media library:** generator reference uses existing private `studio-media` objects and owner-scoped `media_assets` metadata. End-user reference asset upload/management and production schema/grants are not verified.
 
 **Safety:** all checks described above ran in GitHub Actions disposable CI only. PRs #179–#182 remain draft/unmerged. Production Render, production Supabase and separate Mirror were not modified; no production migration, provider call or deployment occurred.
+
+
+### PR #183 — character voice profiles connected to Gemini TTS (2026-12-05)
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/183
+- Draft/open/unmerged; branch `feat/character-voice-profile-tts-2026-12-05-v2`; base is PR #182's candidate branch.
+- Adds optional `character_id` to speech estimate/generation. Server resolves only the authenticated owner's active character and reads the existing `voice_profile` JSONB without downloading reference imagery.
+- Supports allow-listed Gemini preset voices: Kore, Aoede, Leda, Zephyr, Puck, Charon. Validates language tag; bounds voice notes and sends them as speech-style metadata.
+- Mini Cinema character cards now expose Gemini voice and language controls; save/load persists voice, language and voice-direction notes.
+- Audio studio has a reusable character selector. When selected, the saved profile is applied automatically. Quote-first confirmation remains in place; quote is recalculated using the resolved voice settings.
+- Selected character ID is persisted in speech generation job settings.
+- No migration required; uses existing `character_library.voice_profile`.
+- CI on head `f9d46ed4f43fea3ce8bd3524b0a05591b2ebd694`: frontend syntax PASS (run `47542362726`); backend unit PASS, 144 tests including four voice-profile tests (run `47542362735`).
+- Limitations: only Gemini preset voices are supported; no custom voice cloning and no HeyGen/ElevenLabs voice IDs. No real provider call, browser E2E or live Supabase test.
+
+**Updated block statuses**
+- **Block 2 — Characters:** voice and language profile can now be saved and reused in speech generation in candidate PR #183. External/custom voice provider binding and voice audition/preview remain open.
+- **Block 5 — Voice/music:** candidate code connects character voice profile to quote-first Gemini TTS; provider generation/storage round-trip and browser E2E remain unverified.
+
+**Safety:** PR #183 is draft/unmerged and stacked on #182 → #181 → #180 → #179. No production changes, provider calls, merge or deployment.
