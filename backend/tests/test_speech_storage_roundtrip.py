@@ -58,7 +58,7 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
     @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB})
     @patch("app.services.speech_service.generate_gemini_speech",return_value=SpeechAudio(WAV,"audio/wav","gemini-3.8-flash-tts"))
     @patch("app.services.speech_service._rest")
-    def test_success_upload_asset_signed_url_and_job(self,rest_mock,provider,quota,client):
+    def test_success_upload_asset_signed_url_and_job(self,rest_mock,provider,quota):
         calls,rest=self.rest_stub(); rest_mock.side_effect=rest
         result=self.generate()
         uploads=[(u,k) for c in StorageClient.instances for u,k in c.posts if "/sign/" not in u]
