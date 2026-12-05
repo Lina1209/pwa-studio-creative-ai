@@ -43,7 +43,9 @@ def _actual_video_cost_usd(usage: object) -> float | None:
     values = {}
     for key in required:
         try:
-            values[key] = int(usage[key])
+            # Interactions marks tool-use tokens optional; omission means zero.
+            raw_value = usage.get(key, 0) if key == "total_tool_use_tokens" else usage[key]
+            values[key] = int(raw_value)
         except (KeyError, TypeError, ValueError):
             return None
         if values[key] < 0:
@@ -263,7 +265,8 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         if not isinstance(object_path, str) or not object_path.startswith(owner_id + "/videos/"):
             raise HTTPException(status_code=502, detail="Не удалось найти готовый видеофайл.")
         return {"job_id": str(job_id), "status": "succeeded", "video_url": _signed_video_url(settings, object_path),
-                "estimated_cost_usd": job.get("actual_cost_usd") or job.get("estimated_cost_usd"),
+                "estimated_cost_usd": job.get("estimated_cost_usd"),
+                "actual_cost_usd": job.get("actual_cost_usd"),
                 "message": "Видео готово и сохранено в личной медиатеке. Ссылка действует один час."}
     if job["status"] == "failed":
         return {"job_id": str(job_id), "status": "failed", "message": job.get("error_message") or "Генерация не завершилась."}
@@ -291,16 +294,22 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
     metadata_inserted = False
     actual_cost = None
     try:
-        video = extract_gemini_video(operation)
-        if video.mime_type != "video/mp4" or not video.content or len(video.content) > MAX_VIDEO_BYTES:
-            raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое видео.")
+        # Usage is available even if extracting/validating the returned media fails.
         usage = operation.get("usage") if isinstance(operation.get("usage"), dict) else {}
         actual_cost = _actual_video_cost_usd(usage)
         billed_at = datetime.now(timezone.utc).isoformat()
         if actual_cost is not None:
-            _rest(settings, "PATCH", "generation_jobs",
-                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            except Exception:
+                # Keep the completed provider output; terminal success/failure
+                # updates below retry the provider-confirmed actual cost.
+                pass
+        video = extract_gemini_video(operation)
+        if video.mime_type != "video/mp4" or not video.content or len(video.content) > MAX_VIDEO_BYTES:
+            raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое видео.")
         object_path = f"{owner_id}/videos/{uuid4()}.mp4"
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "video/mp4")
@@ -317,7 +326,8 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             "duration_seconds": settings_data.get("duration_seconds"),
             "metadata": {"source": "gemini_omni", "model": settings_data.get("model"),
                          "prompt": job.get("prompt"), "aspect_ratio": settings_data.get("aspect_ratio"),
-                         "resolution": "720p", "estimated_cost_usd": actual_cost or job.get("estimated_cost_usd")},
+                         "resolution": "720p", "estimated_cost_usd": job.get("estimated_cost_usd"),
+                         "actual_cost_usd": actual_cost},
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать видео в медиатеке.")
@@ -329,7 +339,8 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
                          "settings": {**settings_data, "object_path": object_path, "asset_id": asset_id},
                          "completed_at": completed, "updated_at": completed})
         return {"job_id": str(job_id), "status": "succeeded", "video_url": _signed_video_url(settings, object_path),
-                "estimated_cost_usd": actual_cost if actual_cost is not None else job.get("estimated_cost_usd"), "actual_cost_usd": actual_cost, "file_size_bytes": len(video.content),
+                "estimated_cost_usd": job.get("estimated_cost_usd"), "actual_cost_usd": actual_cost,
+                "file_size_bytes": len(video.content),
                 "message": "Видео готово и сохранено в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
         if metadata_inserted:

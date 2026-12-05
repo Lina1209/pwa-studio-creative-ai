@@ -76,6 +76,29 @@ class MusicStorageRoundtripTests(unittest.TestCase):
     @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
     @patch("app.services.music_service.generate_lyria_music", return_value=GeneratedMusic(MP3,"audio/mpeg","lyria-3.5"))
     @patch("app.services.music_service._rest")
+    def test_temporary_actual_cost_write_failure_does_not_discard_generated_music(self, rest_mock, provider, quota):
+        calls, rest = self.rest_stub()
+        failed_once = {"value": False}
+        def flaky_rest(_settings, method, path, **kwargs):
+            body = kwargs.get("json_body", {})
+            if method == "PATCH" and "actual_cost_usd" in body and not failed_once["value"]:
+                failed_once["value"] = True
+                raise RuntimeError("temporary accounting write failure")
+            return rest(_settings, method, path, **kwargs)
+        rest_mock.side_effect = flaky_rest
+        result = generate_and_store_music(self.settings, OWNER, prompt=self.prompt,
+                                          model="lyria-3.5", quote_id=self.quote)
+        self.assertTrue(failed_once["value"])
+        self.assertEqual(result["actual_cost_usd"], 0.08)
+        terminal = [k["json_body"] for m,p,k in calls
+                    if m == "PATCH" and k["json_body"].get("status") == "succeeded"]
+        self.assertTrue(terminal)
+        self.assertEqual(terminal[-1]["actual_cost_usd"], 0.08)
+
+    @patch("app.services.music_service.httpx.Client", StorageClient)
+    @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
+    @patch("app.services.music_service.generate_lyria_music", return_value=GeneratedMusic(MP3,"audio/mpeg","lyria-3.5"))
+    @patch("app.services.music_service._rest")
     def test_cleanup_after_asset_registration_failure(self, rest_mock, provider, quota):
         calls, rest = self.rest_stub([])
         rest_mock.side_effect = rest
@@ -114,6 +137,8 @@ class MusicStorageRoundtripTests(unittest.TestCase):
             generate_and_store_music(self.settings, OWNER, prompt=self.prompt, model="lyria-3.5", quote_id=self.quote)
         self.assertFalse(any("/object/studio-media/" in u for c in StorageClient.instances for u,k in c.posts))
         self.assertFalse(any(m=="POST" and p=="media_assets" for m,p,k in calls))
+        self.assertTrue(any(k["json_body"].get("actual_cost_usd") == 0.08
+                            for m,p,k in calls if m == "PATCH"))
 
 
     @patch("app.services.music_service.httpx.Client", StorageClient)

@@ -7,6 +7,18 @@ from app.core.config import Settings
 from app.services.video_service import estimate_video, create_video_generation, _actual_video_cost_usd
 
 
+class _UploadResponse:
+    def raise_for_status(self): pass
+
+
+class _UploadClient:
+    def __init__(self, *args, **kwargs): pass
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def post(self, url, **kwargs): return _UploadResponse()
+    def delete(self, url, **kwargs): return _UploadResponse()
+
+
 class VideoServiceTests(unittest.TestCase):
     def test_video_quotes_scale_by_duration(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
@@ -52,6 +64,126 @@ class VideoServiceTests(unittest.TestCase):
             "total_thought_tokens": 0,
             "output_tokens_by_modality": [{"modality": "video", "tokens": "unknown"}],
         }))
+
+    @patch("app.services.video_service.httpx.Client", _UploadClient)
+    @patch("app.services.video_service._signed_video_url", return_value="https://example.supabase.co/signed/video")
+    @patch("app.services.video_service.extract_gemini_video", return_value=__import__(
+        "app.services.video_provider", fromlist=["GeneratedVideo"]
+    ).GeneratedVideo(b"video-bytes", "video/mp4"))
+    @patch("app.services.video_service.get_gemini_video_operation")
+    @patch("app.services.video_service._rest")
+    def test_transient_actual_cost_write_failure_does_not_discard_completed_video(
+        self, rest_mock, operation_mock, extract_mock, signed_url
+    ):
+        from uuid import UUID
+        owner = "00000000-0000-0000-0000-000000000001"
+        job_id = UUID("00000000-0000-0000-0000-000000000002")
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        operation_mock.return_value = {
+            "status": "completed",
+            "usage": {
+                "total_input_tokens": 26,
+                "total_output_tokens": 28832,
+                "total_thought_tokens": 453,
+                "output_tokens_by_modality": [{"modality": "video", "tokens": 28832}],
+            },
+        }
+        job = {
+            "id": str(job_id), "status": "processing", "prompt": "A cinematic sunrise over a quiet sea.",
+            "settings": {"interaction_id": "op-123", "duration_seconds": 5,
+                         "aspect_ratio": "16:9", "model": "gemini-omni-1.2-flash"},
+            "provider_job_id": "op-123", "estimated_cost_usd": 0.34754, "actual_cost_usd": None,
+        }
+        calls = []
+        failed_once = {"value": False}
+        def rest_call(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            body = kwargs.get("json_body", {})
+            if method == "GET" and path == "generation_jobs":
+                return [job]
+            if method == "PATCH" and "actual_cost_usd" in body and "status" not in body and not failed_once["value"]:
+                failed_once["value"] = True
+                raise RuntimeError("temporary accounting write failure")
+            if method == "POST" and path == "media_assets":
+                return [{"id": "asset"}]
+            return True
+        rest_mock.side_effect = rest_call
+        from app.services.video_service import check_video_generation
+        result = check_video_generation(settings, owner, job_id)
+        self.assertTrue(failed_once["value"])
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(result["estimated_cost_usd"], 0.34754)
+        self.assertEqual(result["actual_cost_usd"], 0.3501)
+        asset = next(k["json_body"] for m,p,k in calls if m == "POST" and p == "media_assets")
+        self.assertEqual(asset["metadata"]["estimated_cost_usd"], 0.34754)
+        self.assertEqual(asset["metadata"]["actual_cost_usd"], 0.3501)
+        terminal = [k["json_body"] for m,p,k in calls
+                    if m == "PATCH" and k["json_body"].get("status") == "succeeded"]
+        self.assertTrue(terminal)
+        self.assertEqual(terminal[-1]["actual_cost_usd"], 0.3501)
+        signed_url.assert_called_once()
+
+    @patch("app.services.video_service.extract_gemini_video", side_effect=ValueError("invalid media payload"))
+    @patch("app.services.video_service.get_gemini_video_operation")
+    @patch("app.services.video_service._rest")
+    def test_completed_provider_usage_is_retained_when_video_extraction_fails(
+        self, rest_mock, operation_mock, extract_mock
+    ):
+        from uuid import UUID
+        owner = "00000000-0000-0000-0000-000000000001"
+        job_id = UUID("00000000-0000-0000-0000-000000000002")
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        operation_mock.return_value = {
+            "status": "completed",
+            "usage": {
+                "total_input_tokens": 26,
+                "total_output_tokens": 28832,
+                "total_thought_tokens": 453,
+                "output_tokens_by_modality": [{"modality": "video", "tokens": 28832}],
+            },
+        }
+        job = {
+            "id": str(job_id), "status": "processing", "prompt": "A cinematic sunrise over a quiet sea.",
+            "settings": {"interaction_id": "op-123", "duration_seconds": 5,
+                         "aspect_ratio": "16:9", "model": "gemini-omni-1.2-flash"},
+            "provider_job_id": "op-123", "estimated_cost_usd": 0.34754,
+        }
+        calls = []
+        def rest_call(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET" and path == "generation_jobs":
+                return [job]
+            return True
+        rest_mock.side_effect = rest_call
+        from app.services.video_service import check_video_generation
+        with self.assertRaises(HTTPException):
+            check_video_generation(settings, owner, job_id)
+        failed = [k["json_body"] for m,p,k in calls
+                  if m == "PATCH" and k["json_body"].get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertEqual(failed[-1]["actual_cost_usd"], 0.3501)
+        extract_mock.assert_called_once()
+
+    @patch("app.services.video_service._signed_video_url", return_value="https://example.supabase.co/signed/video")
+    @patch("app.services.video_service._rest")
+    def test_completed_video_poll_keeps_estimated_and_actual_cost_separate(self, rest_mock, signed_url):
+        from uuid import UUID
+        owner = "00000000-0000-0000-0000-000000000001"
+        job_id = UUID("00000000-0000-0000-0000-000000000002")
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        rest_mock.return_value = [{
+            "id": str(job_id), "status": "succeeded",
+            "settings": {"object_path": f"{owner}/videos/result.mp4"},
+            "estimated_cost_usd": 0.34754, "actual_cost_usd": 0.3501,
+        }]
+        from app.services.video_service import check_video_generation
+        result = check_video_generation(settings, owner, job_id)
+        self.assertEqual(result["estimated_cost_usd"], 0.34754)
+        self.assertEqual(result["actual_cost_usd"], 0.3501)
+        signed_url.assert_called_once()
 
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
