@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Lock
 import json
 import os
+import sys
 import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -14,6 +15,7 @@ try:
 except ModuleNotFoundError:  # Installed only in the dedicated disposable PostgreSQL workflow.
     psycopg = None
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.core.config import Settings
 from app.services.audio_cleanup_reconciler import reconcile_audio_cleanup_markers
 
