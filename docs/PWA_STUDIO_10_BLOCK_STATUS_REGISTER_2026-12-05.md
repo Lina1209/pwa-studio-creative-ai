@@ -811,3 +811,26 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Speech: Interactions adapter currently returns audio/model only and discards usage. Next audit should preserve `usage.total_input_tokens`, `total_output_tokens`, `total_thought_tokens`, and modality data when present, then compute only with a verified rate schedule; no estimate-to-actual copying.
 - Video: PR #158 corrects the known omission of Omni 1.2 input/tool and text/thought components. Actual remains unset when usage is incomplete.
 
+
+
+### PR #158 — Omni 1.2 full-cost accounting CI result
+
+- PR #158 head SHA `5026dd810eb22053f0b43f614576535941a1d8e3`.
+- Backend unit run `47515814024` / check `145660988883` — **PASS**.
+- The complete usage calculation and fail-closed incomplete-usage tests passed.
+- PR #158 remains draft/open/unmerged.
+
+## Gemini TTS actual usage accounting — PR #159 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/159
+- Branch: `feat/gemini-tts-usage-cost-accounting-2026-12-05`.
+- Head SHA: `3338594d38eb078d95b75a4a7c21c4a17c65cd12`.
+- Speech provider now retains Interactions usage internally alongside generated WAV bytes.
+- Actual cost is calculated only if usage includes non-negative `total_input_tokens`, `total_tool_use_tokens`, `total_output_tokens`, `total_thought_tokens` and explicit audio output modality.
+- It requires `total_output_tokens == audio_tokens` and zero thought tokens; unusual/incomplete usage leaves `actual_cost_usd` unset.
+- The exact quote-time rate is used (so the 2027 rate transition cannot change the rate after the quote was accepted).
+- Actual cost is persisted immediately after provider response, before upload, so later Storage failures do not lose billable usage evidence.
+- Tests cover usage preservation, exact rate calculation and fail-closed cases.
+- CI check `145661360717` was queued at register time; result pending.
+- No live provider calls, charges, production DB, Render, Supabase, Mirror or user data changes.
+
