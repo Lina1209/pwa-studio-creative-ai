@@ -92,8 +92,11 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
     metadata_inserted = False
     try:
         music = generate_lyria_music(settings, prompt, model)
-        if music.mime_type != "audio/mpeg" or not music.content or len(music.content) > MAX_AUDIO_BYTES:
-            raise HTTPException(status_code=502, detail="Провайдер вернул пустой или слишком большой аудиофайл.")
+        if (music.mime_type != "audio/mpeg" or not music.content
+                or len(music.content) > MAX_AUDIO_BYTES
+                or not (music.content.startswith(b"ID3") or
+                        (len(music.content) >= 2 and music.content[0] == 0xFF and (music.content[1] & 0xE0) == 0xE0))):
+            raise HTTPException(status_code=502, detail="Провайдер вернул некорректный MP3-файл.")
         upload_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
         headers = _headers(settings, "audio/mpeg")
         headers.update({"x-upsert": "false", "Cache-Control": "3600"})
