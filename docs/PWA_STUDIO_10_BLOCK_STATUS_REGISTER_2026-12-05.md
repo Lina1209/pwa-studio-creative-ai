@@ -1055,3 +1055,9 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Latest PR #162 head: `a049105b1e8e18dc4518416a2ac58cc1a8f936d3`.
 - CI for this latest head not yet reported by GitHub at register update time.
 
+
+
+- Additional video audit: compute provider usage before extracting/validating MP4. A completed paid interaction can have billable usage even if its returned media payload is malformed. Failure-path PATCH now retains that known actual cost.
+- Added regression test for completed Omni interaction with usage metadata but failed media extraction.
+- Latest PR #162 head: `29efe81ca8ff3622980e7b763e9598387ad738e4`.
+- Latest Backend CI run `47517378429` queued; pending.
