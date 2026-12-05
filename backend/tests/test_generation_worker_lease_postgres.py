@@ -68,7 +68,64 @@ def main():
     third_token = acquire(job_id, OWNER_A, "final-worker")
     assert third_token is not None
 
-    print("PASS: concurrent acquisition, owner isolation, expiry/reclaim, token fencing and safe release")
+    # PostgreSQL JSONB contract for the reconciler's PostgREST-style filter semantics.
+    # This validates JSON path selection/order/limit and owner-scoped mutations,
+    # but deliberately does not claim to test PostgREST HTTP query parsing.
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute("alter table public.generation_jobs add column settings jsonb not null default '{}'::jsonb")
+        conn.execute("alter table public.generation_jobs add column updated_at timestamptz not null default clock_timestamp()")
+        conn.execute("create table public.media_assets (id uuid primary key, owner_id uuid not null)")
+        cleanup_ids = [str(uuid.uuid4()) for _ in range(3)]
+        for index, cleanup_id in enumerate(cleanup_ids):
+            conn.execute(
+                """insert into public.generation_jobs(id, owner_id, kind, settings, updated_at)
+                   values (%s, %s, 'music', %s::jsonb, clock_timestamp() + (%s * interval '1 second'))""",
+                (cleanup_id, OWNER_A, '{"provider":"lyria","storage_cleanup":{"required":true}}', index),
+            )
+        conn.execute(
+            """insert into public.generation_jobs(id, owner_id, kind, settings)
+               values (%s, %s, 'speech', '{"storage_cleanup":{"required":false}}')""",
+            (str(uuid.uuid4()), OWNER_A),
+        )
+        selected = conn.execute(
+            """select id from public.generation_jobs
+                where settings->'storage_cleanup'->>'required' = 'true'
+                order by updated_at asc limit 2"""
+        ).fetchall()
+        assert len(selected) == 2
+        assert str(selected[0][0]) == cleanup_ids[0]
+        assert str(selected[1][0]) == cleanup_ids[1]
+
+        asset_id = str(uuid.uuid4())
+        conn.execute("insert into public.media_assets(id, owner_id) values (%s, %s)", (asset_id, OWNER_A))
+        deleted = conn.execute(
+            "delete from public.media_assets where id = %s and owner_id = %s returning id",
+            (asset_id, OWNER_A),
+        ).fetchone()
+        assert deleted is not None
+        foreign_asset = str(uuid.uuid4())
+        conn.execute("insert into public.media_assets(id, owner_id) values (%s, %s)", (foreign_asset, OWNER_B))
+        foreign_delete = conn.execute(
+            "delete from public.media_assets where id = %s and owner_id = %s returning id",
+            (foreign_asset, OWNER_A),
+        ).fetchone()
+        assert foreign_delete is None
+
+        target_id = cleanup_ids[0]
+        conn.execute(
+            """update public.generation_jobs
+                  set settings = jsonb_set(settings, '{storage_cleanup,required}', 'false'::jsonb)
+                where id = %s and owner_id = %s""",
+            (target_id, OWNER_A),
+        )
+        preserved = conn.execute(
+            "select settings->>'provider', settings->'storage_cleanup'->>'required' "
+            "from public.generation_jobs where id = %s and owner_id = %s",
+            (target_id, OWNER_A),
+        ).fetchone()
+        assert preserved == ("lyria", "false"), f"unrelated JSON settings were not preserved: {preserved}"
+
+    print("PASS: JSONB marker selection/order/limit, owner-scoped metadata delete, JSON settings preservation, concurrent lease acquisition, expiry/reclaim, token fencing and safe release")
 
 
 if __name__ == "__main__":
