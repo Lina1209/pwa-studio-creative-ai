@@ -177,3 +177,9 @@ class VideoEstimateRequest(BaseModel):
 class VideoGenerateRequest(VideoEstimateRequest):
     quote_id: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
     confirm_provider_charge: bool = False
+
+
+class KatiVoiceSettingsRequest(BaseModel):
+    voice_id: str = Field(min_length=1, max_length=80)
+    language_code: str = Field(default="ru-RU", pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
+    style: str = Field(min_length=1, max_length=300)

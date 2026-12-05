@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest, MusicEstimateRequest, MusicGenerateRequest, ImageEstimateRequest, ImageGenerateRequest, VideoEstimateRequest, VideoGenerateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, GenerationJobCreateRequest, SpeechEstimateRequest, SpeechGenerateRequest, MusicEstimateRequest, MusicGenerateRequest, ImageEstimateRequest, ImageGenerateRequest, VideoEstimateRequest, VideoGenerateRequest, KatiVoiceSettingsRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.generation_service import (create_generation_job, list_generation_jobs, get_generation_job, confirm_generation_job, cancel_generation_job, generation_capabilities)
 from app.services.speech_service import estimate_speech, generate_and_store_speech
@@ -24,6 +24,7 @@ from app.services.audio_cleanup_admin import list_exhausted_audio_cleanup, reque
 from app.services.generation_reconciliation_admin import list_generation_reconciliation
 from app.services.character_context import resolve_character_context
 from app.services.character_speech_context import resolve_character_speech_settings
+from app.services.kati_voice_settings import get_kati_voice_settings, save_kati_voice_settings
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -246,6 +247,18 @@ def auth_me(user: StudioUser = Depends(get_current_user)):
 @app.get(f"{settings.api_prefix}/admin/me")
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
+
+@app.get(f"{settings.api_prefix}/admin/kati-voice")
+def admin_get_kati_voice(user: StudioUser = Depends(require_admin)):
+    return get_kati_voice_settings(settings, user.user_id)
+
+
+@app.put(f"{settings.api_prefix}/admin/kati-voice")
+def admin_save_kati_voice(payload: KatiVoiceSettingsRequest, user: StudioUser = Depends(require_admin)):
+    check_content(payload.style)
+    return save_kati_voice_settings(
+        settings, user.user_id, payload.voice_id, payload.language_code, payload.style,
+    )
 
 @app.get(f"{settings.api_prefix}/admin/generation-reconciliation")
 def admin_generation_reconciliation(user: StudioUser = Depends(require_admin)):
