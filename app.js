@@ -2652,6 +2652,26 @@ const movieHistoryStyle = document.createElement("style");
     }
   });
   updateMusicCount();
+  const loadReusableCharacterOptions = async select => {
+    if (!select || !authSession?.access_token || !supabaseClient) return;
+    const previous = select.value;
+    try {
+      const {data,error}=await supabaseClient.from("character_library")
+        .select("id,name,description,updated_at").is("archived_at",null)
+        .order("updated_at",{ascending:false}).limit(100);
+      if(error)throw error;
+      select.replaceChildren(new Option("Без закреплённого персонажа",""));
+      (data||[]).forEach(character=>{
+        const option=new Option(character.name||"Без имени",character.id);
+        option.title=(character.description||"").slice(0,240);
+        select.add(option);
+      });
+      if(previous && [...select.options].some(option=>option.value===previous))select.value=previous;
+    } catch(error) {
+      select.replaceChildren(new Option("Библиотека пока недоступна",""));
+      console.warn("Character library selector:",error.message);
+    }
+  };
   const loadGenerationJobs = async () => {
     loadGenerationCapabilities();
     if (!generationJobsList) return;
@@ -2674,6 +2694,9 @@ const movieHistoryStyle = document.createElement("style");
     let referenceImageMime = null;
     const referenceFileInput = $("#imageReferenceFile");
     const referenceStatus = $("#imageReferenceStatus");
+    const imageCharacterSelect=$("#imageCharacterSelect");
+    loadReusableCharacterOptions(imageCharacterSelect);
+    imageCharacterSelect?.addEventListener("change",()=>resetImageQuote());
     const imageStyleLabels = {
       "cinematic portrait": "кинематографичный портрет",
       photorealistic: "фотореализм",
@@ -2687,6 +2710,7 @@ const movieHistoryStyle = document.createElement("style");
       prompt: [imagePromptInput?.value.trim() || "", "Визуальный стиль: " + (imageStyleLabels[$("#imageStyle")?.value] || "кинематографичный портрет") + ". Высокое качество, выразительная композиция, чистая детализация."].join("\n\n"),
       aspect_ratio: $("#imageAspect")?.value || "1:1",
       image_size: $("#imageSize")?.value || "1K",
+      ...(imageCharacterSelect?.value ? {character_id:imageCharacterSelect.value} : {}),
       ...(referenceImageBase64 ? {reference_image_base64: referenceImageBase64, reference_image_mime: referenceImageMime} : {})
     });
     const resetImageQuote = (message = "Параметры изменены. Рассчитайте стоимость заново.") => {
@@ -2816,12 +2840,16 @@ const movieHistoryStyle = document.createElement("style");
     let videoReferenceImageMime = null;
     const videoReferenceFileInput = $("#videoReferenceFile");
     const videoReferenceStatus = $("#videoReferenceStatus");
+    const videoCharacterSelect=$("#videoCharacterSelect");
+    loadReusableCharacterOptions(videoCharacterSelect);
+    videoCharacterSelect?.addEventListener("change",()=>resetVideoQuote());
     let videoPollTimer = null;
     let activeVideoJobId = null;
     const videoRequestPayload = () => ({
       prompt: videoPromptInput?.value.trim() || "",
       aspect_ratio: $("#videoAspect")?.value || "16:9",
       duration_seconds: Number($("#videoDuration")?.value || 5),
+      ...(videoCharacterSelect?.value ? {character_id:videoCharacterSelect.value} : {}),
       ...(videoReferenceImageBase64 ? {reference_image_base64: videoReferenceImageBase64, reference_image_mime: videoReferenceImageMime} : {})
     });
     const resetVideoQuote = () => {
