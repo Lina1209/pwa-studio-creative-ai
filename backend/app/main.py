@@ -22,9 +22,23 @@ from app.services.messaging_service import list_conversations, send_message, lis
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.audio_cleanup_admin import list_exhausted_audio_cleanup, requeue_exhausted_audio_cleanup
 from app.services.generation_reconciliation_admin import list_generation_reconciliation
+from app.services.character_context import resolve_character_context
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
+
+
+def _generation_character_inputs(settings, owner_id, payload):
+    context = resolve_character_context(settings, owner_id, payload.character_id)
+    suffix = context["prompt_suffix"]
+    prompt = payload.prompt.strip()
+    if suffix:
+        prompt = prompt[:max(10, 3000 - len(suffix))] + suffix
+    # An explicitly attached image takes precedence; otherwise use the library's private reference.
+    reference_base64 = payload.reference_image_base64 or context["reference_image_base64"]
+    reference_mime = payload.reference_image_mime or context["reference_image_mime"]
+    return prompt, reference_base64, reference_mime, context["character_id"]
+
 
 app = FastAPI(
     title=settings.app_name,
@@ -117,8 +131,9 @@ def create_music_request(payload: MusicGenerateRequest, user: StudioUser = Depen
 def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.prompt)
-    return estimate_image(settings, payload.prompt, payload.aspect_ratio, payload.image_size,
-                          payload.reference_image_base64, payload.reference_image_mime)
+    prompt, reference_base64, reference_mime, _ = _generation_character_inputs(settings, user.user_id, payload)
+    return estimate_image(settings, prompt, payload.aspect_ratio, payload.image_size,
+                          reference_base64, reference_mime)
 
 
 @app.post(f"{settings.api_prefix}/generation/image", status_code=201)
@@ -129,10 +144,12 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
     check_content(payload.prompt)
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    prompt, reference_base64, reference_mime, character_id = _generation_character_inputs(settings, user.user_id, payload)
     return generate_and_store_image(
-        settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
+        settings, user.user_id, prompt=prompt, aspect_ratio=payload.aspect_ratio,
         image_size=payload.image_size, quote_id=payload.quote_id,
-        reference_image_base64=payload.reference_image_base64, reference_image_mime=payload.reference_image_mime,
+        reference_image_base64=reference_base64, reference_image_mime=reference_mime,
+        character_id=character_id,
     )
 
 
@@ -140,8 +157,9 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
 def estimate_video_request(payload: VideoEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.prompt)
-    return estimate_video(settings, payload.prompt, payload.aspect_ratio, payload.duration_seconds,
-                          payload.reference_image_base64, payload.reference_image_mime)
+    prompt, reference_base64, reference_mime, _ = _generation_character_inputs(settings, user.user_id, payload)
+    return estimate_video(settings, prompt, payload.aspect_ratio, payload.duration_seconds,
+                          reference_base64, reference_mime)
 
 
 @app.post(f"{settings.api_prefix}/generation/video", status_code=202)
@@ -152,10 +170,12 @@ def create_video_request(payload: VideoGenerateRequest, user: StudioUser = Depen
     check_content(payload.prompt)
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    prompt, reference_base64, reference_mime, character_id = _generation_character_inputs(settings, user.user_id, payload)
     return create_video_generation(
-        settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
+        settings, user.user_id, prompt=prompt, aspect_ratio=payload.aspect_ratio,
         duration_seconds=payload.duration_seconds, quote_id=payload.quote_id,
-        reference_image_base64=payload.reference_image_base64, reference_image_mime=payload.reference_image_mime,
+        reference_image_base64=reference_base64, reference_image_mime=reference_mime,
+        character_id=character_id,
     )
 
 
