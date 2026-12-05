@@ -17,6 +17,12 @@ class VideoProviderError(RuntimeError):
     pass
 
 
+class VideoSubmissionUncertainError(VideoProviderError):
+    """The submit may have reached the provider, but no usable response was received."""
+
+    pass
+
+
 @dataclass(frozen=True)
 class VideoOperation:
     interaction_id: str
@@ -81,13 +87,23 @@ def start_gemini_video(settings: Settings, prompt: str, *, aspect_ratio: str, du
             response.raise_for_status()
             payload = response.json()
     except httpx.HTTPStatusError as exc:
+        if exc.response.status_code >= 500:
+            raise VideoSubmissionUncertainError(
+                f"Gemini video submission returned HTTP {exc.response.status_code}; acceptance is uncertain."
+            ) from exc
         raise VideoProviderError(f"Gemini video request failed with HTTP {exc.response.status_code}.") from exc
     except (httpx.HTTPError, ValueError) as exc:
-        raise VideoProviderError("Gemini video service is temporarily unavailable.") from exc
+        # Timeouts, connection resets after send, and malformed 2xx responses do
+        # not prove that the provider rejected the paid submission.
+        raise VideoSubmissionUncertainError(
+            "Gemini video submission outcome is unknown; do not submit it again automatically."
+        ) from exc
     interaction_id = payload.get("id")
     status = payload.get("status") or "in_progress"
     if not isinstance(interaction_id, str) or not interaction_id:
-        raise VideoProviderError("Gemini did not return a video interaction ID.")
+        raise VideoSubmissionUncertainError(
+            "Gemini returned a successful response without a usable interaction ID."
+        )
     return VideoOperation(interaction_id=interaction_id, status=status)
 
 
