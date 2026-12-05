@@ -133,7 +133,7 @@
         recorder = null;
         if (timer) clearTimeout(timer);
         timer = null;
-      });
+      };
       recorder.start(250);
       startButton.disabled = true;
       stopButton.disabled = false;
