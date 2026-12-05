@@ -17,26 +17,45 @@ from app.services.speech_provider import generate_gemini_speech
 from app.services.audio_cleanup import cleanup_audio_artifacts
 
 
-PRICING_VALID_UNTIL = "2026-12-31"
-# Gemini Developer API Standard paid-tier rates through 2026-12-31.
-# Audio output tokenization: 25 tokens/second. Estimates are ranges, not guarantees.
-MODEL_RATES = {
-    "gemini-3.8-flash-tts": {"input_per_million": 0.50, "audio_per_million": 9.00},
-    "gemini-3.8-flash-lite-tts": {"input_per_million": 0.50, "audio_per_million": 6.00},
+# Gemini Developer API Standard paid-tier pricing schedule.
+# Google publishes the promotional rates through 2026-12-31 and the next rates
+# effective 2027-01-01. Audio output tokenization: 25 tokens/second.
+# Estimates are ranges, not guarantees; the final invoice remains authoritative.
+MODEL_RATE_SCHEDULE = {
+    "gemini-3.8-flash-tts": (
+        {"valid_from": "2026-01-01", "valid_until": "2026-12-31",
+         "input_per_million": 0.50, "audio_per_million": 9.00},
+        {"valid_from": "2027-01-01", "valid_until": None,
+         "input_per_million": 1.00, "audio_per_million": 18.00},
+    ),
+    "gemini-3.8-flash-lite-tts": (
+        {"valid_from": "2026-01-01", "valid_until": "2026-12-31",
+         "input_per_million": 0.50, "audio_per_million": 6.00},
+        {"valid_from": "2027-01-01", "valid_until": None,
+         "input_per_million": 1.00, "audio_per_million": 12.00},
+    ),
 }
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
+
+
+def _rates_for_date(model: str, pricing_date: date) -> dict | None:
+    for schedule in MODEL_RATE_SCHEDULE.get(model, ()):
+        start = date.fromisoformat(schedule["valid_from"])
+        end = date.fromisoformat(schedule["valid_until"]) if schedule["valid_until"] else None
+        if pricing_date >= start and (end is None or pricing_date <= end):
+            return dict(schedule)
+    return None
 
 
 def _quote(settings: Settings, text: str, voice: str, style: str, language_code: str) -> dict:
     transcript = text.strip() if isinstance(text, str) else ""
     if not transcript or len(transcript) > 5000:
         raise HTTPException(status_code=422, detail="Текст должен содержать от 1 до 5000 символов.")
-    if date.today().isoformat() > PRICING_VALID_UNTIL:
-        raise HTTPException(status_code=503, detail="Тариф Gemini устарел. Обновите цены в серверной конфигурации перед расчётом.")
     model = settings.gemini_tts_model.strip()
-    rates = MODEL_RATES.get(model)
+    pricing_date = datetime.now(timezone.utc).date()
+    rates = _rates_for_date(model, pricing_date)
     if not rates:
-        raise HTTPException(status_code=503, detail="Для выбранной модели пока нет проверенного тарифа.")
+        raise HTTPException(status_code=503, detail="Для выбранной модели на текущую дату нет проверенного тарифа.")
     words = max(1, len(transcript.split()))
     # Natural narration range: 2–3 words/sec. Text token count is approximate.
     seconds_min = max(1, round(words / 3))
@@ -49,7 +68,8 @@ def _quote(settings: Settings, text: str, voice: str, style: str, language_code:
     quote_basis = {
         "model": model, "text": transcript, "voice": voice,
         "style": style, "language_code": language_code,
-        "valid_until": PRICING_VALID_UNTIL,
+        "valid_from": rates["valid_from"], "valid_until": rates["valid_until"],
+        "input_per_million": rates["input_per_million"], "audio_per_million": rates["audio_per_million"],
         "usd_min": round(usd_min, 8), "usd_max": round(usd_max, 8),
     }
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
@@ -59,7 +79,8 @@ def _quote(settings: Settings, text: str, voice: str, style: str, language_code:
         "estimated_cost_max_usd": round(usd_max, 6),
         "estimated_duration_min_seconds": seconds_min,
         "estimated_duration_max_seconds": seconds_max,
-        "pricing_valid_until": PRICING_VALID_UNTIL,
+        "pricing_valid_from": rates["valid_from"],
+        "pricing_valid_until": rates["valid_until"],
         "pricing_tier": "Standard paid tier",
         "provider_configured": bool(settings.gemini_api_key),
         "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
