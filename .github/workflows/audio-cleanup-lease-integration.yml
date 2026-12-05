@@ -6,6 +6,7 @@ on:
       - "backend/tests/test_audio_cleanup_reconciler.py"
       - "backend/tests/test_audio_cleanup_lease_postgrest.py"
       - "supabase/migrations/0020_generation_worker_leases.sql"
+      - "supabase/migrations/0023_fenced_audio_cleanup_finalize.sql"
       - ".github/workflows/audio-cleanup-lease-integration.yml"
   push:
     branches: ["main"]
@@ -79,6 +80,8 @@ jobs:
           SQL
       - name: Apply fenced lease migration to disposable PostgreSQL only
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../supabase/migrations/0020_generation_worker_leases.sql
+      - name: Apply token-fenced cleanup finalizer to disposable PostgreSQL only
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../supabase/migrations/0023_fenced_audio_cleanup_finalize.sql
       - name: Start pinned PostgREST against disposable PostgreSQL
         run: |
           docker run -d --name audio-cleanup-postgrest --network host \
