@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from uuid import UUID
 from urllib.parse import quote
 
 import httpx
@@ -52,6 +53,10 @@ def resolve_character_context(settings: Settings, owner_id: str, character_id: s
     if not character_id:
         return {"prompt_suffix": "", "reference_image_base64": None, "reference_image_mime": None,
                 "reference_image_sha256": None, "character_id": None}
+    try:
+        character_id = str(UUID(character_id))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=422, detail="Некорректный идентификатор персонажа.") from exc
     rows = _get_rows(settings, "character_library", {
         "select": "id,owner_id,name,description,appearance_lock,voice_profile,reference_asset_id,archived_at",
         "id": f"eq.{character_id}", "owner_id": f"eq.{owner_id}", "limit": "1",
