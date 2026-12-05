@@ -630,3 +630,28 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - PR #152 completes the lease fencing guarantee for the durable marker write itself.
 - All three remain draft/open/unmerged and must be reviewed/reconciled as one dependent stack before any staging or production rollout.
 - Remaining: scheduler/worker entry point, operator handling for exhausted jobs, sandbox provider E2E and actual usage/cost reconciliation.
+
+
+## Одноразовая точка запуска audio cleanup worker — PR #153 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/153
+- Branch: `feat/audio-cleanup-worker-entrypoint-2026-12-05`.
+- Head SHA: `a2636b432a7091b2014ba85517dc636931e10a92`.
+- Open, draft, unmerged; stacked on PR #152 branch `fix/audio-cleanup-finalize-fencing-2026-12-05`.
+- Добавлен `python -m app.workers.audio_cleanup`: один ограниченный batch, без бесконечного scheduler loop и без публичного HTTP route.
+- Безопасный режим по умолчанию: пока `AUDIO_CLEANUP_WORKER_ENABLED=true` явно не выставлен, процесс ничего не запускает и не загружает settings.
+- Batch size валидируется в диапазоне 1–100 (по умолчанию 25); при отсутствии Supabase URL/service-role конфигурации worker завершает работу с ошибкой, не выполняя reconciler.
+- Используются существующий reconciler, backend REST helper и HTTP client с заданными timeout. Логи не выводят текст исключений, URL, response body или credentials.
+- Добавлены unit tests для default-off, ровно одного запуска, отсутствующей конфигурации, неверного batch size и ошибки reconciler.
+- На момент обновления реестра CI run для SHA `a2636b432a7091b2014ba85517dc636931e10a92` ещё не найден; тесты НЕ отмечены как PASS.
+- Не добавлены Render Cron Job, отдельный Render worker service, расписание, миграция или production env vars. Это только безопасная точка запуска; включение/расписание остаются отдельным решением.
+- Production Supabase, Render, Mirror и production data не затрагивались.
+
+### Следующий безопасный порядок
+
+1. Получить и проверить CI PR #153; при необходимости исправить тесты/entrypoint.
+2. Провести отдельную ревизию операторского доступа к exhausted jobs: пока не добавлять публичную ручку; определить owner/admin-only механизм, аудит и защиту от повторного списания/удаления.
+3. После подтверждения максимального времени операций проверить, достаточно ли lease TTL 120 секунд; не добавлять heartbeat без доказанной необходимости.
+4. Отдельно оценить стоимость и риск Render Cron Job (включая тариф/частоту/таймауты); не создавать и не включать его без явного согласия.
+5. Затем — provider sandbox contract tests и сверка реального usage/cost по image/video/music/speech.
+
