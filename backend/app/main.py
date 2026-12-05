@@ -1,7 +1,7 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -220,6 +220,60 @@ def admin_suspensions(user: StudioUser = Depends(require_admin)):
 @app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
 def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
+
+
+@app.post(f"{settings.api_prefix}/speech/transcriptions")
+async def mock_speech_transcription(
+    request: Request,
+    user: StudioUser = Depends(get_current_user),
+):
+    # This endpoint is intentionally a non-transcribing mock. It is available
+    # only in an explicitly enabled test environment; never in production.
+    if settings.app_env != "test" or not settings.stt_mock_enabled:
+        raise HTTPException(status_code=503, detail="Тестовое распознавание речи отключено.")
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+
+    allowed_types = {
+        "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg",
+        "audio/wav", "audio/x-wav", "audio/aac", "audio/3gpp",
+    }
+    media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media_type not in allowed_types:
+        raise HTTPException(status_code=415, detail="Формат аудио не поддерживается тестовым endpoint.")
+
+    duration_hint = request.headers.get("x-audio-duration-ms")
+    if duration_hint is not None:
+        try:
+            duration_value = int(duration_hint)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Некорректная длительность аудио.") from exc
+        if duration_value < 1 or duration_value > settings.stt_max_audio_seconds * 1000:
+            raise HTTPException(status_code=400, detail="Запись должна быть не длиннее установленного лимита.")
+
+    declared_length = request.headers.get("content-length")
+    if declared_length:
+        try:
+            if int(declared_length) > settings.stt_max_audio_bytes:
+                raise HTTPException(status_code=413, detail="Аудиозапись превышает допустимый размер.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Некорректный размер аудио.") from exc
+
+    audio_size = 0
+    async for chunk in request.stream():
+        audio_size += len(chunk)
+        if audio_size > settings.stt_max_audio_bytes:
+            raise HTTPException(status_code=413, detail="Аудиозапись превышает допустимый размер.")
+    if audio_size == 0:
+        raise HTTPException(status_code=400, detail="Аудиозапись пуста.")
+
+    # Do not return, persist, log, or forward the uploaded bytes.
+    return {
+        "mode": "mock",
+        "transcript": None,
+        "message": "Тестовый backend получил аудио; распознавание речи не выполнялось.",
+        "bytes_received": audio_size,
+        "request_id": str(uuid4()),
+    }
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
