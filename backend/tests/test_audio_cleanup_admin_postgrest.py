@@ -48,7 +48,7 @@ def main():
 
     queued = rpc(base, job_id, actor_id)
     assert queued["status"] == "queued", queued
-    with psycopg.connect(DATABASE_URL) as conn:
+    with psycopg.connect(database_url) as conn:
         row = conn.execute(
             "select settings->'storage_cleanup' from public.generation_jobs where id=%s",
             (job_id,),
@@ -64,7 +64,7 @@ def main():
 
     busy = rpc(base, busy_job_id, actor_id)
     assert busy["status"] == "lease_active", busy
-    with psycopg.connect(DATABASE_URL) as conn:
+    with psycopg.connect(database_url) as conn:
         count = conn.execute(
             "select count(*) from public.admin_audit_log where entity_id=%s",
             (str(busy_job_id),),
