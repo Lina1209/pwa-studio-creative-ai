@@ -47,6 +47,53 @@ def _rates_for_date(model: str, pricing_date: date) -> dict | None:
     return None
 
 
+def _actual_speech_cost_usd(
+    usage: object, model: str, input_rate: float, audio_rate: float,
+) -> float | None:
+    """Compute Standard TTS cost only from complete, modality-specific usage."""
+    if not isinstance(usage, dict) or model not in MODEL_RATE_SCHEDULE:
+        return None
+    required = ("total_input_tokens", "total_tool_use_tokens",
+                "total_output_tokens", "total_thought_tokens")
+    values = {}
+    for key in required:
+        try:
+            # Interactions omits total_tool_use_tokens when no tools were used.
+            raw_value = usage.get(key, 0) if key == "total_tool_use_tokens" else usage[key]
+            values[key] = int(raw_value)
+        except (KeyError, TypeError, ValueError):
+            return None
+        if values[key] < 0:
+            return None
+
+    output_modalities = usage.get("output_tokens_by_modality")
+    if not isinstance(output_modalities, list):
+        return None
+    audio_tokens = None
+    for modality in output_modalities:
+        if not isinstance(modality, dict):
+            continue
+        if str(modality.get("modality", "")).lower() == "audio":
+            try:
+                audio_tokens = int(modality["tokens"])
+            except (KeyError, TypeError, ValueError):
+                return None
+            break
+    # This TTS quote models text input + audio output. If the provider reports
+    # thought or other non-audio output tokens, leave actual cost unset rather
+    # than guessing how those tokens map to the TTS SKU.
+    if (audio_tokens is None or audio_tokens < 0
+            or values["total_thought_tokens"] != 0
+            or values["total_output_tokens"] != audio_tokens):
+        return None
+
+    billable_input_tokens = values["total_input_tokens"] + values["total_tool_use_tokens"]
+    cost = (
+        billable_input_tokens * input_rate + audio_tokens * audio_rate
+    ) / 1_000_000
+    return round(cost, 6)
+
+
 def _quote(settings: Settings, text: str, voice: str, style: str, language_code: str, *, pricing_date: date | None = None) -> dict:
     transcript = text.strip() if isinstance(text, str) else ""
     if not transcript or len(transcript) > 5000:
@@ -151,6 +198,16 @@ def generate_and_store_speech(
                          "confirmed_at": now, "estimated_cost_usd": current_quote["estimated_cost_max_usd"],
                          "updated_at": now})
         audio = generate_gemini_speech(settings, text, voice=voice, style=style, language_code=language_code)
+        actual_cost = _actual_speech_cost_usd(
+            audio.usage, audio.model,
+            current_quote["pricing_input_per_million_usd"],
+            current_quote["pricing_audio_per_million_usd"],
+        )
+        if actual_cost is not None:
+            billed_at = datetime.now(timezone.utc).isoformat()
+            _rest(settings, "PATCH", "generation_jobs",
+                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
         if (audio.mime_type != "audio/wav" or len(audio.content) < 44
                 or audio.content[:4] != b"RIFF" or audio.content[8:12] != b"WAVE"):
             raise HTTPException(status_code=502, detail="Провайдер вернул некорректный WAV-файл.")
@@ -181,19 +238,22 @@ def generate_and_store_speech(
             "metadata": {"source": "gemini_tts", "model": audio.model, "voice": voice,
                          "language_code": language_code, "transcript": text.strip(),
                          "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
-                         "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"]},
+                         "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"],
+                         "actual_cost_usd": actual_cost},
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать аудио в медиатеке.")
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"status": "succeeded", "completed_at": completed, "updated_at": completed})
+              json_body={"status": "succeeded", "actual_cost_usd": actual_cost,
+                         "completed_at": completed, "updated_at": completed})
         return {"asset_id": asset_id, "job_id": job_id, "audio_url": audio_url,
                 "mime_type": audio.mime_type, "file_size_bytes": len(audio.content),
                 "provider": "gemini", "model": audio.model,
                 "estimated_cost_min_usd": current_quote["estimated_cost_min_usd"],
                 "estimated_cost_max_usd": current_quote["estimated_cost_max_usd"],
+                "actual_cost_usd": actual_cost,
                 "message": "Озвучка создана и сохранена в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
         cleanup_audio_artifacts(

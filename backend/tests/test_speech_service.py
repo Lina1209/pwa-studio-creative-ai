@@ -5,7 +5,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.speech_service import estimate_speech, generate_and_store_speech, _quote, _rates_for_date
+from app.services.speech_service import estimate_speech, generate_and_store_speech, _quote, _rates_for_date, _actual_speech_cost_usd
 
 
 class SpeechQuoteTests(unittest.TestCase):
@@ -44,6 +44,48 @@ class SpeechQuoteTests(unittest.TestCase):
         self.assertEqual(before["audio_per_million"], 6.00)
         self.assertEqual(after["input_per_million"], 1.00)
         self.assertEqual(after["audio_per_million"], 12.00)
+
+    def test_actual_tts_cost_uses_complete_provider_usage_and_applied_rates(self):
+        usage = {
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 0,
+            "total_output_tokens": 250,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "audio", "tokens": 250}],
+        }
+        self.assertEqual(
+            _actual_speech_cost_usd(usage, "gemini-3.8-flash-tts", 0.50, 9.00),
+            0.0023,
+        )
+
+    def test_actual_tts_cost_accepts_documented_usage_without_tool_use_field(self):
+        usage = {
+            "total_input_tokens": 10,
+            "total_output_tokens": 250,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "audio", "tokens": 250}],
+        }
+        self.assertEqual(
+            _actual_speech_cost_usd(usage, "gemini-3.8-flash-tts", 0.50, 9.00),
+            0.002255,
+        )
+
+    def test_actual_tts_cost_stays_unset_for_incomplete_or_unexpected_usage(self):
+        self.assertIsNone(_actual_speech_cost_usd(None, "gemini-3.8-flash-tts", 0.50, 9.00))
+        self.assertIsNone(_actual_speech_cost_usd({
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 0,
+            "total_output_tokens": 250,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "audio", "tokens": "unknown"}],
+        }, "gemini-3.8-flash-tts", 0.50, 9.00))
+        self.assertIsNone(_actual_speech_cost_usd({
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 0,
+            "total_output_tokens": 300,
+            "total_thought_tokens": 50,
+            "output_tokens_by_modality": [{"modality": "audio", "tokens": 250}],
+        }, "gemini-3.8-flash-tts", 0.50, 9.00))
 
     def test_unknown_future_pricing_date_fails_closed(self):
         self.assertIsNone(_rates_for_date("gemini-3.8-flash-tts", date(2025, 12, 31)))

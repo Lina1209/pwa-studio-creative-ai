@@ -33,6 +33,7 @@ class SpeechAudio:
     content: bytes
     mime_type: str
     model: str
+    usage: dict | None = None
 
 
 def _decode_wav(encoded: object) -> bytes:
@@ -137,4 +138,5 @@ def generate_gemini_speech(
         raise SpeechProviderError("Gemini speech service is temporarily unavailable.") from exc
 
     audio, mime_type = _audio_part(data)
-    return SpeechAudio(content=audio, mime_type=mime_type, model=model)
+    usage = data.get('usage') if isinstance(data.get('usage'), dict) else None
+    return SpeechAudio(content=audio, mime_type=mime_type, model=model, usage=usage)
