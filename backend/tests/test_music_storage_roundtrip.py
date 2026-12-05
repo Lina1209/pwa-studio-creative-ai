@@ -68,6 +68,8 @@ class MusicStorageRoundtripTests(unittest.TestCase):
             (OWNER,JOB,"studio-media","audio/mpeg",len(MP3)))
         self.assertIn("/object/sign/studio-media/",result["audio_url"])
         self.assertIn("token=",result["audio_url"])
+        self.assertEqual(result["actual_cost_usd"], 0.08)
+        self.assertTrue(any(k["json_body"].get("actual_cost_usd") == 0.08 for m,p,k in calls if m=="PATCH"))
         self.assertTrue(any(k["json_body"].get("status")=="succeeded" for m,p,k in calls if m=="PATCH"))
 
     @patch("app.services.music_service.httpx.Client", StorageClient)
@@ -82,6 +84,7 @@ class MusicStorageRoundtripTests(unittest.TestCase):
         deletes=[x for c in StorageClient.instances for x in c.deletes]
         self.assertEqual(len(deletes),1); self.assertIn(f"/{OWNER}/music/",deletes[0][0])
         self.assertTrue(any(k["json_body"].get("status")=="failed" for m,p,k in calls if m=="PATCH"))
+        self.assertTrue(any(k["json_body"].get("actual_cost_usd") == 0.08 for m,p,k in calls if m=="PATCH"))
 
     @patch("app.services.music_service.httpx.Client", StorageClient)
     @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
