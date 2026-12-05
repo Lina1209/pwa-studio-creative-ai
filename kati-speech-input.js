@@ -93,11 +93,12 @@
         return;
       }
       try {
-        recognition = new Recognition();
-        recognition.lang = "ru-RU";
-        recognition.continuous = false;
-        recognition.interimResults = true;
-        recognition.maxAlternatives = 1;
+        const session = new Recognition();
+        recognition = session;
+        session.lang = "ru-RU";
+        session.continuous = false;
+        session.interimResults = true;
+        session.maxAlternatives = 1;
         finalText = "";
         interimText = "";
         discard = false;
@@ -107,8 +108,8 @@
         stop.hidden = false;
         cancel.hidden = false;
         setStatus("● Микрофон активен. Говорите; нажмите «Остановить», когда закончите.");
-        recognition.onresult = (event) => {
-          if (!active || discard) return;
+        session.onresult = (event) => {
+          if (recognition !== session || !active || discard) return;
           interimText = "";
           for (let i = event.resultIndex; i < event.results.length; i += 1) {
             const part = event.results[i][0]?.transcript || "";
@@ -118,7 +119,8 @@
           const visible = (finalText + interimText).trim().slice(0, 5000);
           setStatus("● Распознавание: " + (visible || "слушаю…"));
         };
-        recognition.onerror = (event) => {
+        session.onerror = (event) => {
+          if (recognition !== session) return;
           discard = true;
           finalText = "";
           interimText = "";
@@ -131,9 +133,10 @@
             "aborted": "Распознавание остановлено."
           };
           setStatus(messages[event.error] || "Не удалось распознать речь. Можно продолжать печатать.");
-          resetControls();
+          // Keep the start control locked until this session's onend fires.
         };
-        recognition.onend = () => {
+        session.onend = () => {
+          if (recognition !== session) return;
           const shouldDiscard = discard;
           const transcript = finalText.trim().slice(0, 5000);
           resetControls();
@@ -143,7 +146,7 @@
           if (!shouldDiscard && transcript) appendTranscript(transcript);
           else if (!shouldDiscard) setStatus("Речь не распознана. Попробуйте ещё раз или напечатайте сообщение.");
         };
-        recognition.start();
+        session.start();
       } catch (_) {
         resetControls();
         recognition = null;
@@ -154,7 +157,11 @@
     stop.addEventListener("click", () => {
       if (!active || !recognition) return;
       setStatus("Останавливаю распознавание…");
-      try { recognition.stop(); } catch (_) { resetControls(); }
+      try { recognition.stop(); } catch (_) {
+        discard = true;
+        try { recognition.abort(); } catch (_) {}
+        setStatus("Не удалось корректно остановить распознавание. Отменяю текущую сессию.");
+      }
     });
     cancel.addEventListener("click", stopAndDiscard);
 
