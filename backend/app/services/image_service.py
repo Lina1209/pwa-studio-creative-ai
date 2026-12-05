@@ -172,9 +172,14 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         actual_cost = _actual_image_cost_usd(image.usage, image_size, image.model)
         if actual_cost is not None:
             billed_at = datetime.now(timezone.utc).isoformat()
-            _rest(settings, "PATCH", "generation_jobs",
-                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            except Exception:
+                # A billing-write outage must not throw away the generated image.
+                # The success/failure terminal update retries actual_cost_usd.
+                pass
         if image.mime_type not in {"image/png", "image/jpeg", "image/webp"} or not image.content or len(image.content) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое изображение.")
         extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[image.mime_type]
@@ -239,6 +244,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
                   params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
                   json_body={"status": "failed", "error_code": "image_generation_failed",
                              "error_message": "Не удалось создать или сохранить изображение.",
+                             "actual_cost_usd": actual_cost,
                              "completed_at": failed, "updated_at": failed})
         except Exception:
             pass
