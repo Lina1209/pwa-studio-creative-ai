@@ -7,7 +7,10 @@ on:
       - "backend/tests/test_audio_cleanup_lease_postgrest.py"
       - "supabase/migrations/0020_generation_worker_leases.sql"
       - "supabase/migrations/0023_fenced_audio_cleanup_finalize.sql"
-      - "supabase/migrations/0023_fenced_audio_cleanup_finalize.sql"
+      - "supabase/migrations/0024_audio_cleanup_operator_retry.sql"
+      - "backend/app/services/audio_cleanup_admin.py"
+      - "backend/tests/test_audio_cleanup_admin.py"
+      - "backend/tests/test_audio_cleanup_admin_postgrest.py"
       - ".github/workflows/audio-cleanup-lease-integration.yml"
   push:
     branches: ["main"]
@@ -17,6 +20,10 @@ on:
       - "backend/tests/test_audio_cleanup_lease_postgrest.py"
       - "supabase/migrations/0020_generation_worker_leases.sql"
       - "supabase/migrations/0023_fenced_audio_cleanup_finalize.sql"
+      - "supabase/migrations/0024_audio_cleanup_operator_retry.sql"
+      - "backend/app/services/audio_cleanup_admin.py"
+      - "backend/tests/test_audio_cleanup_admin.py"
+      - "backend/tests/test_audio_cleanup_admin_postgrest.py"
       - ".github/workflows/audio-cleanup-lease-integration.yml"
 permissions:
   contents: read
@@ -64,6 +71,17 @@ jobs:
             if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
           end
           $$;
+          create schema auth;
+          create table auth.users (id uuid primary key);
+          create table public.admin_audit_log (
+            id bigint generated always as identity primary key,
+            actor_user_id uuid not null references auth.users(id),
+            action text not null,
+            entity_type text not null,
+            entity_id text,
+            metadata jsonb not null default '{}'::jsonb,
+            created_at timestamptz not null default clock_timestamp()
+          );
           create table public.generation_jobs (
             id uuid primary key,
             owner_id uuid not null,
@@ -78,12 +96,15 @@ jobs:
           );
           grant usage on schema public to service_role;
           grant select, update on public.generation_jobs to service_role;
+          grant insert on public.admin_audit_log to service_role;
           grant select, delete on public.media_assets to service_role;
           SQL
       - name: Apply fenced lease migration to disposable PostgreSQL only
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../supabase/migrations/0020_generation_worker_leases.sql
       - name: Apply token-fenced cleanup finalizer to disposable PostgreSQL only
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../supabase/migrations/0023_fenced_audio_cleanup_finalize.sql
+      - name: Apply audited operator retry migration to disposable PostgreSQL only
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../supabase/migrations/0024_audio_cleanup_operator_retry.sql
       - name: Start pinned PostgREST against disposable PostgreSQL
         run: |
           docker run -d --name audio-cleanup-postgrest --network host \
@@ -102,6 +123,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_audio_cleanup_reconciler.py' -v
       - name: Run two-worker real PostgREST lease integration
         run: python tests/test_audio_cleanup_lease_postgrest.py
+      - name: Run real PostgREST operator retry and audit contract
+        run: python tests/test_audio_cleanup_admin_postgrest.py
       - name: Stop disposable PostgREST
         if: always()
         run: docker rm -f audio-cleanup-postgrest || true
