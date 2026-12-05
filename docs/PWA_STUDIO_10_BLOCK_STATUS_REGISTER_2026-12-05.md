@@ -18,7 +18,7 @@
 
 | № | Блок | Текущее состояние по имеющимся доказательствам | Следующий приоритет |
 |---|---|---|---|
-| 1 | Кати — чат, контекст, память, голос, безопасность | Чат и история частично реализованы; mic → слышит → отвечает голосом не подтверждено E2E | Проверить передачу истории модели, account switch, Android mic/TTS |
+| 1 | Кати — чат, контекст, память, голос, безопасность | Текстовый чат и локальный TTS частично реализованы; PR #188 добавляет owner-only платную Gemini-озвучку ответа (CI/browser/provider не подтверждены); PR #191 добавляет browser speech input (CI и Android не подтверждены). Полный голосовой диалог E2E отсутствует | Проверить PR #191 на синтаксис/состояния и Android Chrome; затем связать mic → reviewed text → chat → spoken reply без auto-send |
 | 2 | Персонажи — паспорт, референсы, голос, постоянство | Есть кандидатные CRUD/reference workflows; каноническая схема и межмодульное постоянство не подтверждены | Сверить schema, ownership, consent и asset references |
 | 3 | Миникиностудия — сценарий, сцены, съёмочные листы | Текстовый staged workflow подтверждён; реальный рендер/экспорт не подтверждён | Сверить версии/restore и handoff scene → generator |
 | 4 | Генераторы — image/video/music/speech | Сильная кандидатная реализация; реальный provider + storage E2E не подтверждён | Устранить разрыв между новой atomic quota reservation и старыми маршрутами |
@@ -90,6 +90,18 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 3. Проследить полный lifecycle: quote → reserve → job → provider submit → provider usage → Storage → media asset → settlement/refund.
 4. Зафиксировать каждый finding с файлом/функцией, severity, reproduction/test evidence и owning PR.
 5. Затем перейти к персонажам и Mini Cinema handoff, сохраняя ту же схему учёта по десяти блокам.
+
+
+## Блок 1 — микрофон и распознавание речи Кати (2026-12-05)
+
+- PR #190 — аудит и безопасный дизайн: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/190`, docs-only, draft/unmerged. Подтверждено, что исходный `POST /api/chat` принимает текст, а кнопки записи в «Голос и музыка» были placeholder: реального `MediaRecorder`, `getUserMedia`, `SpeechRecognition` или transcription endpoint в проверенном коде не было.
+- PR #191 — кандидатная реализация browser Web Speech API: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/191`, draft/unmerged, head `88492aa76b07fc258b4d61408a1a04b8706983a0`.
+- Подтверждено в коде PR #191: явное нажатие «Говорить»; предупреждение, что browser speech service может обрабатывать аудио вне PWA Studio; одноразовый режим `continuous=false`; видимый статус и interim transcript; Stop/Cancel; только final text вставляется в существующее поле чата; отправка остаётся ручной через существующую кнопку.
+- Добавлено завершение/отмена распознавания при скрытии вкладки, уходе со страницы, навигации из раздела Кати и смене аккаунта через событие auth context. Ошибки распознавания сбрасывают частичный transcript.
+- Нет raw audio upload/storage, backend transcription, платных provider calls, wake word, фонового микрофона или автоматической отправки.
+- Workflow синтаксиса расширен на `kati-speech-input.js`, но GitHub connector на момент проверки не показал workflow run или commit status. **CI PASS не заявляется.**
+- Не проверено: реальная работа браузерного распознавания, permission UX и распознавание русского на Android Chrome; поведение зависит от браузера/устройства. Нужен ручной тест на телефоне.
+- PR #191 не объединён и не развёрнут. Production Render/Supabase и Mirror не менялись.
 
 ## Журнал изменений
 
