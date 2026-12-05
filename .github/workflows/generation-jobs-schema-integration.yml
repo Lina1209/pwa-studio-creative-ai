@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "supabase/migrations/0025_owner_consistent_generation_references.sql"
       - "backend/tests/integration_generation_jobs_schema.py"
       - ".github/workflows/generation-jobs-schema-integration.yml"
   push:
@@ -72,5 +73,7 @@ jobs:
           SQL
       - name: Apply canonical generation schema migration
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0013_generation_jobs_and_assets.sql
+      - name: Apply owner-consistent relationship migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0025_owner_consistent_generation_references.sql
       - name: Verify schema and RLS behavior
         run: python backend/tests/integration_generation_jobs_schema.py
