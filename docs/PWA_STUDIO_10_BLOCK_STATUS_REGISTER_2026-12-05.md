@@ -1104,3 +1104,24 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Next read-only audit: provider-call ambiguity/idempotency and customer-credit settlement. The credit-system specification is explicitly marked design-only/not implemented; do not treat a customer credit wallet/ledger as live functionality.
 - Initial static trace found modality-specific differences: video stores a provider interaction ID after acceptance and has a recovery path; synchronous image/music/speech calls do not expose a durable provider request ID. TTS completion currently updates job status but does not persist a usage-derived `actual_cost_usd` in its service path. These are audit leads, not yet fully proven end-to-end findings; inspect the complete failure/retry and database constraints before proposing changes.
 - No paid provider calls, production writes, migration, merge or deployment.
+
+
+### PR #163 — CI follow-up and workflow correction
+
+- На первоначальном head `30f105f97083f41125820f327c28d94c36b2540d` обе проверки завершились успешно: Backend unit run `47519587680` (#1067) — **PASS**; PostgreSQL atomic quota integration run `47519587671` (#19) — **PASS**.
+- При последующей проверке обнаружено дублирование migration 0025 в pull_request path filter и отсутствие migration 0025 в push path filter.
+- Исправлен workflow `.github/workflows/generation-quota-postgres.yml`: duplicate удалён, migration 0025 добавлена в push paths.
+- Workflow file blob после записи проверен: `f16fb317e5f1090f2a6be9b0ffd4b4682a4c1990`; commit `b383a2788a2c85a874fc527a53e00cfea8109c99`.
+- На corrected commit `b383a2788a2c85a874fc527a53e00cfea8109c99`: Backend unit run `475198...`? **Не фиксировать неполный run ID**; фактически GitHub вернул Backend unit run #1068 — **PASS** и PostgreSQL atomic quota integration run #20 — **PASS**. Точные numeric run IDs не были возвращены в текущем ответе, поэтому здесь указаны workflow names/numbers only.
+- PR #163 остаётся draft/open/unmerged, stacked on PR #149; migration 0025 не применялась к live Supabase.
+
+### Provider submit ambiguity and customer credits — follow-up audit
+
+- `docs/CREDIT_SYSTEM_SPEC.md` явно помечает кредитную систему как проектную спецификацию, **не внедрённую в приложение**. Следовательно, нельзя утверждать, что customer wallet/ledger, atomic debit, refund или settlement уже существуют.
+- `claim_generation_quote` + persisted job replay guard защищают от повторного использования идентичного quote ID после создания job. Это не универсальный provider idempotency key и не разрешает неоднозначность сетевого тайм-аута.
+- Video service сохраняет provider interaction ID после получения ответа и пытается повторить сохранение ID при ошибке PostgREST. Но если сам POST к провайдеру завершился сетевым тайм-аутом/потерей ответа, operation ID отсутствует; текущий catch переводит job в failed. Возможен сценарий: provider принял/запустил платную задачу, ответ потерялся, а локальная запись ошибочно стала failed.
+- Image/music/speech provider adapters используют синхронные POST без документированного idempotency key в просмотренном коде. Их сетевые ошибки преобразуются в общие provider errors; service catch переводит job в failed. Нельзя отличить доказанный отказ до принятия запроса от неизвестного исхода после отправки.
+- Поэтому GEN-08 уточнён как **High / open**: для ambiguous provider outcomes нельзя ставить обычный failed/refundable status и нельзя автоматически повторять платный submit. Нужны отдельное состояние reconciliation-required, сохранение submit intent до сетевого вызова, idempotency там, где провайдер поддерживает её, и manual/provider-log reconciliation там, где provider не предоставляет lookup.
+- Важно: PR #163 основан на ветке PR #149 и не содержит автоматически более поздние изменения provider-cost PR #158–162. Любое дальнейшее исправление должно сначала согласовать cumulative base/stack, чтобы не потерять usage accounting и предыдущие фиксы.
+- Следующий безопасный шаг: отдельный design/test PR на ambiguous submission lifecycle по всем четырём modality, без live provider calls; затем customer credit ledger остаётся отдельным будущим блоком после подтверждения, что он реально внедрён.
+- Production Supabase, Render и Mirror не затрагивались; paid provider calls, charges, migration, merge и deployment не выполнялись.
