@@ -2653,7 +2653,11 @@ const movieHistoryStyle = document.createElement("style");
   });
   updateMusicCount();
   const loadReusableCharacterOptions = async select => {
-    if (!select || !authSession?.access_token || !supabaseClient) return;
+    if (!select) return;
+    if (!authSession?.access_token || !supabaseClient) {
+      select.replaceChildren(new Option("Войдите, чтобы увидеть своих персонажей",""));
+      return;
+    }
     const previous = select.value;
     try {
       const {data,error}=await supabaseClient.from("character_library")
@@ -2674,6 +2678,8 @@ const movieHistoryStyle = document.createElement("style");
   };
   const loadGenerationJobs = async () => {
     loadGenerationCapabilities();
+    loadReusableCharacterOptions($("#imageCharacterSelect"));
+    loadReusableCharacterOptions($("#videoCharacterSelect"));
     if (!generationJobsList) return;
     if (!authSession?.access_token) {
       generationJobsList.textContent = "Войдите в аккаунт, чтобы увидеть личные задания.";
