@@ -12,6 +12,8 @@
   let authSession = null;
   let authContextVersion = 0;
   let resetMediaLibraryForAuthChange = () => {};
+  // Auth callbacks can fire before the movie workspace's const bindings initialize.
+  let movieWorkspaceReady = false;
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
@@ -110,9 +112,9 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0);
+      setTimeout(() => { if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -2737,6 +2739,7 @@ const movieHistoryStyle = document.createElement("style");
     });
     updateMovieStageCards();
   };
+  movieWorkspaceReady = true;
   $("#movieStart").addEventListener("click",()=>{
     editingMovieId=null; $("#movieForm").reset();
     const submit=$("#movieForm button[type='submit']"); if(submit)submit.innerHTML="Сохранить изменения <span>→</span>";
