@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171329">
+<title>Кати — тест микрофона</title>
+<style>
+:root{color-scheme:dark;--muted:#b9b2ce}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(145deg,#171329,#292044);font:16px system-ui,sans-serif;color:#fff}.card{width:min(100%,560px);padding:24px;border:1px solid #66558c;border-radius:20px;background:#211b35;box-shadow:0 20px 60px #08061180}h1{margin-top:0}p{color:var(--muted);line-height:1.55}.notice{padding:12px;border-radius:12px;background:#302744;font-size:13px}form{display:flex;gap:8px;margin-top:16px}input{min-width:0;flex:1;padding:13px;border-radius:10px;border:1px solid #75658f;background:#171329;color:white;font:inherit}button{padding:12px 16px;border:0;border-radius:10px;background:#8c70d8;color:white;font:inherit;cursor:pointer}.secondary-button{background:#4b3b70}button:disabled{opacity:.45;cursor:not-allowed}#result{min-height:28px;margin-top:14px;font-size:13px}
+</style>
+</head>
+<body>
+<main class="card">
+<h1>🌟 Кати — проверка микрофона</h1>
+<p>Изолированная тестовая страница. Здесь проверяется только распознавание русской речи браузером и вставка текста в поле. Чат с backend и база данных не подключены.</p>
+<p class="notice">Нажмите «Говорить», подтвердите запуск и разрешите доступ к микрофону. Произнесите короткую фразу, затем нажмите «Остановить». Распознанный текст появится в поле — проверьте его. Не произносите пароли или личные данные.</p>
+<form id="assistantForm">
+<input id="assistantInput" placeholder="Здесь появится распознанный текст" aria-label="Распознанный текст">
+<button type="submit">Проверить</button>
+</form>
+<div id="result" aria-live="polite"></div>
+</main>
+<script src="./kati-speech-input.js" defer></script>
+<script>
+document.getElementById("assistantForm").addEventListener("submit",function(e){e.preventDefault();document.getElementById("result").textContent="Текст распознан и оставлен в поле. Отправка в чат отключена на этой тестовой странице.";});
+</script>
+</body>
+</html>
