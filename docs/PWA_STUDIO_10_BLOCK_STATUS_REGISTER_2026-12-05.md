@@ -383,3 +383,23 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 - Важно: это callable core, не расписание и не включённый worker. Не добавлен публичный API route; запускать можно только из одного планировщика/экземпляра, так как distributed lease пока отсутствует. Повторные DELETE идемпотентны, но параллельный запуск нескольких worker instances пока не разрешён.
 - До включения cron/worker нужны подтверждённый CI, тест на отказ PATCH самого job marker, operational alerting и решение о single-instance scheduling/lease.
 - Production Render, production Supabase и Mirror не затрагивались; миграций нет.
+
+
+## Audio cleanup reconciler — CI follow-up и PATCH failure test — 2026-12-05
+
+Это дополнение **заменяет прежний статус IN PROGRESS** в записи PR #143 выше.
+
+- Новый head после добавления regression test: `506a34d771ae0e7733de09a2a5116889f3072b2b`.
+- Backend unit CI run `47507107199`, run #1010 — **PASS**.
+- Job `backend-tests` (ID `145633803735`) завершён `completed/success`; setup, checkout, Python setup, dependency install и backend unit tests — success.
+- Добавлен тест `test_final_marker_patch_failure_propagates_for_idempotent_retry`: если Storage DELETE уже прошёл, но PATCH cleanup marker в `generation_jobs` падает, reconciler не сообщает completion и пробрасывает ошибку. Следующий запуск повторяет DELETE; Storage 404 считается уже очищенным, затем можно сохранить completion marker.
+- Проверенный тестовый сценарий использует mocks. Он подтверждает поведение кода при ошибке PATCH, но не проверяет реальную сеть/Supabase и не обеспечивает distributed locking.
+- Код review подтвердил, что service-generated paths имеют ожидаемую форму `<owner_id>/<kind>/<uuid>.<ext>` для music и speech; текущая проверка ровно трёх сегментов соответствует этим двум путям.
+- Reconciler остаётся callable-функцией без cron/scheduler integration и без lease/lock. До добавления расписания требуется single-instance guarantee либо distributed lease, плюс operational monitoring/retry policy.
+- PR #143 остаётся open/draft/unmerged. Production Render, production Supabase и Mirror не затрагивались; migrations не выполнялись.
+
+### Следующий безопасный этап
+1. Проверить реальную схему `generation_jobs`/JSON settings и контракт PostgREST filter/order на disposable PostgreSQL/Supabase-like fixture.
+2. Добавить тесты повторного запуска после уже удалённых metadata/object и отсутствующего asset ID.
+3. Спроектировать lease/locking и bounded retry/backoff до подключения расписания.
+4. Только после этих проверок рассматривать isolated staging round-trip; production не трогать.
