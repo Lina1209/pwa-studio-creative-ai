@@ -272,3 +272,18 @@ PostgreSQL integration workflow для предыдущего head `3a43631105a9
 PR #137 остаётся draft/open/unmerged. Миграции 0018/0019 не применялись ни к production, ни к Mirror, ни к пользовательскому Supabase. Production Render и Supabase не менялись.
 
 Следующий безопасный этап: провести отдельный code review миграции 0019 и claim lifecycle (TTL, owner/kind scope, attach/release failure, deletion semantics), затем продолжить открытые GEN-02/04/05/06/07/08 и durable video reconciliation. Не объединять PR без отдельного согласия пользователя.
+
+
+## Code review миграции 0019 — stale pending claim token — 2026-12-05
+
+Проверены фактические SQL и helper в PR #137. Найден edge case высокой важности для idempotency:
+
+- Pending claim живёт 900 секунд. Ранее после истечения TTL повторный claim обновлял ту же строку, сохраняя прежний UUID id.
+- Если первый HTTP request задержался дольше TTL, второй request мог reclaim-нуть ту же строку. Первый request всё ещё имел прежний claim UUID и мог attach-нуть claim уже после reclaim, тем самым присвоив его чужому job и сорвав attach второго request.
+- Исправление: при reclaim генерируется новый UUID (id = gen_random_uuid()), старый token становится недействительным; attach разрешён только пока claim не истёк (expires_at > clock_timestamp()).
+- Добавлен disposable PostgreSQL integration scenario: expired claim reclaim-ится, новый ID отличается, старый token не может attach-нуть job.
+
+Изменённые файлы: supabase/migrations/0019_atomic_generation_quote_claims.sql; backend/tests/test_generation_quota_postgres.py.
+Commits: SQL fix c3b708b5d250121f27fbbc691a68b4328a09d959; integration test 26e34f62a1ba5b0397385951c2b60e8e0f775b15.
+
+На head 26e34f62a1ba5b0397385951c2b60e8e0f775b15 запущены PostgreSQL integration run 47489650519 и Backend unit run 47489650534; оба были IN PROGRESS при последней проверке. До завершения CI fix внесён, но не подтверждён. PR остаётся draft/open/unmerged; production Render, production Supabase и Mirror не изменялись.
