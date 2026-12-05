@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/0018_atomic_generation_quota_reservations.sql"
+      - "supabase/migrations/0019_atomic_generation_quote_claims.sql"
+      - "supabase/migrations/0019_atomic_generation_quote_claims.sql"
       - "backend/tests/test_generation_quota_postgres.py"
       - ".github/workflows/generation-quota-postgres.yml"
   push:
@@ -60,7 +62,9 @@ jobs:
             created_at timestamptz not null default now()
           );
           SQL
-      - name: Apply migration to disposable PostgreSQL only
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0018_atomic_generation_quota_reservations.sql
+      - name: Apply migrations to disposable PostgreSQL only
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0018_atomic_generation_quota_reservations.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0019_atomic_generation_quote_claims.sql
       - name: Test concurrency and quota lifecycle
         run: python backend/tests/test_generation_quota_postgres.py
