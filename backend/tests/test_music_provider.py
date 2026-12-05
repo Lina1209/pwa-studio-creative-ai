@@ -81,5 +81,19 @@ class MusicProviderTests(unittest.TestCase):
                                  "A warm cinematic piano theme for a hopeful ending.", "lyria-3.5")
 
 
+    @patch("app.services.music_provider.httpx.Client")
+    def test_malformed_audio_after_successful_response_is_uncertain(self, client_class):
+        response = client_class.return_value.__enter__.return_value.post.return_value
+        response.json.return_value = {
+            "steps": [{"type": "model_output", "content": [
+                {"type": "audio", "mime_type": "audio/mpeg",
+                 "data": base64.b64encode(b"not-an-mp3").decode("ascii")}
+            ]}]
+        }
+        with self.assertRaises(MusicSubmissionUncertainError):
+            generate_lyria_music(Settings(gemini_api_key="test-only"),
+                                 "A warm cinematic piano theme for a hopeful ending.", "lyria-3.5")
+
+
 if __name__ == "__main__":
     unittest.main()
