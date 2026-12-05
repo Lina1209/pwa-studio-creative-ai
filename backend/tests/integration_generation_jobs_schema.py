@@ -126,12 +126,12 @@ def run():
         assert conn.execute(
             "select project_id, generation_job_id from public.media_assets where id=%s",
             (asset_a,),
-        ).fetchone() == (None, job_a)
+        ).fetchone() == (None, uuid.UUID(job_a))
         conn.execute("delete from public.generation_jobs where id=%s", (job_a,))
         assert conn.execute(
             "select owner_id, generation_job_id from public.media_assets where id=%s",
             (asset_a,),
-        ).fetchone() == (OWNER_A, None)
+        ).fetchone() == (uuid.UUID(OWNER_A), None)
 
     print("PASS: canonical migration, owner RLS, private media path and same-owner references.")
     print("PASS: cross-owner project/job references are rejected by composite foreign keys.")
