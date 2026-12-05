@@ -1352,7 +1352,7 @@ const movieHistoryStyle = document.createElement("style");
     const add=document.createElement("button");add.type="button";add.className="secondary-button";add.textContent=stageKey==="story"?"+ Добавить сцену":"+ Добавить персонажа";
     add.addEventListener("click",()=>{
       records.push(stageKey==="story"
-        ? {id:structuredMovieId(),scene_number:records.length+1,title:"Сцена "+(records.length+1),script:"",visual_prompt:"",duration_seconds:null,characterIds:[]}
+        ? {id:structuredMovieId(),scene_number:Math.max(0,...records.map(x=>Number(x.scene_number)||0))+1,title:"Новая сцена",script:"",visual_prompt:"",duration_seconds:null,characterIds:[]}
         : {id:structuredMovieId(),name:"",description:"",voice_notes:""});
       render();
     });
@@ -1365,7 +1365,7 @@ const movieHistoryStyle = document.createElement("style");
     const characters=Array.isArray(project.structuredCharacters)?project.structuredCharacters:[];
     const sceneRows=scenes.map((s,index)=>({
       id:isUuid(s.id)?s.id:structuredMovieId(),owner_id:userId,project_id:project.id,
-      scene_number:index+1,title:String(s.title||"").slice(0,240),script:String(s.script||""),
+      scene_number:Number(s.scene_number)||index+1,title:String(s.title||"").slice(0,240),script:String(s.script||""),
       visual_prompt:String(s.visual_prompt||""),duration_seconds:s.duration_seconds||null,status:"draft",settings:{}
     }));
     const characterRows=characters.map(c=>({
