@@ -1433,6 +1433,7 @@ const movieHistoryStyle = document.createElement("style");
       id:isUuid(c.id)?c.id:structuredMovieId(),owner_id:userId,project_id:project.id,
       name:String(c.name||"Без имени").trim().slice(0,120)||"Без имени",
       description:String(c.description||""),voice_settings:{notes:String(c.voice_notes||"")},
+      library_character_id:isUuid(c.library_character_id)?c.library_character_id:null,
       consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1
     }));
     // Upsert records first; scoped cleanup removes only records belonging to this project and owner.
