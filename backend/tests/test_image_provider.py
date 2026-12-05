@@ -8,9 +8,17 @@ from app.services.image_provider import ImageProviderError, _extract_image, gene
 
 class ImageProviderTests(unittest.TestCase):
     def test_extracts_image_from_generate_content_candidates(self):
-        payload = {"candidates": [{"content": {"parts": [
-            {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
-        ]}}]}
+        payload = {
+            "usageMetadata": {
+                "promptTokenCount": 20,
+                "candidatesTokenCount": 1120,
+                "thoughtsTokenCount": 0,
+                "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1120}],
+            },
+            "candidates": [{"content": {"parts": [
+                {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
+            ]}}],
+        }
         data, mime = _extract_image(payload)
         self.assertEqual(data, b"PNGDATA")
         self.assertEqual(mime, "image/png")
@@ -33,6 +41,7 @@ class ImageProviderTests(unittest.TestCase):
         self.assertEqual(kwargs["headers"]["x-goog-api-key"], "test-only")
         self.assertEqual(kwargs["json"]["generationConfig"]["imageConfig"]["imageSize"], "1K")
         self.assertEqual(image.content, b"PNGDATA")
+        self.assertEqual(image.usage["candidatesTokensDetails"][0]["tokenCount"], 1120)
 
     @patch("app.services.image_provider.httpx.Client")
     def test_sends_reference_image_as_inline_data(self, client_class):
