@@ -66,14 +66,15 @@ class MusicStorageRoundtripTests(unittest.TestCase):
         asset = next(k["json_body"] for m,p,k in calls if m=="POST" and p=="media_assets")
         self.assertEqual((asset["owner_id"],asset["generation_job_id"],asset["bucket_id"],asset["mime_type"],asset["file_size_bytes"]),
             (OWNER,JOB,"studio-media","audio/mpeg",len(MP3)))
-        self.assertIn("signed",result["audio_url"])
+        self.assertIn("/object/sign/studio-media/",result["audio_url"])
+        self.assertIn("token=",result["audio_url"])
         self.assertTrue(any(k["json_body"].get("status")=="succeeded" for m,p,k in calls if m=="PATCH"))
 
     @patch("app.services.music_service.httpx.Client", StorageClient)
     @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
     @patch("app.services.music_service.generate_lyria_music", return_value=GeneratedMusic(MP3,"audio/mpeg","lyria-3.5"))
     @patch("app.services.music_service._rest")
-    def test_cleanup_after_asset_registration_failure(self, rest_mock, provider, quota, client):
+    def test_cleanup_after_asset_registration_failure(self, rest_mock, provider, quota):
         calls, rest = self.rest_stub([])
         rest_mock.side_effect = rest
         with self.assertRaises(HTTPException):
@@ -86,7 +87,7 @@ class MusicStorageRoundtripTests(unittest.TestCase):
     @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
     @patch("app.services.music_service.generate_lyria_music", return_value=GeneratedMusic(b"bad","audio/mpeg","lyria-3.5"))
     @patch("app.services.music_service._rest")
-    def test_rejects_bad_mp3_before_upload(self, rest_mock, provider, quota, client):
+    def test_rejects_bad_mp3_before_upload(self, rest_mock, provider, quota):
         calls, rest = self.rest_stub(); rest_mock.side_effect=rest
         with self.assertRaises(HTTPException):
             generate_and_store_music(self.settings, OWNER, prompt=self.prompt, model="lyria-3.5", quote_id=self.quote)
