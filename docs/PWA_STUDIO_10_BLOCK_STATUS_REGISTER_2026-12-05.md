@@ -418,3 +418,22 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 2. Design a lease with atomic acquisition/expiry and owner-safe release before any scheduler integration; do not rely on a single-instance assumption as a long-term concurrency control.
 3. Add bounded retry/backoff and observability (attempt ceiling, oldest pending age, failures) without exposing object paths or credentials in logs.
 4. Keep the reconciler callable-only until those tests and operational safeguards pass.
+
+## Audio cleanup idempotency — latest CI confirmation for PR #144 — 2026-12-05
+
+Это дополнение **заменяет прежнюю пометку о неподтверждённом CI** в разделе PR #144 выше.
+
+- Проверенный head SHA: `7e94c5e44fcb436bf10d8535a7914890dabda1a3`.
+- Backend unit CI run `47509165888`, run #1012 — **PASS**.
+- Job `backend-tests` завершён `completed/success`; setup, checkout, Python setup, dependency installation и backend unit tests — все шаги success.
+- Следовательно, последний commit PR #144 с проверками точного PostgREST JSON-path filter, batch limit/order, owner-scoped PATCH filters и сохранения unrelated settings имеет зелёный backend unit CI.
+- Граница доказательства: все PostgREST/Storage вызовы остаются mocked. Это не реальный PostgREST, не disposable PostgreSQL contract test и не live Supabase verification.
+- PR #144 по-прежнему open/draft/unmerged; PR #143 также open/draft/unmerged. Production Render, production Supabase и Mirror не менялись; миграции не запускались.
+
+### Следующий этап — disposable contract/integration test
+
+1. Проверить workflow и тестовую инфраструктуру репозитория для disposable PostgreSQL; отдельно определить, достаточно ли PostgreSQL JSONB test для проверки семантики или нужен настоящий PostgREST container для проверки HTTP query contract.
+2. Добавить изолированный тест выборки `settings->storage_cleanup->>required=eq.true`, сортировки/лимита, owner-scoped metadata DELETE и job PATCH с сохранением unrelated JSON settings.
+3. Не называть PostgreSQL-only тест PostgREST integration: HTTP filter parsing требует настоящего PostgREST либо отдельного совместимого сервиса.
+4. После contract test спроектировать атомарный per-job lease (job_id + owner_id + token + expiry), включая expiry/reclaim, stale-token rejection и конкурентное получение.
+5. До lease, retry/backoff и monitoring не подключать cron/scheduler и не запускать несколько reconciler workers параллельно.
