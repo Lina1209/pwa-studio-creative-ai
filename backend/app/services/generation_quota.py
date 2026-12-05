@@ -37,6 +37,7 @@ def create_job_with_quota(
         quote_claim_id = claim["claim_id"]
 
     reservation = None
+    job_created = False
     try:
         reservation = rest_call(
             settings, "POST", "rpc/reserve_generation_quota",
@@ -54,6 +55,7 @@ def create_job_with_quota(
         if not job_id:
             raise HTTPException(status_code=502, detail="Не удалось создать запись задания генерации.")
 
+        job_created = True
         try:
             rest_call(settings, "POST", "rpc/attach_generation_quota_reservation",
                       json_body={"p_reservation_id": reservation_id, "p_job_id": job_id})
@@ -72,7 +74,7 @@ def create_job_with_quota(
                 raise HTTPException(status_code=503, detail="Задание создано, но не удалось закрепить использованную оценку. Повторно не запускайте генерацию; обновите статус задания.")
         return job
     except Exception:
-        if quote_claim_id and not (isinstance(reservation, dict) and reservation.get("job_created")):
+        if quote_claim_id and not job_created:
             _release_quote_claim(settings, owner_id, kind, quote_claim_id, rest_call)
         raise
     finally:
