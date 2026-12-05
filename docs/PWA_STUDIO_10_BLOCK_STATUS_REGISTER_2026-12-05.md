@@ -25,8 +25,8 @@
 | 5 | Голос и музыка — TTS, музыка, голоса, стоимость | Кандидатные Gemini TTS и Lyria адаптеры; реальные аудио-провайдерные round-trip не подтверждены | Проверить формат/байты/длительность, usage и реальные цены |
 | 6 | Видеоредактор — timeline, монтаж, экспорт | Полный timeline renderer и MP4 export не подтверждены | Отдельная спецификация и технический spike |
 | 7 | Медиатека — upload, приватность, версии, связи | Кандидатный PR #133 с изолированными тестами; production schema/grants не готовы | Сверить PR #118/#122/#133, затем isolated Supabase staging |
-| 8 | Финансы и квоты — reservations, settlement, refunds | PR #126: три CI workflow PASS на SHA `4ebff2729162c72e56185113fca40a443d718d4d`; миграция не применялась | Подключить reservations ко всем modality routes; добавить actual provider reconciliation |
-| 9 | Backend и безопасность — auth, RLS, storage, rate limits | Базовая архитектура есть; полная двухпользовательская проверка и production grant audit не закрыты | Проверять owner isolation, grants, rate limits и failure paths |
+| 8 | Финансы и квоты — reservations, settlement, refunds | PR #126 atomic quota code и PR #162 cost persistence; PR #167 добавляет owner-only read queue для unknown submit/unknown actual cost (backend unit CI PASS); production settlement не подтверждён | Добавить provider evidence matching, explicit operator resolution и actual invoice reconciliation |
+| 9 | Backend и безопасность — auth, RLS, storage, rate limits | PR #167 добавляет owner-only API под `require_admin`, safe-field allow-list и conservative categories; CI PASS; production endpoint не развёрнут | Добавить owner UI через PR #168, затем auth/endpoint integration checks без production до отдельного разрешения |
 | 10 | Сообщество и продукты — публикация, модерация, права | Публичная community/moderation operations не подтверждены как завершённые | Сначала permission evaluator, reports, moderation audit и appeals |
 
 ## Блок 4/5/8 — первичный аудит генераторов
@@ -1144,3 +1144,70 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Job `backend-tests`: completed/success; checkout, Python setup, dependency install и весь backend unit test step — success.
 - Это подтверждает backend unit suite на текущем head; не заменяет isolated PostgreSQL integration, provider live round-trip или production verification.
 - PR #166 остаётся open/draft/unmerged. Production/Mirror не менялись.
+
+
+## Сверка provider submission и owner cabinet — 2026-12-05
+
+### PR #166 — durable pre-submit intent для image/speech
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/166
+- Branch: `fix/image-speech-ambiguous-submit-2026-12-05`
+- Head SHA: `8b91a424e86f3ae7049c1c1bc40970c967ed68ef`
+- Backend unit run #1077 / `47529275433` — PASS.
+- Добавляет durable `submission_state=submitting` marker до provider POST; если marker нельзя подтвердить, запрос провайдеру не отправляется.
+- Timeout/transport/5xx/malformed response и unusable 2xx трактуются как uncertain; не запускается автоматический повтор, job сохраняется для reconciliation, actual cost остаётся null.
+- Не гарантирует provider idempotency и не доказывает принятие запроса. Crash после marker до POST тоже оставляет задание на ручную сверку.
+
+### PR #165 — Lyria stateless/ambiguous submit
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/165
+- Branch: `fix/lyria-stateless-ambiguous-submit-2026-12-05`
+- Head SHA: `3a5ce5ea08064461822265209d585e224f681fc5`
+- Backend unit run #1070 / `47527606943` — PASS.
+- Lyria Interactions API отправляется с `store=false`; stateless Lyria 3 Clip/Pro не имеет durable interaction id. Unknown outcome сохраняется без blind retry; ручная сверка требует provider billing/log/support evidence.
+
+### PR #164 — ambiguous video submit
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/164
+- Branch: `fix/video-ambiguous-submit-reconciliation-2026-12-05`
+- Head SHA: `18f0c60e2cde0237e6ec37ca1c91525a384c8f19`
+- Backend unit run #1069 — PASS; PostgreSQL integration для этого PR не подтверждён.
+- Unknown submit не превращается в обычный failed/refundable job; provider interaction id отсутствует в случаях потерянного/неполного ответа, автоматический повтор не выполняется.
+
+### PR #167 — owner-only reconciliation API foundation
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/167
+- Branch: `feat/owner-generation-reconciliation-2026-12-05`
+- Latest verified head SHA: `3d48724b84a3b58d83cd3df902704669987bc7e8`
+- Backend unit run #1079 / `47530610198` — PASS.
+- Endpoint: `GET /api/admin/generation-reconciliation`, protected by `require_admin`.
+- Read-only bounded queue (limit max 100); safe allow-list excludes prompts, raw settings, object paths, provider payloads and credentials.
+- Categories: `unknown_submit`, `submitting`, `succeeded_cost_unknown`, `needs_review`.
+- Crucial semantic rule: local job status `succeeded` is not independent proof of provider acceptance or provider billing. The queue is an operator worklist, not provider reconciliation.
+- No retry, refund, quota release, provider call, database mutation or migration.
+
+### PR #168 — owner-facing reconciliation UI
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/168
+- Branch: `feat/owner-generation-reconciliation-ui-2026-12-05`
+- Latest verified head SHA after static cache-bust update: `0022cae5ac26162594fd2efa522175d7d4ec6310`
+- Stacked on PR #167; frontend branch is 4 commits ahead of PR #167 base and 0 behind at the last compare.
+- Adds a section inside the existing owner account panel, displays safe job metadata and estimate/actual cost, unknown-cost state, timestamps and error code; refresh action is separate.
+- Existing moderation list loading is isolated from reconciliation API failures.
+- Cache-busting versions updated for `styles.css` and `app.js`.
+- Files fetched back from branch and verified: `index.html`, `app.js`, `styles.css`.
+- Frontend-specific CI run was not observed; backend run #1079 belongs to PR #167, not PR #168.
+- UI requires PR #167 endpoint to be merged and backend deployed before the queue can load. No merge/deploy has occurred.
+
+### Provider reconciliation limits
+- Google Cloud Interactions API has get/list only for stored interactions; available retention is 7 days. Requires a bounded candidate scan and exact API/credential surface verification.
+- Lyria stateless mode has no stored interaction id.
+- Image generation uses synchronous `models/{model}:generateContent`; no durable operation id identified.
+- TTS synchronous Interactions path does not currently persist a returned interaction id.
+- No universal provider idempotency or lookup contract has been established.
+- Automatic worker/operator resolution, evidence attachment and audit resolution workflow remain unimplemented.
+
+### Updated next actions
+1. Validate PR #167 endpoint contract against a disposable PostgREST fixture, especially JSONB `or` filter semantics and owner authorization (no production database).
+2. Review whether raw `error_message` is sufficiently sanitized before exposure; prefer error code or curated safe text.
+3. Run frontend syntax/browser smoke tests for PR #168 in isolated CI or local test harness.
+4. Once PR #167 is accepted/deployed with explicit approval, verify owner-only 200 and non-owner 403 plus empty/populated queue; do not use production until authorized.
+5. Build evidence attachment and manual resolution workflow with audit trail; never infer provider acceptance from local job status.
+6. Keep both PRs draft/open and do not deploy until full review and explicit user approval.
+
+**Safety:** production Render, production Supabase and separate Mirror were not accessed or changed during this work. No provider calls, migrations, merges or deployments.
