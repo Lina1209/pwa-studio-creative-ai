@@ -44,3 +44,11 @@ The full historical migration replay workflow is extended through migration 0026
 - scene deletion behavior and cascading scene-character links.
 
 A passing GitHub Actions run validates only the disposable PostgreSQL fixture, not the hosted Supabase project. Production remains unchanged and migration 0026 must not be applied without separate review and explicit authorization.
+
+## CI evidence
+
+- Full historical migration replay workflow run: `47540078524`.
+- Head commit: `332747b590e9d13b158456ceeef2b4d95015bc77`.
+- Disposable PostgreSQL 16 replay applied migrations `0001–0020`, `0023–0026` successfully.
+- Integration assertions passed for same-owner/same-project links, cross-owner/cross-project rejection, RLS, structured generation/media scene references, and scene deletion semantics.
+- This remains isolated CI evidence only; it does not validate the hosted Supabase project or authorize applying the migration there.
