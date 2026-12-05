@@ -85,6 +85,24 @@ class MusicStorageRoundtripTests(unittest.TestCase):
 
     @patch("app.services.music_service.httpx.Client", StorageClient)
     @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
+    @patch("app.services.music_service.generate_lyria_music")
+    @patch("app.services.music_service._rest")
+    def test_processing_update_failure_marks_job_failed_without_upload(self, rest_mock, provider, quota):
+        calls = []
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "PATCH" and kwargs.get("json_body", {}).get("status") == "processing":
+                raise HTTPException(status_code=502, detail="temporary database failure")
+            return True
+        rest_mock.side_effect = rest
+        with self.assertRaises(HTTPException):
+            generate_and_store_music(self.settings, OWNER, prompt=self.prompt, model="lyria-3.5", quote_id=self.quote)
+        self.assertFalse(provider.called)
+        self.assertFalse(any("/object/studio-media/" in u for c in StorageClient.instances for u,k in c.posts))
+        self.assertTrue(any(k["json_body"].get("status") == "failed" for m,p,k in calls if m == "PATCH"))
+
+    @patch("app.services.music_service.httpx.Client", StorageClient)
+    @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB})
     @patch("app.services.music_service.generate_lyria_music", return_value=GeneratedMusic(b"bad","audio/mpeg","lyria-3.5"))
     @patch("app.services.music_service._rest")
     def test_rejects_bad_mp3_before_upload(self, rest_mock, provider, quota):
