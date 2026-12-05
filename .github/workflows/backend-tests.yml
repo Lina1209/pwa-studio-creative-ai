@@ -6,6 +6,7 @@ on:
       - "backend/**"
       - "supabase/migrations/**"
       - ".github/workflows/backend-tests.yml"
+      - "docs/PWA_STUDIO_10_BLOCK_STATUS_REGISTER_2026-12-05.md"
   push:
     branches:
       - main
