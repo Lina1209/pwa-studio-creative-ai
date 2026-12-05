@@ -18,7 +18,7 @@
 
 | № | Блок | Текущее состояние по имеющимся доказательствам | Следующий приоритет |
 |---|---|---|---|
-| 1 | Кати — чат, контекст, память, голос, безопасность | Чат и история частично реализованы; mic → слышит → отвечает голосом не подтверждено E2E | Проверить передачу истории модели, account switch, Android mic/TTS |
+| 1 | Кати — чат, контекст, память, голос, безопасность | Текстовый чат и локальный TTS частично реализованы; PR #188 добавляет owner-only платную Gemini-озвучку ответа (CI/browser/provider не подтверждены); PR #191 добавляет browser speech input (CI и Android не подтверждены). Полный голосовой диалог E2E отсутствует | Проверить PR #191 на синтаксис/состояния и Android Chrome; затем связать mic → reviewed text → chat → spoken reply без auto-send |
 | 2 | Персонажи — паспорт, референсы, голос, постоянство | Есть кандидатные CRUD/reference workflows; каноническая схема и межмодульное постоянство не подтверждены | Сверить schema, ownership, consent и asset references |
 | 3 | Миникиностудия — сценарий, сцены, съёмочные листы | Текстовый staged workflow подтверждён; реальный рендер/экспорт не подтверждён | Сверить версии/restore и handoff scene → generator |
 | 4 | Генераторы — image/video/music/speech | Сильная кандидатная реализация; реальный provider + storage E2E не подтверждён | Устранить разрыв между новой atomic quota reservation и старыми маршрутами |
@@ -90,6 +90,24 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 3. Проследить полный lifecycle: quote → reserve → job → provider submit → provider usage → Storage → media asset → settlement/refund.
 4. Зафиксировать каждый finding с файлом/функцией, severity, reproduction/test evidence и owning PR.
 5. Затем перейти к персонажам и Mini Cinema handoff, сохраняя ту же схему учёта по десяти блокам.
+
+
+## Блок 1 — микрофон и распознавание речи Кати (2026-12-05)
+
+- PR #190 — аудит и безопасный дизайн: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/190`, docs-only, draft/unmerged. Подтверждено, что исходный `POST /api/chat` принимает текст, а кнопки записи в «Голос и музыка» были placeholder: реального `MediaRecorder`, `getUserMedia`, `SpeechRecognition` или transcription endpoint в проверенном коде не было.
+- PR #191 — кандидатная реализация browser Web Speech API: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/191`, draft/unmerged, head `adecfac6d5adee1ab35c49ff44440ced6d84c905`.
+- Подтверждено в коде PR #191: явное нажатие «Говорить»; предупреждение, что browser speech service может обрабатывать аудио вне PWA Studio; одноразовый режим `continuous=false`; видимый статус и interim transcript; Stop/Cancel; только final text вставляется в существующее поле чата; отправка остаётся ручной через существующую кнопку.
+- Добавлено завершение/отмена распознавания при скрытии вкладки, уходе со страницы, навигации из раздела Кати и смене аккаунта через событие auth context. Ошибки распознавания сбрасывают частичный transcript.
+- Нет raw audio upload/storage, backend transcription, платных provider calls, wake word, фонового микрофона или автоматической отправки.
+- Workflow синтаксиса расширен на `kati-speech-input.js`, но GitHub connector на момент проверки не показал workflow run или commit status. **CI PASS не заявляется.**
+- После review исправлена гонка жизненного цикла SpeechRecognition: каждый callback привязан к конкретной сессии; после `onerror` кнопка нового запуска остаётся заблокированной до `onend`; ошибка `stop()` переводит сессию в отмену. Коммит `d880c14`.
+- Следующий review выявил ещё одну гонку: отменённая сессия не должна разрешать новый запуск до своего `onend`. Исправлено: кнопка остаётся заблокированной, пока ссылка на прежнюю сессию не очищена; добавлена защита после синхронной ошибки `start()`. Коммиты `e7c166e`, `5863418`.
+- Связаны микрофон и воспроизведение: запуск микрофона отменяет текущую локальную TTS-озвучку; запуск озвучки или отправка сообщения посылает событие остановки/отмены активного распознавания. Это предотвращает одновременное прослушивание и проговаривание Кати. Коммиты `e7c166e`, `f4fae16`.
+- Добавлены mock-тесты на остановку TTS при включении микрофона, блокировку повторного запуска после отмены до `onend` и остановку микрофона перед озвучкой/отправкой. Файл `tests/kati-speech-input.test.js`; workflow включает `node --test`. CI run `47554554108` сначала выявил неполный mock DOM; исправлен `appendChild` в FakeElement (`ea62b8c`). Run `47554646140` затем выявил настоящую гонку: после Cancel кнопка визуально блокировалась, но обработчик старта всё ещё разрешал новую сессию, потому что проверял только `active`, а не ссылку на незавершённую `recognition`. Исправлено условием `!Recognition || active || recognition` в коммите `6d133b6`. Workflow path filter включает `tests/kati-speech-input.test.js` для pull_request и push (`4552628`). CI run `47554681398` на head `6d133b68c26d52d675a9c06589bf435083ec769f` завершился **success**: syntax check и все 7 Node tests прошли.
+- Добавлен автономный Node.js тестовый набор `tests/kati-speech-input.test.js` с mock SpeechRecognition: проверяются отказ от согласия, ручная отправка после вставки финального текста, отмена/отбрасывание позднего результата, ошибка сети и запрет повторного запуска до `onend`. Workflow теперь запускает `node --test`; для коммита `adecfac6` GitHub Actions run пока не обнаружен, поэтому тесты в CI ещё не подтверждены.
+- Не проверено: реальная работа браузерного распознавания, permission UX и распознавание русского на Android Chrome; поведение зависит от браузера/устройства. Нужен ручной тест на телефоне.
+- В рамках проверки полного пути найдено устаревшее сообщение интерфейса «Голос скоро / микрофон пока не подключён», хотя ввод уже подключён. Исправлено в `index.html`: статус теперь сообщает о доступном ручном голосовом вводе и необходимости проверить текст перед отправкой; обновлена версия cache-busting для `kati-speech-input.js`. Коммит `cae7b6e`.
+- PR #191 не объединён и не развёрнут. Production Render/Supabase и Mirror не менялись.
 
 ## Журнал изменений
 
@@ -1430,3 +1448,33 @@ Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror c
 - No production migration, live provider call, merge or deployment. Chat remains text-first; direct streamed Gemini voice replies are not yet wired.
 
 **Current voice direction:** PR #184 provides free device/browser voice comparison and optional spoken replies; PR #185 adds the saved cloud Gemini voice profile and a paid, quote-confirmed audio audition. Keep HeyGen Evgeniya/ElevenLabs separate until provider compatibility and costs are validated.
+
+
+### PR #187 — safe Kati spoken-reply integration design (2026-12-05)
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/187
+- Draft/open/unmerged; docs-only; base is PR #185 candidate branch.
+- Audited the actual text-only `/api/chat` handler, local browser speech synthesis, owner-only Gemini voice settings, and existing quote-first speech estimate/generation endpoints.
+- Defines a separate owner-only per-reply Gemini audition: estimate first, explicit second confirmation, private stored WAV, non-autoplaying player.
+- Guest chat remains text-only for paid cloud speech; device voice remains independent and free.
+- Explicitly preserves owner-only RLS; any future studio-wide profile read requires a separately designed read-only contract.
+- Defines backend/frontend/browser E2E, cost, privacy and security acceptance tests.
+- No runtime code, schema change, provider call, production change, merge or deployment.
+
+### PR #188 — explicit Gemini audio action on Kati replies (2026-12-05)
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/188
+- Draft/open/unmerged; branch `feat/kati-gemini-reply-audio-2026-12-05`; base is PR #185 candidate branch.
+- Adds an owner-only per-assistant-reply action using the saved owner Kati voice profile.
+- First click calls only `POST /api/generation/speech/estimate`; the displayed USD range and duration precede a separate `Подтвердить платную генерацию` action.
+- Confirmed generation reuses existing `POST /api/generation/speech` and the server-side quote verification, quota reservation, provider submission, private storage and media registration flow.
+- Success displays an inline audio player with no autoplay; audio URL is short-lived.
+- Guest chat and creators without owner profile do not get the paid Gemini action. Local device speech controls remain separate.
+- In-memory profile is cleared on account switch; async operations are guarded against stale account context. Reply text is bounded to 5,000 characters with a truncation notice.
+- Backend and schema unchanged. No provider call, production change, merge or deployment.
+- Frontend syntax/browser E2E and real Gemini/storage playback are not yet verified; the commit currently has no reported CI status.
+
+**Updated block statuses**
+- **Block 1 — Kati:** free device speech and optional read-aloud remain in PR #184; owner-only paid Gemini per-reply audition UI is implemented in candidate PR #188, but CI/browser/provider round-trip are not yet verified. Microphone listening and real-time voice conversation remain unimplemented.
+- **Block 5 — Voice/music:** saved cloud voice profile is in PR #185; PR #188 adds a quote-first owner-only speech action using existing endpoints. Real Gemini generation/storage playback remains unverified.
+- Dependency for PR #188: #179 → #180 → #181 → #182 → #183 → #184 → #185 → #188. PR #187 is a parallel design-only document based on #185. All remain unmerged.
