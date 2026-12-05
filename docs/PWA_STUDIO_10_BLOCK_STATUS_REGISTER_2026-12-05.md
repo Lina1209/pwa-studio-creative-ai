@@ -903,3 +903,47 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Includes the inherited image usage fixture correction and Lyria storage roundtrip assertions.
 - PR #161 remains draft/open/unmerged; no provider calls or charges were made.
 
+
+
+## Расширение фактического учёта расходов генераторов — PR #158–161 — 2026-12-05
+
+### PR #158 — полный расчёт Omni 1.2
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/158
+- Latest head: `93c82ac7de76d18b72a73400a3ccc7fe7587d133`.
+- Backend unit run `47516505191` — **PASS**.
+- Actual cost учитывает input + tool-use input по $1.50/M, text + thought output по $9/M и video output по $12/M.
+- Неполный или противоречивый usage оставляет actual cost null; estimate не копируется в actual.
+- Quote дополнен оценкой prompt input и reference image input. Это оценка, окончательная сумма — provider usage / invoice.
+- Важное уточнение по официальному Interactions usage примеру: поле `total_tool_use_tokens` может отсутствовать, когда tools не использовались. В PR #158 это теперь трактуется как 0, а не как неполная статистика. Добавлен тест на точную форму официального примера.
+- Источник тарифов: Google Cloud Omni pricing: input $1.50/M, text output $9/M, 720p video output $12/M; 5,792 video tokens/sec. Это подтверждает $0.069504/sec только для video-output компонента, без входа и reasoning.
+
+### PR #159 — фактическая стоимость TTS
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/159
+- Latest head: `ee59abf4a56a651fac305294672a3496a3f5912b`.
+- Переносит usage из Gemini Interactions provider в speech service; actual cost рассчитывается по фактически применённым ставкам текущей quote, а не по оценке.
+- Принимает документированный usage без необязательного `total_tool_use_tokens` (отсутствие = 0), при неизвестных/неполных полях оставляет actual null.
+- Если модель сообщает неожиданные thought/non-audio output tokens, расчёт fail-closed.
+- Предыдущий run `47516482883` завершился **FAIL** на тесте fixture с неверным ожидаемым числом Omni usage. Исправлено: helper и тест теперь учитывают optional tool-use field и проверяют официальную форму payload.
+- Новый backend run `47516591595` queued/in progress на момент записи; результат ещё не подтверждён.
+
+### PR #160 — фактическая стоимость image
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/160
+- Head: `f836ea7a4f68c21c838c72ceaa2d5ba6b57d749a`.
+- Backend unit run `47516146068` — **PASS**.
+- Переносит `usageMetadata` из provider; actual cost учитывает prompt/tool input, текстовое/thought output и фактические IMAGE output tokens по Standard тарифу.
+- Требует совпадения image token count с выбранным размером 1K/2K; при неполных/неожиданных данных actual остаётся null.
+- Фиксированный image output component сверяется с опубликованными ценами $0.067 (1K) / $0.101 (2K); additional input/response usage учитывается отдельно.
+
+### PR #161 — фиксированная цена Lyria после успешного provider generation
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/161
+- Head: `a077af338159341463ee7c4bc9929d540677cbec`.
+- Backend unit run `47516187991` — **PASS**.
+- Lyria 3.5 Full Song — $0.08 за успешный запрос; Lyria 3 Clip Preview — $0.04 за успешный запрос. Actual cost записывается только после provider success + проверки MP3, но до Storage upload, чтобы не потерять факт тарифицируемой генерации при последующей ошибке хранилища.
+- Тест подтверждает успешный roundtrip и сохранение actual cost; при ошибке регистрации asset cost остаётся зафиксированным, поскольку provider generation уже была успешной.
+- Тарифы подтверждены официальной страницей Gemini API pricing.
+
+### Общие ограничения по PR #158–161
+- Все PR draft/open/unmerged; никаких live Gemini/Lyria вызовов и списаний не выполнялось.
+- Backend unit CI — mocked; не является доказательством реального provider billing или live storage.
+- Никакие production Render, Supabase или Mirror настройки/данные не менялись.
+- Actual cost остаётся provider usage / published per-successful-request evidence, не estimate.
