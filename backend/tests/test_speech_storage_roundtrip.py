@@ -86,6 +86,23 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
 
     @patch("app.services.speech_service.httpx.Client",StorageClient)
     @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB})
+    @patch("app.services.speech_service.generate_gemini_speech")
+    @patch("app.services.speech_service._rest")
+    def test_processing_update_failure_marks_job_failed_without_upload(self,rest_mock,provider,quota):
+        calls=[]
+        def rest(_settings,method,path,**kwargs):
+            calls.append((method,path,kwargs))
+            if method=="PATCH" and kwargs.get("json_body",{}).get("status")=="processing":
+                raise HTTPException(status_code=502,detail="temporary database failure")
+            return True
+        rest_mock.side_effect=rest
+        with self.assertRaises(HTTPException): self.generate()
+        self.assertFalse(provider.called)
+        self.assertFalse(any("/object/studio-media/" in u for c in StorageClient.instances for u,k in c.posts))
+        self.assertTrue(any(k["json_body"].get("status")=="failed" for m,p,k in calls if m=="PATCH"))
+
+    @patch("app.services.speech_service.httpx.Client",StorageClient)
+    @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB})
     @patch("app.services.speech_service.generate_gemini_speech",return_value=SpeechAudio(b"bad","audio/wav","gemini-3.8-flash-tts"))
     @patch("app.services.speech_service._rest")
     def test_rejects_bad_wav_before_upload(self,rest_mock,provider,quota):
