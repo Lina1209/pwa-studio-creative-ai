@@ -507,3 +507,22 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
   - PostgreSQL atomic quota integration run `47489926202`, run #16 — **PASS**.
 - This confirms the latest PR #137 head after owner/kind quote-claim guard and cross-owner attach integration test. Provider-accepted/video-interaction persistence crash window remains an operational recovery gap; no durable background provider reconciliation worker is yet enabled.
 
+
+
+## Real PostgREST cleanup contract — PR #148 — CI verified — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/148
+- Branch: `test/audio-cleanup-postgrest-contract-2026-12-05`
+- Latest head SHA: `f619d702f11f6283ea067987e3122bd26cf86eae`.
+- Open, draft, unmerged; stacked on PR #146.
+- Workflow run `47510774312`, run #184 — **PASS**. Job `audio-cleanup-lease-contract` passed:
+  - Per-job lease concurrency/fencing test.
+  - Real PostgREST HTTP test against disposable PostgreSQL 17 + PostgREST v12.2.3.
+- HTTP contract confirms the exact JSON-path filter `settings->storage_cleanup->>required=eq.true`, ordering and limit, owner-scoped metadata DELETE, owner-scoped job PATCH, and JSON settings preservation.
+- Initial test run found fixture cross-talk because the lease test had already seeded older pending rows. Test data was isolated under a unique owner and rerun passed.
+- Wallet-contract job in this workflow completed successfully but its unrelated proposed integration steps were skipped because their files are not part of this PR; not counted as a wallet PASS.
+- No live Supabase, Render, or Mirror access; no merge/deployment.
+
+### Operational note
+A draft test file was briefly created on `main` by a file-write call that did not apply its branch argument; it was immediately deleted in commit `e3ad209932f5e91c51c64409529d13d3b67f413c`. No application code, runtime configuration, database, or deployment was changed by that temporary file.
+
