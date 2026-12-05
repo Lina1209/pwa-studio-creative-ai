@@ -1084,3 +1084,16 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Regression coverage includes transient REST cost-write failures for TTS/image/Lyria/video, malformed video extraction preserving usage-based cost, Lyria invalid MP3 retaining the per-request charge, and separate estimate/actual values on initial completion and later video polling.
 - PR #162 remains open/draft/unmerged. No production deployment or real provider call/charge.
 
+
+
+## Quota admission hold TTL hardening — PR #163 — 2026-12-05
+
+- Read-only route-to-quota trace on PR #149's cumulative branch confirmed all four modality services use the shared `create_job_with_quota` path and pass their quote IDs into atomic quote-claim handling.
+- The atomic reservation migration previously set reservation expiry to the entire rolling quota window (`p_window_seconds`, up to 24 hours). If best-effort release failed, a stale, unattached reservation could continue consuming a quota slot for that whole period even after the request had ended.
+- PR #163 adds migration 0025: reservation holds now expire after five minutes, while persisted generation jobs continue to be counted over the requested rolling quota window. This bounds stale false-denial without weakening concurrency admission during job creation.
+- Added disposable PostgreSQL integration assertion that a one-hour quota window still creates a hold of no more than five minutes.
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/163
+- Branch: `fix/short-lived-quota-reservations-2026-12-05`.
+- Head SHA at creation: `30f105f97083f41125820f327c28d94c36b2540d`.
+- PR #163 is draft/open/unmerged and stacked on PR #149. CI run not yet visible at register update time; no PASS is claimed.
+- Migration 0025 has not been applied to any live database. No live Supabase, Render, Mirror, provider calls, charges, merge or deployment.
