@@ -8,7 +8,13 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.character_context import resolve_character_context
 
-SUPPORTED_TTS_VOICES = {"Kore", "Aoede", "Leda", "Zephyr", "Puck", "Charon"}
+SUPPORTED_TTS_VOICES = {
+    "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Aoede", "Autonoe",
+    "Callirrhoe", "Charon", "Despina", "Enceladus", "Erinome", "Fenrir", "Gacrux",
+    "Iapetus", "Kore", "Laomedeia", "Leda", "Orus", "Puck", "Pulcherrima",
+    "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel",
+    "Vindemiatrix", "Zephyr", "Zubenelgenubi",
+}
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
 MAX_STYLE_CHARS = 300
 
