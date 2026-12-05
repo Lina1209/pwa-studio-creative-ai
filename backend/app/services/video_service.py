@@ -266,7 +266,8 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         if not isinstance(object_path, str) or not object_path.startswith(owner_id + "/videos/"):
             raise HTTPException(status_code=502, detail="Не удалось найти готовый видеофайл.")
         return {"job_id": str(job_id), "status": "succeeded", "video_url": _signed_video_url(settings, object_path),
-                "estimated_cost_usd": job.get("actual_cost_usd") or job.get("estimated_cost_usd"),
+                "estimated_cost_usd": job.get("estimated_cost_usd"),
+                "actual_cost_usd": job.get("actual_cost_usd"),
                 "message": "Видео готово и сохранено в личной медиатеке. Ссылка действует один час."}
     if job["status"] == "failed":
         return {"job_id": str(job_id), "status": "failed", "message": job.get("error_message") or "Генерация не завершилась."}
@@ -320,7 +321,8 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             "duration_seconds": settings_data.get("duration_seconds"),
             "metadata": {"source": "gemini_omni", "model": settings_data.get("model"),
                          "prompt": job.get("prompt"), "aspect_ratio": settings_data.get("aspect_ratio"),
-                         "resolution": "720p", "estimated_cost_usd": actual_cost or job.get("estimated_cost_usd")},
+                         "resolution": "720p", "estimated_cost_usd": job.get("estimated_cost_usd"),
+                         "actual_cost_usd": actual_cost},
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать видео в медиатеке.")
@@ -332,7 +334,8 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
                          "settings": {**settings_data, "object_path": object_path, "asset_id": asset_id},
                          "completed_at": completed, "updated_at": completed})
         return {"job_id": str(job_id), "status": "succeeded", "video_url": _signed_video_url(settings, object_path),
-                "estimated_cost_usd": actual_cost if actual_cost is not None else job.get("estimated_cost_usd"), "actual_cost_usd": actual_cost, "file_size_bytes": len(video.content),
+                "estimated_cost_usd": job.get("estimated_cost_usd"), "actual_cost_usd": actual_cost,
+                "file_size_bytes": len(video.content),
                 "message": "Видео готово и сохранено в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
         if metadata_inserted:
