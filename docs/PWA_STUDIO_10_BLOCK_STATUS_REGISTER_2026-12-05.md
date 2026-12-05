@@ -957,3 +957,66 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Добавлен unit test, подтверждающий раздельную выдачу estimate/actual при повторном чтении завершённого видео.
 - Тарифная модель Omni 1.2 подтверждена официальной таблицей Google Cloud: input $1.50/M, text/reasoning output $9/M, video output $12/M; 720p — 5,792 video tokens/sec. Источник: `https://cloud.google.com/model-garden/pricing`.
 - Официальный Interactions video example показывает usage без `total_tool_use_tokens`; поэтому поле optional, default 0 only when absent; malformed values still fail closed.
+
+
+## Обновление: тарифы и фактическая стоимость провайдера — 2026-12-05
+
+### PR #157 — Gemini TTS тарифы с 01.01.2027
+
+- Head `42c0ecff14a095cbadf1635decc3c6c1b56e214a`.
+- Backend unit CI run `47515643109` — **PASS**.
+- Официальная таблица Google подтверждает:
+  - Flash TTS: $0.50 input / $9 audio за 1M до 31.12.2026; $1 / $18 с 01.01.2027.
+  - Flash-Lite TTS: $0.50 / $6 до 31.12.2026; $1 / $12 с 01.01.2027.
+- Источник: https://aistudio.google.com/docs/pricing
+- Автоматический UTC effective-date switch и quote hash включают текущие ставки/срок действия. PR open/draft/unmerged.
+
+### PR #158 — полная стоимость Gemini Omni 1.2
+
+- Head `c8f32737cd87d85ec21d209fb4fe49caa0d9f94c`.
+- Первоначальный CI run `47516686971` failed из-за некорректного тестового owner-scoped object path, не из-за расчёта. Fixture исправлен на путь с фактическим owner UUID.
+- Повторный Backend unit CI run `47516783456` — **PASS**.
+- Фактическая стоимость теперь учитывает input + tool-use input по $1.50/M, текстовый output + thought по $9/M и video output по $12/M.
+- Если обязательные usage поля отсутствуют/некорректны или видео-токены не согласуются с total output, actual cost остаётся null. Не подменяется estimate.
+- Официальная тарификация Omni 1.2 Standard подтверждена в Google AI Studio pricing; 5,792 video tokens/sec при 720p.
+- PR open/draft/unmerged.
+
+### PR #159 — Gemini TTS usage accounting
+
+- Head на момент проверки `ee59abf4a56a651fac305294672a3496a3f5912b`.
+- Backend unit CI run `47516591595` — **PASS**.
+- Provider adapter возвращает usage metadata; расчёт actual cost использует применённые ставки, учитывает input + tool-use + audio output и оставляет actual null при неполных/неоднозначных данных.
+- PR open/draft/unmerged.
+
+### PR #160 — Gemini image usage accounting
+
+- Head `f836ea7a4f68c21c838c72ceaa2d5ba6b57d749a`.
+- Backend unit CI run `47516146068` — **PASS**.
+- Сохраняется provider usage metadata; cost учитывает input, text/thought output и IMAGE output tokens при проверенном разрешении 1K/2K. Неполные или несогласованные usage данные не дают actual cost.
+- PR open/draft/unmerged.
+
+### PR #161 — Lyria fixed successful-generation cost
+
+- Head `a077af338159341463ee7c4bc9929d540677cbec`.
+- Backend unit CI run `47516187991` — **PASS**.
+- Успешный ответ Lyria фиксирует published per-successful-request amount ($0.08 для текущей модели/конфигурации), включая ситуацию, когда Storage/metadata позже завершаются ошибкой.
+- PR open/draft/unmerged.
+
+### PR #162 — устойчивость записи actual provider cost при временном сбое PostgREST
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/162
+- Branch: `fix/provider-cost-persistence-failures-2026-12-05`.
+- Head `67da1709f8410b636ba3994ae803470dab239a03`.
+- Ранний PATCH фактической стоимости теперь best-effort и не должен прерывать сохранение уже сгенерированного медиа.
+- Терминальные success/failure PATCH повторяют запись actual cost; для TTS/Lyria после cleanup есть дополнительная попытка.
+- Добавлены регрессионные тесты на временный сбой записи actual cost для TTS, image и Lyria.
+- Backend unit run `47517016848` был in progress на момент записи. Не считать PASS до завершения.
+- Нет реальных provider вызовов/списаний, production Supabase/Render/Mirror действий.
+
+### Проверка официальных контрактов Google
+
+- Gemini Interactions usage schema содержит modality-specific output token counts, total input/output, thought tokens и optional tool-use tokens; tool-use поле может быть опущено, поэтому код принимает omission как 0, но не принимает malformed values.
+- Omni 1.2 Standard: input $1.50/M, text output $9/M, video output $12/M; 5,792 tokens/sec для 720p.
+- Gemini 3.1 Flash Image Standard: input $0.50/M, text/thought output $3/M, image output $60/M; 1K = 1,120 image tokens, 2K = 1,680.
+- Sources: https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/interactions-api ; https://aistudio.google.com/docs/pricing
+
