@@ -834,3 +834,24 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - CI check `145661360717` was queued at register time; result pending.
 - No live provider calls, charges, production DB, Render, Supabase, Mirror or user data changes.
 
+
+
+### PR #159 — TTS usage accounting CI result
+
+- PR #159 head SHA `3338594d38eb078d95b75a4a7c21c4a17c65cd12`.
+- Backend unit run `47515933936` / check `145661360717` — **PASS**.
+- This validates mocked usage extraction, TTS rate calculation and fail-closed cases; no live TTS request was made.
+- PR #159 remains draft/open/unmerged.
+
+## Gemini image actual usage accounting — PR #160 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/160
+- Branch: `feat/gemini-image-usage-cost-accounting-2026-12-05`.
+- Head SHA: `4bd607ed127fe64db23f165fe40bf07f698c932d`.
+- Provider now retains optional `usageMetadata`; service calculates actual cost only when complete token data and exact expected single-image output tokens are present.
+- Rates used: input $0.50/1M, text/reasoning output $3/1M, image output $60/1M.
+- 1K/2K output image tokens must be exactly 1120/1680; unexpected, incomplete or malformed usage leaves actual cost unset.
+- Actual cost is saved before Storage upload, so failed Storage does not erase provider billing evidence.
+- CI check `145661692994` was queued at register time; result pending.
+- No live Gemini calls, charges, production DB, Render, Supabase, Mirror or user data changes.
+
