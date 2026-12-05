@@ -16,7 +16,8 @@ from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
 from app.services.video_provider import (
-    VideoProviderError, extract_gemini_video, get_gemini_video_operation, start_gemini_video,
+    VideoProviderError, VideoSubmissionUncertainError, extract_gemini_video,
+    get_gemini_video_operation, start_gemini_video,
 )
 
 
@@ -207,6 +208,35 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
                 "estimated_cost_usd": quote["estimated_cost_usd"], "poll_after_seconds": 10,
                 "message": "Видеозадание запущено. Генерация обычно занимает больше минуты; статус можно обновлять на этой странице."}
     except Exception as exc:
+        if isinstance(exc, VideoSubmissionUncertainError):
+            # The request may have been accepted even though its response/ID was
+            # lost. Keep the durable job non-terminal and never auto-resubmit.
+            recovery_settings = {
+                **job.get("settings", {}),
+                "submission_state": "unknown",
+                "reconciliation_required": True,
+            }
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={
+                          "status": "processing",
+                          "settings": recovery_settings,
+                          "error_code": "video_provider_submission_unknown",
+                          "error_message": "Исход отправки провайдеру неизвестен; требуется сверка. Повторный запуск запрещён.",
+                          "updated_at": datetime.now(timezone.utc).isoformat(),
+                      })
+            except Exception as persistence_exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Провайдер мог принять видеозадание, но состояние не удалось сохранить. Не запускайте генерацию повторно; обратитесь к владельцу студии.",
+                ) from persistence_exc
+            return {
+                "job_id": job_id,
+                "status": "processing",
+                "reconciliation_required": True,
+                "message": "Ответ провайдера потерян или неполон. Задание сохранено для сверки; не запускайте эту генерацию повторно.",
+            }
         if operation is not None and getattr(operation, "interaction_id", None):
             # Provider accepted the request. Retry persistence once and preserve
             # an explicit recoverable state instead of falsely marking it failed.
@@ -272,6 +302,13 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         return {"job_id": str(job_id), "status": "failed", "message": job.get("error_message") or "Генерация не завершилась."}
     interaction_id = job.get("provider_job_id") or settings_data.get("interaction_id")
     if not interaction_id:
+        if settings_data.get("reconciliation_required") or settings_data.get("submission_state") == "unknown":
+            return {
+                "job_id": str(job_id),
+                "status": "processing",
+                "reconciliation_required": True,
+                "message": "Исход отправки провайдеру пока неизвестен. Не запускайте генерацию повторно; требуется сверка.",
+            }
         raise HTTPException(status_code=409, detail="Провайдер ещё не вернул идентификатор видеозадания.")
     try:
         operation = get_gemini_video_operation(settings, interaction_id)

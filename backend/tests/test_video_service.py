@@ -288,5 +288,64 @@ class VideoServiceTests(unittest.TestCase):
         self.assertNotIn("failed", [call.kwargs.get("json_body", {}).get("status") for call in rest.call_args_list])
 
 
+    @patch("app.services.video_service.start_gemini_video")
+    @patch("app.services.video_service.create_generation_job", return_value={"id": "job-unknown", "settings": {}})
+    @patch("app.services.video_service._rest")
+    def test_ambiguous_provider_submit_keeps_job_processing_and_never_marks_failed(
+        self, rest, create_job, start_video
+    ):
+        from app.services.video_provider import VideoSubmissionUncertainError
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        prompt = "A cinematic sunrise over a quiet sea."
+        quote = estimate_video(settings, prompt, "16:9", 5)
+        calls = []
+
+        def rest_call(_settings, method, path, **kwargs):
+            body = kwargs.get("json_body") or {}
+            calls.append((method, path, kwargs))
+            if path.endswith("claim_generation_quote"):
+                return {"allowed": True, "claim_id": "claim-unknown"}
+            if path.endswith("reserve_generation_quota"):
+                return {"allowed": True, "reservation_id": "reservation-unknown"}
+            if path.endswith("attach_generation_quote_claim"):
+                return True
+            if path.endswith("attach_generation_quota_reservation") or path.endswith("release_generation_quota"):
+                return True
+            return True
+
+        rest.side_effect = rest_call
+        start_video.side_effect = VideoSubmissionUncertainError("response timeout")
+        result = create_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            prompt=prompt, aspect_ratio="16:9", duration_seconds=5, quote_id=quote["quote_id"],
+        )
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        patches = [k["json_body"] for m, p, k in calls if m == "PATCH" and p == "generation_jobs"]
+        self.assertTrue(any(x.get("settings", {}).get("submission_state") == "unknown" for x in patches))
+        self.assertNotIn("failed", [x.get("status") for x in patches])
+
+    @patch("app.services.video_service._rest")
+    def test_poll_of_unknown_submission_returns_reconciliation_state(self, rest):
+        from uuid import UUID
+        owner = "00000000-0000-0000-0000-000000000001"
+        job_id = UUID("00000000-0000-0000-0000-000000000002")
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        rest.return_value = [{
+            "id": str(job_id), "status": "processing",
+            "settings": {"submission_state": "unknown", "reconciliation_required": True},
+            "provider_job_id": None, "estimated_cost_usd": 0.34754,
+            "actual_cost_usd": None, "error_message": "unknown outcome",
+        }]
+        from app.services.video_service import check_video_generation
+        result = check_video_generation(settings, owner, job_id)
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        self.assertIn("не запускайте", result["message"].lower())
+
+
+
 if __name__ == "__main__":
     unittest.main()
