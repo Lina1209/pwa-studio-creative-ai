@@ -256,3 +256,19 @@ CI пока не PASS; дальнейшие исправления завися�
 PostgreSQL integration workflow для предыдущего head `3a43631105a9216e211519eaf7a12cd626344d6d` — PASS (run `47488843297`). Backend unit workflow на том же старом head — FAIL (run `47488843290`, четыре устаревших mocks). Для новых commits новый CI run пока не найден, поэтому исправление тестов ещё не считается подтверждённым PASS.
 
 Следующий шаг: добиться/получить новый backend CI run для актуального PR head, проверить полный результат и затем повторить PostgreSQL integration workflow на том же актуальном head. PR остаётся draft/open/unmerged; migrations 0018/0019 не применялись; production Render/Supabase и Mirror не менялись.
+
+
+## Повторный CI PR #137 — актуальный head PASS — 2026-12-05
+
+Актуальный head PR #137: `00edfdfd6861f63d2cc3e407f62d79906b42a5e7`.
+
+После исправления четырёх устаревших quota mocks оба workflow повторно завершились успешно:
+- Backend unit tests — **PASS**, run `47489262586`; job `backend-tests`, все шаги завершены success.
+- PostgreSQL atomic quota integration — **PASS**, run `47489262549`; job `postgres-integration`, disposable Supabase-like fixture создан, migrations 0018 и 0019 применены только к disposable PostgreSQL, concurrency/quota lifecycle tests завершились success.
+- Старый backend run `47488843290` был FAIL из-за четырёх старых mock-сценариев; новый head исправил их, новый unit run PASS.
+
+Это подтверждает unit и isolated PostgreSQL integration на указанном head. Не подтверждает live Supabase runtime, production deployment, реальную тарификацию provider или полный durable recovery worker.
+
+PR #137 остаётся draft/open/unmerged. Миграции 0018/0019 не применялись ни к production, ни к Mirror, ни к пользовательскому Supabase. Production Render и Supabase не менялись.
+
+Следующий безопасный этап: провести отдельный code review миграции 0019 и claim lifecycle (TTL, owner/kind scope, attach/release failure, deletion semantics), затем продолжить открытые GEN-02/04/05/06/07/08 и durable video reconciliation. Не объединять PR без отдельного согласия пользователя.
