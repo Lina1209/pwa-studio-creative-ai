@@ -65,6 +65,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return [self.job]
             if method == "POST" and path == "rpc/acquire_generation_worker_lease":
                 return self.lease_token
+            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
+                return True
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
             return None
@@ -89,8 +91,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         delete_call = next(c for c in calls if c[0] == "DELETE")
         self.assertEqual(delete_call[1], "media_assets")
         self.assertEqual(delete_call[2]["params"]["id"], f"eq.{ASSET}")
-        patch = next(c for c in calls if c[0] == "PATCH")[2]["json_body"]
-        marker = patch["settings"]["storage_cleanup"]
+        finalize_body = next(c for c in calls if c[1] == "rpc/finalize_generation_worker_cleanup")[2]["json_body"]
+        marker = finalize_body["p_cleanup_marker"]
         self.assertFalse(marker["required"])
         self.assertFalse(marker["metadata_cleanup_pending"])
         self.assertFalse(marker["object_cleanup_pending"])
@@ -107,6 +109,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return [self.job]
             if method == "POST" and path == "rpc/acquire_generation_worker_lease":
                 return self.lease_token
+            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
+                return True
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
             return None
@@ -116,7 +120,7 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             headers_factory=lambda _settings: {},
         )
         self.assertEqual(stats["pending"], 1)
-        marker = next(c for c in calls if c[0] == "PATCH")[2]["json_body"]["settings"]["storage_cleanup"]
+        marker = next(c for c in calls if c[1] == "rpc/finalize_generation_worker_cleanup")[2]["json_body"]["p_cleanup_marker"]
         self.assertTrue(marker["required"])
         self.assertFalse(marker["metadata_cleanup_pending"])
         self.assertTrue(marker["object_cleanup_pending"])
@@ -133,6 +137,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return [self.job]
             if method == "POST" and path == "rpc/acquire_generation_worker_lease":
                 return self.lease_token
+            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
+                return True
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
             return None
@@ -143,10 +149,10 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         )
         self.assertEqual(stats["pending"], 1)
         self.assertEqual(StorageClient.instances, [])
-        marker = next(c for c in calls if c[0] == "PATCH")[2]["json_body"]["settings"]["storage_cleanup"]
+        marker = next(c for c in calls if c[1] == "rpc/finalize_generation_worker_cleanup")[2]["json_body"]["p_cleanup_marker"]
         self.assertEqual(marker["last_error"], ["object:invalid_path"])
 
-    def test_final_marker_patch_failure_propagates_for_idempotent_retry(self):
+    def test_final_marker_finalize_failure_propagates_for_idempotent_retry(self):
         calls = []
 
         def rest(_settings, method, path, **kwargs):
@@ -157,7 +163,7 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return self.lease_token
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
-            if method == "PATCH":
+            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
                 raise RuntimeError("database unavailable")
             return None
 
@@ -167,9 +173,9 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 headers_factory=lambda _settings: {},
             )
 
-        # The reconciler must not report completion when its durable marker
-        # update failed. The source row remains eligible for a later retry.
-        self.assertEqual(len([call for call in calls if call[0] == "PATCH"]), 1)
+        # The reconciler must not report completion when its token-fenced
+        # finalizer failed. The source row remains eligible for a later retry.
+        self.assertEqual(len([call for call in calls if call[1] == "rpc/finalize_generation_worker_cleanup"]), 1)
         self.assertEqual(len(StorageClient.instances[0].deletes), 1)
 
     def test_live_lease_conflict_skips_all_cleanup_side_effects(self):
@@ -191,9 +197,10 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         self.assertEqual(stats["completed"], 0)
         self.assertEqual(StorageClient.instances, [])
         self.assertFalse(any(method in {"DELETE", "PATCH"} for method, _, _ in calls))
+        self.assertFalse(any(path == "rpc/finalize_generation_worker_cleanup" for _, path, _ in calls))
         self.assertFalse(any(path == "rpc/release_generation_worker_lease" for _, path, _ in calls))
 
-    def test_acquires_and_releases_lease_around_durable_marker_patch(self):
+    def test_acquires_and_releases_lease_around_fenced_finalization(self):
         calls = []
 
         def rest(_settings, method, path, **kwargs):
@@ -202,6 +209,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return [self.job]
             if method == "POST" and path == "rpc/acquire_generation_worker_lease":
                 return self.lease_token
+            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
+                return True
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
             return None
@@ -211,10 +220,13 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             headers_factory=lambda _settings: {},
         )
         acquire_index = next(i for i, call in enumerate(calls) if call[1] == "rpc/acquire_generation_worker_lease")
-        patch_index = next(i for i, call in enumerate(calls) if call[0] == "PATCH")
+        finalize_index = next(i for i, call in enumerate(calls) if call[1] == "rpc/finalize_generation_worker_cleanup")
         release_index = next(i for i, call in enumerate(calls) if call[1] == "rpc/release_generation_worker_lease")
-        self.assertLess(acquire_index, patch_index)
-        self.assertLess(patch_index, release_index)
+        self.assertLess(acquire_index, finalize_index)
+        self.assertLess(finalize_index, release_index)
+        finalize_body = calls[finalize_index][2]["json_body"]
+        self.assertEqual(finalize_body["p_lease_token"], self.lease_token)
+        self.assertIn("p_cleanup_marker", finalize_body)
         release_body = calls[release_index][2]["json_body"]
         self.assertEqual(release_body["p_lease_token"], self.lease_token)
 
@@ -230,6 +242,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return [self.job]
             if method == "POST" and path == "rpc/acquire_generation_worker_lease":
                 return self.lease_token
+            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
+                return True
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
             return None
@@ -238,7 +252,7 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             self.settings, rest_call=rest, storage_client_factory=StorageClient,
             headers_factory=lambda _settings: {}, now=now,
         )
-        marker = next(call for call in calls if call[0] == "PATCH")[2]["json_body"]["settings"]["storage_cleanup"]
+        marker = next(call for call in calls if call[1] == "rpc/finalize_generation_worker_cleanup")[2]["json_body"]["p_cleanup_marker"]
         retry_at = datetime.fromisoformat(marker["next_retry_at"])
         self.assertEqual(retry_at, now + timedelta(seconds=120))
         self.assertEqual(marker["attempt_count"], 3)
@@ -260,6 +274,8 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
                 return [self.job]
             if method == "POST" and path == "rpc/acquire_generation_worker_lease":
                 return self.lease_token
+            if method == "POST" and path == "rpc/finalize_generation_worker_cleanup":
+                return True
             if method == "POST" and path == "rpc/release_generation_worker_lease":
                 return True
             return None
@@ -268,7 +284,7 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             self.settings, rest_call=rest, storage_client_factory=StorageClient,
             headers_factory=lambda _settings: {}, now=now,
         )
-        marker = next(call for call in calls if call[0] == "PATCH")[2]["json_body"]["settings"]["storage_cleanup"]
+        marker = next(call for call in calls if call[1] == "rpc/finalize_generation_worker_cleanup")[2]["json_body"]["p_cleanup_marker"]
         self.assertEqual(marker["attempt_count"], 8)
         self.assertTrue(marker["required"])
         self.assertTrue(marker["exhausted"])
