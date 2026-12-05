@@ -1323,6 +1323,20 @@ const movieHistoryStyle = document.createElement("style");
           f.input.addEventListener("input",()=>{if(stageKey==="story")record[["title","script","visual_prompt"][fieldIndex]]=f.input.value;else record[["name","description","voice_notes"][fieldIndex]]=f.input.value;});
           card.append(f.wrap);
         });
+        if(stageKey!=="story"){
+          record.voice_id=record.voice_id||"Kore";
+          record.voice_language_code=record.voice_language_code||"ru-RU";
+          const voiceWrap=document.createElement("label");voiceWrap.textContent="Голос Gemini";
+          const voiceSelect=document.createElement("select");voiceSelect.style.cssText="width:100%;padding:9px;background:#0f0e1d;color:#eee9fa;border-radius:8px;";
+          [["Kore","Kore · мягкий"],["Aoede","Aoede · мелодичный"],["Leda","Leda · спокойный"],["Zephyr","Zephyr · энергичный"],["Puck","Puck · живой"],["Charon","Charon · низкий"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;voiceSelect.append(option);});
+          voiceSelect.value=record.voice_id;voiceSelect.addEventListener("change",()=>{record.voice_id=voiceSelect.value;});
+          voiceWrap.append(voiceSelect);card.append(voiceWrap);
+          const languageWrap=document.createElement("label");languageWrap.textContent="Язык голоса";
+          const languageSelect=document.createElement("select");languageSelect.style.cssText=voiceSelect.style.cssText;
+          [["ru-RU","Русский"],["en-US","English"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;languageSelect.append(option);});
+          languageSelect.value=record.voice_language_code;languageSelect.addEventListener("change",()=>{record.voice_language_code=languageSelect.value;});
+          languageWrap.append(languageSelect);card.append(languageWrap);
+        }
         if(stageKey!=="story" && authSession?.user?.id){
           const libraryActions=document.createElement("div");libraryActions.style.cssText="display:grid;gap:8px;margin:12px 0;";
           const saveButton=document.createElement("button");saveButton.type="button";saveButton.className="secondary-button";saveButton.textContent=record.library_character_id?"Обновить связь с библиотекой":"Сохранить персонажа в общую библиотеку";
@@ -1332,7 +1346,7 @@ const movieHistoryStyle = document.createElement("style");
             try{
               const userId=authSession?.user?.id;if(!userId)throw new Error("Войдите в аккаунт.");
               const libraryId=isUuid(record.library_character_id)?record.library_character_id:structuredMovieId();
-              const payload={id:libraryId,owner_id:userId,name:String(record.name||"Без имени").trim().slice(0,120)||"Без имени",description:String(record.description||""),appearance_lock:{description:String(record.description||"")},voice_profile:{notes:String(record.voice_notes||"")},consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1,updated_at:new Date().toISOString()};
+              const payload={id:libraryId,owner_id:userId,name:String(record.name||"Без имени").trim().slice(0,120)||"Без имени",description:String(record.description||""),appearance_lock:{description:String(record.description||"")},voice_profile:{voice:record.voice_id||"Kore",language_code:record.voice_language_code||"ru-RU",notes:String(record.voice_notes||"")},consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1,updated_at:new Date().toISOString()};
               const {error}=await supabaseClient.from("character_library").upsert(payload,{onConflict:"id"});
               if(error)throw error;
               record.library_character_id=libraryId;status.textContent="✓ Персонаж сохранён в общей библиотеке. Сохраните проект, чтобы закрепить связь.";
@@ -1353,7 +1367,7 @@ const movieHistoryStyle = document.createElement("style");
               data.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.name+" · версия "+item.version;picker.append(option);});
               picker.addEventListener("change",()=>{
                 const selected=data.find(item=>item.id===picker.value);if(!selected)return;
-                record.library_character_id=selected.id;record.name=selected.name||"";record.description=selected.description||selected.appearance_lock?.description||"";record.voice_notes=selected.voice_profile?.notes||"";
+                record.library_character_id=selected.id;record.name=selected.name||"";record.description=selected.description||selected.appearance_lock?.description||"";record.voice_notes=selected.voice_profile?.notes||"";record.voice_id=selected.voice_profile?.voice||"Kore";record.voice_language_code=selected.voice_profile?.language_code||"ru-RU";
                 status.textContent="✓ Персонаж выбран. Сохраните проект, чтобы закрепить его в этом фильме.";render();
               });
               libraryActions.append(picker);status.textContent="Выберите запись из списка.";
