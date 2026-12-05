@@ -1234,3 +1234,26 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Fix commits: main.py route correction `b58747e21a2202ffb3615a8a763305ff24e5295c`; workflow readiness correction `401716c6fe46d19c70e9e679d6a79f21094d289e`. Latest PR #167 head after these commits: `401716c6fe46d19c70e9e679d6a79f21094d289e`.
 - The two corrected workflows have not yet produced a verified rerun on the latest head. Status remains **pending revalidation**, not PASS.
 - No production database, Supabase, Render, Mirror, paid provider, migration, merge or deployment was touched.
+
+
+
+### PR #167 — повторная CI-проверка после исправлений (2026-12-05)
+
+- На head `401716c6fe46d19c70e9e679d6a79f21094d289e` Backend unit run #1083 / `47532970631` — **PASS**. Исправление FastAPI route placeholders подтверждено тестовым набором.
+- На том же head PostgREST integration run #4 / `47532970675` — **FAIL** только из-за отсутствующей зависимости `PyJWT` в шаге установки integration dependencies; fixture script завершился до подключения к PostgREST. Это не ошибка JSONB OR фильтра.
+- Добавлена зависимость `PyJWT` в workflow. Fix commit: `cbdc3ac5ea677b22843241555c50e90821d4b4ac`.
+- На head `cbdc3ac5ea677b22843241555c50e90821d4b4ac` PostgREST integration run #5 / `47533764986` — **PASS**: disposable PostgreSQL/PostgREST fixture создал таблицу и роли, а реальный PostgREST принял точный JSONB OR filter и вернул ожидаемые две строки без обычной failed-записи.
+- Backend unit run #1084 / `47533764902` на том же head был **IN PROGRESS** при обновлении реестра; итоговый PASS пока не заявляется.
+- Все проверки — только disposable CI containers; не подключались к live Supabase/Render/Mirror и не использовали реальные пользовательские данные или provider calls.
+
+### PR #169 — синхронизированный owner reconciliation UI
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/169
+- Branch: `feat/owner-generation-reconciliation-ui-sync-2026-12-05`
+- Base: latest PR #167 branch head `cbdc3ac5ea677b22843241555c50e90821d4b4ac`.
+- Перенесены `index.html`, `app.js`, `styles.css` из UI PR #168; файлы повторно прочитаны из GitHub после записи.
+- Удалён устаревший вывод `row.error_message`; интерфейс показывает только curated `error_code`, соответствующий safe API allow-list.
+- PR #169 открыт как draft, unmerged; frontend CI/browser E2E ещё не подтверждены. GitHub первоначально вернул `mergeable=false` при создании; повторная проверка требуется после пересчёта GitHub.
+- Исходный PR #168 оставлен открытым, не закрыт и не изменён.
+- PR #169 не делает UI доступным в production: требуется отдельное review/merge/deploy backend API и затем изолированный browser/auth test.
+- No merge, deployment, production DB changes, migrations or paid provider calls.
