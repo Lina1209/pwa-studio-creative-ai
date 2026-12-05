@@ -462,3 +462,26 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 5. Verify all four generator routes (image/video/music/speech) use the atomic quota and quote-claim APIs on one coherent candidate branch; confirm latest CI for stacked PR #137 and route-level integration.
 6. Run isolated provider/storage round-trips and reconcile provider-reported usage separately from estimates before any production rollout.
 
+
+
+## PostgreSQL 17 lease contract — PR #146 — CI verified — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/146
+- Branch: `test/audio-cleanup-lease-contract-main-2026-12-05`
+- Latest head SHA: `de7ba7b925d149c704bf467bf0d9f9dbd81e6b8e`.
+- Open, draft, unmerged; targets `main`.
+- PostgreSQL 17 workflow run `47510327574`, run #181 — **PASS**. Job `audio-cleanup-lease-contract` passed fixture creation, migration application, and test execution.
+- Contract verifies 24 concurrent workers contend for one job and exactly one gets a lease; foreign owner cannot acquire; expired lease can be reclaimed with a new token; stale token and wrong owner cannot release; current token can release; released job can be reacquired.
+- Also verifies PostgreSQL JSONB cleanup marker selection, ordering/limit, owner-scoped metadata delete, and preservation of unrelated settings.
+- Kati/backend unit workflow run `47510327564`, run #1456 — **PASS**. Initial run failed because generic unittest discovery imported the PostgreSQL-only script without psycopg; import is now optional for generic discovery, while the dedicated PG17 job installs psycopg.
+- The existing `wallet-contract` job in run #181 skipped its own proposed integration steps because its separate proposed SQL/test files are absent on this branch; this is not counted as wallet integration PASS.
+- PR #145 was closed as a duplicate stacked draft, superseded by clean PR #146 targeting main.
+- Boundary: this is PostgreSQL/JSONB contract coverage, not PostgREST HTTP parsing. Lease is not wired into audio reconciler. No scheduler, production migration, merge, or deployment.
+- Production Render, production Supabase, and Mirror untouched.
+
+### Next work to finish recovery path
+
+1. Wire per-job lease acquire/release into `reconcile_audio_cleanup_markers`, ensuring the lease is held before any cleanup and released only after durable marker PATCH (or safely released on failure with matching token).
+2. Add tests for lease contention/skip in reconciler, expiry takeover, PATCH failure, and two parallel reconciler invocations.
+3. Add bounded retry/backoff and monitoring for pending count, oldest pending age, attempts, and failures; never log object paths or credentials.
+4. Confirm the latest CI on PR #143/#144 and then continue the unified generator/quota review; no production rollout until all stacked candidates are reviewed together.
