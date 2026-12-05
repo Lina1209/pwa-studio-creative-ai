@@ -265,7 +265,8 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         if not isinstance(object_path, str) or not object_path.startswith(owner_id + "/videos/"):
             raise HTTPException(status_code=502, detail="Не удалось найти готовый видеофайл.")
         return {"job_id": str(job_id), "status": "succeeded", "video_url": _signed_video_url(settings, object_path),
-                "estimated_cost_usd": job.get("actual_cost_usd") or job.get("estimated_cost_usd"),
+                "estimated_cost_usd": job.get("estimated_cost_usd"),
+                "actual_cost_usd": job.get("actual_cost_usd"),
                 "message": "Видео готово и сохранено в личной медиатеке. Ссылка действует один час."}
     if job["status"] == "failed":
         return {"job_id": str(job_id), "status": "failed", "message": job.get("error_message") or "Генерация не завершилась."}
