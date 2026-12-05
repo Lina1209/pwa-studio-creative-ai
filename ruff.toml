@@ -1,0 +1,6 @@
+target-version = "py312"
+line-length = 100
+
+[lint]
+# Start with correctness-oriented checks; formatting is intentionally not enforced yet.
+select = ["E4", "E7", "E9", "F"]
