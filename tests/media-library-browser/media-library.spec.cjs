@@ -15,6 +15,8 @@ test("media library browser flow: upload, search, filters, pagination, archive, 
   let links = [];
   let uploadedAsset = null;
   const calls = [];
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
 
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route => route.fulfill({
     contentType: "application/javascript",
@@ -144,7 +146,10 @@ test("media library browser flow: upload, search, filters, pagination, archive, 
 
   await page.evaluate(user => window.__switchTestUser(user), ownerB);
   // Auth state changes schedule the library refresh on the next event-loop turn.
-  await expect.poll(() => calls.some(call => call.path === "/api/media/assets" && call.userId === "owner-b")).toBeTruthy();
+  await expect.poll(
+    () => calls.some(call => call.path === "/api/media/assets" && call.userId === "owner-b"),
+    { message: () => "Owner B media request was not sent. " + JSON.stringify({ pageErrors, status: page.locator("#mediaLibraryStatus").textContent(), libraryActive: page.locator("#view-library").evaluate(el => el.classList.contains("active")), callbackRegistered: page.evaluate(() => typeof window.__authCallback === "function"), calls: calls.slice(-8) }) }
+  ).toBeTruthy();
   await expect(page.locator("#mediaLibraryStatus")).toContainText("Активных материалов: 1");
   await expect(page.locator(".media-card b")).toHaveText("owner-b-private.png");
   await expect(page.locator(".media-card b")).not.toContainText("browser-upload.png");
