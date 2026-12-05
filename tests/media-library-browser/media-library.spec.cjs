@@ -144,12 +144,29 @@ test("media library browser flow: upload, search, filters, pagination, archive, 
   await expect(page.locator(".media-card")).toHaveCount(32);
   await expect(page.locator("#mediaLibraryStatus")).toContainText("Активных материалов: 32");
 
+  // Verify the mocked Supabase listener exists before simulating an account switch.
+  expect(await page.evaluate(() => typeof window.__authCallback === "function")).toBeTruthy();
   await page.evaluate(user => window.__switchTestUser(user), ownerB);
   // Auth state changes schedule the library refresh on the next event-loop turn.
-  await expect.poll(
-    () => calls.some(call => call.path === "/api/media/assets" && call.userId === "owner-b"),
-    { message: () => "Owner B media request was not sent. " + JSON.stringify({ pageErrors, status: page.locator("#mediaLibraryStatus").textContent(), libraryActive: page.locator("#view-library").evaluate(el => el.classList.contains("active")), callbackRegistered: page.evaluate(() => typeof window.__authCallback === "function"), calls: calls.slice(-8) }) }
-  ).toBeTruthy();
+  try {
+    await page.waitForFunction(
+      () => document.querySelector("#mediaLibraryStatus")?.textContent?.includes("Активных материалов: 1"),
+      null,
+      { timeout: 5000 }
+    );
+  } catch {
+    const diagnostics = await page.evaluate(() => ({
+      callbackRegistered: typeof window.__authCallback === "function",
+      libraryActive: document.querySelector("#view-library")?.classList.contains("active"),
+      status: document.querySelector("#mediaLibraryStatus")?.textContent,
+      pageErrors: window.__mediaLibraryTestPageErrors || []
+    }));
+    throw new Error("Owner B media request was not sent. " + JSON.stringify({
+      ...diagnostics,
+      pageErrors,
+      calls: calls.slice(-8)
+    }));
+  }
   await expect(page.locator("#mediaLibraryStatus")).toContainText("Активных материалов: 1");
   await expect(page.locator(".media-card b")).toHaveText("owner-b-private.png");
   await expect(page.locator(".media-card b")).not.toContainText("browser-upload.png");
