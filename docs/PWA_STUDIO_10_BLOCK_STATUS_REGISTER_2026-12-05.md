@@ -1298,3 +1298,36 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - PR #170 evidence/resolution design: **draft, review pending**.
 - Browser E2E, live staging verification, provider billing reconciliation, evidence mutation API and immutable resolution flow: **not implemented / not verified**.
 - No merge/deploy, production DB change, migration, provider call, Render change, or Supabase Mirror access.
+
+
+### Dependency and CI audit of provider-cost / reconciliation PR stack (2026-12-05)
+
+All listed PRs remain draft/open/unmerged at this checkpoint. GitHub reports mergeable=true for each except superseded PR #168 (mergeable=false). Do not flatten/merge out of order: these are intentionally stacked, with each child targeting its immediate parent branch.
+
+Verified dependency chain and CI:
+- #155 Gemini TTS Interactions API adapter → base branch from earlier audio cleanup; Backend unit run #? `47514635420` PASS.
+- #156 Gemini Omni 1.2 model/rate alignment → base #155; Backend unit `47515537558` PASS.
+- #157 Gemini TTS 2027 pricing schedule → base #156; Backend unit `47515643109` PASS.
+- #158 full Gemini Omni 1.2 usage-cost calculation → base #157; Backend unit `47516783456` PASS.
+- #159 Gemini TTS usage-based actual cost → base #158; Backend unit `47516591595` PASS.
+- #160 Gemini image usage-based actual cost → base #159; Backend unit `47516146068` PASS.
+- #161 Lyria fixed cost after confirmed successful generation → base #160; Backend unit `47516187991` PASS.
+- #162 preserve provider-confirmed costs across transient accounting-write failures → base #161; Backend unit `47517521826` PASS.
+- #164 ambiguous video submission handling → base #162; Backend unit `47526077536` PASS.
+- #165 stateless Lyria ambiguous submission handling → base #164; Backend unit `47527606943` PASS.
+- #166 ambiguous image/speech submission handling + durable pre-submit marker → base #165; Backend unit `47529275433` PASS.
+- #167 owner-only reconciliation queue API → base #166; Backend unit #1084 `47533764902` PASS and disposable PostgREST integration #5 `47533764986` PASS.
+- #169 owner reconciliation UI sync → base #167; frontend syntax #191 `47533829675` PASS.
+- #170 evidence/resolution design → base #167; documentation only, no CI required, no runtime code.
+
+Audit findings:
+1. This is a true stacked-PR chain. A green child check does not mean the full stack is merged or deployed. Preserve parent order and re-run checks against each final merge result. GitHub's own guidance explains PR checks and simulated merge refs: https://docs.github.com/en/pull-requests/reference/pull-requests and https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows.
+2. PR #162 is specifically based on #161 and protects TTS/image/Lyria actual-cost data from a transient accounting PATCH failure. It must remain after #159–#161 in the chain.
+3. #164–#167 depend on #162 and form the ambiguous-submission/reconciliation API continuation.
+4. #169 is the current UI PR. #168 is an older unsynchronized UI draft, still open and mergeable=false; do not merge it. No need to close it without owner instruction.
+5. #170 is a documentation-only sibling of #169 based on #167, not a runtime dependency.
+6. Provider cost computations use only provider usage evidence or documented fixed successful-request price. Missing/incomplete usage must remain null; estimates are not actual cost.
+7. Current CI evidence is unit tests and one isolated PostgREST integration; it does not establish production schema compatibility, browser E2E, provider invoice settlement, or live deployment.
+8. Before any migration or staging action, verify actual deployed `generation_jobs` schema from a controlled, owner-approved schema snapshot. The historical PostgreSQL 17 proposal #58 uses a different schema and is not compatible by assumption.
+
+Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror changes, migrations or paid provider calls.
