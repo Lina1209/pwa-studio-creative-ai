@@ -14,27 +14,44 @@ class VideoServiceTests(unittest.TestCase):
         prompt = "A cinematic sunrise over a quiet sea with gentle camera movement."
         five = estimate_video(settings, prompt, "16:9", 5)
         ten = estimate_video(settings, prompt, "16:9", 10)
-        self.assertEqual(five["estimated_cost_usd"], 0.34752)
-        self.assertEqual(ten["estimated_cost_usd"], 0.69504)
+        self.assertEqual(five["estimated_cost_usd"], 0.34754)
+        self.assertEqual(ten["estimated_cost_usd"], 0.69506)
         self.assertTrue(five["can_generate"])
         self.assertEqual(five["model"], "gemini-omni-1.2-flash")
         self.assertEqual(five["price_per_second_usd"], 0.069504)
 
-    def test_actual_video_cost_uses_omni_1_2_standard_rate(self):
-        # 5,792 output tokens represent one second of 720p video.
-        self.assertEqual(
-            _actual_video_cost_usd({"output_tokens_by_modality": [
+    def test_actual_video_cost_includes_all_billable_omni_1_2_usage(self):
+        # Input: 100 prompt + 10 tool-use tokens at $1.50/M.
+        # Output: 5,792 video tokens at $12/M, 208 text + 50 thought tokens at $9/M.
+        usage = {
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 10,
+            "total_output_tokens": 6000,
+            "total_thought_tokens": 50,
+            "output_tokens_by_modality": [
                 {"modality": "video", "tokens": 5792},
-            ]}),
-            0.069504,
-        )
+                {"modality": "text", "tokens": 208},
+            ],
+        }
+        self.assertEqual(_actual_video_cost_usd(usage), 0.071991)
 
-    def test_actual_video_cost_stays_unset_without_provider_usage(self):
+    def test_actual_video_cost_stays_unset_without_complete_provider_usage(self):
         self.assertIsNone(_actual_video_cost_usd(None))
         self.assertIsNone(_actual_video_cost_usd({"output_tokens_by_modality": []}))
-        self.assertIsNone(_actual_video_cost_usd({"output_tokens_by_modality": [
-            {"modality": "video", "tokens": "unknown"},
-        ]}))
+        self.assertIsNone(_actual_video_cost_usd({
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 0,
+            "total_output_tokens": 5792,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "video", "tokens": 5792}],
+        } | {"total_thought_tokens": -1}))
+        self.assertIsNone(_actual_video_cost_usd({
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 0,
+            "total_output_tokens": 5792,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "video", "tokens": "unknown"}],
+        }))
 
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
