@@ -137,4 +137,28 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
         self.assertTrue(marker["settings"]["storage_cleanup"]["object_cleanup_pending"])
         self.assertIn(f"/{OWNER}/speech/",marker["settings"]["storage_cleanup"]["object_path"])
 
+
+    @patch("app.services.speech_service.httpx.Client",StorageClient)
+    @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB,"settings":{"voice":"Kore"}})
+    @patch("app.services.speech_service.generate_gemini_speech",return_value=SpeechAudio(WAV,"audio/wav","gemini-3.8-flash-tts"))
+    @patch("app.services.speech_service._rest")
+    def test_metadata_delete_failure_persists_asset_cleanup_marker(self,rest_mock,provider,quota):
+        calls=[]
+        def rest(_settings,method,path,**kwargs):
+            calls.append((method,path,kwargs))
+            if method=="POST" and path=="media_assets": return [{"id":"asset"}]
+            if method=="PATCH" and kwargs.get("json_body",{}).get("status")=="succeeded":
+                raise HTTPException(status_code=502,detail="job update failed")
+            if method=="DELETE" and path=="media_assets":
+                raise HTTPException(status_code=502,detail="metadata delete failed")
+            return True
+        rest_mock.side_effect=rest
+        with self.assertRaises(HTTPException): self.generate()
+        failed=[k["json_body"] for m,p,k in calls if m=="PATCH" and k["json_body"].get("status")=="failed"]
+        self.assertTrue(failed)
+        marker=failed[-1]["settings"]["storage_cleanup"]
+        self.assertTrue(marker["metadata_cleanup_pending"])
+        self.assertFalse(marker["object_cleanup_pending"])
+        self.assertEqual(marker["media_asset_id"],"asset")
+
 if __name__ == "__main__": unittest.main()

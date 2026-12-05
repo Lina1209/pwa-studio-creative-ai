@@ -141,4 +141,30 @@ class MusicStorageRoundtripTests(unittest.TestCase):
         self.assertTrue(marker["settings"]["storage_cleanup"]["object_cleanup_pending"])
         self.assertIn(f"/{OWNER}/music/", marker["settings"]["storage_cleanup"]["object_path"])
 
+
+    @patch("app.services.music_service.httpx.Client", StorageClient)
+    @patch("app.services.music_service.create_job_with_quota", return_value={"id": JOB, "settings": {"model": "lyria-3.5"}})
+    @patch("app.services.music_service.generate_lyria_music", return_value=GeneratedMusic(MP3,"audio/mpeg","lyria-3.5"))
+    @patch("app.services.music_service._rest")
+    def test_metadata_delete_failure_persists_asset_cleanup_marker(self, rest_mock, provider, quota):
+        calls = []
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "POST" and path == "media_assets":
+                return [{"id": "asset"}]
+            if method == "PATCH" and kwargs.get("json_body", {}).get("status") == "succeeded":
+                raise HTTPException(status_code=502, detail="job update failed")
+            if method == "DELETE" and path == "media_assets":
+                raise HTTPException(status_code=502, detail="metadata delete failed")
+            return True
+        rest_mock.side_effect = rest
+        with self.assertRaises(HTTPException):
+            generate_and_store_music(self.settings, OWNER, prompt=self.prompt, model="lyria-3.5", quote_id=self.quote)
+        failed = [k["json_body"] for m,p,k in calls if m == "PATCH" and k["json_body"].get("status") == "failed"]
+        self.assertTrue(failed)
+        marker = failed[-1]["settings"]["storage_cleanup"]
+        self.assertTrue(marker["metadata_cleanup_pending"])
+        self.assertFalse(marker["object_cleanup_pending"])
+        self.assertEqual(marker["media_asset_id"], "asset")
+
 if __name__ == "__main__": unittest.main()
