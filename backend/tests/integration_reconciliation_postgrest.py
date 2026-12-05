@@ -52,6 +52,7 @@ def main() -> None:
                      '{"reconciliation_required":false}', 0.01),
                 ],
             )
+            cur.execute("NOTIFY pgrst, 'reload schema'")
         conn.commit()
 
     token = jwt.encode({"role": "anon", "exp": int(time.time()) + 300}, JWT_SECRET, algorithm="HS256")
@@ -61,12 +62,17 @@ def main() -> None:
         "order": "updated_at.asc",
         "limit": "100",
     }
-    response = httpx.get(
-        f"{POSTGREST_URL}/generation_jobs",
-        params=params,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-        timeout=10.0,
-    )
+    response = None
+    for _ in range(20):
+        response = httpx.get(
+            f"{POSTGREST_URL}/generation_jobs",
+            params=params,
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            timeout=10.0,
+        )
+        if response.status_code == 200:
+            break
+        time.sleep(1)
     response.raise_for_status()
     rows = response.json()
     returned = {row["id"] for row in rows}
