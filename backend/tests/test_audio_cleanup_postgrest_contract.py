@@ -13,6 +13,7 @@ except ModuleNotFoundError:  # Imported by generic unit-test discovery; installe
 
 OWNER_A = "00000000-0000-0000-0000-000000000001"
 OWNER_B = "00000000-0000-0000-0000-000000000002"
+TEST_OWNER = str(uuid.uuid4())
 
 
 def request(method, resource, params=None, body=None):
@@ -38,22 +39,23 @@ def main():
             conn.execute(
                 """insert into public.generation_jobs(id, owner_id, kind, settings, updated_at)
                    values (%s, %s, 'music', %s::jsonb, clock_timestamp() + (%s * interval '1 second'))""",
-                (job_id, OWNER_A, '{"provider":"lyria","storage_cleanup":{"required":true}}', index),
+                (job_id, TEST_OWNER, '{"provider":"lyria","storage_cleanup":{"required":true}}', index),
             )
         conn.execute(
             """insert into public.generation_jobs(id, owner_id, kind, settings, updated_at)
                values (%s, %s, 'speech', '{"provider":"tts","storage_cleanup":{"required":false}}', clock_timestamp())""",
-            (ids[3], OWNER_A),
+            (ids[3], TEST_OWNER),
         )
 
     status, rows = request("GET", "generation_jobs", [
         ("select", "id,owner_id,kind,settings"),
+        ("owner_id", "eq." + TEST_OWNER),
         ("settings->storage_cleanup->>required", "eq.true"),
         ("order", "updated_at.asc"),
         ("limit", "2"),
     ])
     assert status == 200 and len(rows) == 2, f"expected exactly two matching jobs, got {rows}"
-    assert [row["id"] for row in rows] == ids[:2], "JSON path filter or stable ordering/limit did not match"
+    assert [row["id"] for row in rows] == ids[:2], f"JSON path filter/order/limit mismatch: expected {ids[:2]}, got {rows}"
 
     asset_a, asset_b = str(uuid.uuid4()), str(uuid.uuid4())
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
@@ -82,7 +84,7 @@ def main():
         "unrelated_setting": "must-survive",
     }
     status, updated = request("PATCH", "generation_jobs", [
-        ("id", "eq." + ids[0]), ("owner_id", "eq." + OWNER_A),
+        ("id", "eq." + ids[0]), ("owner_id", "eq." + TEST_OWNER),
     ], {"settings": patch_settings})
     assert status == 200 and len(updated) == 1
     assert updated[0]["settings"]["provider"] == "lyria"
