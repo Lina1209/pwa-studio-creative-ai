@@ -1222,3 +1222,15 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Added disposable Postgres/PostgREST fixture with the exact JSONB OR expression used by the endpoint, including positive unknown-submit/cost-unknown rows and a negative ordinary failed row.
 - Added dedicated GitHub Actions workflow. It is present in the PR branch, but GitHub does not execute a newly introduced pull_request workflow until that workflow exists on the PR base branch; integration result therefore remains pending.
 - Latest unit CI has not yet been observed for the new route tests; prior run #1079 only validates the earlier head.
+
+
+
+### PR #167 — CI failure investigation and corrections (2026-12-05)
+
+- Latest CI on earlier head `43afd7415563ee27e44426e50413d9090543d06c` exposed two independent test-harness/code blockers; the earlier PASS run #1079 does **not** validate the later route-test additions.
+- Backend unit run #1082 / `47531138320` — **FAIL**. Importing `app.main` raised `NameError: name 'job_id' is not defined` because three generation-job route decorators interpolated `{job_id}` inside an f-string at module import time. Corrected all three route paths to escaped FastAPI placeholders `{{job_id}}` in `backend/app/main.py`.
+- PostgREST integration run #3 / `47531138313` — **FAIL** at readiness check. The workflow used HTTP GET / with `curl --fail`; PostgREST's root route did not provide the expected 2xx readiness response. The fixture step never ran, so its `CREATE ROLE anon` was never executed; the later PostgREST log messages about missing `anon` are downstream symptoms, not a separate production-schema issue.
+- Corrected the integration workflow readiness step to wait for TCP listener availability on port 3000, then let the disposable fixture create `anon`, create the isolated table, grant SELECT, seed fixtures and reload the PostgREST schema.
+- Fix commits: main.py route correction `b58747e21a2202ffb3615a8a763305ff24e5295c`; workflow readiness correction `401716c6fe46d19c70e9e679d6a79f21094d289e`. Latest PR #167 head after these commits: `401716c6fe46d19c70e9e679d6a79f21094d289e`.
+- The two corrected workflows have not yet produced a verified rerun on the latest head. Status remains **pending revalidation**, not PASS.
+- No production database, Supabase, Render, Mirror, paid provider, migration, merge or deployment was touched.
