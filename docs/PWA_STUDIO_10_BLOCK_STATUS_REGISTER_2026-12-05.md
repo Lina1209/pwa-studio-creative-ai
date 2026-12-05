@@ -560,3 +560,26 @@ A draft test file was briefly created on `main` by a file-write call that did no
 2. Add bounded retry/backoff, attempt ceiling, oldest-pending-age metrics and sanitized alerts.
 3. Run real provider sandbox round-trips for Gemini image/video/music/speech, validate actual returned formats and usage reporting, and compare actual cost ledger with estimates.
 4. Reconcile stacked PRs and schema migration order in a single reviewed release plan; only then consider staging. Production and Mirror remain untouched.
+
+
+## Lease wired into the actual audio cleanup reconciler — PR #150 — CI verified — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/150
+- Branch: `feat/audio-cleanup-lease-wiring-2026-12-05`
+- Latest head SHA: `4ecdf6b57566803aa96d617caf59de0b265568e1`.
+- Open, draft, unmerged; stacked on PR #143.
+- Reconciler now calls `rpc/acquire_generation_worker_lease` before metadata or Storage mutation. A missing token is treated as a live lease conflict and causes a side-effect-free skip.
+- After durable owner-scoped job marker PATCH, it releases only using the same `job_id + owner_id + lease_token`. Release failure is counted; lease expiry remains the crash recovery path.
+- Added unit tests for lease contention, zero side effects on conflict, acquire/PATCH/release order, and release on final PATCH failure.
+- Added a real two-worker HTTP integration: PostgreSQL 17 + PostgREST v12.2.3, with two concurrent invocations reading the same pending job. Exactly one acquires the lease and performs cleanup; the other skips. Final marker is complete and metadata row is absent.
+- Dedicated workflow run `47511240187`, run #3 — **PASS**.
+- Backend unit run `47511240174`, run #1021 — **PASS**.
+- Two initial test harness defects (optional psycopg import and Python package import path) were corrected; latest complete rerun is green.
+- No scheduler/public route added. No live Supabase, Render, or Mirror access; no merge or deployment.
+
+### Next operational hardening still outstanding
+
+1. Add bounded exponential retry/backoff and an explicit exhausted/dead-letter state so persistent provider/storage failures do not retry forever.
+2. Add monitoring counters and oldest-pending-age reporting, with sanitized error details.
+3. Confirm lease TTL against maximum real request duration; consider renewal only if a worker can exceed the current 120-second lease.
+4. Then run sandbox provider contract checks for Gemini image/video/music/speech and reconcile actual usage/cost.
