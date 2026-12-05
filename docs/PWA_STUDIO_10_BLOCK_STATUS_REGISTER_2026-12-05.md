@@ -95,11 +95,13 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 ## Блок 1 — микрофон и распознавание речи Кати (2026-12-05)
 
 - PR #190 — аудит и безопасный дизайн: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/190`, docs-only, draft/unmerged. Подтверждено, что исходный `POST /api/chat` принимает текст, а кнопки записи в «Голос и музыка» были placeholder: реального `MediaRecorder`, `getUserMedia`, `SpeechRecognition` или transcription endpoint в проверенном коде не было.
-- PR #191 — кандидатная реализация browser Web Speech API: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/191`, draft/unmerged, head `88492aa76b07fc258b4d61408a1a04b8706983a0`.
+- PR #191 — кандидатная реализация browser Web Speech API: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/191`, draft/unmerged, head `adecfac6d5adee1ab35c49ff44440ced6d84c905`.
 - Подтверждено в коде PR #191: явное нажатие «Говорить»; предупреждение, что browser speech service может обрабатывать аудио вне PWA Studio; одноразовый режим `continuous=false`; видимый статус и interim transcript; Stop/Cancel; только final text вставляется в существующее поле чата; отправка остаётся ручной через существующую кнопку.
 - Добавлено завершение/отмена распознавания при скрытии вкладки, уходе со страницы, навигации из раздела Кати и смене аккаунта через событие auth context. Ошибки распознавания сбрасывают частичный transcript.
 - Нет raw audio upload/storage, backend transcription, платных provider calls, wake word, фонового микрофона или автоматической отправки.
 - Workflow синтаксиса расширен на `kati-speech-input.js`, но GitHub connector на момент проверки не показал workflow run или commit status. **CI PASS не заявляется.**
+- После review исправлена гонка жизненного цикла SpeechRecognition: каждый callback привязан к конкретной сессии; после `onerror` кнопка нового запуска остаётся заблокированной до `onend`; ошибка `stop()` переводит сессию в отмену. Коммит `d880c14`.
+- Добавлен автономный Node.js тестовый набор `tests/kati-speech-input.test.js` с mock SpeechRecognition: проверяются отказ от согласия, ручная отправка после вставки финального текста, отмена/отбрасывание позднего результата, ошибка сети и запрет повторного запуска до `onend`. Workflow теперь запускает `node --test`; для коммита `adecfac6` GitHub Actions run пока не обнаружен, поэтому тесты в CI ещё не подтверждены.
 - Не проверено: реальная работа браузерного распознавания, permission UX и распознавание русского на Android Chrome; поведение зависит от браузера/устройства. Нужен ручной тест на телефоне.
 - PR #191 не объединён и не развёрнут. Production Render/Supabase и Mirror не менялись.
 
