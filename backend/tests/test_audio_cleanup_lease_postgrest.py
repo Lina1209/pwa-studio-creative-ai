@@ -42,7 +42,10 @@ def rest_call(_settings, method, resource, params=None, json_body=None):
             raw = response.read()
             result = json.loads(raw) if raw else None
     except HTTPError as exc:
-        raise AssertionError(f"PostgREST {method} {resource} returned HTTP {exc.code}") from exc
+        detail = exc.read().decode("utf-8", errors="replace")[:1200]
+        raise AssertionError(
+            f"PostgREST {method} {resource} returned HTTP {exc.code}; URL={url}; body={detail}"
+        ) from exc
     if method == "GET" and resource == "generation_jobs":
         GET_BARRIER.wait(timeout=10)
     return result
