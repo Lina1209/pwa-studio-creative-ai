@@ -93,7 +93,7 @@ jobs:
           docker logs audio-cleanup-postgrest
           exit 1
       - name: Run audio cleanup reconciler unit tests
-        run: python -m unittest tests.test_audio_cleanup_reconciler -v
+        run: python -m unittest discover -s tests -p 'test_audio_cleanup_reconciler.py' -v
       - name: Run two-worker real PostgREST lease integration
         run: python tests/test_audio_cleanup_lease_postgrest.py
       - name: Stop disposable PostgREST
