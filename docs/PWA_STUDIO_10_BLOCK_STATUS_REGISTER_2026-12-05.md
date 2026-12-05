@@ -1097,3 +1097,10 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Head SHA at creation: `30f105f97083f41125820f327c28d94c36b2540d`.
 - PR #163 is draft/open/unmerged and stacked on PR #149. CI run not yet visible at register update time; no PASS is claimed.
 - Migration 0025 has not been applied to any live database. No live Supabase, Render, Mirror, provider calls, charges, merge or deployment.
+
+
+- CI follow-up for PR #163: Backend unit run `47519587680` (#1067) — **PASS**; PostgreSQL atomic quota integration run `47519587671` (#19) — **PASS**.
+- PR #163 head remains `30f105f97083f41125820f327c28d94c36b2540d`; PR remains open/draft/unmerged and stacked on #149. Migration 0025 is still unapplied to live Supabase.
+- Next read-only audit: provider-call ambiguity/idempotency and customer-credit settlement. The credit-system specification is explicitly marked design-only/not implemented; do not treat a customer credit wallet/ledger as live functionality.
+- Initial static trace found modality-specific differences: video stores a provider interaction ID after acceptance and has a recovery path; synchronous image/music/speech calls do not expose a durable provider request ID. TTS completion currently updates job status but does not persist a usage-derived `actual_cost_usd` in its service path. These are audit leads, not yet fully proven end-to-end findings; inspect the complete failure/retry and database constraints before proposing changes.
+- No paid provider calls, production writes, migration, merge or deployment.
