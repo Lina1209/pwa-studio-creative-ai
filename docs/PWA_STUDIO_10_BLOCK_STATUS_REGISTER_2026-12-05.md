@@ -1194,3 +1194,30 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Image adapter uses synchronous `models/{model}:generateContent`; it has no durable operation ID in the reviewed code. TTS adapter uses synchronous Interactions API and currently does not persist any returned interaction ID. Both still need explicit ambiguous-outcome handling and provider-contract verification before retries.
 - Do not infer that Developer API and Vertex/Agent Platform REST endpoints are interchangeable. PR #164 and #165 only implement local hold behavior; no universal idempotency key or provider lookup has been established.
 - Next implementation priority: add the same no-resubmit uncertainty state to image and speech paths, then design an operator reconciliation view that separates known provider acceptance, unknown submit, known rejection, and unknown provider cost.
+
+
+## PR #165 — CI confirmation
+
+- Head SHA: `3a5ce5ea08064461822265209d585e224f681fc5`.
+- Backend unit tests workflow run #1070 (run ID `47527606943`) — **PASS**.
+- PR #165 remains open/draft/unmerged. The pass is for backend unit tests only; it is not a live provider test or production verification.
+
+## PR #166 — ambiguous image and speech submission hold
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/166
+- Branch: `fix/image-speech-ambiguous-submit-2026-12-05`
+- Base: PR #165 branch `fix/lyria-stateless-ambiguous-submit-2026-12-05`; cumulative stack descends through #164 to provider-cost PR #162.
+- Head SHA: `b3f211ea9fa37daa4914dc84f57b46306f67006a`.
+- State: open, draft, unmerged; latest PR info reports mergeable=true.
+- Changes: image and speech provider adapters now classify transport/timeouts, HTTP 5xx, invalid JSON and successful-but-unusable media responses as uncertain. HTTP 4xx remains a definitive rejection. Their services preserve jobs in `processing`, write `submission_state=unknown` and `reconciliation_required=true`, avoid cleanup/failure marking, and return a no-resubmit warning. Actual cost remains null until supported provider usage/billing evidence exists.
+- Tests added: service-level mocked tests verify image/speech uncertain submissions remain processing, persist reconciliation state, do not become failed, and speech cleanup is skipped.
+- CI: no workflow run or commit status was returned for this head at the time of this update; **CI pending / no PASS claimed**.
+- Important limitation: image `generateContent` and TTS Interactions calls are synchronous and no durable request ID/verified idempotency lookup has been established. This PR provides a safe hold only; it does not automatically discover whether the provider accepted the request. Manual/provider-side reconciliation is required before retry/refund.
+- No live provider calls, paid tests, production Supabase/Render/Mirror changes, migrations, merge or deployment.
+
+### Updated provider recovery priority
+
+1. Confirm PR #166 CI and inspect test logs if any check fails.
+2. Add explicit provider adapter tests for image/speech 4xx definitive rejection versus 5xx/timeout uncertainty.
+3. Build an owner-only reconciliation queue that distinguishes known acceptance, unknown submit, known rejection, and unknown provider cost; do not auto-retry unknown submits.
+4. Verify provider request logs/billing evidence and exact API lookup contracts before any operator retry/refund control.
