@@ -55,9 +55,14 @@ def _audio_part(payload: dict) -> tuple[bytes, str]:
             raise SpeechProviderError("Speech provider returned invalid audio data.") from exc
         if not audio:
             raise SpeechProviderError("Speech provider returned an empty audio file.")
-        if not str(mime_type).lower().startswith("audio/"):
-            raise SpeechProviderError("Speech provider returned an unsupported media type.")
-        return audio, str(mime_type)
+        normalized_mime = str(mime_type).split(";", 1)[0].strip().lower()
+        # Unary generateContent returns a complete WAV file. Headerless audio/l16
+        # is a streaming format and must not be mislabeled as a WAV asset.
+        if normalized_mime != "audio/wav":
+            raise SpeechProviderError("Speech provider returned an unsupported audio encoding.")
+        if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+            raise SpeechProviderError("Speech provider returned invalid WAV container data.")
+        return audio, normalized_mime
     raise SpeechProviderError("Speech provider response did not contain inline audio.")
 
 
