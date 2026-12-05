@@ -894,3 +894,12 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - The image usage metadata preservation and actual-cost tests now pass on the corrected fixture.
 - PR #160 remains draft/open/unmerged.
 
+
+
+### PR #161 — Lyria fixed per-success cost CI result
+
+- Latest head SHA: `a077af338159341463ee7c4bc9929d540677cbec`.
+- Backend unit run `47516187991` / check `145662145313` — **PASS**.
+- Includes the inherited image usage fixture correction and Lyria storage roundtrip assertions.
+- PR #161 remains draft/open/unmerged; no provider calls or charges were made.
+
