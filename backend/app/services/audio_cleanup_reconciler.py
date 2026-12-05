@@ -1,7 +1,7 @@
 """Idempotent, bounded retry worker for failed audio artifact cleanup markers.
 
-This module is intentionally not wired to a public API route. A single scheduled
-backend task can call the function after deployment and operational review.
+This callable worker uses a fenced per-job lease. It is deliberately not wired
+to a public route or scheduler; operational rollout remains a separate decision.
 """
 from __future__ import annotations
 
@@ -20,6 +20,14 @@ def _valid_object_path(owner_id: str, kind: str, object_path: object) -> bool:
         and all(part not in {"", ".", ".."} for part in parts)
         and len(parts) == 3
     )
+
+
+def _rpc_value(value, function_name: str):
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if isinstance(value, dict):
+        value = value.get(function_name)
+    return value
 
 
 def reconcile_audio_cleanup_markers(
@@ -48,7 +56,14 @@ def reconcile_audio_cleanup_markers(
     if not isinstance(jobs, list):
         raise ValueError("generation_jobs cleanup query returned an invalid payload")
 
-    stats = {"scanned": len(jobs), "completed": 0, "pending": 0, "skipped": 0, "lease_conflict": 0, "lease_release_failed": 0}
+    stats = {
+        "scanned": len(jobs),
+        "completed": 0,
+        "pending": 0,
+        "skipped": 0,
+        "lease_conflict": 0,
+        "lease_release_failed": 0,
+    }
     for job in jobs:
         if not isinstance(job, dict):
             stats["skipped"] += 1
@@ -67,8 +82,8 @@ def reconcile_audio_cleanup_markers(
             stats["skipped"] += 1
             continue
 
-        # Acquire a fenced per-job lease before touching either metadata or storage.
-        # A null token means another live worker owns this job; skip without side effects.
+        # The database validates job ownership and atomically grants at most
+        # one live token per job. No metadata or Storage mutation precedes it.
         lease_result = rest_call(
             settings,
             "POST",
@@ -80,71 +95,67 @@ def reconcile_audio_cleanup_markers(
                 "p_ttl_seconds": 120,
             },
         )
-        if isinstance(lease_result, list):
-            lease_result = lease_result[0] if lease_result else None
-        if isinstance(lease_result, dict):
-            lease_result = lease_result.get("acquire_generation_worker_lease")
-        lease_token = str(lease_result) if lease_result else None
+        lease_token = _rpc_value(lease_result, "acquire_generation_worker_lease")
         if not lease_token:
             stats["lease_conflict"] += 1
             continue
+        lease_token = str(lease_token)
 
         try:
             metadata_pending = marker.get("metadata_cleanup_pending") is True
             object_pending = marker.get("object_cleanup_pending") is True
             errors: list[str] = []
 
-        if metadata_pending:
-            asset_id = marker.get("media_asset_id")
-            if not isinstance(asset_id, str) or not asset_id:
-                errors.append("metadata:missing_asset_id")
-            else:
-                try:
-                    rest_call(
-                        settings,
-                        "DELETE",
-                        "media_assets",
-                        params={"id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}"},
-                    )
-                    metadata_pending = False
-                except Exception as exc:
-                    errors.append(f"metadata:{type(exc).__name__}")
+            if metadata_pending:
+                asset_id = marker.get("media_asset_id")
+                if not isinstance(asset_id, str) or not asset_id:
+                    errors.append("metadata:missing_asset_id")
+                else:
+                    try:
+                        rest_call(
+                            settings,
+                            "DELETE",
+                            "media_assets",
+                            params={"id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}"},
+                        )
+                        metadata_pending = False
+                    except Exception as exc:
+                        errors.append(f"metadata:{type(exc).__name__}")
 
-        if object_pending:
-            object_path = marker.get("object_path")
-            if not _valid_object_path(owner_id, kind, object_path):
-                errors.append("object:invalid_path")
-            else:
-                try:
-                    delete_url = (
-                        f"{settings.supabase_url.rstrip('/')}/storage/v1/object/"
-                        f"studio-media/{object_path}"
-                    )
-                    with storage_client_factory(timeout=15.0) as client:
-                        response = client.delete(delete_url, headers=headers_factory(settings))
-                        if response.status_code != 404:
-                            response.raise_for_status()
-                    object_pending = False
-                except Exception as exc:
-                    errors.append(f"object:{type(exc).__name__}")
+            if object_pending:
+                object_path = marker.get("object_path")
+                if not _valid_object_path(owner_id, kind, object_path):
+                    errors.append("object:invalid_path")
+                else:
+                    try:
+                        delete_url = (
+                            f"{settings.supabase_url.rstrip('/')}/storage/v1/object/"
+                            f"studio-media/{object_path}"
+                        )
+                        with storage_client_factory(timeout=15.0) as client:
+                            response = client.delete(delete_url, headers=headers_factory(settings))
+                            if response.status_code != 404:
+                                response.raise_for_status()
+                        object_pending = False
+                    except Exception as exc:
+                        errors.append(f"object:{type(exc).__name__}")
 
-        now = datetime.now(timezone.utc).isoformat()
-        updated_marker = {
-            **marker,
-            "required": metadata_pending or object_pending,
-            "metadata_cleanup_pending": metadata_pending,
-            "object_cleanup_pending": object_pending,
-            "last_attempt_at": now,
-            "attempt_count": int(marker.get("attempt_count") or 0) + 1,
-            "last_error": errors,
-        }
-        if not updated_marker["required"]:
-            updated_marker["completed_at"] = now
-            stats["completed"] += 1
-        else:
-            stats["pending"] += 1
+            now = datetime.now(timezone.utc).isoformat()
+            updated_marker = {
+                **marker,
+                "required": metadata_pending or object_pending,
+                "metadata_cleanup_pending": metadata_pending,
+                "object_cleanup_pending": object_pending,
+                "last_attempt_at": now,
+                "attempt_count": int(marker.get("attempt_count") or 0) + 1,
+                "last_error": errors,
+            }
+            if not updated_marker["required"]:
+                updated_marker["completed_at"] = now
 
             updated_settings = {**settings_data, "storage_cleanup": updated_marker}
+            # Completion/pending statistics are recorded only after this durable
+            # owner-scoped PATCH succeeds. If it fails, the exception propagates.
             rest_call(
                 settings,
                 "PATCH",
@@ -152,24 +163,27 @@ def reconcile_audio_cleanup_markers(
                 params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
                 json_body={"settings": updated_settings, "updated_at": now},
             )
+            if updated_marker["required"]:
+                stats["pending"] += 1
+            else:
+                stats["completed"] += 1
         finally:
-            # Release only with this worker's fencing token. If release fails or
-            # the process dies, the lease expires and another worker can retry.
+            # A stale worker cannot release a newer worker's lease: the RPC
+            # requires this exact token. If release fails, TTL permits recovery.
             try:
-                released = rest_call(
-                    settings,
-                    "POST",
-                    "rpc/release_generation_worker_lease",
-                    json_body={
-                        "p_job_id": job_id,
-                        "p_owner_id": owner_id,
-                        "p_lease_token": lease_token,
-                    },
+                released = _rpc_value(
+                    rest_call(
+                        settings,
+                        "POST",
+                        "rpc/release_generation_worker_lease",
+                        json_body={
+                            "p_job_id": job_id,
+                            "p_owner_id": owner_id,
+                            "p_lease_token": lease_token,
+                        },
+                    ),
+                    "release_generation_worker_lease",
                 )
-                if isinstance(released, list):
-                    released = released[0] if released else False
-                if isinstance(released, dict):
-                    released = released.get("release_generation_worker_lease", False)
                 if released is not True:
                     stats["lease_release_failed"] += 1
             except Exception:
