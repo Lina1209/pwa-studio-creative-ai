@@ -9,7 +9,7 @@ OWNER_B = "00000000-0000-0000-0000-000000000002"
 
 def run():
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
-        conn.execute("insert into auth.users(id) values (%s),(%s)", (OWNER_A, OWNER_B))
+        conn.execute("insert into auth.users(id) values (%s),(%s) on conflict (id) do nothing", (OWNER_A, OWNER_B))
         rls = conn.execute(
             "select relrowsecurity from pg_class where oid='public.kati_voice_settings'::regclass"
         ).fetchone()[0]
