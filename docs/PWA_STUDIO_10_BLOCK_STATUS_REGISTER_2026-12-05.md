@@ -304,3 +304,33 @@ Commits: SQL fix c3b708b5d250121f27fbbc691a68b4328a09d959; integration test 26e3
 Текущий PR head: `88328df53fe1b73ccd4eaf4558b8f73db38fae69`. На момент обновления реестра workflow runs для этого head ещё не появились; PASS на предыдущем head не распространяется автоматически на новый commit. Четыре quote generators формируют quote_id как SHA-256 hex digest от canonical JSON (64 символа), что соответствует SQL length check; payload basis различается по modality и включает значимые параметры/модель.
 
 PR #137 остаётся draft/open/unmerged. Никаких production migrations/deploys не выполнялось; production Render, production Supabase и Mirror не изменялись.
+
+
+## Аудио storage round-trip tests — PR #140 — 2026-12-05
+
+PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/140  
+Branch: `test/audio-storage-service-roundtrip-2026-12-05`  
+Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`  
+Статус PR: open, draft, unmerged; base — PR #138 branch.
+
+### Что добавлено
+- `backend/tests/test_music_storage_roundtrip.py`: mocked service-level тесты MP3 upload, приватного object path, Content-Type, media_assets metadata, signed URL, job succeeded; cleanup при отказе регистрации media asset; отказ malformed MP3 до upload.
+- `backend/tests/test_speech_storage_roundtrip.py`: аналогичные WAV сценарии.
+- Все provider, Supabase REST и Storage взаимодействия изолированно mocked. Это не live Supabase/Storage verification.
+
+### CI evidence
+- Backend unit tests run `47492673927`, run #1002 — **PASS**.
+- Проверенный head SHA совпадает с PR head: `15b4d53483fbd129aebdb355f0db02820ff95e3a`.
+- Job `backend-tests`: completed/success; setup, checkout, Python setup, dependency install и unit tests — success.
+
+### Границы и остаток
+- Проверены upload → media_assets → signed URL → job state, а также cleanup attempt при media registration failure.
+- Не проверены реальные Supabase Storage permissions, signed URL access в живом проекте, реальные provider requests или production runtime.
+- WAV test fixture подтверждает только RIFF/WAVE signature/header shape, а не полноценное декодирование/валидность всех RIFF chunks.
+- Cleanup test подтверждает попытку DELETE и failed job state, но не гарантирует удаление при реальном сетевом сбое.
+- PR остаётся draft/open/unmerged. Никаких deploy, migrations или обращений к production Supabase/Mirror не выполнялось.
+
+### Влияние на реестр
+- Блоки 4 и 5: mocked service-level audio storage lifecycle теперь покрыт CI.
+- Блок 7: media asset registration и signed URL flow проверены на уровне mocked service integration, но не заменяют отдельную media-library/staging проверку.
+- Блок 9: cleanup path покрыт mock-тестом; реальные storage policies/grants остаются непроверенными.
