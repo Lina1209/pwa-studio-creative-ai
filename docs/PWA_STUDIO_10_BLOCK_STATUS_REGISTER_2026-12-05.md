@@ -947,3 +947,13 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Backend unit CI — mocked; не является доказательством реального provider billing или live storage.
 - Никакие production Render, Supabase или Mirror настройки/данные не менялись.
 - Actual cost остаётся provider usage / published per-successful-request evidence, не estimate.
+
+
+### Последующие проверки usage payload и video cost fields
+
+- PR #159 corrected-head backend unit run `47516591595` — **PASS**. Он проверяет TTS actual-cost helper с documented Interactions usage без необязательного `total_tool_use_tokens`.
+- PR #158 после добавления того же compatibility test и отдельного теста completed status пока проходит новый backend run `47516686971` (queued/in progress на момент записи).
+- В PR #158 дополнительно исправлена семантика API-ответа video status: поля `estimated_cost_usd` и `actual_cost_usd` теперь всегда разделены. Ранее при наличии actual cost endpoint ошибочно подставлял его в поле estimated cost; теперь estimate остаётся estimate, actual — actual. Аналогично исправлены metadata media asset.
+- Добавлен unit test, подтверждающий раздельную выдачу estimate/actual при повторном чтении завершённого видео.
+- Тарифная модель Omni 1.2 подтверждена официальной таблицей Google Cloud: input $1.50/M, text/reasoning output $9/M, video output $12/M; 720p — 5,792 video tokens/sec. Источник: `https://cloud.google.com/model-garden/pricing`.
+- Официальный Interactions video example показывает usage без `total_tool_use_tokens`; поэтому поле optional, default 0 only when absent; malformed values still fail closed.
