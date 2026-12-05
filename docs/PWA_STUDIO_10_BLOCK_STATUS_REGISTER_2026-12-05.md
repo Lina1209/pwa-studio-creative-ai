@@ -147,7 +147,6 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 ## Корректировка route-to-quota audit — 2026-12-05 (проверка ветки PR #126)
 
 Проверены фактические FastAPI routes в `backend/app/main.py` (blob `424551ff867a1e47fb11577892a04b66f8a56bef`) и modality services в ветке `fix/atomic-generation-quota-reservations-2026-12-04`. Эта проверка уточняет и **заменяет устаревшее утверждение** выше о том, что image/music/speech не подключены к atomic reservation.
-
 ### Подтверждено: PR #126 reservation wiring уже подключён
 
 Все четыре modality service вызывают `create_job_with_quota` перед созданием generation job:
@@ -296,7 +295,6 @@ Commits: SQL fix c3b708b5d250121f27fbbc691a68b4328a09d959; integration test 26e3
 - Backend unit tests: run `47489650534` — PASS.
 
 Затем code review выявил ещё один invariant: RPC attach ранее проверял claim ID и TTL, но не сверял owner_id и kind у generation job. Добавлено условие EXISTS: claim разрешено прикреплять только к job того же владельца и той же modality. Добавлен PostgreSQL integration test, который пытается прикрепить claim владельца A к job владельца B и ожидает отказ.
-
 Последние commits PR #137:
 - `357940a99ed7f19f2cd3ada30b4015bf20738cbc` — owner/kind match guard в migration 0019.
 - `88328df53fe1b73ccd4eaf4558b8f73db38fae69` — cross-owner attach integration test.
@@ -403,3 +401,21 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 2. Добавить тесты повторного запуска после уже удалённых metadata/object и отсутствующего asset ID.
 3. Спроектировать lease/locking и bounded retry/backoff до подключения расписания.
 4. Только после этих проверок рассматривать isolated staging round-trip; production не трогать.
+
+## Idempotent audio cleanup retry tests — PR #144 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/144
+- Branch: `test/audio-cleanup-idempotent-retries-2026-12-05`
+- Head SHA: `9b19180cef3b2443092fa59fd721fd66620249ea`.
+- Backend unit CI run `47508845008`, run #1011 — **PASS**; job `backend-tests` completed/success, including dependency installation and backend unit tests.
+- Added `test_already_absent_metadata_and_storage_object_are_idempotent_success`: owner-scoped metadata DELETE with an empty response and Storage HTTP 404 both count as already-clean; marker becomes complete with both pending flags false.
+- Added `test_missing_asset_id_stays_pending_without_unscoped_metadata_delete`: missing asset ID remains pending and no metadata DELETE is issued.
+- Strengthened the successful metadata DELETE assertion to verify both asset ID and owner ID filters.
+- Tests use mocked PostgREST/Storage clients. This is not a real PostgREST contract test, disposable database integration, or live Supabase verification.
+- PR #144 remains open/draft/unmerged and is stacked on PR #143. No migrations, deployment, production Supabase, Render, or Mirror changes.
+
+### Next safe stage after PR #144
+1. Add a disposable PostgreSQL/PostgREST-compatible contract test for JSON-path selection `settings->storage_cleanup->>required=eq.true`, stable ordering/limit, owner-scoped DELETE/PATCH filters, and JSON settings replacement semantics.
+2. Design a lease with atomic acquisition/expiry and owner-safe release before any scheduler integration; do not rely on a single-instance assumption as a long-term concurrency control.
+3. Add bounded retry/backoff and observability (attempt ceiling, oldest pending age, failures) without exposing object paths or credentials in logs.
+4. Keep the reconciler callable-only until those tests and operational safeguards pass.
