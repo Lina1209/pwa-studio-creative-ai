@@ -1323,6 +1323,45 @@ const movieHistoryStyle = document.createElement("style");
           f.input.addEventListener("input",()=>{if(stageKey==="story")record[["title","script","visual_prompt"][fieldIndex]]=f.input.value;else record[["name","description","voice_notes"][fieldIndex]]=f.input.value;});
           card.append(f.wrap);
         });
+        if(stageKey!=="story" && authSession?.user?.id){
+          const libraryActions=document.createElement("div");libraryActions.style.cssText="display:grid;gap:8px;margin:12px 0;";
+          const saveButton=document.createElement("button");saveButton.type="button";saveButton.className="secondary-button";saveButton.textContent=record.library_character_id?"Обновить связь с библиотекой":"Сохранить персонажа в общую библиотеку";
+          const status=document.createElement("small");status.style.color="#bcb3ce";
+          saveButton.addEventListener("click",async()=>{
+            saveButton.disabled=true;status.textContent="Сохраняем…";
+            try{
+              const userId=authSession?.user?.id;if(!userId)throw new Error("Войдите в аккаунт.");
+              const libraryId=isUuid(record.library_character_id)?record.library_character_id:structuredMovieId();
+              const payload={id:libraryId,owner_id:userId,name:String(record.name||"Без имени").trim().slice(0,120)||"Без имени",description:String(record.description||""),appearance_lock:{description:String(record.description||"")},voice_profile:{notes:String(record.voice_notes||"")},consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1,updated_at:new Date().toISOString()};
+              const {error}=await supabaseClient.from("character_library").upsert(payload,{onConflict:"id"});
+              if(error)throw error;
+              record.library_character_id=libraryId;status.textContent="✓ Персонаж сохранён в общей библиотеке. Сохраните проект, чтобы закрепить связь.";
+              saveButton.textContent="Обновить персонажа в библиотеке";
+            }catch(error){status.textContent="Библиотека пока недоступна: "+(error.message||"ошибка сохранения");}
+            finally{saveButton.disabled=false;}
+          });
+          const loadButton=document.createElement("button");loadButton.type="button";loadButton.className="secondary-button";loadButton.textContent="Выбрать персонажа из общей библиотеки";
+          loadButton.addEventListener("click",async()=>{
+            loadButton.disabled=true;status.textContent="Загружаем библиотеку…";
+            try{
+              const userId=authSession?.user?.id;if(!userId)throw new Error("Войдите в аккаунт.");
+              const {data,error}=await supabaseClient.from("character_library").select("id,name,description,appearance_lock,voice_profile,version").eq("owner_id",userId).is("archived_at",null).order("updated_at",{ascending:false}).limit(100);
+              if(error)throw error;
+              if(!data?.length){status.textContent="В библиотеке пока нет персонажей. Создайте карточку и сохраните её туда.";return;}
+              const picker=document.createElement("select");picker.style.cssText="width:100%;padding:9px;background:#0f0e1d;color:#eee9fa;border-radius:8px;";
+              const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Выберите персонажа";picker.append(placeholder);
+              data.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.name+" · версия "+item.version;picker.append(option);});
+              picker.addEventListener("change",()=>{
+                const selected=data.find(item=>item.id===picker.value);if(!selected)return;
+                record.library_character_id=selected.id;record.name=selected.name||"";record.description=selected.description||selected.appearance_lock?.description||"";record.voice_notes=selected.voice_profile?.notes||"";
+                status.textContent="✓ Персонаж выбран. Сохраните проект, чтобы закрепить его в этом фильме.";render();
+              });
+              libraryActions.append(picker);status.textContent="Выберите запись из списка.";
+            }catch(error){status.textContent="Не удалось открыть библиотеку: "+(error.message||"ошибка загрузки");}
+            finally{loadButton.disabled=false;}
+          });
+          libraryActions.append(saveButton,loadButton,status);card.append(libraryActions);
+        }
         if(stageKey==="story"){
           const duration=structuredField("Длительность, секунд",String(record.duration_seconds||""));
           duration.input.type="number"; duration.input.min="1"; duration.input.max="86400";
@@ -1397,7 +1436,7 @@ const movieHistoryStyle = document.createElement("style");
     if(!ids.length)return;
     const [sceneResult,characterResult,linkResult]=await Promise.all([
       supabaseClient.from("project_scenes").select("id,project_id,scene_number,title,script,visual_prompt,duration_seconds").in("project_id",ids).order("scene_number"),
-      supabaseClient.from("project_characters").select("id,project_id,name,description,voice_settings").in("project_id",ids).order("name"),
+      supabaseClient.from("project_characters").select("id,project_id,name,description,voice_settings,library_character_id").in("project_id",ids).order("name"),
       supabaseClient.from("scene_character_links").select("project_id,scene_id,character_id").in("project_id",ids)
     ]);
     if(sceneResult.error)throw sceneResult.error;if(characterResult.error)throw characterResult.error;if(linkResult.error)throw linkResult.error;
@@ -1405,7 +1444,7 @@ const movieHistoryStyle = document.createElement("style");
     (linkResult.data||[]).forEach(link=>{if(!links.has(link.scene_id))links.set(link.scene_id,[]);links.get(link.scene_id).push(link.character_id);});
     projects.forEach(project=>{
       const cloudScenes=(sceneResult.data||[]).filter(s=>s.project_id===project.id).map(s=>({...s,characterIds:links.get(s.id)||[]}));
-      const cloudCharacters=(characterResult.data||[]).filter(c=>c.project_id===project.id).map(c=>({...c,voice_notes:c.voice_settings?.notes||""}));
+      const cloudCharacters=(characterResult.data||[]).filter(c=>c.project_id===project.id).map(c=>({...c,voice_notes:c.voice_settings?.notes||"",library_character_id:c.library_character_id||null}));
       // An empty cloud result must not erase structured records still present in a local snapshot
       // after an interrupted first sync. An explicit empty array remains an intentional deletion.
       if(cloudScenes.length || !Array.isArray(project.structuredScenes))project.structuredScenes=cloudScenes;
