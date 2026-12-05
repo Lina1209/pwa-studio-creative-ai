@@ -152,7 +152,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <div class="kati-voice-actions"><button type="button" class="secondary-button" id="katiVoicePreview">▶ Прослушать пример</button><button type="button" class="secondary-button" id="katiVoiceStop">■ Остановить</button></div>
     <small id="katiVoiceStatus" role="status" aria-live="polite">Настройки сохраняются на этом устройстве. Это системный голос браузера, не голос Gemini или HeyGen.</small>
   </div>
-</div><div class="kati-presence" aria-label="Режимы общения с Кати"><span class="kati-presence-dot" aria-hidden="true"></span><span class="kati-mode-current">Текстовый режим активен</span><button type="button" class="kati-mode-soon" disabled aria-describedby="katiVoiceNote">♫ Голос скоро</button><span id="katiVoiceNote" class="kati-mode-note">Микрофон пока не подключён и не включается автоматически.</span></div><form id="assistantForm" class="chat-form"><input id="assistantInput" placeholder="Расскажите, что хотите создать..." aria-label="Сообщение помощнику"><button aria-label="Отправить">↑</button></form><div class="helper-text">Текстовый режим Кати подключён к AI backend PWA Studio. Гостевой разговор доступен во временной сессии, а история аккаунта сохраняется отдельно. Голос и анимация будут подключаться следующими этапами; микрофон не включается автоматически.</div></div>
+</div><div class="kati-presence" aria-label="Режимы общения с Кати"><span class="kati-presence-dot" aria-hidden="true"></span><span class="kati-mode-current">Текстовый и голосовой ввод</span><span class="kati-mode-note" id="katiVoiceNote">Микрофон запускается вручную кнопкой «Говорить». Распознанный текст можно проверить перед отправкой.</span></div><form id="assistantForm" class="chat-form"><input id="assistantInput" placeholder="Расскажите, что хотите создать..." aria-label="Сообщение помощнику"><button aria-label="Отправить">↑</button></form><div class="helper-text">Текстовый режим Кати подключён к AI backend PWA Studio. Гостевой разговор доступен во временной сессии, а история аккаунта сохраняется отдельно. Голос и анимация будут подключаться следующими этапами; микрофон не включается автоматически.</div></div>
       </section>
 
       <section class="view" id="view-editor"><div class="page-heading"><div class="eyebrow">EDITING ROOM</div><h1>Видеоредактор</h1><p>Рабочее пространство для монтажа, таймлайна и предпросмотра.</p></div>
@@ -654,6 +654,6 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./supabase-config.js"></script>
   <script src="./app.js?v=20261129-1" defer></script>
   <script src="./audio-lab.js?v=20261126-4" defer></script>
-  <script src="./kati-speech-input.js?v=20261205-1" defer></script>
+  <script src="./kati-speech-input.js?v=20261205-2" defer></script>
 </body>
 </html>
