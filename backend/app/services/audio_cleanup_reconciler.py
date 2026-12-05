@@ -132,6 +132,7 @@ def reconcile_audio_cleanup_markers(
         "exhausted": 0,
         "lease_conflict": 0,
         "lease_release_failed": 0,
+        "lease_finalize_rejected": 0,
         "metadata_failures": 0,
         "object_failures": 0,
         "oldest_pending_age_seconds": 0,
@@ -293,16 +294,27 @@ def reconcile_audio_cleanup_markers(
                 })
                 stats["pending"] += 1
 
-            updated_settings = {**settings_data, "storage_cleanup": updated_marker}
-            # Completion/pending state is reported only after this durable,
-            # owner-scoped marker PATCH succeeds.
-            rest_call(
-                settings,
-                "PATCH",
-                "generation_jobs",
-                params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                json_body={"settings": updated_settings, "updated_at": now_iso},
+            # Finalize through one database transaction that locks and
+            # validates the live lease token before changing the cleanup marker.
+            # This fences stale workers even if their lease expired mid-flight.
+            finalized = _rpc_value(
+                rest_call(
+                    settings,
+                    "POST",
+                    "rpc/finalize_generation_worker_cleanup",
+                    json_body={
+                        "p_job_id": job_id,
+                        "p_owner_id": owner_id,
+                        "p_lease_token": lease_token,
+                        "p_cleanup_marker": updated_marker,
+                        "p_updated_at": now_iso,
+                    },
+                ),
+                "finalize_generation_worker_cleanup",
             )
+            if finalized is not True:
+                stats["lease_finalize_rejected"] += 1
+                raise RuntimeError("audio cleanup marker finalization rejected by lease")
 
             if not updated_marker["required"]:
                 stats["completed"] += 1
