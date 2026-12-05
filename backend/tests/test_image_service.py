@@ -4,7 +4,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.image_service import estimate_image, generate_and_store_image
+from app.services.image_service import estimate_image, generate_and_store_image, _actual_image_cost_usd
 
 
 class ImageServiceTests(unittest.TestCase):
@@ -17,6 +17,37 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(one_k["estimated_cost_usd"], 0.067)
         self.assertEqual(two_k["estimated_cost_usd"], 0.101)
         self.assertTrue(one_k["can_generate"])
+
+    def test_actual_image_cost_uses_complete_provider_usage(self):
+        usage_1k = {
+            "promptTokenCount": 100,
+            "candidatesTokenCount": 1120,
+            "thoughtsTokenCount": 20,
+            "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1120}],
+        }
+        usage_2k = {
+            "promptTokenCount": 100,
+            "candidatesTokenCount": 1680,
+            "thoughtsTokenCount": 20,
+            "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1680}],
+        }
+        self.assertEqual(_actual_image_cost_usd(usage_1k, "1K", "gemini-3.1-flash-image"), 0.06731)
+        self.assertEqual(_actual_image_cost_usd(usage_2k, "2K", "gemini-3.1-flash-image"), 0.10091)
+
+    def test_actual_image_cost_stays_unset_for_incomplete_usage(self):
+        self.assertIsNone(_actual_image_cost_usd(None, "1K", "gemini-3.1-flash-image"))
+        self.assertIsNone(_actual_image_cost_usd({
+            "promptTokenCount": 100,
+            "candidatesTokenCount": 1120,
+            "thoughtsTokenCount": 0,
+            "candidatesTokensDetails": [],
+        }, "1K", "gemini-3.1-flash-image"))
+        self.assertIsNone(_actual_image_cost_usd({
+            "promptTokenCount": 100,
+            "candidatesTokenCount": 1120,
+            "thoughtsTokenCount": 0,
+            "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1680}],
+        }, "1K", "gemini-3.1-flash-image"))
 
     def test_generation_disabled_until_paid_tier_is_verified(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
