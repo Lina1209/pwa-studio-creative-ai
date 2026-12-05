@@ -17,7 +17,7 @@ def settings():
 class CharacterContextTests(unittest.TestCase):
     def test_owner_scoped_profile_preserves_visual_identity_without_treating_arbitrary_keys_as_instructions(self):
         with patch.object(character_context, "_get_rows", return_value=[{
-            "id": "char-1", "owner_id": "owner-a", "name": "Lina Hero",
+            "id": "00000000-0000-4000-8000-000000000001", "owner_id": "owner-a", "name": "Lina Hero",
             "description": "Copper hair and green eyes",
             "appearance_lock": {
                 "hair": "copper", "eyes": "green",
@@ -26,7 +26,7 @@ class CharacterContextTests(unittest.TestCase):
             "voice_profile": {"notes": "warm Russian voice"},
             "reference_asset_id": None, "archived_at": None,
         }]):
-            result = character_context.resolve_character_context(settings(), "owner-a", "char-1")
+            result = character_context.resolve_character_context(settings(), "owner-a", "00000000-0000-4000-8000-000000000001")
         self.assertIn("Lina Hero", result["prompt_suffix"])
         self.assertIn("copper", result["prompt_suffix"])
         self.assertIn("green", result["prompt_suffix"])
@@ -36,35 +36,35 @@ class CharacterContextTests(unittest.TestCase):
     def test_missing_or_other_owner_character_is_not_disclosed(self):
         with patch.object(character_context, "_get_rows", return_value=[]):
             with self.assertRaises(HTTPException) as error:
-                character_context.resolve_character_context(settings(), "owner-b", "char-1")
+                character_context.resolve_character_context(settings(), "owner-b", "00000000-0000-4000-8000-000000000001")
         self.assertEqual(error.exception.status_code, 404)
 
     def test_archived_character_cannot_be_used(self):
         with patch.object(character_context, "_get_rows", return_value=[{
-            "id": "char-1", "owner_id": "owner-a", "name": "Archived",
+            "id": "00000000-0000-4000-8000-000000000001", "owner_id": "owner-a", "name": "Archived",
             "description": "", "appearance_lock": {}, "reference_asset_id": None,
             "archived_at": "2026-12-05T00:00:00Z",
         }]):
             with self.assertRaises(HTTPException) as error:
-                character_context.resolve_character_context(settings(), "owner-a", "char-1")
+                character_context.resolve_character_context(settings(), "owner-a", "00000000-0000-4000-8000-000000000001")
         self.assertEqual(error.exception.status_code, 409)
 
     def test_reference_asset_path_must_be_private_and_owner_prefixed(self):
         def rows(_settings, table, _params):
             if table == "character_library":
                 return [{
-                    "id": "char-1", "owner_id": "owner-a", "name": "Hero",
-                    "description": "", "appearance_lock": {}, "reference_asset_id": "asset-1",
+                    "id": "00000000-0000-4000-8000-000000000001", "owner_id": "owner-a", "name": "Hero",
+                    "description": "", "appearance_lock": {}, "reference_asset_id": "00000000-0000-4000-8000-000000000002",
                     "archived_at": None,
                 }]
             return [{
-                "id": "asset-1", "owner_id": "owner-a", "bucket_id": "studio-media",
+                "id": "00000000-0000-4000-8000-000000000002", "owner_id": "owner-a", "bucket_id": "studio-media",
                 "object_path": "owner-b/images/secret.png", "mime_type": "image/png",
                 "file_size_bytes": 100,
             }]
         with patch.object(character_context, "_get_rows", side_effect=rows):
             with self.assertRaises(HTTPException) as error:
-                character_context.resolve_character_context(settings(), "owner-a", "char-1")
+                character_context.resolve_character_context(settings(), "owner-a", "00000000-0000-4000-8000-000000000001")
         self.assertEqual(error.exception.status_code, 422)
 
     def test_private_reference_image_is_downloaded_and_hashed(self):
@@ -75,12 +75,12 @@ class CharacterContextTests(unittest.TestCase):
         def rows(_settings, table, _params):
             if table == "character_library":
                 return [{
-                    "id": "char-1", "owner_id": "owner-a", "name": "Hero",
+                    "id": "00000000-0000-4000-8000-000000000001", "owner_id": "owner-a", "name": "Hero",
                     "description": "Same hero", "appearance_lock": {"hair": "red"},
-                    "reference_asset_id": "asset-1", "archived_at": None,
+                    "reference_asset_id": "00000000-0000-4000-8000-000000000002", "archived_at": None,
                 }]
             return [{
-                "id": "asset-1", "owner_id": "owner-a", "bucket_id": "studio-media",
+                "id": "00000000-0000-4000-8000-000000000002", "owner_id": "owner-a", "bucket_id": "studio-media",
                 "object_path": "owner-a/images/reference.png", "mime_type": "image/png",
                 "file_size_bytes": len(image_bytes),
             }]
@@ -103,7 +103,7 @@ class CharacterContextTests(unittest.TestCase):
 
         with patch.object(character_context, "_get_rows", side_effect=rows), \
              patch.object(character_context.httpx, "Client", FakeClient):
-            result = character_context.resolve_character_context(settings(), "owner-a", "char-1")
+            result = character_context.resolve_character_context(settings(), "owner-a", "00000000-0000-4000-8000-000000000001")
 
         self.assertEqual(result["reference_image_mime"], "image/png")
         self.assertEqual(result["reference_image_sha256"], hashlib.sha256(image_bytes).hexdigest())
