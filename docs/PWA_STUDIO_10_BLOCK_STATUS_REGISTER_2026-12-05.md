@@ -287,3 +287,20 @@ PR #137 остаётся draft/open/unmerged. Миграции 0018/0019 не п
 Commits: SQL fix c3b708b5d250121f27fbbc691a68b4328a09d959; integration test 26e34f62a1ba5b0397385951c2b60e8e0f775b15.
 
 На head 26e34f62a1ba5b0397385951c2b60e8e0f775b15 запущены PostgreSQL integration run 47489650519 и Backend unit run 47489650534; оба были IN PROGRESS при последней проверке. До завершения CI fix внесён, но не подтверждён. PR остаётся draft/open/unmerged; production Render, production Supabase и Mirror не изменялись.
+
+
+## Quote-claim CI и дополнительная проверка владельца — 2026-12-05
+
+На head `26e34f62a1ba5b0397385951c2b60e8e0f775b15` оба workflow завершились PASS:
+- PostgreSQL atomic quota integration: run `47489650519` — PASS; disposable fixture, migrations 0018/0019 и concurrency/lifecycle tests успешно.
+- Backend unit tests: run `47489650534` — PASS.
+
+Затем code review выявил ещё один invariant: RPC attach ранее проверял claim ID и TTL, но не сверял owner_id и kind у generation job. Добавлено условие EXISTS: claim разрешено прикреплять только к job того же владельца и той же modality. Добавлен PostgreSQL integration test, который пытается прикрепить claim владельца A к job владельца B и ожидает отказ.
+
+Последние commits PR #137:
+- `357940a99ed7f19f2cd3ada30b4015bf20738cbc` — owner/kind match guard в migration 0019.
+- `88328df53fe1b73ccd4eaf4558b8f73db38fae69` — cross-owner attach integration test.
+
+Текущий PR head: `88328df53fe1b73ccd4eaf4558b8f73db38fae69`. На момент обновления реестра workflow runs для этого head ещё не появились; PASS на предыдущем head не распространяется автоматически на новый commit. Четыре quote generators формируют quote_id как SHA-256 hex digest от canonical JSON (64 символа), что соответствует SQL length check; payload basis различается по modality и включает значимые параметры/модель.
+
+PR #137 остаётся draft/open/unmerged. Никаких production migrations/deploys не выполнялось; production Render, production Supabase и Mirror не изменялись.
