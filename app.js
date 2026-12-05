@@ -798,7 +798,8 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== authContextVersion || !authSession?.user) return;
       renderAdminReports(Array.isArray(reports) ? reports : []);
       renderAdminSuspensions(Array.isArray(suspensions) ? suspensions : []);
-      adminFeedback("Данные обновлены. Действия модерации записываются в журнал.");
+      adminFeedback("Данные модерации обновлены. Действия записываются в журнал.");
+      void loadAdminReconciliation();
     } catch (error) {
       if (version !== authContextVersion) return;
       adminFeedback("Не удалось загрузить данные: " + error.message);
@@ -806,6 +807,73 @@ const movieHistoryStyle = document.createElement("style");
       if (suspensionsList) suspensionsList.replaceChildren(adminNode("div","admin-empty","Список ограничений временно недоступен."));
     }
   };
+  const reconciliationCategoryLabels = {
+    unknown_submit: "Неизвестно, принял ли провайдер задание",
+    submitting: "Отправка начата, подтверждение ещё не получено",
+    succeeded_cost_unknown: "Задание отмечено успешным, стоимость неизвестна",
+    needs_review: "Требуется ручная проверка"
+  };
+  const formatAdminMoney = value => {
+    if (value === null || value === undefined || value === "") return "Не установлена";
+    const amount = Number(value);
+    return Number.isFinite(amount) ? "$" + amount.toFixed(4) : "Не установлена";
+  };
+  const loadAdminReconciliation = async () => {
+    const list = $("#adminReconciliationList"), status = $("#adminReconciliationStatus");
+    if (!authSession?.user || !$("#adminPanel") || $("#adminPanel").hidden || !list) return;
+    if (status) status.textContent = "Загружаем очередь сверки…";
+    list.replaceChildren(adminNode("div","admin-empty","Получаем безопасный список заданий…"));
+    const version = authContextVersion;
+    try {
+      const rows = await apiRequest("/api/admin/generation-reconciliation");
+      if (version !== authContextVersion || !authSession?.user) return;
+      renderAdminReconciliation(Array.isArray(rows) ? rows : []);
+      if (status) status.textContent = "Очередь обновлена. Данные предназначены для ручной сверки; провайдерские списания здесь не подтверждаются.";
+    } catch (error) {
+      if (version !== authContextVersion) return;
+      if ($("#adminReconciliationCount")) $("#adminReconciliationCount").textContent = "—";
+      list.replaceChildren(adminNode("div","admin-empty","Очередь пока недоступна. Backend должен содержать и иметь развёрнутый endpoint сверки. Подробности: " + error.message));
+      if (status) status.textContent = "Не удалось получить очередь сверки.";
+    }
+  };
+  const renderAdminReconciliation = rows => {
+    const list = $("#adminReconciliationList");
+    if (!list) return;
+    $("#adminReconciliationCount").textContent = String(rows.length);
+    list.replaceChildren();
+    if (!rows.length) {
+      list.append(adminNode("div","admin-empty","Нет заданий, требующих сверки."));
+      return;
+    }
+    rows.forEach(row => {
+      const card = adminNode("article","admin-item admin-reconciliation-item");
+      const head = adminNode("div","admin-item-head");
+      const kindLabels = {image:"Изображение",video:"Видео",speech:"Озвучка",music:"Музыка"};
+      head.append(
+        adminNode("b","","Задание · " + (kindLabels[row.kind] || row.kind || "Генерация")),
+        adminNode("span","admin-status",reconciliationCategoryLabels[row.category] || "Требуется проверка")
+      );
+      card.append(head);
+      card.append(adminNode("p","admin-item-meta","ID: " + (row.job_id || "не указан") + " · Статус: " + (row.status || "не указан")));
+      card.append(adminNode("p","admin-item-meta","Пользователь: " + (row.owner_id || "не указан")));
+      card.append(adminNode("p","admin-item-meta","Провайдер: " + (row.provider || "не указан") + " · Модель: " + (row.model || "не указана")));
+      const costs = adminNode("div","admin-reconciliation-costs");
+      const estimate = document.createElement("div");
+      estimate.append(adminNode("span","","Оценка"),adminNode("b","",formatAdminMoney(row.estimated_cost_usd)));
+      const actual = document.createElement("div");
+      actual.append(adminNode("span","","Фактическая стоимость"),adminNode("b","",formatAdminMoney(row.actual_cost_usd)));
+      costs.append(estimate,actual);
+      card.append(costs);
+      if (row.error_code) {
+        card.append(adminNode("p","admin-item-text",row.error_code));
+      }
+      card.append(adminNode("p","admin-item-meta","Создано: " + formatAdminDate(row.created_at) + " · Обновлено: " + formatAdminDate(row.updated_at)));
+      if (row.submission_started_at) card.append(adminNode("p","admin-item-meta","Начало отправки: " + formatAdminDate(row.submission_started_at)));
+      list.append(card);
+    });
+  };
+  $("#adminReconciliationRefresh")?.addEventListener("click",loadAdminReconciliation);
+
   const renderAdminReports = reports => {
     const list = $("#adminReportsList"); if (!list) return;
     $("#adminReportCount").textContent = String(reports.length);
