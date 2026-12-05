@@ -577,9 +577,32 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Two initial test harness defects (optional psycopg import and Python package import path) were corrected; latest complete rerun is green.
 - No scheduler/public route added. No live Supabase, Render, or Mirror access; no merge or deployment.
 
-### Next operational hardening still outstanding
+## Bounded retry/backoff and cleanup observability — PR #151 — CI verified — 2026-12-05
 
-1. Add bounded exponential retry/backoff and an explicit exhausted/dead-letter state so persistent provider/storage failures do not retry forever.
-2. Add monitoring counters and oldest-pending-age reporting, with sanitized error details.
-3. Confirm lease TTL against maximum real request duration; consider renewal only if a worker can exceed the current 120-second lease.
-4. Then run sandbox provider contract checks for Gemini image/video/music/speech and reconcile actual usage/cost.
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/151
+- Branch: `feat/audio-cleanup-backoff-observability-2026-12-05`
+- Latest head SHA: `0219c34bbbb626ce7f3bb5b72d4fcfe691619db9`.
+- Open, draft, unmerged; stacked on PR #150.
+- Retry delay starts at 30 seconds, doubles per attempt, and caps at 1 hour.
+- Maximum retry attempts: 8. After the ceiling, the marker remains unresolved (`required=true`) but is marked `exhausted=true` and excluded from automatic retries; this is a dead-letter state requiring operator review, not silent success.
+- Legacy markers without retry metadata remain eligible. Due, legacy, exhausted-false, and exhausted-null selections use separate PostgREST text filters; actual PostgREST contract was verified.
+- Adds sampled pending/exhausted counts, metadata/object failure counters, oldest pending age, and sanitized alert codes (`AUDIO_CLEANUP_RETRIES_EXHAUSTED`, `AUDIO_CLEANUP_PENDING_OVER_1H`). No paths, URLs, response bodies, secrets, or user content enter telemetry.
+- Unit tests run `47513165737`, run #1029 — **PASS**.
+- PostgreSQL 17 + PostgREST v12.2.3 integration run `47513165653`, run #11 — **PASS**. Existing two-worker lease contract still confirms exactly one worker performs cleanup.
+- The initial integration attempts caught and fixed: Python indentation, a compound JSON-path OR filter, and a text-vs-boolean JSON extraction filter. Final actual PostgREST contract is green.
+- No scheduler/public route added; no production Supabase, Render, or Mirror access; no merge/deployment.
+
+### Remaining operational work
+
+1. Add a scheduler/worker entry point only after release-stack review, with bounded batch scheduling and operator controls.
+2. Consider lease renewal only if real provider/storage operations can exceed the current 120-second lease; current cleanup requests use 15-second timeouts, but full worst-case timing still needs review.
+3. Add a dedicated operator workflow for inspecting/retrying exhausted cleanup jobs safely.
+4. Run sandbox provider contract checks for Gemini image/video/music/speech, validate actual provider payloads/MIME, and reconcile actual usage/cost.
+5. Reconcile stacked PRs and migration order in one reviewed release plan. Production and Mirror remain untouched.
+
+## Google Android agentic development reference — reviewed and saved to Library — 2026-12-05
+
+- Saved as `/PWA Studio — полезности/Google Android — агентная разработка и PWA Studio — 2026-12-05.md`.
+- Conclusion: useful methodology and future native Android roadmap reference, not a reason to add Android SDK/Compose/AppFunctions to the current web PWA.
+- Selectively applicable now: independent change review, visual verification on target screen sizes, reusable narrowly-scoped project skills.
+- Defer Android CLI, AppFunctions/Android MCP, and Compose A2UI until a separate native Android client is approved; AppFunctions is experimental and requires Android 16+ / Connected Apps early access.
