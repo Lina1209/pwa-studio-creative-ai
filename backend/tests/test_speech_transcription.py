@@ -1,8 +1,16 @@
+import sys
+import types
 import unittest
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+
+# The route tests do not call the LLM; stub its optional runtime package so CI
+# can keep using the backend's lightweight auth-test dependency set.
+if "litellm" not in sys.modules:
+    litellm_stub = types.ModuleType("litellm")
+    litellm_stub.completion = lambda **kwargs: None
+    sys.modules["litellm"] = litellm_stub
 
 from app import main
 from app.services.auth import StudioUser
