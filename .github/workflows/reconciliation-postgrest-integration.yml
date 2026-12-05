@@ -5,6 +5,8 @@ on:
     paths:
       - "backend/app/services/generation_reconciliation_admin.py"
       - "backend/tests/integration_reconciliation_postgrest.py"
+      - "backend/tests/integration_admin_audit_append_only.py"
+      - "supabase/migrations/0005_moderation_admin.sql"
       - ".github/workflows/reconciliation-postgrest-integration.yml"
   push:
     branches:
@@ -72,4 +74,6 @@ jobs:
           POSTGREST_URL: http://127.0.0.1:3000
           PGRST_JWT_SECRET: integration-test-secret-that-is-long-enough-32
         working-directory: backend
-        run: python tests/integration_reconciliation_postgrest.py
+        run: |
+          python tests/integration_reconciliation_postgrest.py
+          python tests/integration_admin_audit_append_only.py
