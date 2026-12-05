@@ -71,7 +71,7 @@ class VideoServiceTests(unittest.TestCase):
         rest_mock.return_value = [{
             "id": "00000000-0000-0000-0000-000000000002",
             "status": "succeeded",
-            "settings": {"object_path": "owner/videos/result.mp4"},
+            "settings": {"object_path": "00000000-0000-0000-0000-000000000001/videos/result.mp4"},
             "estimated_cost_usd": 0.34754,
             "actual_cost_usd": 0.3501,
         }]
