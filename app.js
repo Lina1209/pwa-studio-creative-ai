@@ -1404,8 +1404,12 @@ const movieHistoryStyle = document.createElement("style");
     const links=new Map();
     (linkResult.data||[]).forEach(link=>{if(!links.has(link.scene_id))links.set(link.scene_id,[]);links.get(link.scene_id).push(link.character_id);});
     projects.forEach(project=>{
-      project.structuredScenes=(sceneResult.data||[]).filter(s=>s.project_id===project.id).map(s=>({...s,characterIds:links.get(s.id)||[]}));
-      project.structuredCharacters=(characterResult.data||[]).filter(c=>c.project_id===project.id).map(c=>({...c,voice_notes:c.voice_settings?.notes||""}));
+      const cloudScenes=(sceneResult.data||[]).filter(s=>s.project_id===project.id).map(s=>({...s,characterIds:links.get(s.id)||[]}));
+      const cloudCharacters=(characterResult.data||[]).filter(c=>c.project_id===project.id).map(c=>({...c,voice_notes:c.voice_settings?.notes||""}));
+      // An empty cloud result must not erase structured records still present in a local snapshot
+      // after an interrupted first sync. An explicit empty array remains an intentional deletion.
+      if(cloudScenes.length || !Array.isArray(project.structuredScenes))project.structuredScenes=cloudScenes;
+      if(cloudCharacters.length || !Array.isArray(project.structuredCharacters))project.structuredCharacters=cloudCharacters;
     });
   };
   const scheduleMovieCloudSync = () => {
