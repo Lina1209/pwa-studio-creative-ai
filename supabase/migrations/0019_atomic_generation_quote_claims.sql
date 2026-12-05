@@ -23,7 +23,7 @@ set search_path = pg_catalog, public
 as $$
 declare v_id uuid;
 begin
-  if p_owner_id is null or p_kind not in ('image','video','speech','music')
+  if p_owner_id is null or p_kind is null or p_kind not in ('image','video','speech','music')
      or p_quote_id is null or length(p_quote_id) <> 64
      or p_ttl_seconds < 60 or p_ttl_seconds > 3600 then
     raise exception 'invalid quote claim arguments' using errcode = '22023';
