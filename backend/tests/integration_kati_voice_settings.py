@@ -39,7 +39,7 @@ def run():
         conn.execute("set role authenticated")
         conn.execute("select set_config('request.jwt.claim.sub',%s,false)", (OWNER_A,))
         visible = conn.execute(
-            "select owner_id,voice_id from public.kati_voice_settings order by owner_id"
+            "select owner_id::text,voice_id from public.kati_voice_settings order by owner_id"
         ).fetchall()
         assert visible == [(OWNER_A, "Vindemiatrix")], f"owner RLS leak: {visible}"
         try:
