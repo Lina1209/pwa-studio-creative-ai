@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
+from app.services.generation_quota import create_job_with_quota
 from app.services.speech_provider import generate_gemini_speech
 
 
@@ -114,18 +115,13 @@ def generate_and_store_speech(
     ) or []
     if used_quote:
         raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед повторной генерацией.")
-    since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
-    recent_jobs = _rest(
-        settings, "GET", "generation_jobs",
-        params={"owner_id": f"eq.{owner_id}", "kind": "eq.speech",
-                "created_at": f"gte.{since}", "select": "id", "limit": "3"},
-    ) or []
-    if len(recent_jobs) >= 3:
-        raise HTTPException(status_code=429, detail="Лимит озвучки: не более трёх запусков в час на аккаунт.")
-    job = create_generation_job(settings, owner_id, GenerationJobCreateRequest(
-        kind="speech", prompt=text.strip(),
-        settings={"voice": voice, "style": style, "language_code": language_code, "quote_id": quote_id},
-    ))
+    job = create_job_with_quota(
+        settings, owner_id, "speech", 3, 3600,
+        lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
+            kind="speech", prompt=text.strip(),
+            settings={"voice": voice, "style": style, "language_code": language_code, "quote_id": quote_id},
+        )), _rest,
+    )
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
     _rest(settings, "PATCH", "generation_jobs",
