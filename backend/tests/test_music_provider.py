@@ -12,17 +12,19 @@ class MusicProviderTests(unittest.TestCase):
             "output_audio": {"data": base64.b64encode(b"ID3music").decode("ascii")},
             "output_text": "Generated lyrics",
         }
-        audio, lyrics = _extract_music(payload)
+        audio, mime, lyrics = _extract_music(payload)
         self.assertEqual(audio, b"ID3music")
+        self.assertEqual(mime, "audio/mpeg")
         self.assertEqual(lyrics, "Generated lyrics")
 
     def test_extracts_audio_from_model_output_steps(self):
         payload = {"steps": [{"type": "model_output", "content": [
             {"type": "text", "text": "Verse one"},
-            {"type": "audio", "data": base64.b64encode(b"ID3track").decode("ascii")},
+            {"type": "audio", "mime_type": "audio/mpeg", "data": base64.b64encode(b"ID3track").decode("ascii")},
         ]}]}
         audio, lyrics = _extract_music(payload)
         self.assertEqual(audio, b"ID3track")
+        self.assertEqual(mime, "audio/mpeg")
         self.assertEqual(lyrics, "Verse one")
 
     def test_rejects_missing_audio(self):
