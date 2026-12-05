@@ -1135,3 +1135,24 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Это design-only. Код, schema/migrations, worker, customer ledger и UI не менялись/не внедрялись.
 - Следующий gate перед реализацией: проверить официальные idempotency/lookup/error contracts каждого точного provider endpoint/model; затем выбрать cumulative base, включающую #155–#162 и quota/quote protections. Не использовать stale PR #163 как единственную базу.
 - No provider calls, paid tests, production/Mirror changes, migration, merge or deployment.
+
+
+## Video provider ambiguous-submit guard — PR #164 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/164
+- Branch: `fix/video-ambiguous-submit-reconciliation-2026-12-05`.
+- Base: PR #162 branch `fix/provider-cost-persistence-failures-2026-12-05`, base SHA `75aa0abce99f4269fd8cd3fb23443e19ac4e2f21`. This preserves the provider-cost accounting fixes.
+- Head SHA: `18f0c60e2cde0237e6ec37ca1c91525a384c8f19`.
+- Provider adapter now classifies transport errors/timeouts, malformed JSON/2xx and HTTP 5xx as `VideoSubmissionUncertainError`; HTTP 4xx remains a definitive rejection; missing interaction ID after a successful response is uncertain.
+- Video service persists `submission_state=unknown` and `reconciliation_required=true`, keeps the job in non-terminal `processing`, and returns an explicit warning not to submit again. Status polling preserves the same reconciliation state if no interaction ID exists.
+- Tests added: timeout uncertainty, provider 5xx uncertainty, 4xx definitive rejection, service non-terminal persistence/no failed status, and poll behavior.
+- PR #164 is open/draft/unmerged. Workflow runs were not yet visible when checked; **CI pending / no PASS claimed**.
+- Scope is intentionally video only. Image/music/speech still require equivalent provider-specific treatment; do not assume this PR fixes them.
+- This is a safe hold state, not automatic reconciliation: no interaction ID means the provider cannot currently be polled through the known API. Operator/provider-side evidence is required before retry or refund. Do not label the job refunded or assume no provider charge.
+- No live provider calls/charges, production Supabase/Render/Mirror changes, migrations, merge or deployment.
+
+### Updated priority after PR #164
+
+1. Verify PR #164 CI and review provider error semantics against official Gemini API behavior.
+2. Design provider-specific uncertain-submit state for image/music/speech; do not assume HTTP 4xx/5xx semantics are identical across endpoints without evidence.
+3. Design an operator reconciliation queue and a customer-facing safe status. Customer credit wallet/ledger remains design-only and must be implemented separately with atomic job-linked idempotency constraints before monetization.
