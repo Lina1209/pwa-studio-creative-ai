@@ -1,10 +1,11 @@
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.speech_service import estimate_speech, generate_and_store_speech
+from app.services.speech_service import estimate_speech, generate_and_store_speech, _quote, _rates_for_date
 
 
 class SpeechQuoteTests(unittest.TestCase):
@@ -20,6 +21,32 @@ class SpeechQuoteTests(unittest.TestCase):
         self.assertLessEqual(quote["estimated_cost_min_usd"], quote["estimated_cost_max_usd"])
         self.assertEqual(quote["pricing_valid_until"], "2026-12-31")
         self.assertFalse(quote["can_generate"])
+
+    def test_standard_tts_rates_switch_on_2027_effective_date(self):
+        settings = Settings(gemini_tts_model="gemini-3.8-flash-tts")
+        before = _quote(settings, "Привет, Кати!", "Kore", "friendly", "ru-RU",
+                        pricing_date=date(2026, 12, 31))
+        after = _quote(settings, "Привет, Кати!", "Kore", "friendly", "ru-RU",
+                       pricing_date=date(2027, 1, 1))
+        self.assertEqual(before["pricing_valid_until"], "2026-12-31")
+        self.assertEqual(before["pricing_input_per_million_usd"], 0.50)
+        self.assertEqual(before["pricing_audio_per_million_usd"], 9.00)
+        self.assertEqual(after["pricing_valid_from"], "2027-01-01")
+        self.assertIsNone(after["pricing_valid_until"])
+        self.assertEqual(after["pricing_input_per_million_usd"], 1.00)
+        self.assertEqual(after["pricing_audio_per_million_usd"], 18.00)
+        self.assertGreater(after["estimated_cost_max_usd"], before["estimated_cost_max_usd"])
+        self.assertNotEqual(after["quote_id"], before["quote_id"])
+
+    def test_lite_tts_rates_switch_to_published_2027_values(self):
+        before = _rates_for_date("gemini-3.8-flash-lite-tts", date(2026, 12, 31))
+        after = _rates_for_date("gemini-3.8-flash-lite-tts", date(2027, 1, 1))
+        self.assertEqual(before["audio_per_million"], 6.00)
+        self.assertEqual(after["input_per_million"], 1.00)
+        self.assertEqual(after["audio_per_million"], 12.00)
+
+    def test_unknown_future_pricing_date_fails_closed(self):
+        self.assertIsNone(_rates_for_date("gemini-3.8-flash-tts", date(2025, 12, 31)))
 
     def test_generation_requires_explicit_paid_tier_verification(self):
         settings = Settings(
