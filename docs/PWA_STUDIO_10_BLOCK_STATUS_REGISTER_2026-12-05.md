@@ -1125,3 +1125,13 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Важно: PR #163 основан на ветке PR #149 и не содержит автоматически более поздние изменения provider-cost PR #158–162. Любое дальнейшее исправление должно сначала согласовать cumulative base/stack, чтобы не потерять usage accounting и предыдущие фиксы.
 - Следующий безопасный шаг: отдельный design/test PR на ambiguous submission lifecycle по всем четырём modality, без live provider calls; затем customer credit ledger остаётся отдельным будущим блоком после подтверждения, что он реально внедрён.
 - Production Supabase, Render и Mirror не затрагивались; paid provider calls, charges, migration, merge и deployment не выполнялись.
+
+
+### GEN-08 — design specification added
+
+- Создан документ `docs/GEN08_PROVIDER_SUBMISSION_RECONCILIATION_DESIGN_2026-12-05.md` на этой же docs-ветке.
+- Commit с документом: `1eacea1016e62507e5fd61f590c89e88cae1dd74`; после повторного fetch подтверждён blob SHA `940b55f212b7509574026f409a35a5a466f1107b`.
+- Документ фиксирует proposed submission state machine, durable intent before provider POST, safe handling of ambiguous outcomes, provider-specific idempotency verification, owner-only reconciliation, test matrix, phased implementation и separation provider costs/customer credits.
+- Это design-only. Код, schema/migrations, worker, customer ledger и UI не менялись/не внедрялись.
+- Следующий gate перед реализацией: проверить официальные idempotency/lookup/error contracts каждого точного provider endpoint/model; затем выбрать cumulative base, включающую #155–#162 и quota/quote protections. Не использовать stale PR #163 как единственную базу.
+- No provider calls, paid tests, production/Mirror changes, migration, merge or deployment.
