@@ -13,7 +13,7 @@ from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
-from app.services.music_provider import generate_lyria_music
+from app.services.music_provider import MusicSubmissionUncertainError, generate_lyria_music
 from app.services.audio_cleanup import cleanup_audio_artifacts
 
 
@@ -152,6 +152,35 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
                 "actual_cost_usd": actual_cost,
                 "message": "Композиция создана и сохранена в вашей личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
+        if isinstance(exc, MusicSubmissionUncertainError):
+            # Lyria stateless requests do not return a retrievable interaction ID.
+            # Keep the job held for manual reconciliation; never auto-resubmit.
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={
+                          "status": "processing",
+                          "settings": {
+                              **job.get("settings", {}),
+                              "submission_state": "unknown",
+                              "reconciliation_required": True,
+                              "provider_interaction_id": None,
+                          },
+                          "error_code": "lyria_submission_outcome_unknown",
+                          "error_message": "Исход отправки Lyria неизвестен; требуется сверка. Повторный запуск запрещён.",
+                          "updated_at": datetime.now(timezone.utc).isoformat(),
+                      })
+            except Exception as persistence_exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Lyria могла принять музыкальный запрос, но состояние не удалось сохранить. Не запускайте повторно; обратитесь к владельцу студии.",
+                ) from persistence_exc
+            return {
+                "job_id": job_id,
+                "status": "processing",
+                "reconciliation_required": True,
+                "message": "Ответ Lyria неполон или потерян. Задание удерживается для сверки; не запускайте эту композицию повторно.",
+            }
         cleanup_audio_artifacts(
             settings,
             owner_id=owner_id,
