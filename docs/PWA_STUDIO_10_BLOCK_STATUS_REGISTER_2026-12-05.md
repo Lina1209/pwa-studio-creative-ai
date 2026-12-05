@@ -721,3 +721,26 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Speech: Gemini 3.8 Flash TTS $0.50 input text + $9 audio per 1M tokens до 31.12.2026; с 01.01.2027 тариф меняется на $1/$18. Текущий estimator имеет дату окончания 31.12.2026, поэтому тариф должен быть обновлён до запуска 2027 года.
 - Actual provider cost остаётся отдельным незакрытым блоком: не записывать estimate как actual; требуется надёжное извлечение фактических usage/billing данных там, где API их отдаёт, и reconciliation с Google billing для per-request тарифицируемых Lyria операций.
 
+
+
+## Gemini TTS contract PR #155 — CI result
+
+- PR #155 head SHA `7ecd494ef6b92ef5422c036a91256c143eb61159`.
+- Backend unit run `47514635420` / run #1036 — **PASS**.
+- This validates mocked Interactions API request/response handling only. No live Gemini call or charge.
+- PR #155 remains draft/open/unmerged.
+
+## Gemini Omni 1.2 pricing correction — PR #156 — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/156
+- Branch: `fix/gemini-omni-1-2-pricing-2026-12-05`.
+- Head SHA: `8e0e46c6091221cfa680d1e045ab2e156b7a42c0`.
+- Open, draft, unmerged; stacked on PR #155.
+- Official Google pricing documentation confirms that since 03.12.2026, requests to `gemini-omni-1.1-flash` route automatically to Omni 1.2 and use 1.2 billing. Omni 1.2 Standard output is $12/1M video tokens; at 5,792 tokens/sec this is $0.069504/sec for 720p.
+- Previous implementation still used $17.50/1M (~$0.10136/sec) from Omni 1.1, overstating estimated and computed actual provider cost by roughly 46%.
+- Updated default model to `gemini-omni-1.2-flash`, estimator and usage-derived actual-cost calculation to $12/1M, review date to 03.12.2026, and notice text.
+- Actual cost remains null when provider token usage is absent/invalid; estimator is never copied into actual.
+- Tests updated: 5 sec quote $0.34752, 10 sec quote $0.69504; one second usage (5,792 tokens) computes $0.069504; missing/invalid usage leaves actual cost unset.
+- No live provider calls or charges. No Render, production Supabase, Mirror or production data changes.
+- CI for latest PR #156 head is pending/not yet confirmed at register time.
+
