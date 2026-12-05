@@ -1171,3 +1171,26 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Limitation: this is a safe hold, not automatic reconciliation. Without a provider interaction ID or documented idempotency/lookup key, an operator must reconcile against provider-side evidence before retrying or refunding. Do not infer that all 4xx responses are safe to retry; review provider semantics before any retry policy.
 - Safety: no live provider calls, charges, production Supabase/Render/Mirror changes, migrations, merge, or deployment.
 - Next: extend the same uncertain-submit contract to image/music/speech only after each provider's official idempotency and request-lookup semantics are verified; keep all modalities non-retryable on ambiguous outcomes until then.
+
+
+## PR #165 — Lyria stateless request contract and ambiguous submit hold
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/165
+- Branch: `fix/lyria-stateless-ambiguous-submit-2026-12-05`
+- Base: PR #164 branch `fix/video-ambiguous-submit-reconciliation-2026-12-05`; cumulative stack ultimately descends from PR #162 provider-cost accounting.
+- Head SHA: `3a5ce5ea08064461822265209d585e224f681fc5`
+- State: open, draft, unmerged; latest PR snapshot says mergeable=true.
+- CI: no workflow run returned yet for this head SHA; validation is pending.
+- Official contract evidence: Google Cloud Interactions API reference says `lyria-3-clip-preview` and `lyria-3-pro-preview` are available only with `store=false`; the request schema defaults `store` to true. The same reference documents get/list only for stored interactions. Google documentation describes stored interaction retrieval by ID and 7-day TTL. Lyria stateless requests therefore cannot be recovered by `interactions.get` if their response is lost.
+- Source links: https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/interactions-api ; https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/interactions/developer-guide ; Google AI Developers Forum support clarification that `store=false` omits persisted interaction ID: https://discuss.ai.google.dev/t/successful-google-lyria-interactions-api-responses-contain-inline-audio-but-no-top-level-id/181813
+- Changes: explicitly send `store=false`; classify timeout/transport/5xx/malformed or incomplete output as uncertain; preserve a non-terminal job with `submission_state=unknown` and `reconciliation_required=true`; no automatic retry or cleanup/failure marking; add mocked tests.
+- Limitation: because stateless Lyria response may have no provider interaction ID, the hold is not automatic reconciliation. Operator must reconcile against Google billing/log/support evidence. Do not mark provider actual cost as known without evidence.
+- Safety: no live provider calls, charges, production Supabase/Render/Mirror changes, migrations, merge, or deployment.
+
+## Official provider recovery contract — cross-modality follow-up
+
+- Google Cloud Interactions API supports `interactions.get` and `interactions.list` for stored interactions; stored records have a 7-day TTL. Listing currently returns metadata with only the ID field supported, so list-based reconciliation would require bounded project/time scanning plus fetching candidates, and should be implemented only after confirming the exact Gemini Developer API endpoint/credentials and filtering behavior used by this app.
+- Lyria 3 clip/Pro are explicitly stateless-only (`store=false`); no persisted interaction ID is available for recovery. The app's Lyria call now explicitly sets this flag in PR #165.
+- Image adapter uses synchronous `models/{model}:generateContent`; it has no durable operation ID in the reviewed code. TTS adapter uses synchronous Interactions API and currently does not persist any returned interaction ID. Both still need explicit ambiguous-outcome handling and provider-contract verification before retries.
+- Do not infer that Developer API and Vertex/Agent Platform REST endpoints are interchangeable. PR #164 and #165 only implement local hold behavior; no universal idempotency key or provider lookup has been established.
+- Next implementation priority: add the same no-resubmit uncertainty state to image and speech paths, then design an operator reconciliation view that separates known provider acceptance, unknown submit, known rejection, and unknown provider cost.
