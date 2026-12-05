@@ -334,3 +334,37 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 - Блоки 4 и 5: mocked service-level audio storage lifecycle теперь покрыт CI.
 - Блок 7: media asset registration и signed URL flow проверены на уровне mocked service integration, но не заменяют отдельную media-library/staging проверку.
 - Блок 9: cleanup path покрыт mock-тестом; реальные storage policies/grants остаются непроверенными.
+
+
+## Аудио cleanup recovery — PR #141/#142 — 2026-12-05
+
+### PR #141 — initial processing failure recovery
+- PR #141: https://github.com/Lina1209/pwa-studio-creative-ai/pull/141
+- Head SHA: `fbb9608fdecb440f36ccaad1800667ed5b7b5b0e`.
+- Backend unit tests run `474930...` / run #1003 — PASS по проверенному CI evidence.
+- Перевод job в `processing` перенесён внутрь общего try/except; при ошибке PATCH генерация не продолжается, сервис пытается пометить job failed.
+- PR открыт, draft, unmerged; production не менялся.
+
+### PR #142 — durable cleanup markers
+- PR #142: https://github.com/Lina1209/pwa-studio-creative-ai/pull/142
+- Актуальный head SHA: `58505dc54539ddbf818fcf78b83876c6fc63c97b`.
+- Backend unit tests run `47506661344` / run #1008 — **PASS**; job `backend-tests`, все шаги completed/success.
+- Введён helper `backend/app/services/audio_cleanup.py`; music/speech services используют его в error path.
+- При неудаче Storage DELETE или metadata DELETE в `generation_jobs.settings.storage_cleanup` сохраняется маркер с bucket/object path/media asset ID и флагами ожидающей очистки.
+- Storage DELETE проверяет HTTP status; 404 трактуется как объект уже отсутствует.
+- Добавлены mocked failure-injection тесты для Storage HTTP 500 и ошибки удаления metadata в обоих audio flows.
+- Test-only commit исправил ожидания object path и UUID media asset ID; финальный CI на новом SHA прошёл.
+- PR остаётся draft/open/unmerged. Это unit tests с mock внешних сервисов, не live Supabase/Storage и не production verification.
+
+### Открытые ограничения / follow-up
+- Автоматический sweeper/reconciler, который периодически читает cleanup markers и повторяет удаление, **ещё не реализован**.
+- Если PATCH самой generation_jobs записи не проходит, marker может не сохраниться; требуется stale-job discovery/reconciliation.
+- Нужны тесты отказа финального job PATCH, повторной обработки marker, безопасной идемпотентности и фильтрации по owner/bucket/path.
+- Перед worker implementation проверить schema и индексы `generation_jobs.settings`, `media_assets.generation_job_id`, ownership constraints; любые SQL изменения — только disposable PostgreSQL fixture.
+- Следующий этап: отдельный draft PR для bounded, idempotent cleanup reconciler (lease/lock, retry/backoff, max attempts, audit counters), без production deployment.
+
+### Межблочное влияние
+- Блоки 4/5: failure cleanup аудиогенерации и storage lifecycle.
+- Блок 7: orphan metadata/storage objects.
+- Блоки 8/9: job state integrity, ownership, безопасная повторная обработка.
+- Никаких merge/deploy/migrations в production Supabase, Render или Mirror не выполнялось.
