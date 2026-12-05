@@ -48,6 +48,14 @@ def main():
     other = reserve(owner=OWNER_B)
     assert other["allowed"], "owner B must have an independent quota"
 
+    # Admission holds must expire quickly even though the rolling quota window is 1 hour.
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        hold = conn.execute(
+            "select expires_at - clock_timestamp() from public.generation_quota_reservations where id = %s",
+            (other["reservation_id"],),
+        ).fetchone()[0]
+        assert 0 < hold.total_seconds() <= 300, f"reservation hold must be <= 5 minutes, got {hold}"
+
     # Releasing a reservation makes capacity available again.
     reservation_id = allowed[0]["reservation_id"]
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
