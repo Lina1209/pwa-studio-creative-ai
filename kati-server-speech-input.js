@@ -102,10 +102,10 @@
       chunks = [];
       recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       recordingStartedAt = Date.now();
-      recorder.addEventListener("dataavailable", event => {
+      recorder.ondataavailable = event => {
         if (event.data?.size) chunks.push(event.data);
-      });
-      recorder.addEventListener("stop", () => {
+      };
+      recorder.onstop = () => {
         const duration = Math.max(0, Date.now() - recordingStartedAt);
         const blob = new Blob(chunks, { type: recorder?.mimeType || mimeType || "application/octet-stream" });
         releaseStream();
