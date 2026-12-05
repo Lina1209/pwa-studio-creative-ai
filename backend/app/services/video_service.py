@@ -20,7 +20,7 @@ from app.services.video_provider import (
 )
 
 
-VIDEO_PRICE_PER_SECOND_USD = 0.10136
+VIDEO_OUTPUT_PRICE_PER_MILLION_USD = 12.00\nVIDEO_OUTPUT_TOKENS_PER_SECOND = 5792\nVIDEO_PRICE_PER_SECOND_USD = VIDEO_OUTPUT_TOKENS_PER_SECOND * VIDEO_OUTPUT_PRICE_PER_MILLION_USD / 1_000_000
 MAX_VIDEO_BYTES = 60 * 1024 * 1024
 REFERENCE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 REFERENCE_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
@@ -51,7 +51,7 @@ def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_
     cost = round(VIDEO_PRICE_PER_SECOND_USD * duration_seconds + (0.00168 if reference_bytes else 0), 5)
     quote_basis = {"prompt": text, "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds,
                    "model": settings.gemini_video_model, "price_per_second": VIDEO_PRICE_PER_SECOND_USD,
-                   "reference_sha256": reference_digest, "resolution": "720p", "price_reviewed": "2026-11-29"}
+                   "reference_sha256": reference_digest, "resolution": "720p", "price_reviewed": "2026-12-03"}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     ready = bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
                  and settings.gemini_api_tier.strip().lower() == "paid")
@@ -66,7 +66,7 @@ def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_
         "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
         "can_generate": ready,
         "reference_image_attached": bool(reference_bytes),
-        "notice": "Оценка для видео 720p по опубликованной цене Gemini Omni Flash: около $0,10 за секунду. Для эталонного кадра добавлена оценка входных image-токенов. Итог зависит от фактического потребления токенов и счёта Google.",
+        "notice": "Оценка для видео 720p по тарифу Gemini Omni 1.2 Flash, действующему с 03.12.2026: около $0,0695 за секунду. Для эталонного кадра добавлена оценка входных image-токенов. Итог зависит от фактического потребления токенов и счёта Google.",
     }
 
 
@@ -245,7 +245,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
             if isinstance(modality, dict) and modality.get("modality") == "video":
                 video_tokens = int(modality.get("tokens") or 0)
                 break
-        actual_cost = round(video_tokens * 17.50 / 1_000_000, 6) if video_tokens else None
+        actual_cost = round(video_tokens * VIDEO_OUTPUT_PRICE_PER_MILLION_USD / 1_000_000, 6) if video_tokens else None
         billed_at = datetime.now(timezone.utc).isoformat()
         if actual_cost is not None:
             _rest(settings, "PATCH", "generation_jobs",
