@@ -518,6 +518,14 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             </form>
             <div id="adminSuspensionsList" class="admin-list"><div class="admin-empty">Загрузка ограничений…</div></div>
           </section>
+          <section class="admin-section" id="adminGenerationReconciliation">
+            <div class="admin-section-heading">
+              <div><h3>Сверка генераций и расходов</h3><p>Задания с неизвестным исходом отправки или неподтверждённой фактической стоимостью. Только просмотр — без повторного запуска и списаний.</p></div>
+              <div class="admin-reconciliation-tools"><span class="admin-count" id="adminReconciliationCount">—</span><button class="secondary-button" id="adminReconciliationRefresh" type="button">↻ Обновить</button></div>
+            </div>
+            <p class="admin-reconciliation-note" id="adminReconciliationStatus" role="status" aria-live="polite">Ожидаем загрузку очереди сверки…</p>
+            <div id="adminReconciliationList" class="admin-list"><div class="admin-empty">Очередь сверки ещё не загружена.</div></div>
+          </section>
         </div>
       </section>
 
