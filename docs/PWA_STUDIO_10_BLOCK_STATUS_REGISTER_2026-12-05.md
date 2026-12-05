@@ -1416,3 +1416,17 @@ Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror c
 - **Block 1 — Kati:** local voice preview and optional spoken replies are implemented in candidate PR #184; account-synced voice preference and real-time microphone conversation remain open.
 - **Block 5 — Voice/music:** character-linked Gemini TTS profile support is in PR #183; actual provider-backed voice auditions and HeyGen/ElevenLabs integration remain open.
 - Dependency chain: #179 → #180 → #181 → #182 → #183 → #184. All draft/unmerged; no merge/deploy or production change.
+
+
+### PR #185 — owner-synced Gemini voice profile and explicit-cost audition (2026-12-05)
+
+- Draft/open/unmerged; stacked on PR #184 → #183 → #182 → #181 → #180 → #179.
+- Adds migration `0029_kati_voice_settings.sql`: one row per owner; RLS owner-only reads; service-role-only writes; voice ID, language and style constraints.
+- Adds owner-only GET/PUT `/api/admin/kati-voice`; REST read is explicitly filtered by current owner; writes use owner-keyed upsert.
+- Settings UI exposes 30 Gemini prebuilt voices with their official characteristic/gender labels, Russian/English selection and bounded style notes.
+- “Prepare Gemini test” only fills the existing quote-first speech workflow. It does not call Gemini automatically; user must request a cost estimate and explicitly confirm before generation.
+- Character library voice profiles and speech generator support the 30-voice allow-list.
+- CI at head `3659d6e7d7439b584d809010c6f80b6bb82ff7de`: full migration replay and Kati owner/RLS/permission test PASS (run `47549523956`); frontend syntax PASS (run `47549523982`). Backend unit run `47549523944` was still running at last check.
+- No production migration, live provider call, merge or deployment. Chat remains text-first; direct streamed Gemini voice replies are not yet wired.
+
+**Current voice direction:** PR #184 provides free device/browser voice comparison and optional spoken replies; PR #185 adds the saved cloud Gemini voice profile and a paid, quote-confirmed audio audition. Keep HeyGen Evgeniya/ElevenLabs separate until provider compatibility and costs are validated.
