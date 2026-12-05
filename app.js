@@ -1286,6 +1286,132 @@ const movieHistoryStyle = document.createElement("style");
       versions: Array.isArray(saved.versions) ? saved.versions : []
     };
   };
+  const structuredMovieId = () => {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16);
+    });
+  };
+  const structuredField = (labelText, value, multiline = false) => {
+    const wrap=document.createElement("label"); wrap.style.cssText="display:grid;gap:6px;min-width:0;margin:8px 0;";
+    const label=document.createElement("span"); label.textContent=labelText; label.style.cssText="font-size:12px;color:#cfc4e4;font-weight:700;";
+    const input=document.createElement(multiline?"textarea":"input");
+    if(!multiline) input.type="text"; else {input.rows=3;input.maxLength=12000;}
+    input.value=value||""; input.maxLength=multiline?12000:240;
+    input.style.cssText="width:100%;box-sizing:border-box;padding:10px;border:1px solid rgba(166,154,187,.35);border-radius:9px;background:#0f0e1d;color:#eee9fa;font:inherit;";
+    wrap.append(label,input); return {wrap,input};
+  };
+  const renderStructuredMovieEditor = (project, stageKey) => {
+    const panel=document.createElement("section");
+    panel.style.cssText="padding:14px;border:1px solid rgba(166,154,187,.28);border-radius:14px;background:rgba(157,121,235,.07);";
+    const heading=document.createElement("h3"); heading.style.margin="0 0 6px";
+    const hint=document.createElement("p"); hint.style.cssText="font-size:12px;color:#bcb3ce;margin:0 0 12px;line-height:1.5;";
+    const rows=document.createElement("div");
+    const records=stageKey==="story"
+      ? (Array.isArray(project.structuredScenes)?project.structuredScenes.map(x=>({...x,characterIds:Array.isArray(x.characterIds)?x.characterIds:[]})):[])
+      : (Array.isArray(project.structuredCharacters)?project.structuredCharacters.map(x=>({...x})):[]);
+    const render=()=>{
+      rows.replaceChildren();
+      records.forEach((record,index)=>{
+        const card=document.createElement("div"); card.style.cssText="padding:12px;margin:10px 0;border:1px solid rgba(166,154,187,.22);border-radius:10px;background:rgba(10,9,20,.55);";
+        const title=document.createElement("b"); title.textContent=(stageKey==="story"?"Сцена ":"Персонаж ")+(index+1); card.append(title);
+        const fields=stageKey==="story"
+          ? [["Название",record.title],["Действие и диалоги",record.script],["Визуальный промпт",record.visual_prompt]]
+          : [["Имя персонажа",record.name],["Описание и постоянные черты",record.description],["Голос и манера речи",record.voice_notes]];
+        fields.forEach(([label,value],fieldIndex)=>{
+          const f=structuredField(label,value,stageKey==="story"?fieldIndex>0:fieldIndex>0);
+          f.input.addEventListener("input",()=>{if(stageKey==="story")record[["title","script","visual_prompt"][fieldIndex]]=f.input.value;else record[["name","description","voice_notes"][fieldIndex]]=f.input.value;});
+          card.append(f.wrap);
+        });
+        if(stageKey==="story"){
+          const duration=structuredField("Длительность, секунд",String(record.duration_seconds||""));
+          duration.input.type="number"; duration.input.min="1"; duration.input.max="86400";
+          duration.input.addEventListener("input",()=>record.duration_seconds=duration.input.value?Math.max(1,Math.min(86400,Number(duration.input.value)||1)):null);
+          card.append(duration.wrap);
+          const chars=Array.isArray(project.structuredCharacters)?project.structuredCharacters:[];
+          if(chars.length){
+            const wrap=document.createElement("label");wrap.style.cssText="display:grid;gap:6px;margin-top:8px;";
+            const lab=document.createElement("span");lab.textContent="Персонажи в этой сцене (можно выбрать несколько)";
+            const select=document.createElement("select");select.multiple=true;select.size=Math.min(4,chars.length);select.style.cssText="width:100%;padding:8px;background:#0f0e1d;color:#eee9fa;border-radius:8px;";
+            chars.forEach(ch=>{const option=document.createElement("option");option.value=ch.id;option.textContent=ch.name||"Без имени";option.selected=record.characterIds.includes(ch.id);select.append(option);});
+            select.addEventListener("change",()=>record.characterIds=[...select.selectedOptions].map(o=>o.value));
+            wrap.append(lab,select);card.append(wrap);
+          }else{const note=document.createElement("small");note.textContent="Добавьте персонажей на следующем этапе — затем вернитесь сюда, чтобы назначить их сценам.";card.append(note);}
+        }
+        const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Удалить";remove.addEventListener("click",()=>{records.splice(index,1);render();});card.append(remove);
+        rows.append(card);
+      });
+    };
+    if(stageKey==="story"){
+      heading.textContent="Структурированные сцены";
+      hint.textContent="Каждая сцена хранится отдельно: сценарий, визуальное описание, длительность и участвующие персонажи.";
+    }else{
+      heading.textContent="Карточки персонажей";
+      hint.textContent="Создайте отдельную карточку на каждого героя. Голосовые заметки сохраняются отдельно от описания внешности.";
+    }
+    const add=document.createElement("button");add.type="button";add.className="secondary-button";add.textContent=stageKey==="story"?"+ Добавить сцену":"+ Добавить персонажа";
+    add.addEventListener("click",()=>{
+      records.push(stageKey==="story"
+        ? {id:structuredMovieId(),scene_number:Math.max(0,...records.map(x=>Number(x.scene_number)||0))+1,title:"Новая сцена",script:"",visual_prompt:"",duration_seconds:null,characterIds:[]}
+        : {id:structuredMovieId(),name:"",description:"",voice_notes:""});
+      render();
+    });
+    panel.append(heading,hint,rows,add);render();
+    return {panel,records};
+  };
+  const syncStructuredMovieRecords = async (project,userId) => {
+    if(!isUuid(project.id)) return;
+    const scenes=Array.isArray(project.structuredScenes)?project.structuredScenes:[];
+    const characters=Array.isArray(project.structuredCharacters)?project.structuredCharacters:[];
+    const sceneRows=scenes.map((s,index)=>({
+      id:isUuid(s.id)?s.id:structuredMovieId(),owner_id:userId,project_id:project.id,
+      scene_number:Number(s.scene_number)||index+1,title:String(s.title||"").slice(0,240),script:String(s.script||""),
+      visual_prompt:String(s.visual_prompt||""),duration_seconds:s.duration_seconds||null,status:"draft",settings:{}
+    }));
+    const characterRows=characters.map(c=>({
+      id:isUuid(c.id)?c.id:structuredMovieId(),owner_id:userId,project_id:project.id,
+      name:String(c.name||"Без имени").trim().slice(0,120)||"Без имени",
+      description:String(c.description||""),voice_settings:{notes:String(c.voice_notes||"")},
+      consent_metadata:{},provenance:{source:"mini_cinema_editor"},version:1
+    }));
+    // Upsert records first; scoped cleanup removes only records belonging to this project and owner.
+    for(const [table,rows] of [["project_scenes",sceneRows],["project_characters",characterRows]]){
+      const {error:upsertError}=rows.length
+        ? await supabaseClient.from(table).upsert(rows,{onConflict:"id"})
+        : {error:null};
+      if(upsertError)throw upsertError;
+      let cleanup=supabaseClient.from(table).delete().eq("owner_id",userId).eq("project_id",project.id);
+      if(rows.length)cleanup=cleanup.not("id","in","("+rows.map(row=>row.id).join(",")+")");
+      const {error:deleteError}=await cleanup;
+      if(deleteError)throw deleteError;
+    }
+    const links=scenes.flatMap(scene=>(scene.characterIds||[]).filter(id=>characters.some(c=>c.id===id)).map(characterId=>({
+      owner_id:userId,project_id:project.id,scene_id:scene.id,character_id:characterId,role:"appears_in",settings:{}
+    })));
+    const {error:clearLinksError}=await supabaseClient.from("scene_character_links").delete().eq("owner_id",userId).eq("project_id",project.id);
+    if(clearLinksError)throw clearLinksError;
+    if(links.length){const {error}=await supabaseClient.from("scene_character_links").upsert(links,{onConflict:"scene_id,character_id"});if(error)throw error;}
+  };
+  const loadStructuredMovieRecords = async projects => {
+    const ids=projects.filter(p=>isUuid(p.id)).map(p=>p.id);
+    if(!ids.length)return;
+    const [sceneResult,characterResult,linkResult]=await Promise.all([
+      supabaseClient.from("project_scenes").select("id,project_id,scene_number,title,script,visual_prompt,duration_seconds").in("project_id",ids).order("scene_number"),
+      supabaseClient.from("project_characters").select("id,project_id,name,description,voice_settings").in("project_id",ids).order("name"),
+      supabaseClient.from("scene_character_links").select("project_id,scene_id,character_id").in("project_id",ids)
+    ]);
+    if(sceneResult.error)throw sceneResult.error;if(characterResult.error)throw characterResult.error;if(linkResult.error)throw linkResult.error;
+    const links=new Map();
+    (linkResult.data||[]).forEach(link=>{if(!links.has(link.scene_id))links.set(link.scene_id,[]);links.get(link.scene_id).push(link.character_id);});
+    projects.forEach(project=>{
+      const cloudScenes=(sceneResult.data||[]).filter(s=>s.project_id===project.id).map(s=>({...s,characterIds:links.get(s.id)||[]}));
+      const cloudCharacters=(characterResult.data||[]).filter(c=>c.project_id===project.id).map(c=>({...c,voice_notes:c.voice_settings?.notes||""}));
+      // An empty cloud result must not erase structured records still present in a local snapshot
+      // after an interrupted first sync. An explicit empty array remains an intentional deletion.
+      if(cloudScenes.length || !Array.isArray(project.structuredScenes))project.structuredScenes=cloudScenes;
+      if(cloudCharacters.length || !Array.isArray(project.structuredCharacters))project.structuredCharacters=cloudCharacters;
+    });
+  };
   const scheduleMovieCloudSync = () => {
     const userId = authSession?.user?.id;
     if (!userId || !supabaseClient) return;
@@ -1311,6 +1437,11 @@ const movieHistoryStyle = document.createElement("style");
         if (rows.length) {
           const { error } = await supabaseClient.from("projects").upsert(rows, { onConflict: "id" });
           if (error) throw error;
+        }
+        for (const project of localProjects) {
+          if (Array.isArray(project.structuredScenes) || Array.isArray(project.structuredCharacters)) {
+            await syncStructuredMovieRecords(project,userId);
+          }
         }
         const feedback = $("#movieFeedback");
         if (feedback) feedback.textContent = deletedIds.length
@@ -1359,6 +1490,8 @@ const movieHistoryStyle = document.createElement("style");
         }
       });
       const projects = [...merged.values()].sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
+      try { await loadStructuredMovieRecords(projects); }
+      catch (structuredError) { console.warn("Structured Mini Cinema records are not available yet; legacy project snapshots remain usable.",structuredError); }
       if (movieWrite(projects)) {
         renderMovieProjects();
         scheduleMovieCloudSync();
@@ -1550,6 +1683,11 @@ const movieHistoryStyle = document.createElement("style");
       const textarea=document.createElement("textarea"); textarea.rows=(key==="story"||key==="storyboard")?7:6; textarea.maxLength=30000; textarea.placeholder=placeholder; textarea.style.cssText="display:block;width:100%;min-height:150px;padding:13px;border:1px solid rgba(166,154,187,.35);border-radius:9px;background:#0f0e1d;color:#eee9fa;font:inherit;font-size:14px;line-height:1.55;resize:vertical;visibility:visible;opacity:1;";
       textarea.value=project[key]||(key==="story"?project.idea||"":""); inputs[key]=textarea; wrap.append(label,textarea); form.append(wrap);
     });
+    let structuredEditor=null;
+    if(stage.key==="story" || stage.key==="characters"){
+      structuredEditor=renderStructuredMovieEditor(project,stage.key);
+      form.append(structuredEditor.panel);
+    }
     let showTitlesControl=null;
     if(stage.key==="edit"){
       const titlesWrap=document.createElement("label");
@@ -1689,6 +1827,8 @@ const movieHistoryStyle = document.createElement("style");
         if(index<0){draftStatus.textContent="Не удалось найти этот фильм. Вернитесь к проекту и откройте этап снова.";return;}
         const current=latest[index]; addMovieVersion(current);
         stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
+        if(structuredEditor && stage.key==="story")current.structuredScenes=structuredEditor.records;
+        if(structuredEditor && stage.key==="characters")current.structuredCharacters=structuredEditor.records;
         if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
         if(stage.key==="story" && current.story) current.idea=current.story;
         current.updatedAt=new Date().toISOString();
@@ -1710,6 +1850,8 @@ const movieHistoryStyle = document.createElement("style");
       const latest=movieRead(); const index=latest.findIndex(item=>item.id===projectId); if(index<0)return;
       const current=latest[index]; addMovieVersion(current);
       stage.fields.forEach(([key])=>{current[key]=inputs[key].value.trim();});
+      if(structuredEditor && stage.key==="story")current.structuredScenes=structuredEditor.records;
+      if(structuredEditor && stage.key==="characters")current.structuredCharacters=structuredEditor.records;
       if(stage.key==="edit"&&showTitlesControl)current.showTitles=showTitlesControl.checked;
       current.completedSteps=(Array.isArray(current.completedSteps)?current.completedSteps:[]).filter(key=>movieStages.findIndex(item=>item.key===key)<=stageIndex);
       if(!current.completedSteps.includes(stage.key))current.completedSteps.push(stage.key);
