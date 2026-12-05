@@ -197,3 +197,42 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 - Helper source: `backend/app/services/generation_quota.py`, blob `fa30e60e6c3c44682862c25389cbee8bc08005df`.
 - SQL migration: `supabase/migrations/0018_atomic_generation_quota_reservations.sql`, blob `e261cc9afb18896f41f3adbecca1eb6d098038cd`.
 - Ни одна миграция не применялась; production Render, production Supabase и Mirror не изменялись.
+
+
+## Исправительная работа 2026-12-05 — PR #137 (draft)
+
+Ветка: `fix/generation-route-idempotency-video-recovery-2026-12-05`  
+PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/137  
+Base: `fix/atomic-generation-quota-reservations-2026-12-04`  
+Последний подтверждённый head SHA на момент обновления реестра: `3a43631105a9216e211519eaf7a12cd626344d6d`.
+
+### Исправления в коде (draft, CI выполняется)
+- GEN-09: generic `POST /generation/jobs` теперь отвечает 409 для billable kinds image/video/speech/music; эти типы должны проходить специализированный quote/confirm/quota/provider flow.
+- GEN-10: добавлена миграция `0019_atomic_generation_quote_claims.sql` с owner+kind+quote unique claim, advisory lock, коротким TTL для незакреплённого claim и постоянным закреплением за созданным job. Все четыре modality services передают quote_id в общий helper; GET-then-create race удалён.
+- Добавлены unit tests для успешного claim, replay denial и освобождения pending claim при отказе quota.
+- PostgreSQL integration test расширен проверкой конкурентного claim (20 запросов, ожидается ровно один успех) и запретом replay после attach к job.
+- Workflow `generation-quota-postgres.yml` применяет migrations 0018 и 0019 только к disposable PostgreSQL fixture.
+- GEN-11: video flow после получения provider interaction ID больше не помечает job обычным failed при ошибке первого PATCH; повторяет сохранение ID и при успехе оставляет job processing/recovery_pending. Если обе попытки persistence падают, состояние может остаться неопределённым — durable recovery worker ещё не реализован.
+- Добавлен failure-injection unit test на provider accepted → первый persistence PATCH failure → повторное сохранение ID.
+
+### Текущий CI
+Для head SHA `3a43631105a9216e211519eaf7a12cd626344d6d` GitHub Actions запустил:
+- PostgreSQL atomic quota integration, run `47488843297` — IN PROGRESS при последней проверке.
+- Backend unit tests, run `47488843290` — IN PROGRESS при последней проверке.
+
+CI пока не PASS; дальнейшие исправления зависят от результатов этих run. Проверки на production не выполнялись.
+
+### Оставшиеся ограничения
+- Migration 0019 не применялась ни к одному Supabase.
+- Quote claim привязан к созданному job, но не решает случай, когда сам provider timeout произошёл после фактического принятия запроса и до возврата interaction ID.
+- Повторная запись provider ID выполняется только синхронно в request path; durable reconciliation worker/orphan sweeper отсутствует.
+- Provider actual cost reconciliation остаётся открытым; estimated cost не считать подтверждённым фактическим счётом.
+- GEN-04/05/06/07/08 и часть GEN-11 остаются открытыми.
+
+### Межблочное влияние
+- Блок 4 (генераторы): generic route isolation, quote claim, video accepted-submit recovery.
+- Блок 8 (финансы/квоты): конкурентная защита quote и quota reservation.
+- Блок 9 (backend/security): service-role-only RPC, RLS для claim table, миграция без production применения.
+- Блок 7 (медиатека): indirect — video job lifecycle; orphan cleanup всё ещё нужен.
+
+**Безопасность:** PR #137 остаётся draft/open; не merge, не deploy. Production Render, production Supabase и Mirror не изменялись.
