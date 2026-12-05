@@ -20,6 +20,8 @@ from app.services.video_provider import (
 )
 
 
+VIDEO_INPUT_PRICE_PER_MILLION_USD = 1.50
+VIDEO_TEXT_OUTPUT_PRICE_PER_MILLION_USD = 9.00
 VIDEO_OUTPUT_PRICE_PER_MILLION_USD = 12.00
 VIDEO_OUTPUT_TOKENS_PER_SECOND = 5792
 VIDEO_PRICE_PER_SECOND_USD = VIDEO_OUTPUT_TOKENS_PER_SECOND * VIDEO_OUTPUT_PRICE_PER_MILLION_USD / 1_000_000
@@ -29,20 +31,50 @@ REFERENCE_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 
 def _actual_video_cost_usd(usage: object) -> float | None:
-    """Calculate actual Omni 1.2 output cost only from provider-reported video tokens."""
+    """Calculate billable Omni 1.2 cost only from a complete provider usage record.
+
+    Interactions usage separates input, tool-use input, output and thought tokens.
+    Video output is priced separately from text/reasoning output.
+    """
     if not isinstance(usage, dict):
         return None
-    for modality in usage.get("output_tokens_by_modality") or []:
-        if not isinstance(modality, dict) or modality.get("modality") != "video":
-            continue
+    required = ("total_input_tokens", "total_tool_use_tokens",
+                "total_output_tokens", "total_thought_tokens")
+    values = {}
+    for key in required:
         try:
-            tokens = int(modality.get("tokens"))
-        except (TypeError, ValueError):
+            values[key] = int(usage[key])
+        except (KeyError, TypeError, ValueError):
             return None
-        if tokens < 0:
+        if values[key] < 0:
             return None
-        return round(tokens * VIDEO_OUTPUT_PRICE_PER_MILLION_USD / 1_000_000, 6)
-    return None
+
+    output_modalities = usage.get("output_tokens_by_modality")
+    if not isinstance(output_modalities, list):
+        return None
+    video_tokens = None
+    for modality in output_modalities:
+        if not isinstance(modality, dict):
+            continue
+        if str(modality.get("modality", "")).lower() == "video":
+            try:
+                video_tokens = int(modality["tokens"])
+            except (KeyError, TypeError, ValueError):
+                return None
+            break
+    if video_tokens is None or video_tokens < 0 or video_tokens > values["total_output_tokens"]:
+        return None
+
+    billable_input_tokens = values["total_input_tokens"] + values["total_tool_use_tokens"]
+    billable_text_output_tokens = (
+        values["total_output_tokens"] - video_tokens + values["total_thought_tokens"]
+    )
+    cost = (
+        billable_input_tokens * VIDEO_INPUT_PRICE_PER_MILLION_USD
+        + billable_text_output_tokens * VIDEO_TEXT_OUTPUT_PRICE_PER_MILLION_USD
+        + video_tokens * VIDEO_OUTPUT_PRICE_PER_MILLION_USD
+    ) / 1_000_000
+    return round(cost, 6)
 
 
 def _decode_reference_image(image_base64: str | None, mime_type: str | None) -> tuple[bytes | None, str | None, str | None]:
@@ -67,7 +99,11 @@ def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_
     if aspect_ratio not in {"16:9", "9:16"} or duration_seconds not in {5, 8, 10}:
         raise HTTPException(status_code=422, detail="Неподдерживаемый формат или длительность видео.")
     reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
-    cost = round(VIDEO_PRICE_PER_SECOND_USD * duration_seconds + (0.00168 if reference_bytes else 0), 5)
+    estimated_prompt_tokens = max(1, round(len(text) / 4))
+    input_cost = estimated_prompt_tokens * VIDEO_INPUT_PRICE_PER_MILLION_USD / 1_000_000
+    if reference_bytes:
+        input_cost += 1120 * VIDEO_INPUT_PRICE_PER_MILLION_USD / 1_000_000
+    cost = round(VIDEO_PRICE_PER_SECOND_USD * duration_seconds + input_cost, 5)
     quote_basis = {"prompt": text, "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds,
                    "model": settings.gemini_video_model, "price_per_second": VIDEO_PRICE_PER_SECOND_USD,
                    "reference_sha256": reference_digest, "resolution": "720p", "price_reviewed": "2026-12-03"}
@@ -85,7 +121,7 @@ def estimate_video(settings: Settings, prompt: str, aspect_ratio: str, duration_
         "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
         "can_generate": ready,
         "reference_image_attached": bool(reference_bytes),
-        "notice": "Оценка для видео 720p по тарифу Gemini Omni 1.2 Flash, действующему с 03.12.2026: около $0,0695 за секунду. Для эталонного кадра добавлена оценка входных image-токенов. Итог зависит от фактического потребления токенов и счёта Google.",
+        "notice": "Оценка для видео 720p по тарифу Gemini Omni 1.2 Flash, действующему с 03.12.2026: около $0,0695 за секунду. Учтена оценка входных текстовых и image-токенов; reasoning-токены могут изменить итог. Окончательная сумма определяется данными usage и счётом Google.",
     }
 
 
