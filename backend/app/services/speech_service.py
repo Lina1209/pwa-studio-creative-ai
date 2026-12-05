@@ -203,9 +203,14 @@ def generate_and_store_speech(
         )
         if actual_cost is not None:
             billed_at = datetime.now(timezone.utc).isoformat()
-            _rest(settings, "PATCH", "generation_jobs",
-                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
+            except Exception:
+                # Billing telemetry must not discard successfully generated audio.
+                # The terminal job update below retries the same value.
+                pass
         if (audio.mime_type != "audio/wav" or len(audio.content) < 44
                 or audio.content[:4] != b"RIFF" or audio.content[8:12] != b"WAVE"):
             raise HTTPException(status_code=502, detail="Провайдер вернул некорректный WAV-файл.")
@@ -268,6 +273,14 @@ def generate_and_store_speech(
             storage_client_factory=httpx.Client,
             headers_factory=_supabase_headers,
         )
+        if actual_cost is not None:
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={"actual_cost_usd": actual_cost,
+                                 "updated_at": datetime.now(timezone.utc).isoformat()})
+            except Exception:
+                pass
         if isinstance(exc, HTTPException):
             raise
         if isinstance(exc, httpx.HTTPStatusError):
