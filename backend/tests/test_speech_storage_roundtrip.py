@@ -75,6 +75,34 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
 
     @patch("app.services.speech_service.httpx.Client",StorageClient)
     @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB})
+    @patch("app.services.speech_service.generate_gemini_speech")
+    @patch("app.services.speech_service._rest")
+    def test_temporary_actual_cost_write_failure_does_not_discard_generated_audio(self,rest_mock,provider,quota):
+        usage = {
+            "total_input_tokens": 10,
+            "total_output_tokens": 250,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "audio", "tokens": 250}],
+        }
+        provider.return_value = SpeechAudio(WAV,"audio/wav","gemini-3.8-flash-tts",usage)
+        calls,rest=self.rest_stub()
+        failed_once={"value":False}
+        def flaky_rest(_settings,method,path,**kwargs):
+            body=kwargs.get("json_body",{})
+            if method=="PATCH" and "actual_cost_usd" in body and not failed_once["value"]:
+                failed_once["value"]=True
+                raise RuntimeError("temporary accounting write failure")
+            return rest(_settings,method,path,**kwargs)
+        rest_mock.side_effect=flaky_rest
+        result=self.generate()
+        self.assertTrue(failed_once["value"])
+        self.assertEqual(result["actual_cost_usd"],0.002255)
+        terminal=[k["json_body"] for m,p,k in calls if m=="PATCH" and k["json_body"].get("status")=="succeeded"]
+        self.assertTrue(terminal)
+        self.assertEqual(terminal[-1]["actual_cost_usd"],0.002255)
+
+    @patch("app.services.speech_service.httpx.Client",StorageClient)
+    @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB})
     @patch("app.services.speech_service.generate_gemini_speech",return_value=SpeechAudio(WAV,"audio/wav","gemini-3.8-flash-tts"))
     @patch("app.services.speech_service._rest")
     def test_cleanup_after_asset_registration_failure(self,rest_mock,provider,quota):
