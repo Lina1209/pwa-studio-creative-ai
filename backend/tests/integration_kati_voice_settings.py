@@ -22,6 +22,7 @@ def run():
             ).fetchone()[0]
 
         assert has_privilege("authenticated", "SELECT")
+        assert not has_privilege("anon", "SELECT"), "anon unexpectedly has SELECT"
         for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
             assert not has_privilege("authenticated", privilege), f"authenticated unexpectedly has {privilege}"
             assert not has_privilege("anon", privilege), f"anon unexpectedly has {privilege}"
