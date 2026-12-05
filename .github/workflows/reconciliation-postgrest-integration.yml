@@ -1,0 +1,75 @@
+name: Reconciliation PostgREST integration
+
+on:
+  pull_request:
+    paths:
+      - "backend/app/services/generation_reconciliation_admin.py"
+      - "backend/tests/integration_reconciliation_postgrest.py"
+      - ".github/workflows/reconciliation-postgrest-integration.yml"
+  push:
+    branches:
+      - "feature/**"
+    paths:
+      - "backend/app/services/generation_reconciliation_admin.py"
+      - "backend/tests/integration_reconciliation_postgrest.py"
+      - ".github/workflows/reconciliation-postgrest-integration.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgrest-jsonb-filter:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      postgrest:
+        image: postgrest/postgrest:v12.2.3
+        ports:
+          - 3000:3000
+        env:
+          PGRST_DB_URI: postgres://postgres:postgres@db:5432/postgres
+          PGRST_DB_SCHEMAS: public
+          PGRST_DB_ANON_ROLE: anon
+          PGRST_JWT_SECRET: integration-test-secret-that-is-long-enough-32
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install integration test dependencies
+        run: python -m pip install httpx "psycopg[binary]>=3.2,<4" PyJWT
+      - name: Wait for PostgREST
+        run: |
+          python - <<'PY'
+          import socket
+          import time
+          for attempt in range(40):
+              try:
+                  with socket.create_connection(("127.0.0.1", 3000), timeout=2):
+                      print("PostgREST TCP listener is ready")
+                      break
+              except OSError:
+                  time.sleep(2)
+          else:
+              raise SystemExit("PostgREST did not open port 3000")
+          PY
+      - name: Create isolated fixture and verify exact JSONB OR filter
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          POSTGREST_URL: http://127.0.0.1:3000
+          PGRST_JWT_SECRET: integration-test-secret-that-is-long-enough-32
+        working-directory: backend
+        run: python tests/integration_reconciliation_postgrest.py
