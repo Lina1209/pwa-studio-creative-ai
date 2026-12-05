@@ -38,6 +38,7 @@ class GenerationReconciliationAdminTests(unittest.TestCase):
                 "estimated_cost_usd": 0.067,
                 "actual_cost_usd": None,
                 "currency": "USD",
+                "error_message": "provider raw response with possibly private data",
             },
             {
                 "id": cost_id,
@@ -70,6 +71,7 @@ class GenerationReconciliationAdminTests(unittest.TestCase):
         self.assertNotIn("settings", rows[0])
         self.assertNotIn("object_path", rows[0])
         self.assertNotIn("provider_payload", rows[0])
+        self.assertNotIn("error_message", rows[0])
         self.assertEqual(rest.call_args.kwargs["params"]["limit"], "100")
         self.assertIn("reconciliation_required", rest.call_args.kwargs["params"]["or"])
 
