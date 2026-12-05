@@ -752,3 +752,30 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Corrected `backend/tests/test_video_service.py` in commit `5c20606da9f3c9417b1036b7330dccd830b7445a`; verified the affected source lines are now separate Python statements.
 - PR #156 latest HEAD: `5c20606da9f3c9417b1036b7330dccd830b7445a`.
 - CI for this corrected HEAD is pending/not yet confirmed. Do not mark PR #156 green until the rerun completes.
+
+
+## Обновление CI PR #156 и #157 — 2026-12-05
+
+### PR #156 — Omni 1.2 pricing
+
+- Исправлены оба дефекта literal newline, выявленные последовательными unit CI.
+- Latest head: `6b5b542f280f12780cd0460ddcebd3ef5e346276`.
+- Backend unit run `47515537558` / check `145660131793` — **PASS**.
+- Проверены 83 unit tests на предыдущем неудачном run; на corrected HEAD весь backend unit suite завершился успешно.
+- PR #156 draft/open/unmerged; изменения остаются в отдельной ветке.
+
+### PR #157 — TTS тарифная сетка с 01.01.2027
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/157
+- Branch: `fix/gemini-tts-2027-pricing-schedule-2026-12-05`.
+- Head SHA: `42c0ecff14a095cbadf1635decc3c6c1b56e214a`.
+- В официальном тарифе Google Standard paid tier с 01.01.2027:
+  - Gemini 3.8 Flash TTS: input $1 / audio $18 за 1M tokens (до 31.12.2026 — $0.50 / $9).
+  - Gemini 3.8 Flash-Lite TTS: input $1 / audio $12 за 1M tokens (до 31.12.2026 — $0.50 / $6).
+- Вместо жёсткого отключения котировок после 31.12.2026 добавлена effective-date schedule; тариф переключается автоматически по UTC-дате.
+- Quote hash теперь включает действующие ставки и срок, чтобы старую котировку нельзя было переиспользовать после смены цены.
+- В ответе quote отражаются effective date, expiry и реально применённые ставки; если тариф на дату неизвестен — fail closed.
+- Добавлены deterministic tests для 31.12.2026 / 01.01.2027 и Flash-Lite.
+- CI check `145660463053` был queued на момент записи; итог пока не подтверждён.
+- Нет реальных Gemini вызовов, списаний, миграций, production/Supabase/Render/Mirror действий.
+
