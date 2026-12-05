@@ -69,5 +69,62 @@ class VideoServiceTests(unittest.TestCase):
         create_job.assert_not_called()
 
 
+    @patch("app.services.video_service.start_gemini_video", side_effect=__import__("app.services.video_provider", fromlist=["VideoProviderError"]).VideoProviderError("connection lost"))
+    @patch("app.services.video_service.create_generation_job", return_value={"id": "job-uncertain", "settings": {}})
+    @patch("app.services.video_service._rest")
+    def test_ambiguous_provider_submission_remains_processing(self, rest, create_job, start_video):
+        settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role", gemini_api_tier="paid")
+        def rest_call(settings_arg, method, path, **kwargs):
+            if path == "generation_jobs" and method == "GET":
+                return []
+            if path == "rpc/reserve_generation_quota":
+                return {"allowed": True, "reservation_id": "reservation-1"}
+            return True
+        rest.side_effect = rest_call
+        quote = estimate_video(settings, "A cinematic sunrise over a quiet sea.", "16:9", 5)
+        result = create_video_generation(settings, "00000000-0000-0000-0000-000000000001",
+            prompt="A cinematic sunrise over a quiet sea.", aspect_ratio="16:9",
+            duration_seconds=5, quote_id=quote["quote_id"])
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        updates = [call.kwargs.get("json_body", {}) for call in rest.call_args_list]
+        self.assertTrue(any(x.get("error_code") == "video_submission_unknown" for x in updates))
+        self.assertFalse(any(x.get("status") == "failed" for x in updates))
+        create_job.assert_called_once()
+        start_video.assert_called_once()
+
+    @patch("app.services.video_service._rest", return_value=[{
+        "id": "job-uncertain", "status": "processing", "settings": {},
+        "provider_job_id": None, "estimated_cost_usd": 0.5,
+    }])
+    def test_missing_provider_id_is_reconciliation_not_retryable_failure(self, rest):
+        settings = Settings()
+        from uuid import UUID
+        result = __import__("app.services.video_service", fromlist=["check_video_generation"]).check_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            UUID("00000000-0000-0000-0000-000000000002"))
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        self.assertIn("не запускайте повторно", result["message"])
+
+
+    @patch("app.services.video_service.get_gemini_video_operation", return_value={"status": "provider_new_state"})
+    @patch("app.services.video_service._rest", return_value=[{
+        "id": "job-unknown", "status": "processing", "settings": {},
+        "provider_job_id": "gemini-interaction-1", "estimated_cost_usd": 0.5,
+    }])
+    def test_unknown_provider_status_is_not_marked_failed(self, rest, get_operation):
+        settings = Settings()
+        from uuid import UUID
+        result = __import__("app.services.video_service", fromlist=["check_video_generation"]).check_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            UUID("00000000-0000-0000-0000-000000000003"))
+        self.assertEqual(result["status"], "processing")
+        self.assertTrue(result["reconciliation_required"])
+        rest.assert_called_once()
+        get_operation.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
