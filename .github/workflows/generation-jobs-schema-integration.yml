@@ -1,0 +1,76 @@
+name: Generation jobs schema integration
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "backend/tests/integration_generation_jobs_schema.py"
+      - ".github/workflows/generation-jobs-schema-integration.yml"
+  push:
+    branches:
+      - "test/generation-jobs-schema-compatibility-2026-12-05"
+    paths:
+      - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "backend/tests/integration_generation_jobs_schema.py"
+      - ".github/workflows/generation-jobs-schema-integration.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  schema-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: generation_schema_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d generation_schema_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/generation_schema_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL test driver
+        run: python -m pip install "psycopg[binary]==3.2.9"
+      - name: Create isolated Supabase-like prerequisites
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create role service_role;
+          create schema auth;
+          create table auth.users (id uuid primary key);
+          create or replace function auth.uid()
+          returns uuid language sql stable
+          as $$
+            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+          $$;
+          create table public.projects (
+            id uuid primary key default gen_random_uuid(),
+            owner_id uuid not null references auth.users(id) on delete cascade,
+            title text not null default 'New project',
+            description text not null default '',
+            project_type text not null default 'movie',
+            status text not null default 'draft',
+            settings jsonb not null default '{}'::jsonb,
+            created_at timestamptz not null default now(),
+            updated_at timestamptz not null default now(),
+            unique(id, owner_id)
+          );
+          grant usage on schema public, auth to authenticated, service_role;
+          grant execute on function auth.uid() to authenticated, service_role;
+          SQL
+      - name: Apply canonical generation schema migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0013_generation_jobs_and_assets.sql
+      - name: Verify schema and RLS behavior
+        run: python backend/tests/integration_generation_jobs_schema.py
