@@ -32,7 +32,8 @@ begin
   insert into public.generation_quote_claims(owner_id, kind, quote_id, expires_at)
     values (p_owner_id, p_kind, p_quote_id, clock_timestamp() + make_interval(secs => p_ttl_seconds))
   on conflict (owner_id, kind, quote_id) do update
-    set claimed_at = clock_timestamp(),
+    set id = gen_random_uuid(),
+        claimed_at = clock_timestamp(),
         expires_at = clock_timestamp() + make_interval(secs => p_ttl_seconds)
     where generation_quote_claims.job_id is null
       and generation_quote_claims.expires_at <= clock_timestamp()
@@ -49,6 +50,7 @@ as $$
   update public.generation_quote_claims
      set job_id = p_job_id, expires_at = 'infinity'::timestamptz
    where id = p_claim_id and job_id is null
+     and expires_at > clock_timestamp()
   returning true;
 $$;
 
