@@ -115,6 +115,20 @@ alter table public.generation_jobs
 alter table public.media_assets
   add column if not exists project_scene_id uuid;
 
+-- MATCH SIMPLE would skip a composite FK when project_id is NULL, even if
+-- project_scene_id is set. These checks close that nullable-component gap.
+alter table public.generation_jobs
+  drop constraint if exists generation_jobs_project_scene_requires_project_check;
+alter table public.generation_jobs
+  add constraint generation_jobs_project_scene_requires_project_check
+  check (project_scene_id is null or project_id is not null);
+
+alter table public.media_assets
+  drop constraint if exists media_assets_project_scene_requires_project_check;
+alter table public.media_assets
+  add constraint media_assets_project_scene_requires_project_check
+  check (project_scene_id is null or project_id is not null);
+
 create index if not exists generation_jobs_scene_owner_project_idx
   on public.generation_jobs(project_scene_id, owner_id, project_id)
   where project_scene_id is not null;
