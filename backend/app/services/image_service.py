@@ -19,9 +19,53 @@ from app.services.image_provider import generate_gemini_image
 
 
 IMAGE_PRICES_USD = {"1K": 0.067, "2K": 0.101}
+IMAGE_INPUT_PRICE_PER_MILLION_USD = 0.50
+IMAGE_TEXT_OUTPUT_PRICE_PER_MILLION_USD = 3.00
+IMAGE_OUTPUT_PRICE_PER_MILLION_USD = 60.00
+IMAGE_OUTPUT_TOKENS = {"1K": 1120, "2K": 1680}
 REFERENCE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_BYTES = 18 * 1024 * 1024
 REFERENCE_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
+
+
+def _actual_image_cost_usd(usage: object, image_size: str, model: str) -> float | None:
+    """Calculate Standard Flash Image cost only from complete usage metadata."""
+    if not isinstance(usage, dict) or model != "gemini-3.1-flash-image":
+        return None
+    try:
+        prompt_tokens = int(usage["promptTokenCount"])
+        candidate_tokens = int(usage["candidatesTokenCount"])
+        thought_tokens = int(usage["thoughtsTokenCount"])
+        tool_tokens = int(usage.get("toolUsePromptTokenCount", 0))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if min(prompt_tokens, candidate_tokens, thought_tokens, tool_tokens) < 0:
+        return None
+
+    details = usage.get("candidatesTokensDetails")
+    if not isinstance(details, list):
+        return None
+    image_tokens = None
+    for item in details:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("modality", "")).upper() == "IMAGE":
+            try:
+                image_tokens = int(item["tokenCount"])
+            except (KeyError, TypeError, ValueError):
+                return None
+            break
+    expected_image_tokens = IMAGE_OUTPUT_TOKENS.get(image_size)
+    if image_tokens is None or image_tokens != expected_image_tokens or candidate_tokens < image_tokens:
+        return None
+
+    text_output_tokens = candidate_tokens - image_tokens
+    cost = (
+        (prompt_tokens + tool_tokens) * IMAGE_INPUT_PRICE_PER_MILLION_USD
+        + (text_output_tokens + thought_tokens) * IMAGE_TEXT_OUTPUT_PRICE_PER_MILLION_USD
+        + image_tokens * IMAGE_OUTPUT_PRICE_PER_MILLION_USD
+    ) / 1_000_000
+    return round(cost, 6)
 
 
 def _decode_reference_image(image_base64: str | None, mime_type: str | None) -> tuple[bytes | None, str | None, str | None]:
@@ -50,7 +94,7 @@ def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_siz
     cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if reference_bytes else 0), 5)
     quote_basis = {"prompt": text, "aspect_ratio": aspect_ratio, "image_size": image_size,
                    "model": settings.gemini_image_model, "price_usd": cost, "reference_sha256": reference_digest,
-                   "price_reviewed": "2026-11-29"}
+                   "price_reviewed": "2026-12-05"}
     quote_id = sha256(json.dumps(quote_basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     ready = bool(settings.gemini_api_key and settings.supabase_url and settings.supabase_service_role_key
                  and settings.gemini_api_tier.strip().lower() == "paid")
@@ -63,7 +107,7 @@ def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_siz
         "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
         "can_generate": ready,
         "reference_image_attached": bool(reference_bytes),
-        "notice": "Ориентировочная цена по платному тарифу Gemini API на 29.11.2026. При эталонном изображении добавлена оценка входных image-токенов. Фактический счёт выставляет Google.",
+        "notice": "Ориентировочная цена по платному тарифу Gemini API на 05.12.2026. При эталонном изображении добавлена оценка входных image-токенов. Фактический счёт выставляет Google.",
     }
 
 
@@ -125,6 +169,12 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
     try:
         image = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
                                       reference_image=reference_bytes, reference_image_mime=reference_mime)
+        actual_cost = _actual_image_cost_usd(image.usage, image_size, image.model)
+        if actual_cost is not None:
+            billed_at = datetime.now(timezone.utc).isoformat()
+            _rest(settings, "PATCH", "generation_jobs",
+                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                  json_body={"actual_cost_usd": actual_cost, "updated_at": billed_at})
         if image.mime_type not in {"image/png", "image/jpeg", "image/webp"} or not image.content or len(image.content) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое изображение.")
         extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[image.mime_type]
@@ -153,6 +203,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             "metadata": {"source": "gemini_nano_banana", "model": image.model, "prompt": prompt.strip(),
                          "aspect_ratio": aspect_ratio, "image_size": image_size,
                          "estimated_cost_usd": quote["estimated_cost_usd"],
+                         "actual_cost_usd": actual_cost,
                          "reference_image_sha256": reference_digest},
         }, headers={"Prefer": "return=representation"})
         if not created:
@@ -161,11 +212,13 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-              json_body={"status": "succeeded", "completed_at": completed, "updated_at": completed})
+              json_body={"status": "succeeded", "actual_cost_usd": actual_cost,
+                         "completed_at": completed, "updated_at": completed})
         return {"asset_id": asset_id, "job_id": job_id, "image_url": image_url,
                 "mime_type": image.mime_type, "file_size_bytes": len(image.content),
                 "provider": "Google Gemini Nano Banana 2", "model": image.model,
                 "estimated_cost_usd": quote["estimated_cost_usd"],
+                "actual_cost_usd": actual_cost,
                 "reference_image_used": bool(reference_bytes),
                 "message": "Изображение создано и сохранено в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
