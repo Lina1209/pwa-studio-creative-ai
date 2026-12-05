@@ -111,4 +111,30 @@ class SpeechStorageRoundtripTests(unittest.TestCase):
         self.assertFalse(any("/object/studio-media/" in u for c in StorageClient.instances for u,k in c.posts))
         self.assertFalse(any(m=="POST" and p=="media_assets" for m,p,k in calls))
 
+
+    @patch("app.services.speech_service.httpx.Client",StorageClient)
+    @patch("app.services.speech_service.create_job_with_quota",return_value={"id":JOB,"settings":{"voice":"Kore"}})
+    @patch("app.services.speech_service.generate_gemini_speech",return_value=SpeechAudio(WAV,"audio/wav","gemini-3.8-flash-tts"))
+    @patch("app.services.speech_service._rest")
+    def test_storage_delete_http_error_persists_cleanup_marker(self,rest_mock,provider,quota):
+        calls,rest=self.rest_stub([]); rest_mock.side_effect=rest
+        def failed_delete(self,url,**kwargs):
+            self.deletes.append((url,kwargs))
+            class FailedResponse(Response):
+                status_code=500
+                def raise_for_status(self):
+                    import httpx
+                    request=httpx.Request("DELETE",url)
+                    response=httpx.Response(500,request=request)
+                    raise httpx.HTTPStatusError("storage delete failed",request=request,response=response)
+            return FailedResponse()
+        with patch.object(StorageClient,"delete",failed_delete):
+            with self.assertRaises(HTTPException): self.generate()
+        failed_updates=[k["json_body"] for m,p,k in calls if m=="PATCH" and k["json_body"].get("status")=="failed"]
+        self.assertTrue(failed_updates)
+        marker=failed_updates[-1]
+        self.assertEqual(marker["error_code"],"speech_cleanup_pending")
+        self.assertTrue(marker["settings"]["storage_cleanup"]["object_cleanup_pending"])
+        self.assertIn(f"/{OWNER}/speech/",marker["settings"]["storage_cleanup"]["object_path"])
+
 if __name__ == "__main__": unittest.main()

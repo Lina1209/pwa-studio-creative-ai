@@ -118,7 +118,6 @@ def generate_and_store_speech(
     job_id = job["id"]
     object_path = f"{owner_id}/speech/{uuid4()}.wav"
     uploaded = False
-    metadata_inserted = False
     try:
         now = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
@@ -160,7 +159,6 @@ def generate_and_store_speech(
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось зарегистрировать аудио в медиатеке.")
-        metadata_inserted = True
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
