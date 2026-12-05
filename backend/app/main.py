@@ -132,6 +132,7 @@ def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Dep
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.prompt)
     prompt, reference_base64, reference_mime, _ = _generation_character_inputs(settings, user.user_id, payload)
+    check_content(prompt)
     return estimate_image(settings, prompt, payload.aspect_ratio, payload.image_size,
                           reference_base64, reference_mime)
 
@@ -145,6 +146,7 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
     prompt, reference_base64, reference_mime, character_id = _generation_character_inputs(settings, user.user_id, payload)
+    check_content(prompt)
     return generate_and_store_image(
         settings, user.user_id, prompt=prompt, aspect_ratio=payload.aspect_ratio,
         image_size=payload.image_size, quote_id=payload.quote_id,
@@ -158,6 +160,7 @@ def estimate_video_request(payload: VideoEstimateRequest, user: StudioUser = Dep
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.prompt)
     prompt, reference_base64, reference_mime, _ = _generation_character_inputs(settings, user.user_id, payload)
+    check_content(prompt)
     return estimate_video(settings, prompt, payload.aspect_ratio, payload.duration_seconds,
                           reference_base64, reference_mime)
 
@@ -171,6 +174,7 @@ def create_video_request(payload: VideoGenerateRequest, user: StudioUser = Depen
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
     prompt, reference_base64, reference_mime, character_id = _generation_character_inputs(settings, user.user_id, payload)
+    check_content(prompt)
     return create_video_generation(
         settings, user.user_id, prompt=prompt, aspect_ratio=payload.aspect_ratio,
         duration_seconds=payload.duration_seconds, quote_id=payload.quote_id,
