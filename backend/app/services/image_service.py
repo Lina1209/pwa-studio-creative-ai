@@ -166,6 +166,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
     object_id = str(uuid4())
     uploaded = False
     metadata_inserted = False
+    actual_cost = None
     try:
         image = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
                                       reference_image=reference_bytes, reference_image_mime=reference_mime)
