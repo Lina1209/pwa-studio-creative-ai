@@ -269,7 +269,7 @@ const movieHistoryStyle = document.createElement("style");
     return data;
   };
   // Private media library UI. All file metadata is rendered with textContent; storage paths stay server-side.
-  const mediaLibraryState = { items: [], offset: 0, limit: 30, loading: false, archivedOnly: false };
+  const mediaLibraryState = { items: [], offset: 0, limit: 30, loading: false, archivedOnly: false, hasMore: false };
   const mediaGrid = $("#mediaLibraryGrid");
   resetMediaLibraryForAuthChange = () => {
     mediaLibraryState.items = [];
@@ -365,7 +365,7 @@ const movieHistoryStyle = document.createElement("style");
       mediaGrid.appendChild(card);
     });
     const more = $("#mediaLoadMore");
-    if (more) more.hidden = mediaLibraryState.items.length < mediaLibraryState.offset + mediaLibraryState.limit;
+    if (more) more.hidden = !mediaLibraryState.hasMore;
   };
   const loadMediaLibrary = async (reset = true) => {
     if (!mediaGrid) return;
@@ -383,12 +383,13 @@ const movieHistoryStyle = document.createElement("style");
     if (mediaLibraryState.loading) return;
     mediaLibraryState.loading = true;
     if (mediaUploadInput) mediaUploadInput.disabled = false;
-    if (reset) { mediaLibraryState.items = []; mediaLibraryState.offset = 0; }
+    if (reset) { mediaLibraryState.items = []; mediaLibraryState.offset = 0; mediaLibraryState.hasMore = false; }
     mediaSetStatus("Загружаем ваши материалы…");
     try {
       const rows = await apiRequest("/api/media/assets?limit=" + mediaLibraryState.limit + "&offset=" + mediaLibraryState.offset + "&archived_only=" + String(mediaLibraryState.archivedOnly));
       if (!isCurrentRequest()) return;
       mediaLibraryState.items = reset ? rows : mediaLibraryState.items.concat(rows);
+      mediaLibraryState.hasMore = rows.length === mediaLibraryState.limit;
       mediaLibraryState.offset += rows.length;
       mediaRender();
       mediaSetStatus(mediaLibraryState.items.length ? (mediaLibraryState.archivedOnly ? "В архиве: " : "Активных материалов: ") + mediaLibraryState.items.length + "." : (mediaLibraryState.archivedOnly ? "Архив пуст." : "Медиатека пока пуста. Загрузите первый материал."));
