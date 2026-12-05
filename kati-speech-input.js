@@ -119,6 +119,9 @@
           setStatus("● Распознавание: " + (visible || "слушаю…"));
         };
         recognition.onerror = (event) => {
+          discard = true;
+          finalText = "";
+          interimText = "";
           const messages = {
             "not-allowed": "Доступ к микрофону запрещён. Разрешите его в настройках браузера или продолжайте печатать.",
             "service-not-allowed": "Служба распознавания недоступна или запрещена браузером.",
@@ -162,6 +165,7 @@
     window.addEventListener("pagehide", stopForLeaving);
     window.addEventListener("pwa-auth-context-changed", stopForLeaving);
     document.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
       const nav = event.target.closest("[data-view]");
       if (nav && nav.getAttribute("data-view") !== "assistant") stopForLeaving();
     });
