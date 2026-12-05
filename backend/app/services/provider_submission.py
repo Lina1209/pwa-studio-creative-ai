@@ -39,7 +39,7 @@ def mark_provider_submission_started(settings, owner_id: str, job: dict, rest_ca
             },
             headers={"Prefer": "return=representation"},
         )
-        if not isinstance(rows, list) or not rows:
+        if rows is not True and (not isinstance(rows, list) or not rows):
             raise RuntimeError("pre-submit marker was not confirmed")
     except Exception as exc:
         raise HTTPException(
