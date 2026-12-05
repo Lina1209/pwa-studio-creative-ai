@@ -132,6 +132,17 @@ def run():
             (OWNER_A, project_a, scene_b),
             "generation_jobs.project_scene_id",
         )
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "insert into public.generation_jobs(owner_id,project_scene_id,kind,prompt) "
+                    "values (%s,%s,'image','scene without project')",
+                    (OWNER_A, scene_a),
+                )
+        except psycopg.errors.CheckViolation:
+            pass
+        else:
+            raise AssertionError("generation_jobs accepted a scene reference without project_id")
         rejected_by_fk(
             conn,
             "insert into public.media_assets(owner_id,project_id,project_scene_id,kind,object_path,mime_type,file_size_bytes) "
@@ -139,6 +150,17 @@ def run():
             (OWNER_A, project_a, scene_b, f"{OWNER_A}/foreign-scene.png"),
             "media_assets.project_scene_id",
         )
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "insert into public.media_assets(owner_id,project_scene_id,kind,object_path,mime_type,file_size_bytes) "
+                    "values (%s,%s,'image',%s,'image/png',10)",
+                    (OWNER_A, scene_a, f"{OWNER_A}/scene-without-project.png"),
+                )
+        except psycopg.errors.CheckViolation:
+            pass
+        else:
+            raise AssertionError("media_assets accepted a scene reference without project_id")
         conn.execute(
             "update public.generation_jobs set project_scene_id=%s where id=%s",
             (scene_a, job_a),
