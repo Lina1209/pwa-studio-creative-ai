@@ -1075,3 +1075,12 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Final pass over all video cost fields found the same estimate/actual mix-up in the already-completed polling response. Fixed it to return estimated_cost_usd and actual_cost_usd independently; added a regression test for later status polls.
 - Latest PR #162 head: `75aa0abce99f4269fd8cd3fb23443e19ac4e2f21`.
 - CI run for this head pending.
+
+
+### PR #162 — latest CI result
+
+- Latest head `75aa0abce99f4269fd8cd3fb23443e19ac4e2f21`.
+- Backend unit run `47517521826` — **PASS**.
+- Regression coverage includes transient REST cost-write failures for TTS/image/Lyria/video, malformed video extraction preserving usage-based cost, Lyria invalid MP3 retaining the per-request charge, and separate estimate/actual values on initial completion and later video polling.
+- PR #162 remains open/draft/unmerged. No production deployment or real provider call/charge.
+
