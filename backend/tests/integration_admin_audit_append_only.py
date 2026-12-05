@@ -36,6 +36,17 @@ def main() -> None:
                 cur.execute(role_sql)
             cur.execute("GRANT USAGE ON SCHEMA auth TO service_role")
             cur.execute("GRANT SELECT ON auth.users TO service_role")
+            # Supabase provides auth.uid(); define a minimal isolated equivalent
+            # so the canonical migration's RLS policies can be parsed in CI.
+            cur.execute("""
+                CREATE OR REPLACE FUNCTION auth.uid()
+                RETURNS uuid
+                LANGUAGE sql
+                STABLE
+                AS $
+                  SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+                $
+            """)
             cur.execute(migration_sql)
             cur.execute("INSERT INTO auth.users(id) VALUES (%s)", (actor_id,))
 
