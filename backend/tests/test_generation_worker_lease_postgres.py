@@ -3,7 +3,10 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 import uuid
 
-import psycopg
+try:
+    import psycopg
+except ModuleNotFoundError:  # Imported by generic unit-test discovery; installed in the PG17 contract job.
+    psycopg = None
 
 OWNER_A = "00000000-0000-0000-0000-000000000001"
 OWNER_B = "00000000-0000-0000-0000-000000000002"
@@ -18,6 +21,8 @@ def acquire(job_id, owner_id, worker_id):
 
 
 def main():
+    if psycopg is None:
+        raise RuntimeError("psycopg is required for the disposable PostgreSQL contract test")
     job_id = str(uuid.uuid4())
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         conn.execute(
