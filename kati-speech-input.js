@@ -1,0 +1,172 @@
+(() => {
+  "use strict";
+
+  const init = () => {
+    const form = document.getElementById("assistantForm");
+    const input = document.getElementById("assistantInput");
+    if (!form || !input || document.getElementById("katiSpeechControls")) return;
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const controls = document.createElement("section");
+    controls.id = "katiSpeechControls";
+    controls.className = "kati-speech-controls";
+    controls.setAttribute("aria-label", "Голосовой ввод для Кати");
+
+    const disclosure = document.createElement("p");
+    disclosure.className = "kati-speech-disclosure";
+    disclosure.textContent = "Распознавание речи выполняет браузер. В зависимости от устройства и браузера аудио может обрабатываться внешним сервисом, не PWA Studio. Не произносите пароли и конфиденциальные данные.";
+
+    const actions = document.createElement("div");
+    actions.className = "kati-speech-actions";
+    const start = document.createElement("button");
+    start.type = "button";
+    start.className = "secondary-button";
+    start.textContent = "🎙 Говорить";
+    start.disabled = !Recognition;
+    const stop = document.createElement("button");
+    stop.type = "button";
+    stop.className = "secondary-button";
+    stop.textContent = "■ Остановить";
+    stop.hidden = true;
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary-button";
+    cancel.textContent = "✕ Отменить";
+    cancel.hidden = true;
+    actions.append(start, stop, cancel);
+
+    const preview = document.createElement("p");
+    preview.className = "kati-speech-preview";
+    preview.setAttribute("aria-live", "polite");
+    preview.textContent = Recognition ? "Микрофон выключен." : "Голосовой ввод не поддерживается этим браузером. Можно продолжать печатать.";
+    controls.append(disclosure, actions, preview);
+    form.insertAdjacentElement("beforebegin", controls);
+
+    let recognition = null;
+    let active = false;
+    let discard = false;
+    let finalText = "";
+    let interimText = "";
+
+    const setStatus = (message) => { preview.textContent = message; };
+    const resetControls = () => {
+      active = false;
+      start.disabled = !Recognition;
+      stop.hidden = true;
+      cancel.hidden = true;
+      start.textContent = "🎙 Говорить";
+    };
+    const stopAndDiscard = () => {
+      if (!active || !recognition) return;
+      discard = true;
+      try { recognition.abort(); } catch (_) {}
+      resetControls();
+      finalText = "";
+      interimText = "";
+      setStatus("Голосовой ввод отменён. Текст не добавлен.");
+    };
+    const appendTranscript = (text) => {
+      const clean = String(text || "").slice(0, 5000).trim();
+      if (!clean) {
+        setStatus("Речь не распознана. Попробуйте ещё раз или напечатайте сообщение.");
+        return;
+      }
+      const existing = input.value.trim();
+      input.value = (existing ? existing + " " : "") + clean;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      setStatus("Текст добавлен в поле сообщения. Проверьте и отредактируйте его, затем нажмите «Отправить».");
+    };
+
+    start.addEventListener("click", () => {
+      if (!Recognition || active) return;
+      if (!window.isSecureContext && location.hostname !== "localhost") {
+        setStatus("Для доступа к микрофону откройте студию через защищённое HTTPS-соединение.");
+        return;
+      }
+      const accepted = window.confirm("Разрешить голосовой ввод? Браузерная служба распознавания может передавать аудио для обработки вне PWA Studio. Запись не сохраняется студией. Продолжить?");
+      if (!accepted) {
+        setStatus("Голосовой ввод не запущен.");
+        return;
+      }
+      try {
+        recognition = new Recognition();
+        recognition.lang = "ru-RU";
+        recognition.continuous = false;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        finalText = "";
+        interimText = "";
+        discard = false;
+        active = true;
+        start.disabled = true;
+        start.textContent = "● Идёт распознавание";
+        stop.hidden = false;
+        cancel.hidden = false;
+        setStatus("● Микрофон активен. Говорите; нажмите «Остановить», когда закончите.");
+        recognition.onresult = (event) => {
+          if (!active || discard) return;
+          interimText = "";
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const part = event.results[i][0]?.transcript || "";
+            if (event.results[i].isFinal) finalText += part + " ";
+            else interimText += part;
+          }
+          const visible = (finalText + interimText).trim().slice(0, 5000);
+          setStatus("● Распознавание: " + (visible || "слушаю…"));
+        };
+        recognition.onerror = (event) => {
+          const messages = {
+            "not-allowed": "Доступ к микрофону запрещён. Разрешите его в настройках браузера или продолжайте печатать.",
+            "service-not-allowed": "Служба распознавания недоступна или запрещена браузером.",
+            "no-speech": "Речь не обнаружена. Попробуйте ещё раз.",
+            "network": "Служба распознавания недоступна из-за ошибки сети.",
+            "audio-capture": "Браузер не смог получить звук с микрофона.",
+            "aborted": "Распознавание остановлено."
+          };
+          setStatus(messages[event.error] || "Не удалось распознать речь. Можно продолжать печатать.");
+          resetControls();
+        };
+        recognition.onend = () => {
+          const shouldDiscard = discard;
+          const transcript = finalText.trim().slice(0, 5000);
+          resetControls();
+          recognition = null;
+          finalText = "";
+          interimText = "";
+          if (!shouldDiscard && transcript) appendTranscript(transcript);
+          else if (!shouldDiscard) setStatus("Речь не распознана. Попробуйте ещё раз или напечатайте сообщение.");
+        };
+        recognition.start();
+      } catch (_) {
+        resetControls();
+        recognition = null;
+        setStatus("Не удалось запустить микрофон. Проверьте разрешение браузера или напечатайте сообщение.");
+      }
+    });
+
+    stop.addEventListener("click", () => {
+      if (!active || !recognition) return;
+      setStatus("Останавливаю распознавание…");
+      try { recognition.stop(); } catch (_) { resetControls(); }
+    });
+    cancel.addEventListener("click", stopAndDiscard);
+
+    const stopForLeaving = () => stopAndDiscard();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopForLeaving();
+    });
+    window.addEventListener("pagehide", stopForLeaving);
+    document.addEventListener("click", (event) => {
+      const nav = event.target.closest("[data-view]");
+      if (nav && nav.getAttribute("data-view") !== "assistant") stopForLeaving();
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.key && /supabase|auth-token/i.test(event.key)) stopForLeaving();
+    });
+    window.addEventListener("beforeunload", stopForLeaving);
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+  else init();
+})();
