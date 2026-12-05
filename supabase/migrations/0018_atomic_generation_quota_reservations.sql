@@ -25,7 +25,7 @@ declare
   v_count bigint;
   v_reservation_id uuid;
 begin
-  if p_owner_id is null or p_kind not in ('image','video','speech','music')
+  if p_owner_id is null or p_kind is null or p_kind not in ('image','video','speech','music')
      or p_limit < 1 or p_window_seconds < 1 then
     raise exception 'invalid quota reservation arguments' using errcode = '22023';
   end if;
