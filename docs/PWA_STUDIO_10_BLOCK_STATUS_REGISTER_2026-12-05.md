@@ -94,3 +94,51 @@ PR #126: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/126`, head SHA
 ## Журнал изменений
 
 - 2026-12-05: создана первая сводная карта 10 блоков и первичный source audit генераторов на кандидатной ветке. Production/Mirror не затрагивались.
+
+
+## Дополнение аудита provider adapters и job lifecycle — 2026-12-05
+
+Проверены также исходники:
+- `backend/app/services/image_provider.py`
+- `backend/app/services/video_provider.py`
+- `backend/app/services/music_provider.py`
+- `backend/app/services/speech_provider.py`
+- `backend/app/services/generation_service.py`
+
+### Подтверждённые технические детали
+
+- Image adapter реально отправляет reference bytes в Gemini как inline image data; video adapter отправляет image block с base64 data. Передача только имени файла не используется.
+- Image adapter декодирует provider base64 и проверяет MIME allowlist/размер; video adapter извлекает inline MP4 и проверяет размер до 60 MiB; music adapter извлекает audio payload и ограничивает размер до 40 MiB.
+- Speech adapter принимает любой MIME, начинающийся с `audio/`, однако service layer принимает только точное `audio/wav`. Это несогласованный контракт: легитимный PCM MIME от провайдера может быть отклонён. Нужен контрактный тест на фактический MIME и формат данных.
+- Music adapter возвращает `audio/mpeg` как MIME на уровне service, независимо от MIME/provider metadata. Нужно подтвердить, что provider действительно гарантирует MP3; иначе возможна неверная маркировка бинарного файла.
+- Provider adapters не сохраняют фактический usage/cost response в отдельный usage ledger; просмотренные сервисы используют quote estimate как фактическую стоимость либо сохраняют только диапазон оценки.
+- В `generation_service.py` общий job confirmation переводит job в `queued` и прямо возвращает `execution: not_configured`; комментарий указывает, что provider worker должен быть развёрнут отдельно. Значит, generic jobs API сам по себе не запускает генерацию.
+- Это создаёт два разных lifecycle: generic quote/confirm/queued workflow и отдельные modality services, которые создают job и непосредственно вызывают provider. Их согласованность не доказана.
+
+### Дополнительные findings
+
+| ID | Severity | Finding | Затронутые блоки | Следующее действие |
+|---|---|---|---|---|
+| GEN-01 | High | Atomic reservation PR #126 пока не доказанно подключён к старым modality service flows; GET-then-create остаётся race-prone | 4, 8, 9 | Route-to-reservation wiring audit + concurrency test на каждом типе |
+| GEN-02 | High | Quote estimate используется как `actual_cost_usd` в нескольких сервисах без provider usage reconciliation | 4, 5, 8 | Разделить estimate/provider usage/customer settlement |
+| GEN-03 | High | Generic confirm workflow ставит `queued`, но возвращает `execution: not_configured`; worker execution отсутствует в этом сервисе | 4, 8 | Единый job orchestrator либо явно развести API-контракты |
+| GEN-04 | Medium | Speech adapter MIME contract шире service-layer allowlist (`audio/*` против exact `audio/wav`) | 5 | Проверить фактический Gemini response MIME и тестировать PCM/WAV conversion |
+| GEN-05 | Medium | Music service фиксирует `audio/mpeg`; provider response MIME не используется/не подтверждён | 5, 7 | Проверить реальный payload signature и MIME |
+| GEN-06 | Medium | Проверка image reference основывается на заявленном MIME/base64/size, но не на magic bytes и безопасном image decode | 4, 7, 9 | Decode/re-encode с ограничениями пикселей и проверкой сигнатуры |
+| GEN-07 | Medium | Cleanup при ошибках — best effort; отдельного orphan sweeper/reconciliation в просмотренных сервисах нет | 4, 7, 8 | Durable cleanup queue и периодическая сверка объектов/metadata |
+| GEN-08 | Medium | Provider request timeout может оставить неизвестный исход у image/music/speech; безопасный retry/idempotency не подтверждены | 4, 5, 8 | Не повторять платный submit вслепую; сохранять submission state/idempotency |
+
+### Корректировка готовности
+
+- Блок 4: adapters и service-layer flows найдены в кандидатной ветке; интеграция с atomic reservations, единый orchestrator и реальный end-to-end execution остаются не подтверждены.
+- Блок 5: TTS/Music adapters существуют; MIME/format contracts и provider-reported usage требуют проверки.
+- Блок 8: атомарный механизм имеет зелёные изолированные CI проверки в PR #126, но интеграция с четырьмя генераторами и реальный финансовый settlement не подтверждены.
+- Блок 9: дополнительная проверка входных файлов нужна на уровне actual decoding/signature, не только заявленного MIME.
+
+### Порядок следующих проверок
+
+1. Найти все FastAPI route definitions и доказать, какие сервисы реально вызываются из API.
+2. Сопоставить каждый route с PR #126 reservation functions и проверить отсутствие bypass.
+3. Проследить persisted video interaction ID и recovery after process restart.
+4. Добавить контрактные tests на MIME/signature и provider usage parsing.
+5. Проверить idempotency и orphan cleanup в isolated tests.
