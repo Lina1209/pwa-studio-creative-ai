@@ -1257,3 +1257,14 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Исходный PR #168 оставлен открытым, не закрыт и не изменён.
 - PR #169 не делает UI доступным в production: требуется отдельное review/merge/deploy backend API и затем изолированный browser/auth test.
 - No merge, deployment, production DB changes, migrations or paid provider calls.
+
+
+
+### PR #167 — окончательный результат CI на head cbdc3ac (2026-12-05)
+
+- Backend unit run #1084 / `47533764902` — **PASS**.
+- Disposable PostgREST integration run #5 / `47533764986` — **PASS**.
+- Таким образом, оба обязательных backend-проверочных контура на head `cbdc3ac5ea677b22843241555c50e90821d4b4ac` зелёные: unit/route authorization tests и фактический PostgREST JSONB OR-filter integration.
+- Это не production E2E, не provider billing reconciliation и не проверка развёрнутого endpoint. PR #167 остаётся отдельным draft/unmerged изменением.
+- UI PR #169 сравнен с этим base: `ahead_by=3`, `behind_by=0`; UI ветка синхронизирована с актуальным API base. На её head отдельный frontend CI run пока не обнаружен.
+- Реестр обновлён после завершения обоих CI runs; no merge/deploy or production changes.
