@@ -11,6 +11,9 @@ from app.services.speech_provider import (
 )
 
 
+_VALID_WAV = b"RIFF" + b"0" * 4 + b"WAVE" + b"0" * 36
+
+
 class _Response:
     status_code = 200
 
@@ -24,7 +27,7 @@ class _Response:
                     "parts": [{
                         "inlineData": {
                             "mimeType": "audio/wav",
-                            "data": base64.b64encode(b"RIFF-test-audio").decode("ascii"),
+                            "data": base64.b64encode(_VALID_WAV).decode("ascii"),
                         }
                     }]
                 }
@@ -50,7 +53,7 @@ class _Client:
 class SpeechProviderTests(unittest.TestCase):
     def test_extracts_wav_audio(self):
         audio, mime = _audio_part(_Response().json())
-        self.assertEqual(audio, b"RIFF-test-audio")
+        self.assertEqual(audio, _VALID_WAV)
         self.assertEqual(mime, "audio/wav")
 
     def test_rejects_missing_audio(self):
@@ -72,7 +75,7 @@ class SpeechProviderTests(unittest.TestCase):
     def test_builds_russian_tts_request_and_returns_audio(self):
         settings = Settings(gemini_api_key="test-only", gemini_tts_model="gemini-3.8-flash-tts")
         result = generate_gemini_speech(settings, "Привет, я Кати!")
-        self.assertEqual(result.content, b"RIFF-test-audio")
+        self.assertEqual(result.content, _VALID_WAV)
         self.assertEqual(result.mime_type, "audio/wav")
         self.assertEqual(result.model, "gemini-3.8-flash-tts")
 

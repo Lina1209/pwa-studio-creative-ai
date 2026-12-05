@@ -40,14 +40,16 @@ def _decode_audio(value: object) -> bytes:
     return data
 
 
-def _extract_music(payload: dict) -> tuple[bytes, str | None]:
+def _extract_music(payload: dict) -> tuple[bytes, str, str | None]:
     """Read the documented output_audio shortcut or model_output content blocks."""
     output = payload.get("output_audio")
     if isinstance(output, dict) and output.get("data"):
-        return _decode_audio(output["data"]), payload.get("output_text")
+        mime_type = str(output.get("mime_type") or output.get("mimeType") or "audio/mpeg").split(";", 1)[0].strip().lower()
+        return _decode_audio(output["data"]), mime_type, payload.get("output_text")
 
     lyrics: list[str] = []
     audio_data = None
+    audio_mime = None
     for step in payload.get("steps") or []:
         if not isinstance(step, dict) or step.get("type") != "model_output":
             continue
@@ -56,11 +58,14 @@ def _extract_music(payload: dict) -> tuple[bytes, str | None]:
                 continue
             if block.get("type") == "audio" and block.get("data"):
                 audio_data = _decode_audio(block["data"])
+                audio_mime = str(block.get("mime_type") or block.get("mimeType") or "").split(";", 1)[0].strip().lower()
             elif block.get("type") == "text" and isinstance(block.get("text"), str):
                 lyrics.append(block["text"])
     if audio_data is None:
         raise MusicProviderError("Lyria response did not contain a completed audio block.")
-    return audio_data, "\n".join(lyrics).strip() or None
+    if audio_mime != "audio/mpeg":
+        raise MusicProviderError("Lyria returned an unsupported or unspecified audio encoding.")
+    return audio_data, audio_mime, "\n".join(lyrics).strip() or None
 
 
 def generate_lyria_music(settings: Settings, prompt: str, model: str) -> GeneratedMusic:
@@ -92,5 +97,9 @@ def generate_lyria_music(settings: Settings, prompt: str, model: str) -> Generat
     except (httpx.HTTPError, ValueError) as exc:
         raise MusicProviderError("Lyria music service is temporarily unavailable.") from exc
 
-    audio, lyrics = _extract_music(payload)
-    return GeneratedMusic(content=audio, mime_type="audio/mpeg", model=model, lyrics=lyrics)
+    audio, mime_type, lyrics = _extract_music(payload)
+    if mime_type != "audio/mpeg":
+        raise MusicProviderError("Lyria returned an unsupported audio encoding.")
+    if not (audio.startswith(b"ID3") or (len(audio) >= 2 and audio[0] == 0xFF and (audio[1] & 0xE0) == 0xE0)):
+        raise MusicProviderError("Lyria returned data that is not a valid MP3 stream.")
+    return GeneratedMusic(content=audio, mime_type=mime_type, model=model, lyrics=lyrics)

@@ -127,8 +127,9 @@ def generate_and_store_speech(
     metadata_inserted = False
     try:
         audio = generate_gemini_speech(settings, text, voice=voice, style=style, language_code=language_code)
-        if audio.mime_type != "audio/wav":
-            raise HTTPException(status_code=502, detail="Провайдер вернул неподдерживаемый формат аудио.")
+        if (audio.mime_type != "audio/wav" or len(audio.content) < 44
+                or audio.content[:4] != b"RIFF" or audio.content[8:12] != b"WAVE"):
+            raise HTTPException(status_code=502, detail="Провайдер вернул некорректный WAV-файл.")
         if len(audio.content) > MAX_AUDIO_BYTES:
             raise HTTPException(status_code=413, detail="Полученный аудиофайл превышает допустимый размер.")
         storage_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}"
