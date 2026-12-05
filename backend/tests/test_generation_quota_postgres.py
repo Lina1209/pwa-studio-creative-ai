@@ -203,6 +203,24 @@ def main():
         ).fetchone()[0]
         assert stale_attach is None, "expired/stale claim token must not attach"
 
+    # If claim attachment failed after a job was created, expiry must not reopen the quote.
+    persisted_quote_id = "d" * 64
+    pending_claim = claim_quote(OWNER_A, "image", persisted_quote_id)
+    assert pending_claim["allowed"], "initial quote claim should be allowed"
+    persisted_job_id = str(uuid.uuid4())
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            """insert into public.generation_jobs(id, owner_id, kind, settings)
+               values (%s, %s, 'image', %s::jsonb)""",
+            (persisted_job_id, OWNER_A, '{"quote_id":"' + persisted_quote_id + '"}'),
+        )
+        conn.execute(
+            "update public.generation_quote_claims set expires_at = now() - interval '1 second' where id = %s",
+            (pending_claim["claim_id"],),
+        )
+    after_job_persisted = claim_quote(OWNER_A, "image", persisted_quote_id)
+    assert after_job_persisted["allowed"] is False, "persisted job must block quote replay after claim expiry"
+
     print("PASS: quota concurrency, quote claim concurrency, quote replay protection, owner isolation, release and job attachment")
 
 
