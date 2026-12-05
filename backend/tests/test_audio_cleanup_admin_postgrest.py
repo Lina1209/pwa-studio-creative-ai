@@ -4,7 +4,6 @@ import json
 import os
 from uuid import uuid4
 import httpx
-import psycopg
 
 BASE = os.environ["POSTGREST_URL"].rstrip("/")
 DATABASE_URL = os.environ["DATABASE_URL"]
@@ -19,6 +18,11 @@ def rpc(job_id, actor_id):
     return response.json()
 
 def main():
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise SystemExit('psycopg is required for the disposable PostgREST integration test') from exc
+
     owner_id, actor_id = uuid4(), uuid4()
     job_id, busy_job_id = uuid4(), uuid4()
     marker = {
