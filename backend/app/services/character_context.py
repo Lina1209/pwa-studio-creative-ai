@@ -48,11 +48,11 @@ def _get_rows(settings: Settings, table: str, params: dict) -> list[dict]:
     return payload if isinstance(payload, list) else []
 
 
-def resolve_character_context(settings: Settings, owner_id: str, character_id: str | None) -> dict:
+def resolve_character_context(settings: Settings, owner_id: str, character_id: str | None, *, include_reference_image: bool = True) -> dict:
     """Return bounded prompt context and a validated private reference image for this owner."""
     if not character_id:
         return {"prompt_suffix": "", "reference_image_base64": None, "reference_image_mime": None,
-                "reference_image_sha256": None, "character_id": None}
+                "reference_image_sha256": None, "character_id": None, "voice_profile": {}}
     try:
         character_id = str(UUID(character_id))
     except (TypeError, ValueError, AttributeError) as exc:
@@ -89,7 +89,7 @@ def resolve_character_context(settings: Settings, owner_id: str, character_id: s
     reference_mime = None
     reference_digest = None
     asset_id = character.get("reference_asset_id")
-    if asset_id:
+    if include_reference_image and asset_id:
         assets = _get_rows(settings, "media_assets", {
             "select": "id,owner_id,bucket_id,object_path,mime_type,file_size_bytes",
             "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "limit": "1",
@@ -127,4 +127,5 @@ def resolve_character_context(settings: Settings, owner_id: str, character_id: s
 
     return {"prompt_suffix": prompt_suffix, "reference_image_base64": reference_base64,
             "reference_image_mime": reference_mime, "reference_image_sha256": reference_digest,
-            "character_id": character_id}
+            "character_id": character_id,
+            "voice_profile": character.get("voice_profile") if isinstance(character.get("voice_profile"), dict) else {}}
