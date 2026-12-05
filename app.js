@@ -2684,6 +2684,7 @@ const movieHistoryStyle = document.createElement("style");
     loadGenerationCapabilities();
     loadReusableCharacterOptions($("#imageCharacterSelect"));
     loadReusableCharacterOptions($("#videoCharacterSelect"));
+    loadReusableCharacterOptions($("#audioSpeechCharacter"));
     if (!generationJobsList) return;
     if (!authSession?.access_token) {
       generationJobsList.textContent = "Войдите в аккаунт, чтобы увидеть личные задания.";
