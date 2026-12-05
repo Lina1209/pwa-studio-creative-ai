@@ -84,25 +84,42 @@ def reconcile_audio_cleanup_markers(
     if not isinstance(metric_jobs, list):
         raise ValueError("generation_jobs cleanup metrics query returned an invalid payload")
 
-    # The OR keeps legacy markers (without next_retry_at) eligible, while
-    # PostgREST filters defer jobs whose backoff window has not elapsed.
-    due_filter = (
-        f"(settings->storage_cleanup->>next_retry_at.is.null,"
-        f"settings->storage_cleanup->>next_retry_at.lte.{now_iso})"
-    )
-    jobs = rest_call(
+    common_filters = {
+        "settings->storage_cleanup->>required": "eq.true",
+        "settings->storage_cleanup->>exhausted": "not.is.true",
+        "limit": str(batch_size),
+        "order": "updated_at.asc",
+    }
+    # Query due retries and legacy markers separately. Keeping JSON-path filters
+    # out of a compound OR avoids PostgREST parser ambiguity and keeps old jobs
+    # without retry metadata eligible.
+    due_jobs = rest_call(
         settings,
         "GET",
         "generation_jobs",
         params={
+            **common_filters,
             "select": "id,owner_id,kind,settings,created_at,updated_at",
-            "settings->storage_cleanup->>required": "eq.true",
-            "settings->storage_cleanup->>exhausted": "not.is.true",
-            "or": due_filter,
-            "limit": str(batch_size),
-            "order": "updated_at.asc",
+            "settings->storage_cleanup->>next_retry_at": f"lte.{now_iso}",
         },
     )
+    legacy_jobs = rest_call(
+        settings,
+        "GET",
+        "generation_jobs",
+        params={
+            **common_filters,
+            "select": "id,owner_id,kind,settings,created_at,updated_at",
+            "settings->storage_cleanup->>next_retry_at": "is.null",
+        },
+    )
+    if not isinstance(due_jobs, list) or not isinstance(legacy_jobs, list):
+        raise ValueError("generation_jobs cleanup query returned an invalid payload")
+    jobs_by_id = {}
+    for candidate in [*due_jobs, *legacy_jobs]:
+        if isinstance(candidate, dict) and candidate.get("id") is not None:
+            jobs_by_id.setdefault(candidate["id"], candidate)
+    jobs = list(jobs_by_id.values())[:batch_size]
     if not isinstance(jobs, list):
         raise ValueError("generation_jobs cleanup query returned an invalid payload")
 
