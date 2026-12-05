@@ -169,7 +169,8 @@ def _signed_video_url(settings: Settings, object_path: str) -> str:
 def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
                             aspect_ratio: str, duration_seconds: int, quote_id: str,
                             reference_image_base64: str | None = None,
-                            reference_image_mime: str | None = None) -> dict:
+                            reference_image_mime: str | None = None,
+                            character_id: str | None = None) -> dict:
     reference_bytes, reference_mime, reference_digest = _decode_reference_image(reference_image_base64, reference_image_mime)
     quote = estimate_video(settings, prompt, aspect_ratio, duration_seconds, reference_image_base64, reference_image_mime)
     if quote_id != quote["quote_id"]:
@@ -183,7 +184,8 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
             kind="video", prompt=prompt.strip(),
             settings={"provider": "gemini_omni", "model": quote["model"], "quote_id": quote_id,
                       "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds, "resolution": "720p",
-                      "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
+                      "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime,
+                      "character_id": character_id},
         )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
