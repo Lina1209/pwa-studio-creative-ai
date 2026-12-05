@@ -78,10 +78,13 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         self.assertEqual(stats["lease_conflict"], 0)
         self.assertEqual(stats["lease_release_failed"], 0)
         get_calls = [call for call in calls if call[0] == "GET"]
-        self.assertEqual(len(get_calls), 2)  # backlog metrics + due work
-        due_params = get_calls[-1][2]["params"]
+        self.assertEqual(len(get_calls), 3)  # backlog metrics + due + legacy work
+        due_params = next(call[2]["params"] for call in get_calls
+                          if str(call[2]["params"].get("settings->storage_cleanup->>next_retry_at", "")).startswith("lte."))
+        legacy_params = next(call[2]["params"] for call in get_calls
+                             if call[2]["params"].get("settings->storage_cleanup->>next_retry_at") == "is.null")
         self.assertEqual(due_params["settings->storage_cleanup->>exhausted"], "not.is.true")
-        self.assertIn("next_retry_at.is.null", due_params["or"])
+        self.assertEqual(legacy_params["settings->storage_cleanup->>exhausted"], "not.is.true")
         delete_call = next(c for c in calls if c[0] == "DELETE")
         self.assertEqual(delete_call[1], "media_assets")
         self.assertEqual(delete_call[2]["params"]["id"], f"eq.{ASSET}")
