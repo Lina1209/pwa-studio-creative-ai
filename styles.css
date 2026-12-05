@@ -310,3 +310,63 @@ body.light .kati-stage{background:radial-gradient(ellipse at 50% 80%,#9b7bff24,t
 @keyframes kati-think{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-8px) rotate(1.5deg)}}
 @keyframes kati-answer{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-7px) scale(1.025)}}
 body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0ff}
+
+/* Private media library */
+.media-library-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 22px;margin:24px 0 16px}
+.media-library-upload-copy{display:grid;gap:5px}.media-library-upload-copy b{font-size:14px}.media-library-upload-copy small,.media-library-footer small{color:var(--muted);font-size:11px;line-height:1.5}
+.media-upload-button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;cursor:pointer;white-space:nowrap}
+.media-library-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.media-search-label{display:flex;align-items:center;gap:8px;flex:1 1 240px;min-width:0;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.media-search-label span{font-size:19px;color:var(--muted)}.media-search-label input{width:100%;min-width:0;padding:11px 0;border:0;outline:0;background:transparent;color:var(--text);font-size:12px}
+.media-filter-label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}.media-filter-label select{padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font-size:11px}
+.media-library-status{min-height:24px;margin:10px 2px 14px;color:var(--muted);font-size:12px}.media-library-status[data-state="error"]{color:#ff9caa}
+.media-library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}
+.media-card{display:grid;grid-template-columns:42px minmax(0,1fr);gap:12px;align-items:center;padding:14px;min-width:0}
+.media-card-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:rgba(157,121,235,.14);color:#c8aaff;font-size:21px}
+.media-card-details{display:grid;gap:5px;min-width:0}.media-card-details b{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.media-card-details small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.media-card-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.media-card-actions button{min-height:35px;padding:7px 10px;font-size:10px}
+.media-empty{grid-column:1/-1;padding:30px;text-align:center;color:var(--muted);font-size:12px}
+.media-library-footer{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;margin:18px 0 35px}
+.media-library-footer small{max-width:620px}
+.media-upload-button[aria-disabled="true"]{opacity:.65;pointer-events:none}
+@media(max-width:600px){.media-library-toolbar{align-items:flex-start;flex-direction:column;padding:16px}.media-upload-button{width:100%}.media-library-controls{align-items:stretch}.media-filter-label{flex:1}.media-filter-label select{flex:1;min-width:0}.media-library-footer{align-items:flex-start;flex-direction:column}}
+
+
+/* Mini Cinema media-library picker */
+.movie-media-picker{display:grid;gap:12px;margin:16px 0}
+.movie-media-picker h3{margin:12px 0 2px;font:700 15px Manrope,sans-serif;color:#eee9fa}
+.movie-media-search{width:100%;min-height:42px;padding:10px 12px;border:1px solid rgba(166,154,187,.4);border-radius:10px;background:#0f0e1d;color:#f5f2ff}
+.movie-media-linked-list,.movie-media-asset-list{display:grid;gap:8px}
+.movie-media-row{display:flex;align-items:center;gap:12px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(15,14,29,.72)}
+.movie-media-row>span{flex:1;min-width:0;overflow-wrap:anywhere;color:#e5def5;font-size:13px}
+.movie-media-row>input[type="checkbox"]{flex:0 0 auto;width:18px;height:18px;accent-color:var(--purple)}
+.movie-media-row>select{max-width:145px;min-width:110px;padding:7px;border:1px solid var(--line);border-radius:8px;background:#17152a;color:var(--text);font-size:12px}
+@media(max-width:560px){.movie-media-row{flex-wrap:wrap}.movie-media-row>span{flex-basis:calc(100% - 34px)}.movie-media-row>select{margin-left:30px;max-width:none;flex:1}}
+
+.prompt-media-tools{margin:14px 0}.prompt-media-panel{display:grid;gap:8px;margin-top:10px}.prompt-media-search{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text)}.prompt-media-list{display:grid;gap:6px;max-height:260px;overflow:auto}.prompt-media-row{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#171528;cursor:pointer}.prompt-media-row input{width:auto;margin:0;flex:0 0 auto}.prompt-media-info{display:grid;gap:3px;min-width:0}.prompt-media-info b{font-size:11px;overflow-wrap:anywhere}.prompt-media-info small{font-size:9px;color:var(--muted)}body.light .prompt-media-row{background:#f8f6fc}
+
+.editor-media-tools{width:100%;margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:12px;text-align:left}.editor-media-tools h3{margin:0 0 8px;font:700 14px Manrope}.editor-media-row select{max-width:130px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font-size:10px}.editor-media-tools .prompt-media-panel{margin-top:12px}
+
+
+/* Structured storyboard editor */
+.storyboard-panel{display:grid;gap:16px}.storyboard-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.storyboard-toolbar label,.storyboard-new-project label,.storyboard-field{display:grid;gap:7px;flex:1;min-width:220px;color:var(--text);font-size:12px}.storyboard-toolbar select,.storyboard-new-project input,.storyboard-new-project textarea,.storyboard-field input,.storyboard-field textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font:inherit}.storyboard-new-project{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px}.storyboard-scene-list{display:grid;gap:14px}.storyboard-scene-card{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:13px;background:rgba(20,18,37,.55)}.storyboard-scene-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.storyboard-scene-head h3{margin:0;font:700 16px Manrope}.storyboard-scene-actions{display:flex;gap:6px}.storyboard-scene-actions button{padding:6px 10px}.storyboard-scene-media{display:grid;gap:6px}.storyboard-media-row{display:flex;align-items:center;gap:9px;padding:8px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}.storyboard-media-row input{width:auto;flex:0 0 auto}@media(max-width:560px){.storyboard-scene-card{padding:11px}.storyboard-toolbar label{min-width:100%}}
+
+
+/* Project character bible and scene assignment */
+.storyboard-character-library{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:13px}
+.storyboard-character-library-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.storyboard-character-library-head h2{margin:0;font:700 17px Manrope}
+.storyboard-character-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.storyboard-character-card{display:grid;gap:10px;padding:13px;border:1px solid var(--line);border-radius:11px;background:rgba(20,18,37,.42)}
+.storyboard-character-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.storyboard-character-head h3{margin:0;font:700 14px Manrope}
+.storyboard-character-assignment{display:flex;flex-wrap:wrap;gap:8px 14px;margin:0;padding:10px;border:1px solid var(--line);border-radius:9px}
+.storyboard-character-assignment legend{padding:0 5px;color:var(--muted);font-size:12px}
+.storyboard-character-option{display:flex;align-items:center;gap:6px;font-size:12px}
+.storyboard-character-option input{width:auto}
+@media(max-width:560px){.storyboard-character-library{padding:11px}.storyboard-character-library-head{align-items:flex-start}}
+
+.storyboard-character-references{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.storyboard-character-reference-list{display:grid;gap:6px;max-height:220px;overflow:auto}
+.storyboard-character-reference-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+.storyboard-character-reference-row input{width:auto;flex:0 0 auto}

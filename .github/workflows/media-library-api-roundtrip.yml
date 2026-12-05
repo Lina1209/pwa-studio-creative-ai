@@ -1,0 +1,60 @@
+name: Media library FastAPI + Supabase API round-trip (isolated)
+
+on:
+  pull_request:
+    paths:
+      - "backend/app/**"
+      - "backend/requirements.txt"
+      - "supabase/proposed/20261204_media_library_canonical_assets.sql"
+      - "supabase/proposed/20261204_media_asset_links.sql"
+      - "tests/supabase-media-library/**"
+      - ".github/workflows/media-library-api-roundtrip.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  media-api-roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install minimal backend test dependencies
+        run: python -m pip install "fastapi==0.115.12" "starlette>=0.40,<0.47" "pydantic-settings>=2.5,<3.0" "PyJWT[crypto]>=2.10,<3.0" "httpx>=0.27,<0.29"
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Start disposable local Supabase stack
+        run: |
+          supabase --workdir tests/supabase-media-library start \
+            -x studio,imgproxy,realtime,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor
+      - name: Export local connection values
+        shell: bash
+        run: |
+          supabase --workdir tests/supabase-media-library status -o env > /tmp/supabase-local.env
+          set -a
+          source /tmp/supabase-local.env
+          set +a
+          for name in API_URL ANON_KEY SERVICE_ROLE_KEY DB_URL; do
+            value="${!name}"
+            test -n "$value"
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done
+      - name: Apply disposable schema proposals
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_library_canonical_assets.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/proposed/20261204_media_asset_links.sql
+      - name: Exercise actual FastAPI media routes against local Supabase
+        env:
+          PYTHONPATH: backend
+        run: python tests/supabase-media-library/backend-api-roundtrip.py
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: supabase --workdir tests/supabase-media-library stop --no-backup || true

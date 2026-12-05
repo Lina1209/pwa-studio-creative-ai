@@ -1,11 +1,11 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, MediaAssetListItem, MediaUploadPrepareRequest, MediaUploadPrepareResponse, MediaUploadCompleteRequest, MediaUploadCompleteResponse, MediaAssetDownloadResponse, MediaAssetLinkCreateRequest, MediaAssetLinkResponse, MediaAssetLinkDeleteResponse, MediaAssetArchiveResponse, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -14,6 +14,11 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
+from app.services.media_library_service import list_media_assets, get_media_asset, list_exact_duplicate_assets, set_media_asset_archived
+from app.services.media_upload_service import prepare_media_upload, complete_media_upload
+from app.services.media_reconciliation_service import reconcile_owned_media
+from app.services.media_download_service import create_media_download_url
+from app.services.media_link_service import create_media_asset_link, list_media_asset_links, delete_media_asset_link
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -221,6 +226,125 @@ def admin_suspensions(user: StudioUser = Depends(require_admin)):
 def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
 
+
+@app.get(f"{settings.api_prefix}/media/reconciliation")
+def reconcile_media_library(user: StudioUser = Depends(get_current_user)):
+    """Read-only owner-scoped comparison; never deletes or changes media."""
+    return reconcile_owned_media(settings, user.user_id)
+
+
+@app.post(f"{settings.api_prefix}/media/uploads/prepare", response_model=MediaUploadPrepareResponse)
+def prepare_media_upload_route(
+    payload: MediaUploadPrepareRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    return prepare_media_upload(
+        settings,
+        user.user_id,
+        file_name=payload.file_name,
+        mime_type=payload.mime_type,
+        file_size_bytes=payload.file_size_bytes,
+        project_id=payload.project_id,
+    )
+
+
+@app.post(f"{settings.api_prefix}/media/uploads/complete", response_model=MediaUploadCompleteResponse)
+def complete_media_upload_route(
+    payload: MediaUploadCompleteRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    return complete_media_upload(
+        settings,
+        user.user_id,
+        asset_id=payload.asset_id,
+        file_name=payload.file_name,
+        mime_type=payload.mime_type,
+        file_size_bytes=payload.file_size_bytes,
+        project_id=payload.project_id,
+    )
+
+
+
+@app.post(f"{settings.api_prefix}/media/links", response_model=MediaAssetLinkResponse, status_code=201)
+def create_media_link_route(
+    payload: MediaAssetLinkCreateRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    return create_media_asset_link(
+        settings, user.user_id,
+        asset_id=payload.asset_id,
+        project_id=payload.project_id,
+        workspace_key=payload.workspace_key,
+        relation_type=payload.relation_type,
+        display_order=payload.display_order,
+        metadata=payload.metadata,
+    )
+
+
+@app.get(f"{settings.api_prefix}/media/links", response_model=list[MediaAssetLinkResponse])
+def list_media_links_route(
+    workspace_key: str | None = None,
+    project_id: str | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    include_archived: bool = Query(default=False),
+    user: StudioUser = Depends(get_current_user),
+):
+    return list_media_asset_links(
+        settings, user.user_id, workspace_key=workspace_key, project_id=project_id,
+        limit=limit, offset=offset, include_archived=include_archived,
+    )
+
+
+@app.delete(f"{settings.api_prefix}/media/links/{{link_id}}", response_model=MediaAssetLinkDeleteResponse)
+def delete_media_link_route(link_id: str, user: StudioUser = Depends(get_current_user)):
+    return delete_media_asset_link(settings, user.user_id, link_id)
+
+
+@app.get(f"{settings.api_prefix}/media/assets", response_model=list[MediaAssetListItem])
+def media_assets(
+    project_id: str | None = None,
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    archived_only: bool = Query(default=False),
+    user: StudioUser = Depends(get_current_user),
+):
+    return list_media_assets(
+        settings, user.user_id, project_id=project_id, limit=limit, offset=offset,
+        archived_only=archived_only,
+    )
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}", response_model=MediaAssetListItem)
+def media_asset_detail(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    return get_media_asset(settings, user.user_id, asset_id)
+
+
+
+
+
+@app.post(f"{settings.api_prefix}/media/assets/{{asset_id}}/archive", response_model=MediaAssetArchiveResponse)
+def archive_media_asset_route(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    return set_media_asset_archived(settings, user.user_id, asset_id, archived=True)
+
+
+@app.post(f"{settings.api_prefix}/media/assets/{{asset_id}}/restore", response_model=MediaAssetArchiveResponse)
+def restore_media_asset_route(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    return set_media_asset_archived(settings, user.user_id, asset_id, archived=False)
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/duplicates", response_model=list[MediaAssetListItem])
+def media_asset_duplicates(
+    asset_id: str,
+    limit: int = Query(default=20, ge=1, le=50),
+    user: StudioUser = Depends(get_current_user),
+):
+    return list_exact_duplicate_assets(settings, user.user_id, asset_id, limit=limit)
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/download", response_model=MediaAssetDownloadResponse)
+def media_asset_download(asset_id: str, user: StudioUser = Depends(get_current_user)):
+    return create_media_download_url(settings, user.user_id, asset_id)
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):

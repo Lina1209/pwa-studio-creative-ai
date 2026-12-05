@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/kati-russian-live-assistant
+      - 'feature/**' # Validate active feature branches as well as main
   pull_request:
     branches:
       - main
@@ -25,13 +26,15 @@ jobs:
         with:
           python-version: "3.12"
       - name: Установить минимальные зависимости для тестов авторизации
-        run: python -m pip install "fastapi>=0.115,<1.0" "pydantic-settings>=2.5,<3.0" "PyJWT[crypto]>=2.10,<3.0"
+        run: python -m pip install "fastapi>=0.115,<1.0" "pydantic-settings>=2.5,<3.0" "PyJWT[crypto]>=2.10,<3.0" "httpx>=0.27,<1.0"
       - name: Проверить тесты авторизации
         env:
           PYTHONPATH: backend
         run: python -m unittest discover -s backend/tests -v
       - name: Проверить синтаксис JavaScript
         run: node --check app.js
+      - name: Проверить резервное копирование гостевых проектов
+        run: node --test tests/guest_project_backup.test.cjs
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
       - name: Проверить наличие элементов Кати

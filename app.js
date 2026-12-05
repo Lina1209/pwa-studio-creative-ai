@@ -11,6 +11,10 @@
     : null;
   let authSession = null;
   let authContextVersion = 0;
+  let resetMediaLibraryForAuthChange = () => {};
+  // Auth callbacks can fire before the movie workspace's const bindings initialize.
+  let movieWorkspaceReady = false;
+  let assistantHistoryReady = false;
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
@@ -51,6 +55,7 @@
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
       authContextVersion += 1;
+      resetMediaLibraryForAuthChange();
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -108,9 +113,9 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0);
+      setTimeout(() => { if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (assistantHistoryReady) renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (assistantHistoryReady) renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -259,9 +264,199 @@ const movieHistoryStyle = document.createElement("style");
     const response = await fetch(base + path, { ...options, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(options.headers || {}) } });
     let data = {};
     try { data = await response.json(); } catch {}
-    if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
+    if (!response.ok) {
+      const error = new Error(data.detail || "Ошибка API (" + response.status + ").");
+      error.status = response.status;
+      throw error;
+    }
     return data;
   };
+  // Private media library UI. All file metadata is rendered with textContent; storage paths stay server-side.
+  const mediaLibraryState = { items: [], offset: 0, limit: 30, loading: false, archivedOnly: false, hasMore: false };
+  const mediaGrid = $("#mediaLibraryGrid");
+  resetMediaLibraryForAuthChange = () => {
+    mediaLibraryState.items = [];
+    mediaLibraryState.offset = 0;
+    mediaLibraryState.loading = false;
+    if (mediaGrid) mediaGrid.replaceChildren();
+    mediaSetStatus("Аккаунт изменился. Загружаем медиатеку отдельно для нового пользователя…");
+  };
+  const mediaStatus = $("#mediaLibraryStatus");
+  const mediaUploadInput = $("#mediaUploadInput");
+  const mediaTypeFor = item => {
+    const type = String(item.file_type || item.metadata?.mime_type || "").toLowerCase();
+    return type.startsWith("image/") ? "image" : type.startsWith("video/") ? "video" : type.startsWith("audio/") ? "audio" : "other";
+  };
+  const mediaSetStatus = (message, error = false) => {
+    if (!mediaStatus) return;
+    mediaStatus.textContent = message;
+    mediaStatus.dataset.state = error ? "error" : "normal";
+  };
+  const mediaRender = () => {
+    if (!mediaGrid) return;
+    const query = ($("#mediaSearch")?.value || "").trim().toLocaleLowerCase();
+    const type = $("#mediaTypeFilter")?.value || "all";
+    const visible = mediaLibraryState.items.filter(item => {
+      const matchesQuery = String(item.file_name || "").toLocaleLowerCase().includes(query);
+      return matchesQuery && (type === "all" || mediaTypeFor(item) === type);
+    });
+    mediaGrid.replaceChildren();
+    if (!visible.length) {
+      const empty = document.createElement("div");
+      empty.className = "media-empty panel";
+      empty.textContent = mediaLibraryState.items.length ? "По вашему запросу ничего не найдено." : "Пока здесь нет файлов. Загрузите первый материал.";
+      mediaGrid.appendChild(empty);
+    }
+    visible.forEach(item => {
+      const card = document.createElement("article");
+      card.className = "media-card panel";
+      const icon = document.createElement("div");
+      icon.className = "media-card-icon";
+      icon.textContent = mediaTypeFor(item) === "image" ? "▧" : mediaTypeFor(item) === "video" ? "▶" : mediaTypeFor(item) === "audio" ? "♫" : "▤";
+      const details = document.createElement("div");
+      details.className = "media-card-details";
+      const name = document.createElement("b");
+      name.textContent = item.file_name || "Без названия";
+      name.title = item.file_name || "";
+      const meta = document.createElement("small");
+      const bytes = Number(item.metadata?.file_size_bytes || 0);
+      const size = bytes ? (bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + " КБ" : (bytes / (1024 * 1024)).toFixed(1) + " МБ") : "";
+      const date = item.created_at ? new Date(item.created_at).toLocaleDateString("ru-RU") : "";
+      meta.textContent = [item.file_type || item.metadata?.mime_type || "Файл", size, date].filter(Boolean).join(" · ");
+      details.append(name, meta);
+      const actions = document.createElement("div");
+      actions.className = "media-card-actions";
+      const download = document.createElement("button");
+      download.type = "button"; download.className = "secondary-button"; download.textContent = "Скачать";
+      download.addEventListener("click", async () => {
+        download.disabled = true;
+        try {
+          const result = await apiRequest("/api/media/assets/" + encodeURIComponent(item.id) + "/download");
+          const link = document.createElement("a");
+          link.href = result.signed_url; link.target = "_blank"; link.rel = "noopener noreferrer";
+          link.download = item.file_name || "";
+          document.body.appendChild(link); link.click(); link.remove();
+          mediaSetStatus("Ссылка на скачивание подготовлена. Она действует ограниченное время.");
+        } catch (error) { mediaSetStatus(error.message || "Не удалось подготовить скачивание.", true); }
+        finally { download.disabled = false; }
+      });
+      const duplicates = document.createElement("button");
+      duplicates.type = "button"; duplicates.className = "secondary-button"; duplicates.textContent = "Проверить дубли";
+      duplicates.addEventListener("click", async () => {
+        duplicates.disabled = true;
+        try {
+          const rows = await apiRequest("/api/media/assets/" + encodeURIComponent(item.id) + "/duplicates");
+          mediaSetStatus(rows.length ? "Найдено точных совпадений: " + rows.length + ". Файлы не объединялись и не удалялись." : "Точных совпадений не найдено. Поиск выполняется по проверенной SHA-256.");
+        } catch (error) { mediaSetStatus(error.message || "Не удалось проверить дубли.", true); }
+        finally { duplicates.disabled = false; }
+      });
+      const archiveAction = document.createElement("button");
+      archiveAction.type = "button"; archiveAction.className = "secondary-button";
+      archiveAction.textContent = mediaLibraryState.archivedOnly ? "Восстановить" : "В архив";
+      archiveAction.addEventListener("click", async () => {
+        archiveAction.disabled = true;
+        const action = mediaLibraryState.archivedOnly ? "restore" : "archive";
+        try {
+          await apiRequest("/api/media/assets/" + encodeURIComponent(item.id) + "/" + action, { method: "POST" });
+          mediaSetStatus(mediaLibraryState.archivedOnly ? "Материал восстановлен." : "Материал перемещён в архив. Файл и его связи сохранены.");
+          await loadMediaLibrary(true);
+        } catch (error) { mediaSetStatus(error.message || "Не удалось изменить состояние материала.", true); }
+        finally { archiveAction.disabled = false; }
+      });
+      actions.append(download, duplicates, archiveAction);
+      card.append(icon, details, actions);
+      mediaGrid.appendChild(card);
+    });
+    const more = $("#mediaLoadMore");
+    if (more) more.hidden = !mediaLibraryState.hasMore;
+  };
+  const loadMediaLibrary = async (reset = true) => {
+    if (!mediaGrid) return;
+    const requestVersion = authContextVersion;
+    const requestUserId = authSession?.user?.id || null;
+    const isCurrentRequest = () => requestVersion === authContextVersion
+      && requestUserId === (authSession?.user?.id || null);
+    if (!authSession?.access_token) {
+      mediaLibraryState.items = []; mediaGrid.replaceChildren();
+      mediaSetStatus("Войдите в аккаунт, чтобы открыть личную медиатеку.");
+      if (mediaUploadInput) mediaUploadInput.disabled = true;
+      if ($("#mediaLoadMore")) $("#mediaLoadMore").hidden = true;
+      return;
+    }
+    if (mediaLibraryState.loading) return;
+    mediaLibraryState.loading = true;
+    if (mediaUploadInput) mediaUploadInput.disabled = false;
+    if (reset) { mediaLibraryState.items = []; mediaLibraryState.offset = 0; mediaLibraryState.hasMore = false; }
+    mediaSetStatus("Загружаем ваши материалы…");
+    try {
+      const rows = await apiRequest("/api/media/assets?limit=" + mediaLibraryState.limit + "&offset=" + mediaLibraryState.offset + "&archived_only=" + String(mediaLibraryState.archivedOnly));
+      if (!isCurrentRequest()) return;
+      mediaLibraryState.items = reset ? rows : mediaLibraryState.items.concat(rows);
+      mediaLibraryState.hasMore = rows.length === mediaLibraryState.limit;
+      mediaLibraryState.offset += rows.length;
+      mediaRender();
+      mediaSetStatus(mediaLibraryState.items.length ? (mediaLibraryState.archivedOnly ? "В архиве: " : "Активных материалов: ") + mediaLibraryState.items.length + "." : (mediaLibraryState.archivedOnly ? "Архив пуст." : "Медиатека пока пуста. Загрузите первый материал."));
+    } catch (error) {
+      if (!isCurrentRequest()) return;
+      mediaSetStatus(error.message || "Не удалось загрузить медиатеку. Проверьте вход и доступ backend к таблицам.", true);
+      if (mediaUploadInput) mediaUploadInput.disabled = true;
+    } finally {
+      if (isCurrentRequest()) mediaLibraryState.loading = false;
+    }
+  };
+  $("#mediaSearch")?.addEventListener("input", mediaRender);
+  $("#mediaTypeFilter")?.addEventListener("change", mediaRender);
+  $("#mediaArchiveFilter")?.addEventListener("change", event => {
+    mediaLibraryState.archivedOnly = event.target.value === "archived";
+    loadMediaLibrary(true);
+  });
+  $("#mediaRefresh")?.addEventListener("click", () => loadMediaLibrary(true));
+  $("#mediaLoadMore")?.addEventListener("click", () => loadMediaLibrary(false));
+  const completeMediaUploadWithRetry = async payload => {
+    try {
+      return await apiRequest("/api/media/uploads/complete", { method: "POST", body: JSON.stringify(payload) });
+    } catch (error) {
+      // A lost response may hide a successful DB insert. Repeating complete with
+      // the same server-issued asset UUID is safe because registration is idempotent.
+      if (Number.isInteger(error.status) && error.status < 500) throw error;
+      await new Promise(resolve => setTimeout(resolve, 700));
+      return apiRequest("/api/media/uploads/complete", { method: "POST", body: JSON.stringify(payload) });
+    }
+  };
+
+  mediaUploadInput?.addEventListener("change", async () => {
+    const file = mediaUploadInput.files?.[0];
+    if (!file) return;
+    if (!authSession?.access_token) { setAuthMode("login"); mediaSetStatus("Сначала войдите в аккаунт.", true); mediaUploadInput.value = ""; return; }
+    if (file.size < 1 || file.size > 100 * 1024 * 1024) { mediaSetStatus("Размер файла должен быть не более 100 МБ.", true); mediaUploadInput.value = ""; return; }
+    const button = document.querySelector(".media-upload-button");
+    if (button) { button.textContent = "Загружаем…"; button.setAttribute("aria-disabled", "true"); }
+    mediaUploadInput.disabled = true;
+    const uploadVersion = authContextVersion;
+    const uploadUserId = authSession?.user?.id || null;
+    const uploadContextIsCurrent = () => uploadVersion === authContextVersion
+      && uploadUserId === (authSession?.user?.id || null);
+    try {
+      mediaSetStatus("Подготавливаем безопасную загрузку…");
+      const payload = { file_name: file.name, mime_type: file.type, file_size_bytes: file.size };
+      const prepared = await apiRequest("/api/media/uploads/prepare", { method: "POST", body: JSON.stringify(payload) });
+      if (!uploadContextIsCurrent()) return;
+      const uploaded = await fetch(prepared.upload_url, { method: "PUT", headers: { "Content-Type": prepared.mime_type, "x-upsert": "false" }, body: file });
+      if (!uploaded.ok) throw new Error("Хранилище не приняло файл (HTTP " + uploaded.status + ").");
+      if (!uploadContextIsCurrent()) return;
+      mediaSetStatus("Проверяем содержимое файла и регистрируем его в медиатеке…");
+      await completeMediaUploadWithRetry({ ...payload, asset_id: prepared.asset_id });
+      if (!uploadContextIsCurrent()) return;
+      mediaSetStatus("Файл загружен и проверен. Обновляем медиатеку…");
+      await loadMediaLibrary(true);
+    } catch (error) {
+      if (uploadContextIsCurrent()) mediaSetStatus(error.message || "Не удалось загрузить файл. Сам объект автоматически не удаляется.", true);
+    } finally {
+      mediaUploadInput.value = ""; mediaUploadInput.disabled = !authSession?.access_token;
+      if (button) { button.textContent = "＋ Загрузить файл"; button.removeAttribute("aria-disabled"); }
+    }
+  });
+
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
@@ -867,6 +1062,7 @@ const movieHistoryStyle = document.createElement("style");
     $("#sidebar").classList.remove("open");
     window.location.hash = view === "home" ? "" : view;
     if(view==="guestspace" && typeof renderGuestSpace==="function")renderGuestSpace();
+    if (view === "library" && typeof loadMediaLibrary === "function") loadMediaLibrary(true);
     window.scrollTo({top:0,behavior:"smooth"});
   }
 
@@ -919,10 +1115,449 @@ const movieHistoryStyle = document.createElement("style");
       : "Сначала напишите тему или идею будущего видео.";
   });
 
+  let promptMediaAssets = [];
+  let promptMediaLinks = [];
+  const promptMediaPanel = $("#promptMediaPanel");
+  const promptMediaStatus = $("#promptMediaStatus");
+  const loadPromptMediaPages = async path => {
+    const rows = [];
+    for (let offset = 0; ; offset += 100) {
+      const page = await apiRequest(path + (path.includes("?") ? "&" : "?") + "limit=100&offset=" + offset);
+      if (!Array.isArray(page)) throw new Error("Сервер вернул неверный формат медиатеки.");
+      rows.push(...page);
+      if (page.length < 100) return rows;
+    }
+  };
+  const renderPromptMediaPicker = () => {
+    if (!promptMediaPanel) return;
+    promptMediaPanel.replaceChildren();
+    const search = document.createElement("input");
+    search.type = "search"; search.className = "prompt-media-search";
+    search.placeholder = "Найти материал по названию…";
+    search.setAttribute("aria-label", "Поиск материалов для Prompt Studio");
+    const list = document.createElement("div"); list.className = "prompt-media-list";
+    const renderRows = () => {
+      list.replaceChildren();
+      const query = search.value.trim().toLocaleLowerCase();
+      const filtered = promptMediaAssets.filter(asset => String(asset.file_name || "").toLocaleLowerCase().includes(query));
+      if (!filtered.length) {
+        const empty = document.createElement("p"); empty.className = "helper-text";
+        empty.textContent = query ? "Ничего не найдено." : "В активной медиатеке пока нет материалов.";
+        list.append(empty); return;
+      }
+      filtered.forEach(asset => {
+        const link = promptMediaLinks.find(item => item.asset_id === asset.id);
+        const row = document.createElement("label"); row.className = "prompt-media-row";
+        const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = !!link;
+        checkbox.setAttribute("aria-label", "Использовать " + (asset.file_name || "материал"));
+        const info = document.createElement("span"); info.className = "prompt-media-info";
+        const name = document.createElement("b"); name.textContent = asset.file_name || "Материал без названия";
+        const meta = document.createElement("small"); meta.textContent = (asset.mime_type || asset.file_type || "Файл") + (asset.file_size_bytes ? " · " + Math.round(asset.file_size_bytes / 1024) + " КБ" : "");
+        info.append(name, meta); row.append(checkbox, info); list.append(row);
+        checkbox.addEventListener("change", async () => {
+          checkbox.disabled = true;
+          try {
+            if (checkbox.checked) {
+              const created = await apiRequest("/api/media/links", {method:"POST",body:JSON.stringify({
+                asset_id:asset.id, workspace_key:"prompt_studio", relation_type:"reference",
+                metadata:{label:asset.file_name || "Prompt Studio reference"}
+              })});
+              if (!promptMediaLinks.some(item => item.id === created.id)) promptMediaLinks.push(created);
+            } else if (link) {
+              await apiRequest("/api/media/links/" + encodeURIComponent(link.id), {method:"DELETE"});
+              promptMediaLinks = promptMediaLinks.filter(item => item.id !== link.id);
+            }
+            promptMediaStatus.textContent = "Прикреплено материалов: " + promptMediaLinks.length + ".";
+            renderRows();
+          } catch (error) {
+            checkbox.checked = !checkbox.checked;
+            promptMediaStatus.textContent = error.message || "Не удалось изменить список материалов.";
+          } finally { checkbox.disabled = false; }
+        });
+      });
+    };
+    search.addEventListener("input", renderRows);
+    promptMediaPanel.append(search, list); renderRows();
+  };
+  $("#openPromptMediaPicker")?.addEventListener("click", async () => {
+    if (!authSession?.access_token) {
+      setAuthMode("signup"); setAuthMessage("Войдите в аккаунт, чтобы использовать личную медиатеку.");
+      return;
+    }
+    const button = $("#openPromptMediaPicker");
+    button.disabled = true; promptMediaStatus.textContent = "Загружаем вашу медиатеку…";
+    try {
+      const [assets, links] = await Promise.all([
+        loadPromptMediaPages("/api/media/assets?archived_only=false"),
+        loadPromptMediaPages("/api/media/links?workspace_key=prompt_studio")
+      ]);
+      promptMediaAssets = assets; promptMediaLinks = links;
+      renderPromptMediaPicker();
+      promptMediaStatus.textContent = "Загружено материалов: " + assets.length + ". Выберите нужные файлы.";
+    } catch (error) { promptMediaStatus.textContent = error.message || "Не удалось загрузить медиатеку."; }
+    finally { button.disabled = false; }
+  });
+
+  let editorMediaAssets = [];
+  let editorMediaLinks = [];
+  const editorMediaPanel = $("#editorMediaPanel");
+  const editorMediaStatus = $("#editorMediaStatus");
+  $("#openEditorMediaPicker")?.addEventListener("click", async () => {
+    if (!authSession?.access_token) {
+      setAuthMode("signup"); setAuthMessage("Войдите в аккаунт, чтобы использовать личную медиатеку.");
+      return;
+    }
+    const button = $("#openEditorMediaPicker");
+    button.disabled = true; editorMediaStatus.textContent = "Загружаем материалы…";
+    try {
+      const loadPages = async path => {
+        const rows = [];
+        for (let offset = 0; ; offset += 100) {
+          const page = await apiRequest(path + (path.includes("?") ? "&" : "?") + "limit=100&offset=" + offset);
+          if (!Array.isArray(page)) throw new Error("Сервер вернул неверный формат медиатеки.");
+          rows.push(...page); if (page.length < 100) return rows;
+        }
+      };
+      const [assets, links] = await Promise.all([
+        loadPages("/api/media/assets?archived_only=false"),
+        loadPages("/api/media/links?workspace_key=editor")
+      ]);
+      editorMediaAssets = assets; editorMediaLinks = links;
+      editorMediaPanel.replaceChildren();
+      const search = document.createElement("input"); search.type = "search";
+      search.className = "prompt-media-search"; search.placeholder = "Найти материал по названию…";
+      search.setAttribute("aria-label", "Поиск материалов для видеоредактора");
+      const list = document.createElement("div"); list.className = "prompt-media-list";
+      const render = () => {
+        list.replaceChildren();
+        const query = search.value.trim().toLocaleLowerCase();
+        const rows = editorMediaAssets.filter(asset => String(asset.file_name || "").toLocaleLowerCase().includes(query));
+        if (!rows.length) { const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Материалы не найдены.";list.append(empty);return; }
+        rows.forEach(asset => {
+          const existing = editorMediaLinks.find(link => link.asset_id === asset.id);
+          const row=document.createElement("div");row.className="prompt-media-row";
+          const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=!!existing;
+          checkbox.setAttribute("aria-label","Добавить в монтажный проект: "+(asset.file_name||"материал"));
+          const info=document.createElement("span");info.className="prompt-media-info";
+          const name=document.createElement("b");name.textContent=asset.file_name||"Материал без названия";
+          const meta=document.createElement("small");meta.textContent=(asset.mime_type||asset.file_type||"Файл")+(existing?" · прикреплён как "+existing.relation_type:"");
+          const relation=document.createElement("select");relation.setAttribute("aria-label","Роль материала");
+          [["input","Исходник"],["reference","Референс"],["soundtrack","Звуковая дорожка"],["cover","Обложка"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;relation.append(option);});
+          if(existing){relation.value=existing.relation_type;relation.disabled=true;}
+          info.append(name,meta);row.append(checkbox,info,relation);list.append(row);
+          checkbox.addEventListener("change",async()=>{
+            checkbox.disabled=true;relation.disabled=true;
+            try{
+              if(checkbox.checked){
+                const created=await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,workspace_key:"editor",relation_type:relation.value,metadata:{label:asset.file_name||"Editor media"}})});
+                if(!editorMediaLinks.some(link=>link.id===created.id))editorMediaLinks.push(created);
+              }else if(existing){
+                await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});
+                editorMediaLinks=editorMediaLinks.filter(link=>link.id!==existing.id);
+              }
+              editorMediaStatus.textContent="Материалов в монтажном проекте: "+editorMediaLinks.length+".";
+              render();
+            }catch(error){checkbox.checked=!checkbox.checked;relation.disabled=!!existing;editorMediaStatus.textContent=error.message||"Не удалось изменить связь.";}
+            finally{checkbox.disabled=false;}
+          });
+        });
+      };
+      search.addEventListener("input",render);editorMediaPanel.append(search,list);render();
+      editorMediaStatus.textContent="Загружено материалов: "+assets.length+". Прикреплено: "+links.length+".";
+    }catch(error){editorMediaStatus.textContent=error.message||"Не удалось загрузить медиатеку.";}
+    finally{button.disabled=false;}
+  });
+
+  // Shared, owner-scoped media picker used by the video and audio workspaces.
+  const bindWorkspaceMediaPicker = ({buttonId,panelId,statusId,workspaceKey,workspaceSelectId=null,relations}) => {
+    const button=$("#"+buttonId), panel=$("#"+panelId), status=$("#"+statusId);
+    if(!button||!panel||!status)return;
+    let assets=[], links=[];
+    const loadPages=async path=>{
+      const rows=[];
+      for(let offset=0;;offset+=100){
+        const page=await apiRequest(path+(path.includes("?")?"&":"?")+"limit=100&offset="+offset);
+        if(!Array.isArray(page))throw new Error("Сервер вернул неверный формат медиатеки.");
+        rows.push(...page);if(page.length<100)return rows;
+      }
+    };
+    button.addEventListener("click",async()=>{
+      if(!authSession?.access_token){setAuthMode("signup");setAuthMessage("Войдите в аккаунт, чтобы использовать личную медиатеку.");return;}
+      button.disabled=true;status.textContent="Загружаем материалы…";
+      try{
+        const key=workspaceSelectId?$("#"+workspaceSelectId).value:workspaceKey;
+        const [loadedAssets,loadedLinks]=await Promise.all([
+          loadPages("/api/media/assets?archived_only=false"),
+          loadPages("/api/media/links?workspace_key="+encodeURIComponent(key))
+        ]);
+        assets=loadedAssets;links=loadedLinks;panel.replaceChildren();
+        const controls=document.createElement("div");controls.className="media-library-controls";
+        const search=document.createElement("input");search.type="search";search.className="prompt-media-search";
+        search.placeholder="Найти материал по названию…";search.setAttribute("aria-label","Поиск материалов");
+        const relation=document.createElement("select");relation.className="prompt-media-search";relation.setAttribute("aria-label","Тип связи");
+        relations.forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;relation.append(option);});
+        controls.append(search,relation);
+        const list=document.createElement("div");list.className="prompt-media-list";
+        const render=()=>{
+          list.replaceChildren();const query=search.value.trim().toLocaleLowerCase();
+          const filtered=assets.filter(asset=>String(asset.file_name||"").toLocaleLowerCase().includes(query));
+          if(!filtered.length){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Материалы не найдены.";list.append(empty);return;}
+          filtered.forEach(asset=>{
+            const existing=links.find(link=>link.asset_id===asset.id&&!link.project_id&&link.relation_type===relation.value);
+            const anyExisting=links.filter(link=>link.asset_id===asset.id&&!link.project_id);
+            const row=document.createElement("label");row.className="prompt-media-row";
+            const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=!!existing;
+            const info=document.createElement("span");info.className="prompt-media-info";
+            const name=document.createElement("b");name.textContent=asset.file_name||"Материал без названия";
+            const meta=document.createElement("small");meta.textContent=(asset.mime_type||asset.file_type||"Файл")+(anyExisting.length?" · связей: "+anyExisting.map(link=>link.relation_type).join(", "):"");
+            info.append(name,meta);row.append(checkbox,info);list.append(row);
+            checkbox.addEventListener("change",async()=>{
+              checkbox.disabled=true;
+              try{
+                if(checkbox.checked){
+                  const created=await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,workspace_key:key,relation_type:relation.value,metadata:{label:asset.file_name||"Workspace media"}})});
+                  if(!links.some(link=>link.id===created.id))links.push(created);
+                }else if(existing){
+                  await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});
+                  links=links.filter(link=>link.id!==existing.id);
+                }
+                status.textContent="Материалов: "+assets.length+" · связей в мастерской: "+links.length+".";
+                render();
+              }catch(error){checkbox.checked=!checkbox.checked;status.textContent=error.message||"Не удалось изменить связь.";}
+              finally{checkbox.disabled=false;}
+            });
+          });
+        };
+        search.addEventListener("input",render);relation.addEventListener("change",render);
+        panel.append(controls,list);render();
+        status.textContent="Загружено материалов: "+assets.length+". Выберите файлы и тип связи.";
+      }catch(error){status.textContent=error.message||"Не удалось загрузить медиатеку.";}
+      finally{button.disabled=false;}
+    });
+    if(workspaceSelectId)$("#"+workspaceSelectId)?.addEventListener("change",()=>{panel.replaceChildren();status.textContent="Нажмите «Выбрать материалы», чтобы загрузить выбранную мастерскую.";});
+  };
+  bindWorkspaceMediaPicker({
+    buttonId:"openVideoStudioMediaPicker",panelId:"videoStudioMediaPanel",statusId:"videoStudioMediaStatus",workspaceKey:"video_studio",workspaceSelectId:"createVideoMediaWorkspace",
+    relations:[["input","Исходник"],["reference","Референс"],["cover","Обложка"],["soundtrack","Звуковая дорожка"],["output","Результат"]]
+  });
+  bindWorkspaceMediaPicker({
+    buttonId:"openAudioStudioMediaPicker",panelId:"audioStudioMediaPanel",statusId:"audioStudioMediaStatus",workspaceKey:"audio_studio",workspaceSelectId:"audioMediaWorkspace",
+    relations:[["input","Аудиоисточник"],["reference","Референс"],["attachment","Вложение"],["soundtrack","Музыка"],["output","Результат"]]
+  });
+  const storyboardSelect = $("#storyboardProjectSelect");
+  const storyboardList = $("#storyboardSceneList");
+  const storyboardStatus = $("#storyboardStatus");
+  const storyboardCharacterList = $("#storyboardCharacterList");
+  let storyboardAssets = null;
+  const storyboardSave = project => {
+    const projects = movieRead();
+    const index = projects.findIndex(item => item.id === project.id);
+    if (index < 0) projects.unshift(project); else projects[index] = project;
+    project.updatedAt = new Date().toISOString();
+    if (movieWrite(projects)) { renderMovieProjects(); storyboardStatus.textContent = "✓ Изменения раскадровки сохранены."; }
+    else storyboardStatus.textContent = "Не удалось сохранить изменения. Проверьте память устройства.";
+  };
+  const storyboardCurrent = () => movieRead().find(item => item.id === storyboardSelect.value) || null;
+  const storyboardLoadPages = async path => {
+    const rows=[];
+    for(let offset=0;;offset+=100){const page=await apiRequest(path+(path.includes("?")?"&":"?")+"limit=100&offset="+offset);if(!Array.isArray(page))throw new Error("Сервер вернул неверный формат медиатеки.");rows.push(...page);if(page.length<100)return rows;}
+  };
+  const renderStoryboardCharacters = project => {
+    if (!storyboardCharacterList) return;
+    storyboardCharacterList.replaceChildren();
+    if (!Array.isArray(project.charactersData)) project.charactersData = [];
+    project.charactersData.forEach((character, index) => {
+      const card = document.createElement("article");
+      card.className = "storyboard-character-card";
+      const heading = document.createElement("h3");
+      heading.textContent = character.name || "Новый персонаж";
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "Удалить";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("Удалить карточку персонажа и снять её связи с референсными изображениями? Сами изображения останутся в Медиатеке. Сцены сохранятся.")) return;
+        remove.disabled = true;
+        try {
+          if (authSession?.access_token && isUuid(project.id)) {
+            const links = await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id=" + encodeURIComponent(project.id) + "&include_archived=true");
+            const characterLinks = links.filter(link => String(link.metadata?.note || "") === "character:" + character.id);
+            for (const link of characterLinks) {
+              await apiRequest("/api/media/links/" + encodeURIComponent(link.id), {method:"DELETE"});
+            }
+          }
+          project.charactersData.splice(index, 1);
+          const remaining = new Set(project.charactersData.map(item => item.id));
+          (project.scenes || []).forEach(scene => { scene.character_ids = (Array.isArray(scene.character_ids) ? scene.character_ids : []).filter(id => remaining.has(id)); });
+          storyboardSave(project); renderStoryboard();
+        } catch (error) {
+          remove.disabled = false;
+          storyboardStatus.textContent = error.message || "Не удалось снять связи персонажа. Карточка оставлена без изменений.";
+        }
+      });
+      const top = document.createElement("div"); top.className = "storyboard-character-head"; top.append(heading, remove); card.append(top);
+      const fields = [
+        ["name","Имя персонажа","Например, Астра","input",120],
+        ["role","Роль в истории","Главная героиня, наставник…","input",300],
+        ["appearance","Постоянная внешность","Лицо, возрастной образ, волосы, глаза, телосложение, отличительные черты…","textarea",1800],
+        ["wardrobe","Одежда и постоянные детали","Основной костюм, цвета, украшения, предметы, которые не меняются…","textarea",1200],
+        ["personality","Характер и поведение","Манера двигаться, привычки, темперамент…","textarea",1000],
+        ["voice","Голос и речь","Язык, тембр, темп, акцент, манера речи. Не является подключённым голосовым профилем.","textarea",1000],
+        ["continuity_notes","Правила непрерывности образа","Что должно оставаться неизменным между сценами и фильмами…","textarea",1200]
+      ];
+      fields.forEach(([key,label,placeholder,type,max]) => {
+        const wrap=document.createElement("label"); wrap.className="storyboard-field";
+        wrap.append(document.createTextNode(label));
+        const input=document.createElement(type==="textarea"?"textarea":"input");
+        if(type==="textarea") input.rows=2;
+        input.maxLength=max; input.value=String(character[key]||""); input.placeholder=placeholder;
+        input.addEventListener("change",()=>{character[key]=input.value.trim(); storyboardSave(project); if(key==="name") heading.textContent=character.name||"Новый персонаж";});
+        wrap.append(input); card.append(wrap);
+      });
+      const referenceTools=document.createElement("div");referenceTools.className="storyboard-character-references";
+      const referenceButton=document.createElement("button");referenceButton.type="button";referenceButton.className="secondary-button";referenceButton.textContent="＋ Референсы внешности из Медиатеки";
+      const referenceStatus=document.createElement("p");referenceStatus.className="helper-text";referenceStatus.textContent=Array.isArray(character.reference_asset_ids)&&character.reference_asset_ids.length?"Сохранено референсов: "+character.reference_asset_ids.length+".":"Референсные изображения ещё не выбраны.";
+      const referencePanel=document.createElement("div");referencePanel.className="storyboard-character-reference-list";
+      referenceButton.addEventListener("click",async()=>{
+        if(!authSession?.access_token){referenceStatus.textContent="Войдите в аккаунт, чтобы прикреплять облачные референсы.";return;}
+        if(!isUuid(project.id)){referenceStatus.textContent="Сначала сохраните проект в облаке, затем прикрепляйте референсы.";return;}
+        referenceButton.disabled=true;referenceStatus.textContent="Загружаем изображения из Медиатеки…";
+        try{
+          const [assets,links]=await Promise.all([
+            storyboardLoadPages("/api/media/assets?archived_only=false"),
+            storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id))
+          ]);
+          storyboardAssets=assets;
+          const refs=links.filter(link=>String(link.metadata?.note||"")==="character:"+character.id&&link.relation_type==="reference");
+          const currentReferenceIds=Array.isArray(character.reference_asset_ids)?character.reference_asset_ids:[];
+          const latestReferenceIds=refs.map(link=>link.asset_id);
+          if(currentReferenceIds.length!==latestReferenceIds.length||currentReferenceIds.some((id,i)=>id!==latestReferenceIds[i])){
+            character.reference_asset_ids=latestReferenceIds;
+            storyboardSave(project);
+          }
+          referencePanel.replaceChildren();
+          const images=assets.filter(asset=>String(asset.mime_type||asset.file_type||"").toLowerCase().startsWith("image/"));
+          if(!images.length){referencePanel.textContent="В Медиатеке пока нет изображений. Сначала загрузите портрет или референс героя.";referenceStatus.textContent="Изображений для выбора нет.";return;}
+          images.forEach(asset=>{
+            const existing=refs.find(link=>link.asset_id===asset.id);
+            const row=document.createElement("label");row.className="storyboard-character-reference-row";
+            const check=document.createElement("input");check.type="checkbox";check.checked=!!existing;
+            const info=document.createElement("span");info.textContent=asset.file_name||"Изображение без названия";
+            row.append(check,info);referencePanel.append(row);
+            check.addEventListener("change",async()=>{
+              check.disabled=true;
+              try{
+                if(check.checked){
+                  await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,project_id:project.id,workspace_key:"character_studio",relation_type:"reference",metadata:{label:asset.file_name||"Character appearance reference",note:"character:"+character.id}})});
+                }else if(existing){
+                  await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});
+                }
+                referenceButton.disabled=false;referenceButton.click();
+              }catch(error){check.checked=!check.checked;referenceStatus.textContent=error.message||"Не удалось изменить референсы.";}
+              finally{check.disabled=false;}
+            });
+          });
+          referenceStatus.textContent="Выберите одно или несколько изображений. Файлы остаются в вашей Медиатеке; связь хранит только ID и подпись.";
+        }catch(error){referenceStatus.textContent=error.message||"Не удалось загрузить референсы.";}
+        finally{referenceButton.disabled=false;}
+      });
+      referenceTools.append(referenceButton,referenceStatus,referencePanel);card.append(referenceTools);
+      storyboardCharacterList.append(card);
+    });
+    if (!project.charactersData.length) {
+      const empty=document.createElement("p"); empty.className="helper-text";
+      empty.textContent="Добавьте карточки героев: здесь хранится их постоянная внешность, одежда, характер и голос для сохранения единого образа.";
+      storyboardCharacterList.append(empty);
+    }
+  };
+  const renderStoryboard = () => {
+    const projects=movieRead(), selected=storyboardSelect.value;
+    storyboardSelect.replaceChildren();
+    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Выберите проект…";storyboardSelect.append(placeholder);
+    projects.forEach(project=>{const option=document.createElement("option");option.value=project.id;option.textContent=project.name||"Без названия";storyboardSelect.append(option);});
+    storyboardSelect.value=projects.some(project=>project.id===selected)?selected:(projects[0]?.id||"");
+    const project=storyboardCurrent();storyboardList.replaceChildren();$("#addStoryboardScene").disabled=!project;$("#addStoryboardCharacter").disabled=!project;
+    if(!project){const empty=document.createElement("p");empty.className="helper-text";empty.textContent="Пока нет проектов. Нажмите «Новый проект», чтобы начать раскадровку.";storyboardList.append(empty);return;}
+    if(!Array.isArray(project.scenes))project.scenes=[];
+    if(!Array.isArray(project.charactersData))project.charactersData=[];
+    renderStoryboardCharacters(project);
+    project.scenes.forEach((scene,index)=>{
+      if(!Array.isArray(scene.character_ids))scene.character_ids=[];
+      const card=document.createElement("article");card.className="storyboard-scene-card";
+      const head=document.createElement("div");head.className="storyboard-scene-head";
+      const heading=document.createElement("h3");heading.textContent="Сцена "+(index+1);
+      const actions=document.createElement("div");actions.className="storyboard-scene-actions";
+      const up=document.createElement("button");up.type="button";up.className="secondary-button";up.textContent="↑";up.disabled=index===0;up.setAttribute("aria-label","Переместить сцену вверх");
+      const down=document.createElement("button");down.type="button";down.className="secondary-button";down.textContent="↓";down.disabled=index===project.scenes.length-1;down.setAttribute("aria-label","Переместить сцену вниз");
+      const remove=document.createElement("button");remove.type="button";remove.className="secondary-button";remove.textContent="Удалить";
+      up.addEventListener("click",()=>{[project.scenes[index-1],project.scenes[index]]=[project.scenes[index],project.scenes[index-1]];storyboardSave(project);renderStoryboard();});
+      down.addEventListener("click",()=>{[project.scenes[index+1],project.scenes[index]]=[project.scenes[index],project.scenes[index+1]];storyboardSave(project);renderStoryboard();});
+      remove.addEventListener("click",async()=>{
+        if(!window.confirm("Удалить эту сцену и снять только её связи с материалами? Сами файлы останутся в Медиатеке."))return;
+        remove.disabled=true;
+        try{
+          if(authSession?.access_token&&isUuid(project.id)&&scene.id){
+            const links=await storyboardLoadPages("/api/media/links?workspace_key=script_scenes&project_id="+encodeURIComponent(project.id)+"&include_archived=true");
+            const sceneLinks=links.filter(link=>String(link.metadata?.note||"")==="scene:"+scene.id);
+            for(const link of sceneLinks){
+              await apiRequest("/api/media/links/"+encodeURIComponent(link.id),{method:"DELETE"});
+            }
+          }
+          project.scenes.splice(index,1);
+          storyboardSave(project);
+          renderStoryboard();
+        }catch(error){
+          remove.disabled=false;
+          storyboardStatus.textContent=error.message||"Не удалось снять связи сцены. Сцена оставлена без изменений.";
+        }
+      });
+      actions.append(up,down,remove);head.append(heading,actions);card.append(head);
+      const fields=[["title","Название сцены","Например, Встреча у старого маяка","input"],["description","Действие и диалоги","Что происходит? Что говорят персонажи?","textarea"],["visual_prompt","Визуальный образ / промт","Внешность, окружение, свет, атмосфера…","textarea"],["camera","Кадр и движение камеры","Крупный план, общий план, движение…","input"],["characters","Персонажи","Кто участвует в этой сцене?","input"],["voice","Голос и реплики","Голос персонажа, язык, манера речи, текст…","textarea"],["soundtrack","Музыка и звуки","Музыкальная тема, шумы, эффекты…","input"]];
+      fields.forEach(([key,label,placeholder,type])=>{const wrap=document.createElement("label");wrap.className="storyboard-field";wrap.append(document.createTextNode(label));const field=document.createElement(type==="textarea"?"textarea":"input");if(type==="textarea")field.rows=2;field.value=String(scene[key]||"");field.placeholder=placeholder;field.maxLength=key==="description"||key==="visual_prompt"||key==="voice"?3000:500;field.addEventListener("change",()=>{scene[key]=field.value;storyboardSave(project);});wrap.append(field);card.append(wrap);});
+      const characterWrap=document.createElement("fieldset");characterWrap.className="storyboard-character-assignment";
+      const characterLegend=document.createElement("legend");characterLegend.textContent="Герои этой сцены";characterWrap.append(characterLegend);
+      if(project.charactersData.length){
+        project.charactersData.forEach(character=>{
+          const label=document.createElement("label");label.className="storyboard-character-option";
+          const check=document.createElement("input");check.type="checkbox";check.checked=scene.character_ids.includes(character.id);
+          const name=document.createElement("span");name.textContent=character.name||"Без имени";
+          check.addEventListener("change",()=>{scene.character_ids=scene.character_ids.filter(id=>id!==character.id);if(check.checked)scene.character_ids.push(character.id);storyboardSave(project);});
+          label.append(check,name);characterWrap.append(label);
+        });
+      } else {
+        const hint=document.createElement("p");hint.className="helper-text";hint.textContent="Сначала добавьте персонажей в «Библиотеку образов» выше.";characterWrap.append(hint);
+      }
+      card.append(characterWrap);
+      const duration=document.createElement("label");duration.className="storyboard-field";duration.append(document.createTextNode("Длительность (секунды)"));const seconds=document.createElement("input");seconds.type="number";seconds.min="1";seconds.max="3600";seconds.step="1";seconds.value=String(Math.max(1,Number(scene.duration_seconds)||8));seconds.addEventListener("change",()=>{scene.duration_seconds=Math.min(3600,Math.max(1,Number(seconds.value)||8));storyboardSave(project);});duration.append(seconds);card.append(duration);
+      const mediaButton=document.createElement("button");mediaButton.type="button";mediaButton.className="secondary-button";mediaButton.textContent="＋ Материалы этой сцены";const mediaPanel=document.createElement("div");mediaPanel.className="storyboard-scene-media";
+      mediaButton.addEventListener("click",async()=>{
+        if(!authSession?.access_token){storyboardStatus.textContent="Войдите в аккаунт, чтобы прикреплять облачные материалы. Гостевой сценарий сохранится локально.";return;}
+        if(!isUuid(project.id)){storyboardStatus.textContent="Сначала сохраните проект в облаке, затем прикрепляйте материалы.";return;}
+        mediaButton.disabled=true;mediaPanel.textContent="Загружаем материалы…";
+        try{const [assets,links]=await Promise.all([storyboardLoadPages("/api/media/assets?archived_only=false"),storyboardLoadPages("/api/media/links?workspace_key=script_scenes&project_id="+encodeURIComponent(project.id))]);storyboardAssets=assets;mediaPanel.replaceChildren();
+          const sceneLinks=links.filter(link=>String(link.metadata?.note||"")==="scene:"+scene.id);
+          if(!assets.length){mediaPanel.textContent="В медиатеке пока нет файлов.";return;}
+          assets.forEach(asset=>{const existing=sceneLinks.find(link=>link.asset_id===asset.id);const label=document.createElement("label");label.className="storyboard-media-row";const check=document.createElement("input");check.type="checkbox";check.checked=!!existing;const name=document.createElement("span");name.textContent=asset.file_name||"Материал";label.append(check,name);mediaPanel.append(label);
+            check.addEventListener("change",async()=>{check.disabled=true;try{if(check.checked){await apiRequest("/api/media/links",{method:"POST",body:JSON.stringify({asset_id:asset.id,project_id:project.id,workspace_key:"script_scenes",relation_type:(String(asset.metadata?.mime_type||asset.file_type||"").toLowerCase().startsWith("audio/"))?"soundtrack":(String(asset.metadata?.mime_type||asset.file_type||"").toLowerCase().startsWith("video/"))?"input":"reference",metadata:{label:asset.file_name||"Материал сцены",note:"scene:"+scene.id}})});}else if(existing){await apiRequest("/api/media/links/"+encodeURIComponent(existing.id),{method:"DELETE"});}mediaButton.disabled=false;mediaButton.click();}catch(error){check.checked=!check.checked;storyboardStatus.textContent=error.message||"Не удалось изменить связь.";}finally{check.disabled=false;}});
+          });storyboardStatus.textContent="Материалы сцены загружены. Оригиналы остаются в медиатеке.";
+        }catch(error){mediaPanel.textContent=error.message||"Не удалось загрузить материалы.";}finally{mediaButton.disabled=false;}
+      });
+      card.append(mediaButton,mediaPanel);storyboardList.append(card);
+    });
+  };
+  $("#newStoryboardProject")?.addEventListener("click",()=>{$("#storyboardNewProjectForm").hidden=!$("#storyboardNewProjectForm").hidden;});
+  $("#addStoryboardCharacter")?.addEventListener("click",()=>{const project=storyboardCurrent();if(!project)return;if(!Array.isArray(project.charactersData))project.charactersData=[];project.charactersData.push({id:movieId(),name:"Новый персонаж",role:"",appearance:"",wardrobe:"",personality:"",voice:"",continuity_notes:""});storyboardSave(project);renderStoryboard();storyboardStatus.textContent="Карточка персонажа добавлена. Заполните постоянные характеристики образа.";});
+  $("#storyboardNewProjectForm")?.addEventListener("submit",event=>{event.preventDefault();const name=$("#storyboardProjectName").value.trim();if(!name)return;const now=new Date().toISOString();const project={id:movieId(),name,idea:$("#storyboardProjectIdea").value.trim(),story:$("#storyboardProjectIdea").value.trim(),scenes:[],createdAt:now,updatedAt:now,completedSteps:[],versions:[],...(!authSession?.user?{guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString()}:{})};storyboardSave(project);$("#storyboardNewProjectForm").reset();$("#storyboardNewProjectForm").hidden=true;renderStoryboard();storyboardSelect.value=project.id;renderStoryboard();storyboardStatus.textContent="Проект создан. Добавьте первую сцену.";});
+  storyboardSelect?.addEventListener("change",renderStoryboard);
+  $("#addStoryboardScene")?.addEventListener("click",()=>{const project=storyboardCurrent();if(!project)return;if(!Array.isArray(project.scenes))project.scenes=[];project.scenes.push({id:movieId(),title:"Новая сцена",description:"",visual_prompt:"",camera:"",characters:"",voice:"",soundtrack:"",duration_seconds:8});storyboardSave(project);renderStoryboard();storyboardStatus.textContent="Сцена добавлена. Заполните её описание и параметры.";});
+  renderStoryboard();
+
   $("#buildPrompt").addEventListener("click", async () => {
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы пользоваться AI-инструментами."); return; }
-    const idea = $("#promptIdea").value.trim();
-    if (!idea) {
+    const baseIdea = $("#promptIdea").value.trim();
+    const mediaContext = promptMediaLinks.map(link => { const asset = promptMediaAssets.find(item => item.id === link.asset_id); return "- " + (asset?.file_name || link.metadata?.label || "Материал") + " (" + (asset?.mime_type || asset?.file_type || "файл") + ")"; }).join("\n").slice(0, 2200);
+    const idea = promptMediaLinks.length
+      ? baseIdea.slice(0, 5600) + "\n\nМатериалы, прикреплённые в Prompt Studio (переданы только названия и типы, содержимое файлов не отправлялось):\n" + mediaContext
+      : baseIdea;
+    if (!baseIdea) {
       $("#promptFeedback").textContent = "Добавьте описание вашей задумки, чтобы сформировать промт.";
       return;
     }
@@ -1084,6 +1719,7 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("История пока недоступна. Проверьте, применена ли миграция Supabase. " + error.message);
     } finally { assistantHistoryBusy = false; }
   };
+  assistantHistoryReady = true;
   const startAssistantConversation = async () => {
     if (!authSession?.user || !supabaseClient) throw new Error("Сначала войдите в аккаунт.");
     const { data, error } = await supabaseClient.from("assistant_conversations")
@@ -1197,6 +1833,8 @@ const movieHistoryStyle = document.createElement("style");
       story: saved.story || saved.idea || row.description || "",
       createdAt: saved.createdAt || row.created_at,
       updatedAt: row.updated_at || saved.updatedAt || row.created_at,
+      // The server timestamp is the optimistic-concurrency token for the next save.
+      cloudUpdatedAt: row.updated_at || null,
       completedSteps: Array.isArray(saved.completedSteps) ? saved.completedSteps : [],
       versions: Array.isArray(saved.versions) ? saved.versions : []
     };
@@ -1208,33 +1846,82 @@ const movieHistoryStyle = document.createElement("style");
     movieCloudState.timer = setTimeout(async () => {
       // Never let a queued sync from one account run after switching to guest or another user.
       if (authSession?.user?.id !== userId) return;
+      // Wait for the initial cloud read so legacy local projects can acquire a server
+      // concurrency token before the first compare-and-save attempt.
+      if (movieCloudState.loadingUser === userId) { movieCloudState.pending = true; return; }
       if (movieCloudState.syncing) { movieCloudState.pending = true; return; }
       movieCloudState.syncing = true;
       try {
         const deletedIds = readMovieTombstones();
         if (deletedIds.length) {
           const { error: deleteError } = await supabaseClient.from("projects").delete()
-            .in("id", deletedIds).eq("owner_id", authSession.user.id).eq("project_type", "movie");
+            .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
           if (deleteError) throw deleteError;
+          // A session may change while the network request is in flight. Never mutate
+          // the next account's local queue from this previous account's sync.
+          if (authSession?.user?.id !== userId) return;
           writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
         }
         const localProjects = movieRead().filter(project => !deletedIds.includes(project.id));
-        const rows = localProjects.map(project => movieToCloudRow(project, userId));
+        const syncableProjects = localProjects.filter(project => !project.cloudConflict);
+        const rows = syncableProjects.map(project => movieToCloudRow(project, userId));
         // Persist any UUID normalization before sending rows to Supabase.
         localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(localProjects));
         if (authSession?.user?.id !== userId) return;
-        if (rows.length) {
-          const { error } = await supabaseClient.from("projects").upsert(rows, { onConflict: "id" });
+        let conflictCount = 0;
+        for (let index = 0; index < rows.length; index += 1) {
+          if (authSession?.user?.id !== userId) return;
+          const row = rows[index];
+          const localProject = syncableProjects[index];
+          // Atomic compare-and-save in Postgres prevents an older device from overwriting
+          // a project that another device has changed since this device last loaded it.
+          const { data, error } = await supabaseClient.rpc("save_movie_project", {
+            p_project: row,
+            p_expected_updated_at: localProject.cloudUpdatedAt || null
+          });
+          // The account can change while the RPC is in flight. Never apply its
+          // response to the next account's local projects or UI.
+          if (authSession?.user?.id !== userId) return;
           if (error) throw error;
+          const result = Array.isArray(data) ? data[0] : data;
+          if (!result || result.status !== "saved" || !result.row?.updated_at) {
+            if (result?.status === "conflict") {
+              conflictCount += 1;
+              const current = movieRead();
+              const conflicted = current.find(project => project.id === localProject.id);
+              if (conflicted) {
+                conflicted.cloudConflict = true;
+                conflicted.cloudConflictAt = result.row?.updated_at || null;
+                localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(current));
+              }
+              continue;
+            }
+            throw new Error("Сервер не подтвердил сохранение фильма.");
+          }
+          // Advance only the server base token. If the user edited during the request,
+          // preserve that newer local draft and let the queued sync send it next.
+          const current = movieRead();
+          const currentProject = current.find(project => project.id === localProject.id);
+          if (currentProject) {
+            currentProject.cloudUpdatedAt = result.row.updated_at;
+            if (currentProject.updatedAt === localProject.updatedAt) {
+              currentProject.updatedAt = result.row.updated_at;
+            }
+            localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(current));
+          }
         }
         const feedback = $("#movieFeedback");
-        if (feedback) feedback.textContent = deletedIds.length
-          ? "✓ Фильмы и удаления синхронизированы с облаком Supabase."
-          : "✓ Изменения сохранены в облаке Supabase.";
+        if (feedback) feedback.textContent = conflictCount
+          ? "⚠ Обнаружен конфликт облачной версии (" + conflictCount + " фильм(а/ов)). Локальный черновик сохранён и заблокирован от перезаписи. Обновите страницу на другом устройстве и сверьте версии вручную."
+          : deletedIds.length
+            ? "✓ Фильмы и удаления синхронизированы с облаком Supabase."
+            : "✓ Изменения сохранены в облаке Supabase.";
       } catch (error) {
         console.error("Movie cloud sync failed:", error);
-        const feedback = $("#movieFeedback");
-        if (feedback) feedback.textContent = "Черновик сохранён на этом устройстве, но облачная синхронизация не удалась. Проверьте соединение и повторите попытку.";
+        if (authSession?.user?.id === userId) {
+          const feedback = $("#movieFeedback");
+          if (feedback) feedback.textContent = "Черновик сохранён на этом устройстве, но облачная синхронизация не удалась. Проверьте соединение и повторите попытку.";
+        }
       } finally {
         movieCloudState.syncing = false;
         if (movieCloudState.pending) {
@@ -1252,6 +1939,7 @@ const movieHistoryStyle = document.createElement("style");
       const { data, error } = await supabaseClient
         .from("projects")
         .select("id, owner_id, title, description, project_type, status, settings, created_at, updated_at")
+        .eq("owner_id", userId)
         .eq("project_type", "movie")
         .order("updated_at", { ascending: false });
       if (error) throw error;
@@ -1261,16 +1949,31 @@ const movieHistoryStyle = document.createElement("style");
         const { error: deleteError } = await supabaseClient.from("projects").delete()
           .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
         if (deleteError) throw deleteError;
-        writeMovieTombstones([]);
+        if (authSession?.user?.id !== userId) return;
+        // Preserve tombstones created while the cloud delete was in flight.
+        writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
       }
-      const deletedSet = new Set(deletedIds);
-      const local = movieRead().filter(project => !deletedSet.has(project.id));
+      // Re-read immediately before the synchronous merge: a delete may have
+      // queued a new tombstone while the cloud cleanup above was in flight.
+      if (authSession?.user?.id !== userId) return;
+      const latestDeletedSet = new Set(readMovieTombstones());
+      const local = movieRead().filter(project => !latestDeletedSet.has(project.id));
       const merged = new Map(local.map(project => [project.id, project]));
-      (data || []).filter(row => !deletedSet.has(row.id)).forEach(row => {
+      (data || []).filter(row => row.owner_id === userId && !latestDeletedSet.has(row.id)).forEach(row => {
         const cloudProject = movieFromCloudRow(row);
         const localProject = merged.get(cloudProject.id);
-        if (!localProject || new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0)) {
+        if (!localProject) {
           merged.set(cloudProject.id, cloudProject);
+        } else if (localProject.cloudConflict) {
+          // Keep a conflicted local draft untouched until the owner explicitly resolves it.
+          merged.set(cloudProject.id, localProject);
+        } else if (new Date(cloudProject.updatedAt || 0) >= new Date(localProject.updatedAt || 0)) {
+          merged.set(cloudProject.id, cloudProject);
+        } else {
+          // Local edits are newer than the cloud snapshot. Carry forward the current
+          // server token so the next save can compare-and-swap instead of false-conflicting.
+          localProject.cloudUpdatedAt = cloudProject.cloudUpdatedAt;
+          merged.set(cloudProject.id, localProject);
         }
       });
       const projects = [...merged.values()].sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
@@ -1282,10 +1985,16 @@ const movieHistoryStyle = document.createElement("style");
       }
     } catch (error) {
       console.error("Movie cloud load failed:", error);
-      const feedback = $("#movieFeedback");
-      if (feedback) feedback.textContent = "Не удалось загрузить фильмы из облака. Локальные черновики сохранены на устройстве.";
+      if (authSession?.user?.id === userId) {
+        const feedback = $("#movieFeedback");
+        if (feedback) feedback.textContent = "Не удалось загрузить фильмы из облака. Локальные черновики сохранены на устройстве.";
+      }
     } finally {
       if (movieCloudState.loadingUser === userId) movieCloudState.loadingUser = null;
+      if (movieCloudState.pending) {
+        movieCloudState.pending = false;
+        scheduleMovieCloudSync();
+      }
     }
   };
   const movieRead = () => {
@@ -1340,7 +2049,7 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
   const movieId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "movie-" + Date.now() + "-" + Math.random().toString(36).slice(2,9);
-  const movieSnapshot = project => { const copy={...project}; delete copy.versions; return copy; };
+  const movieSnapshot = project => { const copy=typeof structuredClone==="function" ? structuredClone(project) : JSON.parse(JSON.stringify(project)); delete copy.versions; return copy; };
   const addMovieVersion = project => {
     const versions=Array.isArray(project.versions)?project.versions:[];
     versions.unshift({savedAt:new Date().toISOString(),data:movieSnapshot(project)});
@@ -1645,6 +2354,138 @@ const movieHistoryStyle = document.createElement("style");
     previous.addEventListener("click",()=>stageIndex===0?openMovieDetailsStage(projectId):openMovieStage(projectId,stageIndex-1));
     actions.append(previous,draft,close,save,draftStatus); panel.append(head,aiTools,form,actions); panel.hidden=false; panel.setAttribute("data-active-stage",stage.key); requestAnimationFrame(()=>panel.scrollIntoView({behavior:"smooth",block:"start"}));
   };
+  const openMovieAssetPicker = async projectId => {
+    const panel = ensureMovieWorkflowPanel();
+    const project = movieRead().find(item => item.id === projectId);
+    if (!panel || !project) return;
+    panel.replaceChildren();
+    panel.hidden = false;
+    const head = document.createElement("div"); head.className = "movie-workflow-head";
+    const title = document.createElement("h2"); title.textContent = "Материалы фильма";
+    const subtitle = document.createElement("p"); subtitle.textContent = "Выбирайте оригиналы из личной медиатеки. Файлы не копируются — фильм получает только ссылку на материал.";
+    head.append(title, subtitle);
+    const status = document.createElement("p"); status.className = "movie-stage-note"; status.setAttribute("role", "status"); status.textContent = "Загружаем материалы…";
+    const body = document.createElement("div"); body.className = "movie-media-picker";
+    const back = document.createElement("button"); back.type = "button"; back.className = "secondary-button"; back.textContent = "← К этапам фильма";
+    back.addEventListener("click", () => openMovieOverview(projectId));
+    panel.append(head, status, body, back);
+    requestAnimationFrame(() => panel.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (!authSession?.access_token || !authSession?.user?.id) {
+      status.textContent = "Чтобы прикреплять материалы к фильму, войдите в аккаунт. Гостевые черновики остаются только в браузере.";
+      return;
+    }
+    if (!isUuid(project.id)) {
+      status.textContent = "Не удалось определить облачный проект фильма. Сохраните фильм и попробуйте ещё раз.";
+      return;
+    }
+    try {
+      // Ensure the project row exists before the API validates project ownership.
+      // Never upsert an existing row here: the local draft may be stale and must
+      // not overwrite newer cloud settings merely because the picker was opened.
+      if (!supabaseClient) throw new Error("Облачная база недоступна. Проверьте подключение Supabase.");
+      const ownerId = authSession.user.id;
+      const { data: existingProject, error: lookupError } = await supabaseClient
+        .from("projects").select("id").eq("id", project.id).eq("owner_id", ownerId)
+        .eq("project_type", "movie").maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!existingProject) {
+        const { error: projectError } = await supabaseClient.from("projects").insert(
+          movieToCloudRow(project, ownerId)
+        );
+        if (projectError) throw projectError;
+      }
+      const pageSize = 100;
+      const loadAllPages = async path => {
+        const collected = [];
+        for (let offset = 0; ; offset += pageSize) {
+          const page = await apiRequest(path + (path.includes("?") ? "&" : "?") + "limit=" + pageSize + "&offset=" + offset);
+          if (!Array.isArray(page)) throw new Error("Сервер вернул неверный формат списка материалов.");
+          collected.push(...page);
+          if (page.length < pageSize) return collected;
+        }
+      };
+      const [assets, links] = await Promise.all([
+        loadAllPages("/api/media/assets?archived_only=false"),
+        loadAllPages("/api/media/links?workspace_key=mini_cinema&project_id=" + encodeURIComponent(project.id))
+      ]);
+      const linkedIds = new Set(links.map(link => link.asset_id));
+      const assetById = new Map(assets.map(asset => [asset.id, asset]));
+      const linkedHead = document.createElement("h3"); linkedHead.textContent = "Уже в этом фильме (" + links.length + ")";
+      const linkedList = document.createElement("div"); linkedList.className = "movie-media-linked-list";
+      if (!links.length) {
+        const empty = document.createElement("p"); empty.className = "movie-stage-note"; empty.textContent = "Пока материалы не прикреплены.";
+        linkedList.appendChild(empty);
+      }
+      links.forEach(link => {
+        const row = document.createElement("div"); row.className = "movie-media-row";
+        const name = document.createElement("span");
+        name.textContent = (assetById.get(link.asset_id)?.file_name || link.metadata?.label || "Материал") + " · " + link.relation_type;
+        const unlink = document.createElement("button"); unlink.type = "button"; unlink.className = "secondary-button"; unlink.textContent = "Убрать из фильма";
+        unlink.addEventListener("click", async () => {
+          unlink.disabled = true;
+          try {
+            await apiRequest("/api/media/links/" + encodeURIComponent(link.id), { method: "DELETE" });
+            await openMovieAssetPicker(projectId);
+          } catch (error) { status.textContent = error.message || "Не удалось убрать связь."; unlink.disabled = false; }
+        });
+        row.append(name, unlink); linkedList.appendChild(row);
+      });
+      const availableHead = document.createElement("h3"); availableHead.textContent = "Добавить из медиатеки";
+      const search = document.createElement("input"); search.type = "search"; search.className = "movie-media-search"; search.placeholder = "Найти материал по названию…"; search.setAttribute("aria-label", "Поиск материала");
+      const selection = document.createElement("div"); selection.className = "movie-media-asset-list";
+      const add = document.createElement("button"); add.type = "button"; add.className = "primary-button"; add.textContent = "Добавить выбранные материалы";
+      const selected = new Map();
+      const renderAssets = () => {
+        selection.replaceChildren();
+        const query = search.value.trim().toLocaleLowerCase();
+        const available = assets.filter(asset => !linkedIds.has(asset.id) && String(asset.file_name || "").toLocaleLowerCase().includes(query));
+        if (!available.length) {
+          const empty = document.createElement("p"); empty.className = "movie-stage-note";
+          empty.textContent = assets.length ? "Новых материалов по этому запросу нет." : "Медиатека пуста. Сначала загрузите материалы в разделе «Медиатека».";
+          selection.appendChild(empty);
+        }
+        available.forEach(asset => {
+          const row = document.createElement("label"); row.className = "movie-media-row";
+          const check = document.createElement("input"); check.type = "checkbox"; check.checked = selected.has(asset.id);
+          check.addEventListener("change", () => check.checked ? selected.set(asset.id, relation.value) : selected.delete(asset.id));
+          const name = document.createElement("span"); name.textContent = (asset.file_name || "Без названия") + " · " + (asset.file_type || asset.metadata?.mime_type || "файл");
+          const relation = document.createElement("select"); relation.setAttribute("aria-label", "Роль материала");
+          [["reference","Референс"],["input","Исходник"],["attachment","Вложение"],["cover","Обложка"],["soundtrack","Саундтрек"],["output","Результат"]].forEach(([value,label]) => {
+            const option = document.createElement("option"); option.value = value; option.textContent = label; relation.appendChild(option);
+          });
+          relation.value = selected.get(asset.id) || "reference";
+          relation.addEventListener("change", () => { if (selected.has(asset.id)) selected.set(asset.id, relation.value); });
+          row.append(check, name, relation); selection.appendChild(row);
+        });
+      };
+      search.addEventListener("input", renderAssets);
+      add.addEventListener("click", async () => {
+        if (!selected.size) { status.textContent = "Сначала отметьте материалы, которые нужно добавить."; return; }
+        add.disabled = true; status.textContent = "Добавляем ссылки на материалы…";
+        try {
+          for (const [assetId, relationType] of selected.entries()) {
+            await apiRequest("/api/media/links", { method: "POST", body: JSON.stringify({
+              asset_id: assetId, project_id: project.id, workspace_key: "mini_cinema",
+              relation_type: relationType, metadata: { label: project.name || "Материал фильма" }
+            }) });
+          }
+          await openMovieAssetPicker(projectId);
+        } catch (error) {
+          const message = error.message || "Не удалось добавить некоторые материалы.";
+          // A network failure may happen after the server committed a link. Reload
+          // the server state before allowing another attempt, avoiding duplicate links.
+          await openMovieAssetPicker(projectId);
+          const refreshedStatus = panel.querySelector('[role="status"]');
+          if (refreshedStatus) refreshedStatus.textContent = message + " Список обновлён — проверьте, что уже добавлено.";
+        }
+      });
+      renderAssets();
+      body.append(linkedHead, linkedList, availableHead, search, selection, add);
+      status.textContent = "Загружено материалов: " + assets.length + "; связей фильма: " + links.length + ". Все страницы списка проверены. Связи не создают копии файлов.";
+    } catch (error) {
+      status.textContent = error.message || "Не удалось загрузить материалы фильма. Проверьте вход и доступ к медиатеке.";
+    }
+  };
   const openMovieOverview = projectId => {
     const project=movieRead().find(item=>item.id===projectId); const panel=ensureMovieWorkflowPanel();
     if(!project||!panel)return;
@@ -1665,9 +2506,10 @@ const movieHistoryStyle = document.createElement("style");
       button.addEventListener("click",()=>openMovieStage(projectId,index));
       row.append(label,button); list.append(row);
     });
+    const materials=document.createElement("button"); materials.type="button"; materials.className="primary-button"; materials.textContent="▧ Материалы фильма"; materials.addEventListener("click",()=>openMovieAssetPicker(projectId));
     const note=document.createElement("p"); note.className="movie-stage-note"; note.textContent="Генерация видео и реальный экспорт пока не подключены.";
     const back=document.createElement("button"); back.type="button"; back.className="secondary-button"; back.textContent="← К списку фильмов"; back.addEventListener("click",()=>{panel.hidden=true;});
-    panel.append(head,list,note,back); panel.hidden=false; panel.removeAttribute("data-active-stage");
+    panel.append(head,list,materials,note,back); panel.hidden=false; panel.removeAttribute("data-active-stage");
     requestAnimationFrame(()=>panel.scrollIntoView({behavior:"smooth",block:"start"}));
   };
   const renderMovieProjects = () => {
@@ -1692,8 +2534,36 @@ const movieHistoryStyle = document.createElement("style");
       const idea=document.createElement("p"); idea.textContent=movieCardDescription(project);
       const progress=document.createElement("small"); progress.className="movie-project-progress"; progress.textContent=movieProgress(project);
       const date=document.createElement("span"); date.className="movie-project-date"; date.textContent="Изменён: "+movieDate(project.updatedAt||project.createdAt);
+      const conflictNotice=document.createElement("small"); conflictNotice.className="movie-project-progress";
+      conflictNotice.hidden=!project.cloudConflict;
+      conflictNotice.setAttribute("role","alert");
+      conflictNotice.textContent="⚠ Конфликт версий: облачный фильм изменён на другом устройстве. Локальный черновик сохранён и не будет отправлен поверх облачной версии.";
       const actions=document.createElement("div"); actions.className="movie-project-actions";
       const makeAction=(label,style,handler)=>{const button=document.createElement("button");button.type="button";button.className=style;button.textContent=label;button.addEventListener("click",handler);return button;};
+      if(project.cloudConflict){
+        const resolve=makeAction("Загрузить облачную версию","secondary-button",async()=>{
+          if(!window.confirm("Перед загрузкой облачной версии будет скачана резервная копия вашего локального черновика. Продолжить?"))return;
+          try{
+            const {data,error}=await supabaseClient.from("projects")
+              .select("id,owner_id,title,description,project_type,status,settings,created_at,updated_at")
+              .eq("id",project.id).eq("owner_id",authSession?.user?.id).eq("project_type","movie").maybeSingle();
+            if(error)throw error;
+            if(!data)throw new Error("Облачная версия не найдена. Локальный черновик не изменён.");
+            const backup={format:"PWA Studio movie conflict backup",schemaVersion:1,exportedAt:new Date().toISOString(),project};
+            const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json;charset=utf-8"});
+            const url=URL.createObjectURL(blob);
+            const safeName=String(project.name||"movie").replace(/[^a-zа-яё0-9_-]+/gi,"-").slice(0,60)||"movie";
+            const link=document.createElement("a");link.href=url;link.download="pwa-studio-conflict-"+safeName+".json";
+            document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+            const latest=movieRead().filter(item=>item.id!==project.id);
+            latest.push(movieFromCloudRow(data));
+            if(!movieWrite(latest))throw new Error("Резервная копия скачана, но не удалось сохранить облачную версию локально.");
+            renderMovieProjects();
+            $("#movieFeedback").textContent="Облачная версия загружена. Локальный конфликтный черновик предварительно скачан отдельным JSON-файлом.";
+          }catch(error){window.alert("Не удалось разрешить конфликт: "+(error.message||"ошибка синхронизации."));}
+        });
+        actions.append(resolve);
+      }
       const edit=makeAction("✎ Этапы и материалы","secondary-button",()=>{
         activeMovieId=project.id; openMovieOverview(project.id);
       });
@@ -1714,7 +2584,9 @@ const movieHistoryStyle = document.createElement("style");
       const copy=makeAction("⧉ Создать копию","secondary-button",()=>{
         const latest=movieRead(); const original=latest.find(item=>item.id===project.id); if(!original)return;
         const clone={...movieSnapshot(original),id:movieId(),name:(original.name||"Фильм")+" — копия",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),versions:[]};
-        latest.unshift(clone); if(movieWrite(latest)){activeMovieId=clone.id;renderMovieProjects();$("#movieFeedback").textContent="Копия создана. Оригинальный фильм не изменён.";}
+        // Media links belong to the original project; clear copied reference IDs to avoid stale references.
+        if(Array.isArray(clone.charactersData))clone.charactersData=clone.charactersData.map(character=>({...character,reference_asset_ids:[]}));
+        latest.unshift(clone); if(movieWrite(latest)){activeMovieId=clone.id;renderMovieProjects();$("#movieFeedback").textContent="Копия создана. Сценарий и персонажи скопированы; материалы и референсы нужно прикрепить к копии отдельно. Оригинал не изменён.";}
       });
       const version=makeAction("↶ История версий ("+(project.versions||[]).length+")","secondary-button",()=>{
         const current=movieRead().find(item=>item.id===project.id); if(!current)return;
@@ -1755,13 +2627,50 @@ const movieHistoryStyle = document.createElement("style");
           addSection("Персонажи",data.characters);
           addSection("Голоса и звук",data.voices);
           addSection("План монтажа",data.edit);
-          const restore=makeAction("Восстановить эту версию","primary-button",()=>{
-            if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории перед заменой."))return;
-            const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
-            const restored=versions[selectedIndex].data;
-            addMovieVersion(live); const keepVersions=live.versions;
-            latest[latest.findIndex(item=>item.id===project.id)]={...restored,versions:keepVersions,updatedAt:new Date().toISOString()};
-            if(movieWrite(latest)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Предыдущая версия восстановлена. Текущая версия сохранена в истории.";}
+          const restore=makeAction("Восстановить эту версию","primary-button",async()=>{
+            if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории. Связи с материалами хранятся отдельно и останутся текущими; референсы персонажей будут сверены с Медиатекой."))return;
+            restore.disabled=true; restore.textContent="Проверяем связи с Медиатекой…";
+            const restoreUserId=authSession?.user?.id||null;
+            const restoreAuthVersion=authContextVersion;
+            const restoreBaseUpdatedAt=project.updatedAt||null;
+            const restoreContextIsCurrent=updatedAt=>window.PWAGuestBackup.canApplyVersionRestore({
+              currentUpdatedAt:updatedAt,
+              expectedUpdatedAt:restoreBaseUpdatedAt,
+              currentAuthVersion:authContextVersion,
+              expectedAuthVersion:restoreAuthVersion,
+              currentUserId:authSession?.user?.id||null,
+              expectedUserId:restoreUserId
+            });
+            try{
+              const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
+              if(!restoreContextIsCurrent(live.updatedAt||null))throw new Error("Проект или аккаунт изменился. Обновите историю и повторите восстановление.");
+              const restored=window.PWAGuestBackup.prepareVersionRestore(versions[selectedIndex],live.versions);
+              if(!restored)throw new Error("Выбранная версия повреждена или недоступна. Текущий проект не изменён.");
+              if(restoreUserId&&authSession?.access_token&&isUuid(project.id)&&Array.isArray(restored.charactersData)){
+                const links=await storyboardLoadPages("/api/media/links?workspace_key=character_studio&project_id="+encodeURIComponent(project.id));
+                if(!restoreContextIsCurrent((movieRead().find(item=>item.id===project.id)||{}).updatedAt||null))throw new Error("Проект или аккаунт изменился во время восстановления. Повторите попытку.");
+                restored.charactersData=restored.charactersData.map(character=>({
+                  ...character,
+                  reference_asset_ids:links
+                    .filter(link=>String(link.metadata?.note||"")==="character:"+character.id&&link.relation_type==="reference")
+                    .map(link=>link.asset_id)
+                }));
+              }else if(Array.isArray(restored.charactersData)){
+                restored.charactersData=restored.charactersData.map(character=>({...character,reference_asset_ids:[]}));
+              }
+              if(!restoreContextIsCurrent((movieRead().find(item=>item.id===project.id)||{}).updatedAt||null))throw new Error("Проект или аккаунт изменился. Версия не применена.");
+              const current=movieRead(); const liveIndex=current.findIndex(item=>item.id===project.id); if(liveIndex<0)return;
+              if(!restoreContextIsCurrent(current[liveIndex].updatedAt||null))throw new Error("Проект или аккаунт изменился во время проверки. Восстановление отменено, чтобы не затереть новые правки.");
+              const currentProject=current[liveIndex]; addMovieVersion(currentProject);
+              restored.versions=currentProject.versions;
+              restored.updatedAt=new Date().toISOString();
+              current[liveIndex]=restored;
+              if(movieWrite(current)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Версия восстановлена. Референсы персонажей сверены с текущими связями Медиатеки; сами файлы и остальные связи не удалялись.";}
+            }catch(error){
+              if(restoreContextIsCurrent())$("#movieFeedback").textContent="Не удалось проверить связи с Медиатекой, версия не восстановлена. Повторите попытку. "+(error.message||"");
+            }finally{
+              if(restore.isConnected){restore.disabled=false;restore.textContent="Восстановить эту версию";}
+            }
           });
           restore.classList.add("movie-history-restore"); preview.append(restore);
         };
@@ -1781,13 +2690,41 @@ const movieHistoryStyle = document.createElement("style");
         document.addEventListener("keydown",function closeOnEscape(event){if(event.key==="Escape"&&overlay.isConnected){overlay.remove();document.removeEventListener("keydown",closeOnEscape);}});
         document.body.append(overlay); renderPreview();
       });
-      const remove=makeAction("🗑 Удалить","danger-button",()=>{
-        if(!window.confirm("Удалить фильм «"+(project.name||"Без названия")+"» вместе со всей его историей версий? Это действие нельзя отменить."))return;
-        const latest=movieRead().filter(item=>item.id!==project.id);
-        const deletedIds=readMovieTombstones();
-        if(isUuid(project.id) && !deletedIds.includes(project.id)) writeMovieTombstones([...deletedIds,project.id]);
-        if(movieWrite(latest)){if(activeMovieId===project.id)activeMovieId=latest[0]?.id||null;renderMovieProjects();const workflow=$("#movieWorkflowPanel");if(workflow)workflow.hidden=true;$("#movieFeedback").textContent=authSession?.user?"Проект удалён. Удаление отправлено в облако.":"Проект удалён с этого устройства.";}
-      });
+      const remove=makeAction("🗑 Удалить","danger-button",async()=>{
+         if(!window.confirm("Удалить фильм «"+(project.name||"Без названия")+"» вместе со всей его историей версий? Связи с материалами будут сняты, сами файлы останутся в Медиатеке. Это действие нельзя отменить."))return;
+         remove.disabled=true;
+         const deletedIds=readMovieTombstones();
+         const needsTombstone=isUuid(project.id)&&!deletedIds.includes(project.id);
+         try {
+           // Unlink first. Write the tombstone immediately before local removal so a sync timer
+           // cannot clear it while the project is still present in local storage.
+           if(authSession?.access_token && isUuid(project.id)) {
+             const links=await storyboardLoadPages("/api/media/links?project_id="+encodeURIComponent(project.id)+"&include_archived=true");
+             for(const link of links) await apiRequest("/api/media/links/"+encodeURIComponent(link.id),{method:"DELETE"});
+           }
+           if(needsTombstone&&!writeMovieTombstones([...deletedIds,project.id])) {
+             remove.disabled=false;
+             window.alert("Не удалось сохранить очередь удаления. Проект оставлен на месте; его связи с материалами уже могли быть частично сняты. Повторите удаление. Файлы в Медиатеке сохранены.");
+             return;
+           }
+           const latest=movieRead().filter(item=>item.id!==project.id);
+           if(movieWrite(latest)){
+             if(activeMovieId===project.id)activeMovieId=latest[0]?.id||null;
+             renderMovieProjects();
+             const workflow=$("#movieWorkflowPanel");if(workflow)workflow.hidden=true;
+             $("#movieFeedback").textContent=authSession?.user?"Проект удалён. Его связи с материалами сняты; оригинальные файлы сохранены в Медиатеке. Удаление проекта отправлено в облако.":"Проект удалён с этого устройства.";
+           } else {
+             const rolledBack=!needsTombstone||writeMovieTombstones(deletedIds);
+             remove.disabled=false;
+             window.alert(rolledBack
+               ? "Не удалось сохранить удаление проекта. Очередь облачного удаления отменена; проект оставлен на месте."
+               : "Не удалось сохранить удаление и отменить очередь облачного удаления. Не закрывайте страницу; проверьте синхронизацию перед продолжением работы.");
+           }
+         } catch(error) {
+           remove.disabled=false;
+           window.alert("Не удалось полностью снять связи проекта с материалами. Сам проект оставлен на месте. Если часть связей уже снята, повторите удаление — оставшиеся связи будут обработаны. Файлы в Медиатеке не удаляются.\\n\\n"+(error.message||"Ошибка запроса."));
+         }
+       });
       const allStagesDone=movieStages.every(stage=>(project.completedSteps||[]).includes(stage.key));
       const stageButton=makeAction((allStagesDone?"Открыть готовый проект":"Продолжить работу")+" · "+movieProgress(project), "primary-button",()=>{
         activeMovieId=project.id;
@@ -1795,7 +2732,7 @@ const movieHistoryStyle = document.createElement("style");
         const next=movieStages.findIndex(stage=>!(project.completedSteps||[]).includes(stage.key));
         openMovieStage(project.id,next<0?0:next);
       });
-      actions.append(rename,edit,editDetails,copy,version,remove,stageButton); panel.append(idea,progress,date,actions);
+      actions.append(rename,edit,editDetails,copy,version,remove,stageButton); panel.append(idea,progress,date,conflictNotice,actions);
       toggle.addEventListener("click",()=>{
         const opening=panel.hidden; panel.hidden=!opening; toggle.setAttribute("aria-expanded",String(opening)); chevron.textContent=opening?"⌃":"⌄";
         if(opening){activeMovieId=project.id;updateMovieStageCards();$$(".movie-project-card").forEach(item=>item.classList.remove("is-active"));card.classList.add("is-active");}
@@ -1804,6 +2741,7 @@ const movieHistoryStyle = document.createElement("style");
     });
     updateMovieStageCards();
   };
+  movieWorkspaceReady = true;
   $("#movieStart").addEventListener("click",()=>{
     editingMovieId=null; $("#movieForm").reset();
     const submit=$("#movieForm button[type='submit']"); if(submit)submit.innerHTML="Сохранить изменения <span>→</span>";
@@ -1849,7 +2787,7 @@ const movieHistoryStyle = document.createElement("style");
     return hours > 0 ? hours + " ч " + minutes + " мин" : minutes + " мин";
   };
   const downloadGuestProject = project => {
-    const payload = { format:"PWA Studio guest project", schemaVersion:1, exportedAt:new Date().toISOString(), project };
+    const payload = window.PWAGuestBackup.makeProjectBackup(project);
     const blob = new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -1889,7 +2827,10 @@ const movieHistoryStyle = document.createElement("style");
       const download=document.createElement("button");download.type="button";download.className="secondary-button";download.textContent="⇩ Скачать проект";download.addEventListener("click",()=>downloadGuestProject(project));
       actions.append(open,download);card.append(head,meta,expiry,actions);list.append(card);
     });
-    const archived=authSession?.user?[]:readGuestArchive();
+    // A restored project may still have a safety copy in the archive if archive cleanup
+    // failed after the active-project write. Hide that duplicate while the active copy exists.
+    const activeGuestIds=new Set(projects.map(project=>project.id));
+    const archived=authSession?.user?[]:readGuestArchive().filter(project=>!activeGuestIds.has(project.id));
     if(archived.length){
       const archiveHeading=document.createElement("h3");archiveHeading.textContent="Архив гостевых проектов";archiveHeading.style.margin="22px 0 10px";list.append(archiveHeading);
       archived.forEach((project,index)=>{
@@ -1901,11 +2842,22 @@ const movieHistoryStyle = document.createElement("style");
         const expiry=document.createElement("div");expiry.className="guest-project-expiry";expiry.textContent="Срок хранения истёк · проект сохранён в архиве";
         const actions=document.createElement("div");actions.className="guest-project-actions";
         const restore=document.createElement("button");restore.type="button";restore.className="primary-button";restore.textContent="↶ Восстановить на 24 часа";restore.addEventListener("click",()=>{
-          const current=movieRead();if(current.some(item=>item.id===project.id)){window.alert("Этот проект уже есть в активном списке.");return;}
-          const restored={...project,guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString(),updatedAt:new Date().toISOString()};const nextArchive=readGuestArchive().filter(item=>item.id!==project.id);
-          if(!writeGuestArchive(nextArchive))return;
-          if(!movieWrite([restored,...current])){writeGuestArchive([...nextArchive,project]);return;}
+          const current=movieRead();
+          const result=window.PWAGuestBackup.restoreArchivedProject(project,current,readGuestArchive(),{
+            writeActive:movieWrite,
+            writeArchive:writeGuestArchive,
+            now:new Date().toISOString(),
+            expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()
+          });
+          if(!result.restored){
+            if(result.reason==="already-active")window.alert("Этот проект уже есть в активном списке.");
+            return;
+          }
           renderGuestSpace();renderMovieProjects();
+          if(!result.archiveCleaned){
+            const feedback=$("#movieFeedback");
+            if(feedback)feedback.textContent="Проект восстановлен на 24 часа. Архивная копия пока сохранена как резервная — повторная очистка не удалась.";
+          }
         });
         const download=document.createElement("button");download.type="button";download.className="secondary-button";download.textContent="⇩ Скачать копию";download.addEventListener("click",()=>downloadGuestProject(project));
         actions.append(restore,download);card.append(head,meta,expiry,actions);list.append(card);
@@ -1934,33 +2886,16 @@ const movieHistoryStyle = document.createElement("style");
           reader.readAsText(file,"UTF-8");
         });
         const data=JSON.parse(raw);
-        const imported=[...(Array.isArray(data?.projects)?data.projects:[]),...(Array.isArray(data?.archivedProjects)?data.archivedProjects:[]),...(data?.project?[data.project]:[])];
-        if(!["PWA Studio guest project","PWA Studio guest workspace"].includes(data?.format)||!imported.length)throw new Error("Это не резервная копия PWA Studio.");
-        const valid=imported.filter(item=>item&&typeof item==="object"&&!Array.isArray(item));
-        if(!valid.length)throw new Error("В файле нет проектов для импорта.");
         const current=movieRead();
         const now=new Date().toISOString();
-        const used=new Set(current.map(item=>item.id));
-        const restored=valid.map(item=>{
-          const copy={...item};
-          copy.id=movieId();
-          while(used.has(copy.id))copy.id=movieId();
-          used.add(copy.id);
-          copy.name=String(copy.name||"Импортированный фильм").slice(0,160);
-          copy.idea=String(copy.idea||copy.story||"").slice(0,20000);
-          copy.story=String(copy.story||copy.idea||"").slice(0,30000);
-          copy.storyboard=String(copy.storyboard||"").slice(0,30000);
-          copy.characters=String(copy.characters||"").slice(0,30000);
-          copy.voices=String(copy.voices||"").slice(0,30000);
-          copy.edit=String(copy.edit||"").slice(0,30000);
-          copy.completedSteps=Array.isArray(copy.completedSteps)?copy.completedSteps.filter(key=>movieStages.some(stage=>stage.key===key)):[];
-          copy.versions=Array.isArray(copy.versions)?copy.versions.slice(0,20):[];
-          copy.createdAt=now;copy.updatedAt=now;
-          copy.guestExpiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
-          copy.workflowStep=Math.max(0,Math.min(3,Number(copy.workflowStep)||0));
-          return copy;
+        const restored=window.PWAGuestBackup.restoreProjects(data,{
+          currentProjects:current,
+          stages:movieStages.map(stage=>stage.key),
+          makeId:movieId,
+          now,
+          expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()
         });
-        if(!movieWrite([...restored,...current]))throw new Error("Не удалось сохранить импорт. Проверьте свободное место в браузере.");
+        if(!window.PWAGuestBackup.persistImportedProjects(restored,current,movieWrite))throw new Error("Не удалось сохранить импорт. Проверьте свободное место в браузере.");
         activeMovieId=restored[0].id;
         renderGuestSpace();renderMovieProjects();
         const message="Импортировано проектов: "+restored.length+". Они будут храниться в этом браузере ещё 24 часа.";
@@ -1974,9 +2909,11 @@ const movieHistoryStyle = document.createElement("style");
   }
   $("#guestCreateMovie")?.addEventListener("click",()=>navigate("movie"));
   $("#guestExportAll")?.addEventListener("click",()=>{
-    const projects=movieRead(); const archivedProjects=readGuestArchive();
+    const projects=movieRead();
+    const archivedProjects=readGuestArchive();
     if(!projects.length&&!archivedProjects.length){window.alert("Пока нет гостевых проектов для скачивания.");return;}
-    const blob=new Blob([JSON.stringify({format:"PWA Studio guest workspace",schemaVersion:2,exportedAt:new Date().toISOString(),projects,archivedProjects},null,2)],{type:"application/json;charset=utf-8"});
+    const payload=window.PWAGuestBackup.makeWorkspaceBackup(projects,archivedProjects);
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
     const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="pwa-studio-guest-projects.json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
   renderGuestSpace();

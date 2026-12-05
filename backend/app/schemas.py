@@ -106,3 +106,84 @@ class ProfileUpdateRequest(BaseModel):
     bio: str | None = Field(default=None, max_length=500)
     visibility: str | None = Field(default=None, pattern=r"^(public|private)$")
     show_in_directory: bool | None = None
+
+
+class MediaAssetListItem(BaseModel):
+    id: str
+    project_id: str | None = None
+    file_name: str
+    file_type: str | None = None
+    metadata: dict = Field(default_factory=dict)
+    created_at: str
+    archived_at: str | None = None
+
+
+class MediaUploadPrepareRequest(BaseModel):
+    file_name: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=3, max_length=100)
+    file_size_bytes: int = Field(gt=0, le=100 * 1024 * 1024)
+    project_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+
+class MediaUploadPrepareResponse(BaseModel):
+    asset_id: str
+    file_name: str
+    mime_type: str
+    max_bytes: int
+    upload_url: str
+    expires_in: int
+    project_id: str | None = None
+
+
+class MediaUploadCompleteRequest(BaseModel):
+    asset_id: str = Field(min_length=36, max_length=36)
+    file_name: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=3, max_length=100)
+    file_size_bytes: int = Field(gt=0, le=100 * 1024 * 1024)
+    project_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+
+class MediaUploadCompleteResponse(BaseModel):
+    id: str
+    project_id: str | None = None
+    file_name: str
+    file_type: str | None = None
+    metadata: dict = Field(default_factory=dict)
+    created_at: str | None = None
+
+
+class MediaAssetDownloadResponse(BaseModel):
+    signed_url: str
+    expires_in: int
+
+
+
+class MediaAssetLinkCreateRequest(BaseModel):
+    asset_id: str = Field(min_length=36, max_length=36)
+    project_id: str | None = Field(default=None, min_length=36, max_length=36)
+    workspace_key: str = Field(pattern=r"^(mini_cinema|image_studio|video_studio|audio_studio|music_studio|editor|advertising|coaching|education|social_video|afisha|script_scenes|prompt_studio|character_studio|other)$")
+    relation_type: str = Field(pattern=r"^(input|reference|output|attachment|cover|soundtrack)$")
+    display_order: int = Field(default=0, ge=0, le=100000)
+    metadata: dict = Field(default_factory=dict)
+
+
+class MediaAssetLinkResponse(BaseModel):
+    id: str
+    asset_id: str
+    project_id: str | None = None
+    workspace_key: str
+    relation_type: str
+    display_order: int = 0
+    metadata: dict = Field(default_factory=dict)
+    created_at: str
+
+
+class MediaAssetLinkDeleteResponse(BaseModel):
+    id: str
+    unlinked: bool
+
+
+class MediaAssetArchiveResponse(BaseModel):
+    id: str
+    archived: bool
+    archived_at: str | None = None
