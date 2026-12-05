@@ -13,7 +13,7 @@
 <main class="card">
 <h1>🌟 Кати — проверка микрофона</h1>
 <p>Изолированная тестовая страница. Здесь проверяется только распознавание русской речи браузером и вставка текста в поле. Чат с backend и база данных не подключены.</p>
-<p class="notice">Нажмите «Говорить», подтвердите запуск и разрешите доступ к микрофону. Произнесите короткую фразу, затем нажмите «Остановить». Распознанный текст появится в поле — проверьте его. Не произносите пароли или личные данные.</p>
+<p class="notice">Нажмите «Говорить», подтвердите запуск и разрешите доступ к микрофону. Произнесите короткую фразу, нажмите «Остановить» и дождитесь сообщения о завершении распознавания. Только после этого проверьте текст в поле. Не произносите пароли или личные данные.</p>
 <form id="assistantForm">
 <input id="assistantInput" placeholder="Здесь появится распознанный текст" aria-label="Распознанный текст">
 <button type="submit">Проверить</button>
@@ -22,7 +22,7 @@
 </main>
 <script src="./kati-speech-input.js" defer></script>
 <script>
-document.getElementById("assistantForm").addEventListener("submit",function(e){e.preventDefault();document.getElementById("result").textContent="Текст распознан и оставлен в поле. Отправка в чат отключена на этой тестовой странице.";});
+document.getElementById("assistantForm").addEventListener("submit",function(e){e.preventDefault();const value=document.getElementById("assistantInput").value.trim();document.getElementById("result").textContent=value?"Текст получен: "+value+" Отправка в чат отключена на этой тестовой странице.":"Текст пока не получен. После остановки подождите завершения распознавания; если поле осталось пустым, попробуйте ещё раз.";});
 </script>
 </body>
 </html>
