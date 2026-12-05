@@ -120,6 +120,28 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         marker = next(c for c in calls if c[0] == "PATCH")[2]["json_body"]["settings"]["storage_cleanup"]
         self.assertEqual(marker["last_error"], ["object:invalid_path"])
 
+    def test_final_marker_patch_failure_propagates_for_idempotent_retry(self):
+        calls = []
+
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET":
+                return [self.job]
+            if method == "PATCH":
+                raise RuntimeError("database unavailable")
+            return None
+
+        with self.assertRaisesRegex(RuntimeError, "database unavailable"):
+            reconcile_audio_cleanup_markers(
+                self.settings, rest_call=rest, storage_client_factory=StorageClient,
+                headers_factory=lambda _settings: {},
+            )
+
+        # The reconciler must not report completion when its durable marker
+        # update failed. The source row remains eligible for a later retry.
+        self.assertEqual(len([call for call in calls if call[0] == "PATCH"]), 1)
+        self.assertEqual(len(StorageClient.instances[0].deletes), 1)
+
     def test_bounds_batch_size(self):
         with self.assertRaises(ValueError):
             reconcile_audio_cleanup_markers(
