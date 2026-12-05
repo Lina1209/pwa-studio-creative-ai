@@ -4,7 +4,6 @@ on:
     paths:
       - "supabase/migrations/0018_atomic_generation_quota_reservations.sql"
       - "supabase/migrations/0019_atomic_generation_quote_claims.sql"
-      - "supabase/migrations/0019_atomic_generation_quote_claims.sql"
       - "backend/tests/test_generation_quota_postgres.py"
       - ".github/workflows/generation-quota-postgres.yml"
   push:
@@ -12,6 +11,7 @@ on:
       - "fix/atomic-generation-quota-reservations-2026-12-04"
     paths:
       - "supabase/migrations/0018_atomic_generation_quota_reservations.sql"
+      - "supabase/migrations/0019_atomic_generation_quote_claims.sql"
       - "backend/tests/test_generation_quota_postgres.py"
       - ".github/workflows/generation-quota-postgres.yml"
 
