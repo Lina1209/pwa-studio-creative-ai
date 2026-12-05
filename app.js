@@ -66,6 +66,7 @@
       katiCloudVoiceOwnerId = null;
       const cloudVoicePanel = $("#katiVoiceSettingsPanel"); if (cloudVoicePanel) cloudVoicePanel.hidden = true;
       authContextVersion += 1;
+      window.dispatchEvent(new Event("pwa-auth-context-changed"));
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -1416,6 +1417,7 @@ const movieHistoryStyle = document.createElement("style");
     if(katiVoiceStatus)katiVoiceStatus.textContent=ordered.length?"Доступно голосов устройства: "+ordered.length+". Системный голос браузера, не Gemini и не HeyGen.":"Браузер пока не сообщил установленные голоса. Проверьте настройки синтеза речи устройства.";
   };
   const katiSpeak=(value)=>{
+    window.dispatchEvent(new Event("pwa-kati-stop-speech-input"));
     if(!("speechSynthesis" in window)){if(katiVoiceStatus)katiVoiceStatus.textContent="Браузер не поддерживает синтез речи.";return;}
     const utterance=new SpeechSynthesisUtterance(String(value||"").replace(/[*_#>]/g," ").trim().slice(0,5000));
     const selected=katiVoices.find(v=>v.voiceURI===katiVoiceSelect?.value); utterance.voice=selected||katiVoices.find(v=>/^ru([_-]|$)/i.test(v.lang))||null;
@@ -1432,6 +1434,7 @@ const movieHistoryStyle = document.createElement("style");
   $("#katiVoiceStop")?.addEventListener("click",()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();if(katiVoiceStatus)katiVoiceStatus.textContent="Воспроизведение остановлено.";});
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
+    window.dispatchEvent(new Event("pwa-kati-stop-speech-input"));
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
     if (!authSession?.user) {
       if (!guestSession?.access_token) {

@@ -5,6 +5,8 @@ on:
     paths:
       - "app.js"
       - "audio-lab.js"
+      - "kati-speech-input.js"
+      - "tests/kati-speech-input.test.js"
       - "index.html"
       - "styles.css"
       - ".github/workflows/frontend-syntax.yml"
@@ -17,7 +19,8 @@ on:
     paths:
       - "app.js"
       - "audio-lab.js"
-      - "audio-lab.js"
+      - "kati-speech-input.js"
+      - "tests/kati-speech-input.test.js"
       - "index.html"
       - "styles.css"
       - ".github/workflows/frontend-syntax.yml"
@@ -36,4 +39,4 @@ jobs:
         with:
           node-version: "22"
       - name: Check JavaScript syntax
-        run: node --check app.js && node --check audio-lab.js
+        run: node --check app.js && node --check audio-lab.js && node --check kati-speech-input.js && node --test tests/kati-speech-input.test.js
