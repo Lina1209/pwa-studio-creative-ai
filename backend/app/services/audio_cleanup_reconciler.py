@@ -6,6 +6,7 @@ backend task can call the function after deployment and operational review.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from uuid import uuid4
 
 
 def _valid_object_path(owner_id: str, kind: str, object_path: object) -> bool:
@@ -47,7 +48,7 @@ def reconcile_audio_cleanup_markers(
     if not isinstance(jobs, list):
         raise ValueError("generation_jobs cleanup query returned an invalid payload")
 
-    stats = {"scanned": len(jobs), "completed": 0, "pending": 0, "skipped": 0}
+    stats = {"scanned": len(jobs), "completed": 0, "pending": 0, "skipped": 0, "lease_conflict": 0, "lease_release_failed": 0}
     for job in jobs:
         if not isinstance(job, dict):
             stats["skipped"] += 1
@@ -66,9 +67,32 @@ def reconcile_audio_cleanup_markers(
             stats["skipped"] += 1
             continue
 
-        metadata_pending = marker.get("metadata_cleanup_pending") is True
-        object_pending = marker.get("object_cleanup_pending") is True
-        errors: list[str] = []
+        # Acquire a fenced per-job lease before touching either metadata or storage.
+        # A null token means another live worker owns this job; skip without side effects.
+        lease_result = rest_call(
+            settings,
+            "POST",
+            "rpc/acquire_generation_worker_lease",
+            json_body={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_worker_id": f"audio-cleanup-{uuid4()}",
+                "p_ttl_seconds": 120,
+            },
+        )
+        if isinstance(lease_result, list):
+            lease_result = lease_result[0] if lease_result else None
+        if isinstance(lease_result, dict):
+            lease_result = lease_result.get("acquire_generation_worker_lease")
+        lease_token = str(lease_result) if lease_result else None
+        if not lease_token:
+            stats["lease_conflict"] += 1
+            continue
+
+        try:
+            metadata_pending = marker.get("metadata_cleanup_pending") is True
+            object_pending = marker.get("object_cleanup_pending") is True
+            errors: list[str] = []
 
         if metadata_pending:
             asset_id = marker.get("media_asset_id")
@@ -120,13 +144,35 @@ def reconcile_audio_cleanup_markers(
         else:
             stats["pending"] += 1
 
-        updated_settings = {**settings_data, "storage_cleanup": updated_marker}
-        rest_call(
-            settings,
-            "PATCH",
-            "generation_jobs",
-            params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-            json_body={"settings": updated_settings, "updated_at": now},
-        )
+            updated_settings = {**settings_data, "storage_cleanup": updated_marker}
+            rest_call(
+                settings,
+                "PATCH",
+                "generation_jobs",
+                params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                json_body={"settings": updated_settings, "updated_at": now},
+            )
+        finally:
+            # Release only with this worker's fencing token. If release fails or
+            # the process dies, the lease expires and another worker can retry.
+            try:
+                released = rest_call(
+                    settings,
+                    "POST",
+                    "rpc/release_generation_worker_lease",
+                    json_body={
+                        "p_job_id": job_id,
+                        "p_owner_id": owner_id,
+                        "p_lease_token": lease_token,
+                    },
+                )
+                if isinstance(released, list):
+                    released = released[0] if released else False
+                if isinstance(released, dict):
+                    released = released.get("release_generation_worker_lease", False)
+                if released is not True:
+                    stats["lease_release_failed"] += 1
+            except Exception:
+                stats["lease_release_failed"] += 1
 
     return stats
