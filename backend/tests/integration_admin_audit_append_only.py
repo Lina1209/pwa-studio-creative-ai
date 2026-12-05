@@ -45,7 +45,7 @@ def main() -> None:
                 STABLE
                 AS $$
                   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-                $
+                $$
             """)
             cur.execute(migration_sql)
             cur.execute("INSERT INTO auth.users(id) VALUES (%s)", (actor_id,))
