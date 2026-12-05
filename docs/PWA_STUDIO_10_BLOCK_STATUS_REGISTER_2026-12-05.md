@@ -689,3 +689,35 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Отдельный PostgreSQL 17 + PostgREST integration run `47514286345` / run #13 — **PASS** на disposable CI DB: применены migrations 0020, 0023 и 0024; прошли lease integration (два конкурирующих worker), operator requeue, atomic audit insert и отказ при активном lease.
 - Важно: PASS относится к integration workflow, выполненному до последних двух test-discovery-only правок; backend unit workflow для latest HEAD после исправлений ещё не подтвердил PASS. Не считать PR #154 полностью зелёным до повторного unit CI.
 - Live Supabase / Render / Mirror не затронуты; миграция 0024 остаётся только в PR.
+
+
+## Финальная проверка PR #154 после test-isolation fixes — 2026-12-05
+
+- Latest PR #154 head SHA: `6d230fa5d40fe9eb499b5f37afe0e1c44cd15e6e`.
+- Backend unit run `47514520200` / run #1035 — **PASS**.
+- PostgreSQL 17 + PostgREST integration run `47514520199` / run #16 — **PASS**.
+- В integration job прошли миграции 0020/0023/0024, два-worker lease contention, token-fenced finalization, audited manual retry и отказ при активной lease.
+- Исправлен второй тестовый дефект: все чтения `DATABASE_URL` перенесены в `main()` и используют локальную переменную. Это устраняет NameError при интеграционном запуске.
+- PR #154 остаётся draft/open/unmerged; миграция 0024 не применялась к live Supabase. CI подтверждает только disposable PostgreSQL/PostgREST и unit tests.
+
+## Аудит Gemini TTS contract — выявлено несовпадение — PR #155 — 2026-12-05
+
+- Официальная актуальная документация Gemini 3.8 TTS описывает REST через `POST /v1beta/interactions`, `input[].content[].annotations[{type: speech_metadata}]`, `response_format: {type: audio}`, `generation_config.speech_config: [{voice}]`; raw REST audio находится в `steps[].content[]` как блок `type=audio`.
+- Старый PWA Studio adapter использовал `models/{model}:generateContent`, `speechMetadata` в text part и парсил `candidates[].content[].parts[].inlineData`. Моки старого формата скрывали несовместимость с актуальным TTS REST контрактом.
+- Подготовлен PR #155: https://github.com/Lina1209/pwa-studio-creative-ai/pull/155
+- Branch: `fix/gemini-tts-interactions-contract-2026-12-05`.
+- Head SHA: `7ecd494ef6b92ef5422c036a91256c143eb61159`.
+- Изменён speech provider на Interactions API; добавлено извлечение WAV из raw REST `steps` и защитный fallback `output_audio`; transcript остаётся verbatim, style отправляется как annotation; модель автоматически определяет язык по документации.
+- Тесты полностью mock-based: никакие реальные Gemini запросы и расходы не выполнялись.
+- PR #155 открыт, draft, unmerged; backend unit run #1036 запущен, результат ожидается.
+- Официальная документация также подтверждает русский среди поддерживаемых языков Gemini 3.8 TTS и автоматическое определение языка.
+- Реальный provider sandbox smoke test пока не запускался: он может создать платные запросы. Для следующего этапа сначала закрыть mocked contract CI и подготовить отдельный ограниченный opt-in сценарий с явным бюджетным лимитом/подтверждением.
+
+### Обновлённые зависимости по генераторам
+
+- Image: Gemini 3.1 Flash Image через GenerateContent; текущая цена-котировка в коде $0.067 (1K) / $0.101 (2K) совпадает с текущей официальной таблицей Standard paid tier.
+- Music: Lyria 3.5 через Interactions; $0.08/full song и Lyria 3 Clip Preview $0.04/30s совпадают с официальной таблицей.
+- Video: модель `gemini-omni-1.1-flash` с 3 декабря 2026 автоматически маршрутизируется Google на Omni 1.2 Flash. Текущая оценка ~$0.10136/сек основана на $17.50/1M video tokens × 5,792 tokens/sec, что даёт около $0.10/сек. Нужна отдельная проверка delivery URI/inline: официальная документация рекомендует URI для файлов >4 MB.
+- Speech: Gemini 3.8 Flash TTS $0.50 input text + $9 audio per 1M tokens до 31.12.2026; с 01.01.2027 тариф меняется на $1/$18. Текущий estimator имеет дату окончания 31.12.2026, поэтому тариф должен быть обновлён до запуска 2027 года.
+- Actual provider cost остаётся отдельным незакрытым блоком: не записывать estimate как actual; требуется надёжное извлечение фактических usage/billing данных там, где API их отдаёт, и reconciliation с Google billing для per-request тарифицируемых Lyria операций.
+
