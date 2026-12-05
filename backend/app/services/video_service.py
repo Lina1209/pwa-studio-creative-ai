@@ -117,20 +117,14 @@ def create_video_generation(settings: Settings, owner_id: str, *, prompt: str,
         raise HTTPException(status_code=409, detail="Оценка изменилась. Рассчитайте стоимость заново.")
     if not quote["can_generate"]:
         raise HTTPException(status_code=503, detail="На сервере не настроены Gemini API, платный API-уровень и личное хранилище.")
-    _headers(settings)
-    used_quote = _rest(settings, "GET", "generation_jobs",
-        params={"owner_id": f"eq.{owner_id}", "settings->>quote_id": f"eq.{quote_id}",
-                "select": "id", "limit": "1"}) or []
-    if used_quote:
-        raise HTTPException(status_code=409, detail="Эта оценка уже использована. Рассчитайте новую перед запуском.")
-    job = create_job_with_quota(
+    _headers(settings)    job = create_job_with_quota(
         settings, owner_id, "video", 2, 86400,
         lambda: create_generation_job(settings, owner_id, GenerationJobCreateRequest(
             kind="video", prompt=prompt.strip(),
             settings={"provider": "gemini_omni", "model": quote["model"], "quote_id": quote_id,
                       "aspect_ratio": aspect_ratio, "duration_seconds": duration_seconds, "resolution": "720p",
                       "reference_image_sha256": reference_digest, "reference_image_mime": reference_mime},
-        )), _rest,
+        )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
     now = datetime.now(timezone.utc).isoformat()
