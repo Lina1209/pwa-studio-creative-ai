@@ -1,10 +1,11 @@
 import unittest
+from uuid import UUID
 from unittest.mock import patch
 
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.video_service import estimate_video, create_video_generation, _actual_video_cost_usd
+from app.services.video_service import estimate_video, create_video_generation, check_video_generation, _actual_video_cost_usd
 
 
 class VideoServiceTests(unittest.TestCase):
@@ -14,27 +15,73 @@ class VideoServiceTests(unittest.TestCase):
         prompt = "A cinematic sunrise over a quiet sea with gentle camera movement."
         five = estimate_video(settings, prompt, "16:9", 5)
         ten = estimate_video(settings, prompt, "16:9", 10)
-        self.assertEqual(five["estimated_cost_usd"], 0.34752)
-        self.assertEqual(ten["estimated_cost_usd"], 0.69504)
+        self.assertEqual(five["estimated_cost_usd"], 0.34754)
+        self.assertEqual(ten["estimated_cost_usd"], 0.69506)
         self.assertTrue(five["can_generate"])
         self.assertEqual(five["model"], "gemini-omni-1.2-flash")
         self.assertEqual(five["price_per_second_usd"], 0.069504)
 
-    def test_actual_video_cost_uses_omni_1_2_standard_rate(self):
-        # 5,792 output tokens represent one second of 720p video.
-        self.assertEqual(
-            _actual_video_cost_usd({"output_tokens_by_modality": [
+    def test_actual_video_cost_includes_all_billable_omni_1_2_usage(self):
+        # Input: 100 prompt + 10 tool-use tokens at $1.50/M.
+        # Output: 5,792 video tokens at $12/M, 208 text + 50 thought tokens at $9/M.
+        usage = {
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 10,
+            "total_output_tokens": 6000,
+            "total_thought_tokens": 50,
+            "output_tokens_by_modality": [
                 {"modality": "video", "tokens": 5792},
-            ]}),
-            0.069504,
-        )
+                {"modality": "text", "tokens": 208},
+            ],
+        }
+        self.assertEqual(_actual_video_cost_usd(usage), 0.071991)
 
-    def test_actual_video_cost_stays_unset_without_provider_usage(self):
+    def test_actual_video_cost_accepts_documented_usage_without_tool_use_field(self):
+        usage = {
+            "total_input_tokens": 26,
+            "total_output_tokens": 28832,
+            "total_thought_tokens": 453,
+            "output_tokens_by_modality": [{"modality": "video", "tokens": 28832}],
+        }
+        self.assertEqual(_actual_video_cost_usd(usage), 0.3501)
+
+    def test_actual_video_cost_stays_unset_without_complete_provider_usage(self):
         self.assertIsNone(_actual_video_cost_usd(None))
         self.assertIsNone(_actual_video_cost_usd({"output_tokens_by_modality": []}))
-        self.assertIsNone(_actual_video_cost_usd({"output_tokens_by_modality": [
-            {"modality": "video", "tokens": "unknown"},
-        ]}))
+        self.assertIsNone(_actual_video_cost_usd({
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 0,
+            "total_output_tokens": 5792,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "video", "tokens": 5792}],
+        } | {"total_thought_tokens": -1}))
+        self.assertIsNone(_actual_video_cost_usd({
+            "total_input_tokens": 100,
+            "total_tool_use_tokens": 0,
+            "total_output_tokens": 5792,
+            "total_thought_tokens": 0,
+            "output_tokens_by_modality": [{"modality": "video", "tokens": "unknown"}],
+        }))
+
+    @patch("app.services.video_service._signed_video_url", return_value="https://example.supabase.co/signed/video")
+    @patch("app.services.video_service._rest")
+    def test_completed_video_status_keeps_estimated_and_actual_cost_separate(self, rest_mock, signed_url):
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        rest_mock.return_value = [{
+            "id": "00000000-0000-0000-0000-000000000002",
+            "status": "succeeded",
+            "settings": {"object_path": "00000000-0000-0000-0000-000000000001/videos/result.mp4"},
+            "estimated_cost_usd": 0.34754,
+            "actual_cost_usd": 0.3501,
+        }]
+        result = check_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            UUID("00000000-0000-0000-0000-000000000002"),
+        )
+        self.assertEqual(result["estimated_cost_usd"], 0.34754)
+        self.assertEqual(result["actual_cost_usd"], 0.3501)
+        signed_url.assert_called_once()
 
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
