@@ -113,7 +113,11 @@ class VideoServiceTests(unittest.TestCase):
         result = check_video_generation(settings, owner, job_id)
         self.assertTrue(failed_once["value"])
         self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(result["estimated_cost_usd"], 0.34754)
         self.assertEqual(result["actual_cost_usd"], 0.3501)
+        asset = next(k["json_body"] for m,p,k in calls if m == "POST" and p == "media_assets")
+        self.assertEqual(asset["metadata"]["estimated_cost_usd"], 0.34754)
+        self.assertEqual(asset["metadata"]["actual_cost_usd"], 0.3501)
         terminal = [k["json_body"] for m,p,k in calls
                     if m == "PATCH" and k["json_body"].get("status") == "succeeded"]
         self.assertTrue(terminal)
