@@ -51,6 +51,12 @@ as $$
      set job_id = p_job_id, expires_at = 'infinity'::timestamptz
    where id = p_claim_id and job_id is null
      and expires_at > clock_timestamp()
+     and exists (
+       select 1 from public.generation_jobs j
+        where j.id = p_job_id
+          and j.owner_id = generation_quote_claims.owner_id
+          and j.kind = generation_quote_claims.kind
+     )
   returning true;
 $$;
 
