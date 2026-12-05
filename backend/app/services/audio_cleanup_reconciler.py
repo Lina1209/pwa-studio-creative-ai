@@ -86,39 +86,39 @@ def reconcile_audio_cleanup_markers(
 
     common_filters = {
         "settings->storage_cleanup->>required": "eq.true",
-        "settings->storage_cleanup->>exhausted": "not.is.true",
         "limit": str(batch_size),
         "order": "updated_at.asc",
     }
-    # Query due retries and legacy markers separately. Keeping JSON-path filters
-    # out of a compound OR avoids PostgREST parser ambiguity and keeps old jobs
-    # without retry metadata eligible.
-    due_jobs = rest_call(
-        settings,
-        "GET",
-        "generation_jobs",
-        params={
-            **common_filters,
-            "select": "id,owner_id,kind,settings,created_at,updated_at",
-            "settings->storage_cleanup->>next_retry_at": f"lte.{now_iso}",
-        },
-    )
-    legacy_jobs = rest_call(
-        settings,
-        "GET",
-        "generation_jobs",
-        params={
-            **common_filters,
-            "select": "id,owner_id,kind,settings,created_at,updated_at",
-            "settings->storage_cleanup->>next_retry_at": "is.null",
-        },
-    )
-    if not isinstance(due_jobs, list) or not isinstance(legacy_jobs, list):
-        raise ValueError("generation_jobs cleanup query returned an invalid payload")
+    # JSON text extraction (->>) returns text, so exhausted uses text operators.
+    # Split both retry eligibility and the legacy-null exhausted state into
+    # simple PostgREST filters rather than relying on a compound OR expression.
+    retry_filters = [
+        {"settings->storage_cleanup->>next_retry_at": f"lte.{now_iso}"},
+        {"settings->storage_cleanup->>next_retry_at": "is.null"},
+    ]
+    exhausted_filters = [
+        {"settings->storage_cleanup->>exhausted": "neq.true"},
+        {"settings->storage_cleanup->>exhausted": "is.null"},
+    ]
     jobs_by_id = {}
-    for candidate in [*due_jobs, *legacy_jobs]:
-        if isinstance(candidate, dict) and candidate.get("id") is not None:
-            jobs_by_id.setdefault(candidate["id"], candidate)
+    for retry_filter in retry_filters:
+        for exhausted_filter in exhausted_filters:
+            candidates = rest_call(
+                settings,
+                "GET",
+                "generation_jobs",
+                params={
+                    **common_filters,
+                    **retry_filter,
+                    **exhausted_filter,
+                    "select": "id,owner_id,kind,settings,created_at,updated_at",
+                },
+            )
+            if not isinstance(candidates, list):
+                raise ValueError("generation_jobs cleanup query returned an invalid payload")
+            for candidate in candidates:
+                if isinstance(candidate, dict) and candidate.get("id") is not None:
+                    jobs_by_id.setdefault(candidate["id"], candidate)
     jobs = list(jobs_by_id.values())[:batch_size]
     if not isinstance(jobs, list):
         raise ValueError("generation_jobs cleanup query returned an invalid payload")
