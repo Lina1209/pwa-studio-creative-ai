@@ -75,7 +75,7 @@ class SpeechProviderTests(unittest.TestCase):
     def test_builds_russian_tts_request_and_returns_audio(self):
         settings = Settings(gemini_api_key="test-only", gemini_tts_model="gemini-3.8-flash-tts")
         result = generate_gemini_speech(settings, "Привет, я Кати!")
-        self.assertEqual(result.content, b"RIFF-test-audio")
+        self.assertEqual(result.content, _VALID_WAV)
         self.assertEqual(result.mime_type, "audio/wav")
         self.assertEqual(result.model, "gemini-3.8-flash-tts")
 
