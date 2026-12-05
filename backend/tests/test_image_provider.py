@@ -8,9 +8,17 @@ from app.services.image_provider import ImageProviderError, _extract_image, gene
 
 class ImageProviderTests(unittest.TestCase):
     def test_extracts_image_from_generate_content_candidates(self):
-        payload = {"candidates": [{"content": {"parts": [
-            {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
-        ]}}]}
+        payload = {
+            "usageMetadata": {
+                "promptTokenCount": 20,
+                "candidatesTokenCount": 1120,
+                "thoughtsTokenCount": 0,
+                "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1120}],
+            },
+            "candidates": [{"content": {"parts": [
+                {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
+            ]}}],
+        }
         data, mime = _extract_image(payload)
         self.assertEqual(data, b"PNGDATA")
         self.assertEqual(mime, "image/png")
@@ -22,9 +30,17 @@ class ImageProviderTests(unittest.TestCase):
     @patch("app.services.image_provider.httpx.Client")
     def test_uses_supported_generate_content_endpoint(self, client_class):
         response = client_class.return_value.__enter__.return_value.post.return_value
-        response.json.return_value = {"candidates": [{"content": {"parts": [
-            {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
-        ]}}]}
+        response.json.return_value = {
+            "usageMetadata": {
+                "promptTokenCount": 20,
+                "candidatesTokenCount": 1120,
+                "thoughtsTokenCount": 0,
+                "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1120}],
+            },
+            "candidates": [{"content": {"parts": [
+                {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"PNGDATA").decode("ascii")}}
+            ]}}],
+        }
         settings = Settings(gemini_api_key="test-only")
         image = generate_gemini_image(settings, "A warm portrait of a fictional red-haired studio mascot.",
                                       aspect_ratio="1:1", image_size="1K")
@@ -33,6 +49,7 @@ class ImageProviderTests(unittest.TestCase):
         self.assertEqual(kwargs["headers"]["x-goog-api-key"], "test-only")
         self.assertEqual(kwargs["json"]["generationConfig"]["imageConfig"]["imageSize"], "1K")
         self.assertEqual(image.content, b"PNGDATA")
+        self.assertEqual(image.usage["candidatesTokensDetails"][0]["tokenCount"], 1120)
 
     @patch("app.services.image_provider.httpx.Client")
     def test_sends_reference_image_as_inline_data(self, client_class):

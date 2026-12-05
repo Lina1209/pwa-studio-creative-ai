@@ -23,6 +23,7 @@ class GeneratedImage:
     content: bytes
     mime_type: str
     model: str
+    usage: dict | None = None
 
 
 def _decode_image(value: object) -> bytes:
@@ -114,4 +115,5 @@ def generate_gemini_image(
     except (httpx.HTTPError, ValueError) as exc:
         raise ImageProviderError("Gemini image service is temporarily unavailable.") from exc
     content, mime_type = _extract_image(payload)
-    return GeneratedImage(content=content, mime_type=mime_type, model=model)
+    usage = payload.get('usageMetadata') if isinstance(payload.get('usageMetadata'), dict) else None
+    return GeneratedImage(content=content, mime_type=mime_type, model=model, usage=usage)
