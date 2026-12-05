@@ -4,6 +4,7 @@ on:
     paths:
       - "supabase/migrations/0013_generation_jobs_and_assets.sql"
       - "supabase/migrations/0025_owner_consistent_generation_references.sql"
+      - "supabase/migrations/0025_owner_consistent_generation_references.sql"
       - "backend/tests/integration_generation_jobs_schema.py"
       - ".github/workflows/generation-jobs-schema-integration.yml"
   push:
@@ -11,6 +12,7 @@ on:
       - "test/generation-jobs-schema-compatibility-2026-12-05"
     paths:
       - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "supabase/migrations/0025_owner_consistent_generation_references.sql"
       - "backend/tests/integration_generation_jobs_schema.py"
       - ".github/workflows/generation-jobs-schema-integration.yml"
 
