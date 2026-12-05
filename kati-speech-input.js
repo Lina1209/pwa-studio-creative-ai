@@ -153,8 +153,8 @@
         };
         session.start();
       } catch (_) {
-        resetControls();
         recognition = null;
+        resetControls();
         setStatus("Не удалось запустить микрофон. Проверьте разрешение браузера или напечатайте сообщение.");
       }
     });
