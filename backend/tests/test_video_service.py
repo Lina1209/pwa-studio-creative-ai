@@ -120,6 +120,48 @@ class VideoServiceTests(unittest.TestCase):
         self.assertEqual(terminal[-1]["actual_cost_usd"], 0.3501)
         signed_url.assert_called_once()
 
+    @patch("app.services.video_service.extract_gemini_video", side_effect=ValueError("invalid media payload"))
+    @patch("app.services.video_service.get_gemini_video_operation")
+    @patch("app.services.video_service._rest")
+    def test_completed_provider_usage_is_retained_when_video_extraction_fails(
+        self, rest_mock, operation_mock, extract_mock
+    ):
+        from uuid import UUID
+        owner = "00000000-0000-0000-0000-000000000001"
+        job_id = UUID("00000000-0000-0000-0000-000000000002")
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        operation_mock.return_value = {
+            "status": "completed",
+            "usage": {
+                "total_input_tokens": 26,
+                "total_output_tokens": 28832,
+                "total_thought_tokens": 453,
+                "output_tokens_by_modality": [{"modality": "video", "tokens": 28832}],
+            },
+        }
+        job = {
+            "id": str(job_id), "status": "processing", "prompt": "A cinematic sunrise over a quiet sea.",
+            "settings": {"interaction_id": "op-123", "duration_seconds": 5,
+                         "aspect_ratio": "16:9", "model": "gemini-omni-1.2-flash"},
+            "provider_job_id": "op-123", "estimated_cost_usd": 0.34754,
+        }
+        calls = []
+        def rest_call(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET" and path == "generation_jobs":
+                return [job]
+            return True
+        rest_mock.side_effect = rest_call
+        from app.services.video_service import check_video_generation
+        with self.assertRaises(HTTPException):
+            check_video_generation(settings, owner, job_id)
+        failed = [k["json_body"] for m,p,k in calls
+                  if m == "PATCH" and k["json_body"].get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertEqual(failed[-1]["actual_cost_usd"], 0.3501)
+        extract_mock.assert_called_once()
+
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
                             supabase_service_role_key="test-role", gemini_api_tier="unverified")
