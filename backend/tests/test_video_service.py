@@ -1,10 +1,11 @@
 import unittest
+from uuid import UUID
 from unittest.mock import patch
 
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.video_service import estimate_video, create_video_generation, _actual_video_cost_usd
+from app.services.video_service import estimate_video, create_video_generation, check_video_generation, _actual_video_cost_usd
 
 
 class VideoServiceTests(unittest.TestCase):
@@ -61,6 +62,26 @@ class VideoServiceTests(unittest.TestCase):
             "total_thought_tokens": 0,
             "output_tokens_by_modality": [{"modality": "video", "tokens": "unknown"}],
         }))
+
+    @patch("app.services.video_service._signed_video_url", return_value="https://example.supabase.co/signed/video")
+    @patch("app.services.video_service._rest")
+    def test_completed_video_status_keeps_estimated_and_actual_cost_separate(self, rest_mock, signed_url):
+        settings = Settings(supabase_url="https://example.supabase.co",
+                            supabase_service_role_key="test-role")
+        rest_mock.return_value = [{
+            "id": "00000000-0000-0000-0000-000000000002",
+            "status": "succeeded",
+            "settings": {"object_path": "owner/videos/result.mp4"},
+            "estimated_cost_usd": 0.34754,
+            "actual_cost_usd": 0.3501,
+        }]
+        result = check_video_generation(
+            settings, "00000000-0000-0000-0000-000000000001",
+            UUID("00000000-0000-0000-0000-000000000002"),
+        )
+        self.assertEqual(result["estimated_cost_usd"], 0.34754)
+        self.assertEqual(result["actual_cost_usd"], 0.3501)
+        signed_url.assert_called_once()
 
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
