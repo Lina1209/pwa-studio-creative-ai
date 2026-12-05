@@ -1342,3 +1342,44 @@ Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror c
 - Created draft PR #171: `https://github.com/Lina1209/pwa-studio-creative-ai/pull/171`, branch `test/admin-audit-append-only-postgres-2026-12-05`, head `1326cd571749d07843241555c50e90821d4b4ac`. It adds a disposable PostgreSQL integration test applying the existing moderation migration and checking audit append-only grants, alongside the existing PostgREST filter test. No live database is contacted.
 - PR #171 is open/draft/unmerged. CI run has not yet been observed for its head; do not mark test as passed until GitHub Actions reports success.
 - No manual-resolution write path, SQL migration, schema changes, or production actions have been created. Next safe step after CI: use a controlled owner-approved schema-only export to compare live column types/defaults/constraints/indexes/RLS/grants against source assumptions; redact all row data and secrets. Then implement manual resolution against verified schema in disposable PostgreSQL first.
+
+
+### PR #179–#182 — reusable character library, version history and generator wiring (2026-12-05)
+
+#### PR #179 — canonical reusable character library
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/179
+- Adds owner-private `character_library` with visual identity lock, voice metadata, provenance/consent fields, version number and optional private media reference.
+- Disposable PostgreSQL migration replay and owner/RLS/reuse tests: PASS on branch head `ed1b50dab92cabdac7e577f05c506a5c1369e360`.
+- Legacy `characters` and `studio_characters` families are not automatically migrated.
+
+#### PR #180 — Mini Cinema ↔ reusable character library
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/180
+- Character cards can save/update a canonical library identity or load it into a project-specific snapshot.
+- Frontend syntax CI run #195 / `47541039915`: PASS on `5e07fbe1281a3abe8999fb46fd7fabbb18d0035f`.
+- Project snapshot persistence includes the optional `library_character_id` link. PR depends on #179.
+
+#### PR #181 — append-only character version history
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/181
+- Migration `0028_character_library_version_history.sql` captures the previous profile transactionally when visual/voice/reference/consent/provenance fields change; current version increments.
+- Owner-private history is read-only for authenticated users; no client insert/update/delete. Deleting the canonical identity cascades its history, while project snapshots remain detached/preserved.
+- CI on final head `3f7e80042bc4b83548fdebf18ccfae7860f6f2f4`: frontend syntax PASS, backend unit PASS, full historical migration replay PASS.
+- Mini Cinema cards show up to 30 previous versions. Restore action is not implemented.
+
+#### PR #182 — reusable character identity in image/video generators
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/182
+- Latest verified head at this checkpoint: `9e0190e68d378ff9abb6ecf200797ac76e483bd1`.
+- Image/video estimate and generation requests accept optional `character_id`; server resolves only the authenticated owner's non-archived character.
+- Generator appends bounded visual-identity context and, when configured, downloads the private `studio-media` reference asset using server-side credentials. Validates owner, bucket, owner-prefixed object path, MIME allowlist, size, downloaded length and actual PNG/JPEG/WebP signature. Explicit uploaded image overrides the library reference.
+- Image generator lets the owner pin a newly generated portrait as the canonical reference for the selected character; the version trigger captures this reference change. The same reference then becomes available to image and video generation.
+- Generation job settings retain `character_id` for traceability. Character selector lists only RLS-visible, non-archived library entries and refreshes after authentication changes.
+- CI on latest head `9e0190e68d378ff9abb6ecf200797ac76e483bd1`: frontend syntax PASS (run `47541879501`), backend unit PASS (run `47541879491`, 140 tests including five character-context security tests), full historical migration replay PASS (run `47541879524`).
+- Limitations: voice profile is not yet wired into TTS; provider consistency is reference/prompt-based, not guaranteed identical pixels; current generator accepts one reference image; images above 5 MiB cannot be pinned as character reference.
+- PR #182 is draft/open/unmerged and stacked on #181 → #180 → #179. No production migration, live Supabase access, provider call, merge or deployment.
+
+#### Updated block statuses
+- **Block 2 — Characters:** partially implemented in candidate PR chain #177–#182. Canonical owner-private identity, project snapshots, version history, visual reference reuse and image/video selector wiring are code- and CI-backed. Consent UX, upload/asset management beyond generated portrait pinning, voice-to-TTS binding, restore/version comparison UI and cross-module browser E2E remain open.
+- **Block 3 — Mini Cinema:** structured scene/character records and library linkage are in draft PR chain #177–#182; real rendering/export and browser E2E remain unverified.
+- **Block 4 — Generators:** image/video can now consume selected library character context and a private reference image in candidate code. Real provider + storage round-trip remains unverified; no paid provider calls were made.
+- **Block 7 — Media library:** generator reference uses existing private `studio-media` objects and owner-scoped `media_assets` metadata. End-user reference asset upload/management and production schema/grants are not verified.
+
+**Safety:** all checks described above ran in GitHub Actions disposable CI only. PRs #179–#182 remain draft/unmerged. Production Render, production Supabase and separate Mirror were not modified; no production migration, provider call or deployment occurred.
