@@ -526,3 +526,37 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 ### Operational note
 A draft test file was briefly created on `main` by a file-write call that did not apply its branch argument; it was immediately deleted in commit `e3ad209932f5e91c51c64409529d13d3b67f413c`. No application code, runtime configuration, database, or deployment was changed by that temporary file.
 
+
+
+## Quote replay fallback hardening — PR #149 — CI verified — 2026-12-05
+
+- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/149
+- Branch: `fix/quote-replay-job-fallback-2026-12-05`
+- Head SHA: `f5b6cb1975c2b4668d31bbe12f4b87ba0e603231`.
+- Open, draft, unmerged; stacked on PR #147.
+- Code review found a partial-failure gap: if a generation job was created but quote-claim attachment failed, the pending claim could expire; the old claim function did not inspect the persisted job's `settings.quote_id` before allowing a reclaim.
+- Migration 0022 adds an owner + modality + quote ID check against `generation_jobs` after the advisory lock and before a new/reclaimed quote claim is granted.
+- PostgreSQL integration run `47510885571`, run #18 — **PASS** on disposable PostgreSQL 16; migrations 0018/0019/0021/0022 and concurrency/lifecycle tests completed.
+- Backend unit tests run `47510885607`, run #1018 — **PASS**.
+- All four generation service adapters (image/video/music/speech) were checked: each stores `quote_id` in job settings and passes it into shared quota/claim admission, so the fallback guard applies consistently.
+- No production migration, merge, or deployment.
+
+## Current focused PR/CI snapshot for this workstream
+
+- PR #142 durable audio cleanup markers: backend unit CI #1008 PASS at SHA `58505dc54539ddbf818fcf78b83876c6fc63c97b`.
+- PR #143 bounded audio cleanup reconciler: backend unit CI #1010 PASS at SHA `506a34d771ae0e7733de09a2a5116889f3072b2b`.
+- PR #144 idempotent cleanup retries: backend unit CI #1012 PASS at SHA `7e94c5e44fcb436bf10d8535a7914890dabda1a3`.
+- PR #146 PostgreSQL lease contract: PostgreSQL 17 run #181 PASS and Kati/backend run #1456 PASS at SHA `de7ba7b925d149c704bf467bf0d9f9dbd81e6b8e`.
+- PR #148 real PostgREST contract: PostgreSQL 17 + PostgREST run #184 PASS at SHA `f619d702f11f6283ea067987e3122bd26cf86eae`.
+- PR #137 quote-claim/video recovery: backend unit run #995 PASS and PostgreSQL atomic quota run #16 PASS at SHA `88328df53fe1b73ccd4eaf4558b8f73db38fae69`.
+- PR #147 owner-safe quota attachment: PostgreSQL atomic quota run #17 PASS and backend unit run #1017 PASS at SHA `4475ff02895cdfc3173f18ea681e8017456dc1e1`.
+- PR #149 quote replay fallback: PostgreSQL atomic quota run #18 PASS and backend unit run #1018 PASS at SHA `f5b6cb1975c2b4668d31bbe12f4b87ba0e603231`.
+- All listed PRs remain draft/open/unmerged except PR #145, which was closed as a duplicate superseded by PR #146.
+- None of these CI passes prove live provider behavior, production Supabase compatibility, or a production deployment.
+
+### Remaining work in this workstream
+
+1. Wire the tested lease into the actual audio cleanup reconciler and add two-worker tests against PostgREST + PostgreSQL.
+2. Add bounded retry/backoff, attempt ceiling, oldest-pending-age metrics and sanitized alerts.
+3. Run real provider sandbox round-trips for Gemini image/video/music/speech, validate actual returned formats and usage reporting, and compare actual cost ledger with estimates.
+4. Reconcile stacked PRs and schema migration order in a single reviewed release plan; only then consider staging. Production and Mirror remain untouched.
