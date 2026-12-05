@@ -1,8 +1,10 @@
-"""Gemini Developer API speech synthesis adapter.
+"""Gemini 3.8 TTS adapter using the documented Interactions API.
 
 This provider is invoked only by the authenticated, quote-first speech service.
 It never exposes credentials or provider response bodies to browser clients.
 """
+from __future__ import annotations
+
 import base64
 import binascii
 import re
@@ -33,37 +35,42 @@ class SpeechAudio:
     model: str
 
 
-def _audio_part(payload: dict) -> tuple[bytes, str]:
-    """Extract the first inline audio candidate without trusting arbitrary URLs."""
+def _decode_wav(encoded: object) -> bytes:
+    if not isinstance(encoded, str) or not encoded:
+        raise SpeechProviderError("Speech provider returned no audio data.")
     try:
-        candidates = payload["candidates"]
-        parts = candidates[0]["content"]["parts"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise SpeechProviderError("Speech provider returned no audio candidate.") from exc
+        audio = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise SpeechProviderError("Speech provider returned invalid audio data.") from exc
+    if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        raise SpeechProviderError("Speech provider returned invalid WAV container data.")
+    return audio
 
-    for part in parts:
-        inline = part.get("inlineData") or part.get("inline_data")
-        if not isinstance(inline, dict):
-            continue
-        encoded = inline.get("data")
-        mime_type = inline.get("mimeType") or inline.get("mime_type") or "audio/wav"
-        if not isinstance(encoded, str) or not encoded:
-            continue
-        try:
-            audio = base64.b64decode(encoded, validate=True)
-        except (binascii.Error, ValueError) as exc:
-            raise SpeechProviderError("Speech provider returned invalid audio data.") from exc
-        if not audio:
-            raise SpeechProviderError("Speech provider returned an empty audio file.")
-        normalized_mime = str(mime_type).split(";", 1)[0].strip().lower()
-        # Unary generateContent returns a complete WAV file. Headerless audio/l16
-        # is a streaming format and must not be mislabeled as a WAV asset.
-        if normalized_mime != "audio/wav":
+
+def _audio_part(payload: dict) -> tuple[bytes, str]:
+    """Extract WAV from raw Interactions REST output, never following arbitrary URLs."""
+    output_audio = payload.get("output_audio")
+    if isinstance(output_audio, dict) and output_audio.get("data"):
+        mime_type = str(
+            output_audio.get("mime_type") or output_audio.get("mimeType") or "audio/wav"
+        ).split(";", 1)[0].strip().lower()
+        if mime_type != "audio/wav":
             raise SpeechProviderError("Speech provider returned an unsupported audio encoding.")
-        if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
-            raise SpeechProviderError("Speech provider returned invalid WAV container data.")
-        return audio, normalized_mime
-    raise SpeechProviderError("Speech provider response did not contain inline audio.")
+        return _decode_wav(output_audio["data"]), mime_type
+
+    for step in payload.get("steps") or []:
+        if not isinstance(step, dict) or step.get("type") != "model_output":
+            continue
+        for part in step.get("content") or []:
+            if not isinstance(part, dict) or part.get("type") != "audio":
+                continue
+            mime_type = str(part.get("mime_type") or part.get("mimeType") or "audio/wav")
+            mime_type = mime_type.split(";", 1)[0].strip().lower()
+            if mime_type != "audio/wav":
+                raise SpeechProviderError("Speech provider returned an unsupported audio encoding.")
+            return _decode_wav(part.get("data")), mime_type
+
+    raise SpeechProviderError("Speech provider response did not contain an audio output block.")
 
 
 def generate_gemini_speech(
@@ -90,29 +97,28 @@ def generate_gemini_speech(
     model = settings.gemini_tts_model.strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", model):
         raise SpeechProviderError("Configured speech model identifier is invalid.")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+    # Gemini 3.8 TTS auto-detects language from the verbatim transcript.
+    # Turn-level style belongs in speech_metadata annotations, not transcript text.
+    content_part = {"type": "text", "text": transcript}
+    if style.strip():
+        content_part["annotations"] = [{"type": "speech_metadata", "style": style.strip()}]
     body = {
-        "contents": [{
-            "role": "user",
-            "parts": [{
-                "text": transcript,
-                "speechMetadata": {"style": style},
-            }],
+        "model": model,
+        "input": [{
+            "type": "user_input",
+            "content": [content_part],
         }],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "languageCode": language_code,
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": voice}
-                },
-            },
+        "response_format": {"type": "audio"},
+        "generation_config": {
+            "speech_config": [{"voice": voice}],
         },
     }
+
     try:
         with httpx.Client(timeout=httpx.Timeout(90.0, connect=10.0)) as client:
             response = client.post(
-                url,
+                "https://generativelanguage.googleapis.com/v1beta/interactions",
                 headers={
                     "x-goog-api-key": settings.gemini_api_key,
                     "Content-Type": "application/json",
