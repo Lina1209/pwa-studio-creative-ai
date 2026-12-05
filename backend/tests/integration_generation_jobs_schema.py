@@ -83,8 +83,11 @@ def run():
                 ),
             )
             for statement, params, label in attempts:
+                # Each expected RLS error must be isolated: PostgreSQL marks the
+                # current transaction failed after an error until rollback.
                 try:
-                    conn.execute(statement, params)
+                    with conn.transaction():
+                        conn.execute(statement, params)
                 except psycopg.errors.InsufficientPrivilege:
                     pass
                 else:
