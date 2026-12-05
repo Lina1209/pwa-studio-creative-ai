@@ -14,6 +14,7 @@ from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
 from app.services.music_provider import generate_lyria_music
+from app.services.audio_cleanup import cleanup_audio_artifacts
 
 
 MODEL_PRICES_USD = {"lyria-3.5": 0.08, "lyria-3-clip-preview": 0.04}
@@ -83,7 +84,7 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
     job_id = job["id"]
     object_path = f"{owner_id}/music/{uuid4()}.mp3"
     uploaded = False
-    metadata_inserted = False
+    metadata_attempted = False
     try:
         now = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
@@ -114,6 +115,7 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
             raise HTTPException(status_code=502, detail="Не удалось создать временную ссылку на композицию.")
         audio_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
         asset_id = str(uuid4())
+        metadata_attempted = True
         created = _rest(settings, "POST", "media_assets", json_body={
             "id": asset_id, "owner_id": owner_id, "generation_job_id": job_id,
             "kind": "audio", "bucket_id": "studio-media", "object_path": object_path,
@@ -123,7 +125,6 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         }, headers={"Prefer": "return=representation"})
         if not created:
             raise HTTPException(status_code=502, detail="Не удалось добавить композицию в медиатеку.")
-        metadata_inserted = True
         completed = datetime.now(timezone.utc).isoformat()
         _rest(settings, "PATCH", "generation_jobs",
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
@@ -134,26 +135,20 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
                 "estimated_cost_usd": quote["estimated_cost_usd"],
                 "message": "Композиция создана и сохранена в вашей личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
-        if metadata_inserted:
-            try:
-                _rest(settings, "DELETE", "media_assets", params={"generation_job_id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"})
-            except Exception:
-                pass
-        if uploaded:
-            try:
-                with httpx.Client(timeout=15.0) as client:
-                    client.delete(f"{settings.supabase_url.rstrip('/')}/storage/v1/object/studio-media/{object_path}", headers=_headers(settings))
-            except Exception:
-                pass
-        try:
-            failed = datetime.now(timezone.utc).isoformat()
-            _rest(settings, "PATCH", "generation_jobs",
-                  params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-                  json_body={"status": "failed", "error_code": "music_generation_failed",
-                             "error_message": "Не удалось создать или сохранить музыкальный файл.",
-                             "completed_at": failed, "updated_at": failed})
-        except Exception:
-            pass
+        cleanup_audio_artifacts(
+            settings,
+            owner_id=owner_id,
+            job=job,
+            job_id=job_id,
+            job_kind="music",
+            object_path=object_path,
+            asset_id=asset_id if "asset_id" in locals() else None,
+            metadata_attempted=metadata_attempted,
+            uploaded=uploaded,
+            rest_call=_rest,
+            storage_client_factory=httpx.Client,
+            headers_factory=_headers,
+        )
         if isinstance(exc, HTTPException):
             raise
         if isinstance(exc, httpx.HTTPStatusError):
