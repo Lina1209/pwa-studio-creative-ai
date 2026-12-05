@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
 from app.core.config import Settings
@@ -72,7 +73,15 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
             self.settings, rest_call=rest, storage_client_factory=StorageClient,
             headers_factory=lambda _settings: {"Authorization": "Bearer test"},
         )
-        self.assertEqual(stats, {"scanned": 1, "completed": 1, "pending": 0, "skipped": 0, "lease_conflict": 0, "lease_release_failed": 0})
+        self.assertEqual(stats["completed"], 1)
+        self.assertEqual(stats["pending"], 0)
+        self.assertEqual(stats["lease_conflict"], 0)
+        self.assertEqual(stats["lease_release_failed"], 0)
+        get_calls = [call for call in calls if call[0] == "GET"]
+        self.assertEqual(len(get_calls), 2)  # backlog metrics + due work
+        due_params = get_calls[-1][2]["params"]
+        self.assertEqual(due_params["settings->storage_cleanup->>exhausted"], "not.is.true")
+        self.assertIn("next_retry_at.is.null", due_params["or"])
         delete_call = next(c for c in calls if c[0] == "DELETE")
         self.assertEqual(delete_call[1], "media_assets")
         self.assertEqual(delete_call[2]["params"]["id"], f"eq.{ASSET}")
@@ -204,6 +213,107 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         self.assertLess(patch_index, release_index)
         release_body = calls[release_index][2]["json_body"]
         self.assertEqual(release_body["p_lease_token"], self.lease_token)
+
+    def test_failure_sets_exponential_backoff_and_sanitized_metrics(self):
+        StorageClient.response = DeleteResponse(500)
+        self.job["settings"]["storage_cleanup"]["attempt_count"] = 2
+        now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+        calls = []
+
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET":
+                return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return self.lease_token
+            if method == "POST" and path == "rpc/release_generation_worker_lease":
+                return True
+            return None
+
+        stats = reconcile_audio_cleanup_markers(
+            self.settings, rest_call=rest, storage_client_factory=StorageClient,
+            headers_factory=lambda _settings: {}, now=now,
+        )
+        marker = next(call for call in calls if call[0] == "PATCH")[2]["json_body"]["settings"]["storage_cleanup"]
+        retry_at = datetime.fromisoformat(marker["next_retry_at"])
+        self.assertEqual(retry_at, now + timedelta(seconds=120))
+        self.assertEqual(marker["attempt_count"], 3)
+        self.assertFalse(marker["exhausted"])
+        self.assertEqual(marker["last_error"], ["object:RuntimeError"])
+        self.assertEqual(stats["object_failures"], 1)
+        self.assertEqual(stats["pending"], 1)
+        self.assertEqual(stats["oldest_pending_age_seconds"], 0)
+
+    def test_retry_ceiling_marks_job_exhausted_and_emits_sanitized_alert(self):
+        StorageClient.response = DeleteResponse(500)
+        self.job["settings"]["storage_cleanup"]["attempt_count"] = 7
+        now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+        calls = []
+
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET":
+                return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return self.lease_token
+            if method == "POST" and path == "rpc/release_generation_worker_lease":
+                return True
+            return None
+
+        stats = reconcile_audio_cleanup_markers(
+            self.settings, rest_call=rest, storage_client_factory=StorageClient,
+            headers_factory=lambda _settings: {}, now=now,
+        )
+        marker = next(call for call in calls if call[0] == "PATCH")[2]["json_body"]["settings"]["storage_cleanup"]
+        self.assertEqual(marker["attempt_count"], 8)
+        self.assertTrue(marker["required"])
+        self.assertTrue(marker["exhausted"])
+        self.assertIsNone(marker["next_retry_at"])
+        self.assertEqual(stats["exhausted"], 1)
+        self.assertIn("AUDIO_CLEANUP_RETRIES_EXHAUSTED", stats["alert_codes"])
+
+    def test_future_retry_is_deferred_without_acquiring_lease(self):
+        now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+        self.job["settings"]["storage_cleanup"]["next_retry_at"] = (
+            now + timedelta(minutes=10)
+        ).isoformat()
+        calls = []
+
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET":
+                return [self.job]
+            return None
+
+        stats = reconcile_audio_cleanup_markers(
+            self.settings, rest_call=rest, storage_client_factory=StorageClient,
+            headers_factory=lambda _settings: {}, now=now,
+        )
+        self.assertEqual(stats["retry_deferred"], 1)
+        self.assertFalse(any(path == "rpc/acquire_generation_worker_lease" for _, path, _ in calls))
+        self.assertFalse(any(method in {"DELETE", "PATCH"} for method, _, _ in calls))
+        self.assertEqual(StorageClient.instances, [])
+
+    def test_oldest_pending_age_alert_uses_sampled_backlog(self):
+        now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+        self.job["created_at"] = (now - timedelta(hours=2)).isoformat()
+        self.job["settings"]["storage_cleanup"]["first_failed_at"] = self.job["created_at"]
+        calls = []
+
+        def rest(_settings, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+            if method == "GET":
+                return [self.job]
+            if method == "POST" and path == "rpc/acquire_generation_worker_lease":
+                return None
+            return None
+
+        stats = reconcile_audio_cleanup_markers(
+            self.settings, rest_call=rest, storage_client_factory=StorageClient,
+            headers_factory=lambda _settings: {}, now=now,
+        )
+        self.assertEqual(stats["oldest_pending_age_seconds"], 7200)
+        self.assertIn("AUDIO_CLEANUP_PENDING_OVER_1H", stats["alert_codes"])
 
     def test_bounds_batch_size(self):
         with self.assertRaises(ValueError):
