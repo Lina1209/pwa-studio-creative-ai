@@ -258,7 +258,6 @@ PostgreSQL integration workflow для предыдущего head `3a43631105a9
 
 ## Повторный CI PR #137 — актуальный head PASS — 2026-12-05
 Актуальный head PR #137: `00edfdfd6861f63d2cc3e407f62d79906b42a5e7`.
-
 После исправления четырёх устаревших quota mocks оба workflow повторно завершились успешно:
 - Backend unit tests — **PASS**, run `47489262586`; job `backend-tests`, все шаги завершены success.
 - PostgreSQL atomic quota integration — **PASS**, run `47489262549`; job `postgres-integration`, disposable Supabase-like fixture создан, migrations 0018 и 0019 применены только к disposable PostgreSQL, concurrency/quota lifecycle tests завершились success.
@@ -517,8 +516,7 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 - Workflow run `47510774312`, run #184 — **PASS**. Job `audio-cleanup-lease-contract` passed:
   - Per-job lease concurrency/fencing test.
   - Real PostgREST HTTP test against disposable PostgreSQL 17 + PostgREST v12.2.3.- HTTP contract confirms the exact JSON-path filter `settings->storage_cleanup->>required=eq.true`, ordering and limit, owner-scoped metadata DELETE, owner-scoped job PATCH, and JSON settings preservation.
-- Initial test run found fixture cross-talk because the lease test had already seeded older pending rows. Test data was isolated under a unique owner and rerun passed.
-- Wallet-contract job in this workflow completed successfully but its unrelated proposed integration steps were skipped because their files are not part of this PR; not counted as a wallet PASS.
+- Initial test run found fixture cross-talk because the lease test had already seeded older pending rows. Test data was isolated under a unique owner and rerun passed.- Wallet-contract job in this workflow completed successfully but its unrelated proposed integration steps were skipped because their files are not part of this PR; not counted as a wallet PASS.
 - No live Supabase, Render, or Mirror access; no merge/deployment.
 
 ### Operational note
@@ -776,7 +774,6 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Добавлены deterministic tests для 31.12.2026 / 01.01.2027 и Flash-Lite.
 - CI check `145660463053` был queued на момент записи; итог пока не подтверждён.
 - Нет реальных Gemini вызовов, списаний, миграций, production/Supabase/Render/Mirror действий.
-
 
 ### PR #157 — CI result
 
@@ -1140,3 +1137,10 @@ A draft test file was briefly created on `main` by a file-write call that did no
 4. Добавить bounded stale-submitting reconciliation process; никаких автоматических повторных provider calls.
 5. После CI проверить, что terminal success не остаётся в активном reconciliation backlog, а failed-before-submit корректно освобождает/фиксирует quota reservation.
 
+
+### PR #166 — CI result update
+
+- На head `8b91a424e86f3ae7049c1c1bc40970c967ed68ef` Backend unit tests run #1077 (run ID `47529275433`) завершился **PASS**.
+- Job `backend-tests`: completed/success; checkout, Python setup, dependency install и весь backend unit test step — success.
+- Это подтверждает backend unit suite на текущем head; не заменяет isolated PostgreSQL integration, provider live round-trip или production verification.
+- PR #166 остаётся open/draft/unmerged. Production/Mirror не менялись.
