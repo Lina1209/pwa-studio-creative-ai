@@ -1040,3 +1040,9 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Added regression assertion for invalid MP3 response retaining the provider charge while avoiding Storage upload.
 - Latest head: `925170ebf9bcd244b8e184bd48faac57c0f7a606`.
 - New Backend CI run `47517153625` queued; result pending.
+
+
+- PR #162 also now hardens the Omni 1.2 completion path: a transient actual-cost PATCH failure no longer causes a completed paid video to be discarded. The terminal success/failure update retains the known cost. Added an end-to-end mocked video completion regression test.
+- Lyria actual charge is assigned immediately after provider success, before MP3 validation; the failure path retains the amount even if returned media is invalid.
+- Latest PR #162 head: `8657a69bb1f395ae959429529c13849418757680`.
+- Latest Backend CI run `47517217235` queued at register update time; pending.
