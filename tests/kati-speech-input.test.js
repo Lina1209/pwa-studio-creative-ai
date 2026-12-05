@@ -37,9 +37,13 @@ function setup({ confirm = true } = {}) {
     stop() { this.stopped = true; }
     abort() { this.aborted = true; }
   }
+  const windowListeners = {};
+  const speechSynthesis = { cancelCalls: 0, cancel() { this.cancelCalls += 1; } };
   const window = {
-    SpeechRecognition: Recognition, isSecureContext: true,
-    confirm: () => confirm, addEventListener() {}
+    SpeechRecognition: Recognition, isSecureContext: true, speechSynthesis,
+    confirm: () => confirm,
+    addEventListener(type, fn) { (windowListeners[type] ||= []).push(fn); },
+    dispatchEvent(event) { for (const fn of windowListeners[event.type] || []) fn(event); }
   };
   const context = { document, window, location: { hostname: "localhost" },
     Event: FakeEvent, Element: FakeElement };
@@ -47,7 +51,7 @@ function setup({ confirm = true } = {}) {
   const controls = form.inserted;
   const [start, stop, cancel] = controls.children[1].children;
   const preview = controls.children[2];
-  return { input, start, stop, cancel, preview, instances };
+  return { input, start, stop, cancel, preview, instances, window, speechSynthesis };
 }
 
 test("requires explicit consent before starting recognition", () => {
@@ -94,4 +98,35 @@ test("recognition error discards partial text and permits a new session after on
   assert.equal(app.start.disabled, false);
   app.start.click();
   assert.equal(app.instances.length, 2);
+});
+
+test("starting microphone cancels any Kati speech playback", () => {
+  const app = setup();
+  app.start.click();
+  assert.equal(app.speechSynthesis.cancelCalls, 1);
+});
+
+test("cancel keeps microphone locked until its recognition session ends", () => {
+  const app = setup();
+  app.start.click();
+  const first = app.instances[0];
+  app.cancel.click();
+  assert.equal(app.start.disabled, true);
+  app.start.click();
+  assert.equal(app.instances.length, 1, "must not start a second session before onend");
+  first.onend();
+  assert.equal(app.start.disabled, false);
+  app.start.click();
+  assert.equal(app.instances.length, 2);
+});
+
+test("assistant speech/submit event cancels active microphone session", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  app.window.dispatchEvent({ type: "pwa-kati-stop-speech-input" });
+  assert.equal(session.aborted, true);
+  assert.equal(app.start.disabled, true);
+  session.onend();
+  assert.equal(app.start.disabled, false);
 });
