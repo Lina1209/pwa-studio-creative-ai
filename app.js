@@ -310,7 +310,7 @@ const movieHistoryStyle = document.createElement("style");
       fillGeminiVoiceSelect($("#katiGeminiVoiceSelect"), profile.voice_id || "Kore");
       if ($("#katiGeminiVoiceLanguage")) $("#katiGeminiVoiceLanguage").value = profile.language_code || "ru-RU";
       if ($("#katiGeminiVoiceStyle")) $("#katiGeminiVoiceStyle").value = profile.style || "warm, friendly, clear Russian female conversational voice";
-      if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Постоянный Gemini-профиль Кати загружен из защищённой базы.";
+      if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = profile.updated_at ? "Сохранённый Gemini-профиль Кати загружен из защищённой базы." : "Пока используется начальный вариант. Выберите голос и нажмите «Сохранить».";
     } catch (error) {
       if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Настройки доступны только владельцу и после обновления backend: " + error.message;
       try {
