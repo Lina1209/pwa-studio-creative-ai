@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from uuid import UUID
 
 import httpx
@@ -36,7 +37,7 @@ def _request(settings: Settings, method: str, owner_id: str, payload: dict | Non
             method,
             f"{settings.supabase_url.rstrip('/')}/rest/v1/kati_voice_settings",
             headers=headers,
-            params=({"select": "owner_id,voice_id,language_code,style,updated_at"} if method == "GET" else {"on_conflict": "owner_id", "select": "owner_id,voice_id,language_code,style,updated_at"}),
+            params=({"owner_id": f"eq.{owner}", "select": "owner_id,voice_id,language_code,style,updated_at"} if method == "GET" else {"on_conflict": "owner_id", "select": "owner_id,voice_id,language_code,style,updated_at"}),
             json=payload,
             timeout=12.0,
         )
@@ -62,7 +63,7 @@ def get_kati_voice_settings(settings: Settings, owner_id: str) -> dict:
 def save_kati_voice_settings(settings: Settings, owner_id: str, voice_id: str, language_code: str, style: str) -> dict:
     if voice_id not in SUPPORTED_KATI_VOICES:
         raise HTTPException(status_code=422, detail="Unsupported Kati voice.")
-    if not isinstance(language_code, str) or not __import__("re").fullmatch(r"[a-z]{2,3}(?:-[A-Z]{2})?", language_code):
+    if not isinstance(language_code, str) or not re.fullmatch(r"[a-z]{2,3}(?:-[A-Z]{2})?", language_code):
         raise HTTPException(status_code=422, detail="Invalid language code.")
     if not isinstance(style, str) or not 1 <= len(style.strip()) <= 300:
         raise HTTPException(status_code=422, detail="Voice style must contain 1–300 characters.")
