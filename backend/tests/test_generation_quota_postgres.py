@@ -80,6 +80,53 @@ def main():
         ).fetchone()[0]
         assert count == 1, f"attached job should count toward quota, got {count}"
 
+    # A quota reservation is bound to its own owner and modality.
+    foreign_reservation = reserve(owner=OWNER_A, kind="music")
+    foreign_job_id = str(uuid.uuid4())
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            "insert into public.generation_jobs(id, owner_id, kind) values (%s, %s, 'music')",
+            (foreign_job_id, OWNER_B),
+        )
+        foreign_attach = conn.execute(
+            "select public.attach_generation_quota_reservation(%s, %s)",
+            (foreign_reservation["reservation_id"], foreign_job_id),
+        ).fetchone()[0]
+        assert foreign_attach is None, "quota reservation must not attach across owners"
+
+    wrong_kind_reservation = reserve(owner=OWNER_A, kind="music")
+    wrong_kind_job_id = str(uuid.uuid4())
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            "insert into public.generation_jobs(id, owner_id, kind) values (%s, %s, 'speech')",
+            (wrong_kind_job_id, OWNER_A),
+        )
+        wrong_kind_attach = conn.execute(
+            "select public.attach_generation_quota_reservation(%s, %s)",
+            (wrong_kind_reservation["reservation_id"], wrong_kind_job_id),
+        ).fetchone()[0]
+        assert wrong_kind_attach is None, "quota reservation must not attach to a different modality"
+
+    # A reservation cannot be attached a second time to another job.
+    first_job_id = str(uuid.uuid4())
+    second_job_id = str(uuid.uuid4())
+    reusable_reservation = reserve(owner=OWNER_B, kind="video")
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            "insert into public.generation_jobs(id, owner_id, kind) values (%s, %s, 'video'), (%s, %s, 'video')",
+            (first_job_id, OWNER_B, second_job_id, OWNER_B),
+        )
+        first_attach = conn.execute(
+            "select public.attach_generation_quota_reservation(%s, %s)",
+            (reusable_reservation["reservation_id"], first_job_id),
+        ).fetchone()[0]
+        second_attach = conn.execute(
+            "select public.attach_generation_quota_reservation(%s, %s)",
+            (reusable_reservation["reservation_id"], second_job_id),
+        ).fetchone()[0]
+        assert first_attach is True
+        assert second_attach is None, "an already attached reservation must not be rebound"
+
     # Invalid NULL kind must be rejected, not turn into an opaque lock error.
     try:
         reserve(kind=None)
