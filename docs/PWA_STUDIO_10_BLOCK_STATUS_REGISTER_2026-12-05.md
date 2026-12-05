@@ -1070,3 +1070,8 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Regression test now asserts both values remain distinct in the completion response and saved media metadata.
 - Latest head: `1cd3c787fe5c56abfc5eb5cbbfafb1834d9484da`.
 - Backend CI run `47517454402` queued; pending.
+
+
+- Final pass over all video cost fields found the same estimate/actual mix-up in the already-completed polling response. Fixed it to return estimated_cost_usd and actual_cost_usd independently; added a regression test for later status polls.
+- Latest PR #162 head: `75aa0abce99f4269fd8cd3fb23443e19ac4e2f21`.
+- CI run for this head pending.
