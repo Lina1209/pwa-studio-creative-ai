@@ -1430,3 +1430,33 @@ Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror c
 - No production migration, live provider call, merge or deployment. Chat remains text-first; direct streamed Gemini voice replies are not yet wired.
 
 **Current voice direction:** PR #184 provides free device/browser voice comparison and optional spoken replies; PR #185 adds the saved cloud Gemini voice profile and a paid, quote-confirmed audio audition. Keep HeyGen Evgeniya/ElevenLabs separate until provider compatibility and costs are validated.
+
+
+### PR #187 — safe Kati spoken-reply integration design (2026-12-05)
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/187
+- Draft/open/unmerged; docs-only; base is PR #185 candidate branch.
+- Audited the actual text-only `/api/chat` handler, local browser speech synthesis, owner-only Gemini voice settings, and existing quote-first speech estimate/generation endpoints.
+- Defines a separate owner-only per-reply Gemini audition: estimate first, explicit second confirmation, private stored WAV, non-autoplaying player.
+- Guest chat remains text-only for paid cloud speech; device voice remains independent and free.
+- Explicitly preserves owner-only RLS; any future studio-wide profile read requires a separately designed read-only contract.
+- Defines backend/frontend/browser E2E, cost, privacy and security acceptance tests.
+- No runtime code, schema change, provider call, production change, merge or deployment.
+
+### PR #188 — explicit Gemini audio action on Kati replies (2026-12-05)
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/188
+- Draft/open/unmerged; branch `feat/kati-gemini-reply-audio-2026-12-05`; base is PR #185 candidate branch.
+- Adds an owner-only per-assistant-reply action using the saved owner Kati voice profile.
+- First click calls only `POST /api/generation/speech/estimate`; the displayed USD range and duration precede a separate `Подтвердить платную генерацию` action.
+- Confirmed generation reuses existing `POST /api/generation/speech` and the server-side quote verification, quota reservation, provider submission, private storage and media registration flow.
+- Success displays an inline audio player with no autoplay; audio URL is short-lived.
+- Guest chat and creators without owner profile do not get the paid Gemini action. Local device speech controls remain separate.
+- In-memory profile is cleared on account switch; async operations are guarded against stale account context. Reply text is bounded to 5,000 characters with a truncation notice.
+- Backend and schema unchanged. No provider call, production change, merge or deployment.
+- Frontend syntax/browser E2E and real Gemini/storage playback are not yet verified; the commit currently has no reported CI status.
+
+**Updated block statuses**
+- **Block 1 — Kati:** free device speech and optional read-aloud remain in PR #184; owner-only paid Gemini per-reply audition UI is implemented in candidate PR #188, but CI/browser/provider round-trip are not yet verified. Microphone listening and real-time voice conversation remain unimplemented.
+- **Block 5 — Voice/music:** saved cloud voice profile is in PR #185; PR #188 adds a quote-first owner-only speech action using existing endpoints. Real Gemini generation/storage playback remains unverified.
+- Dependency for PR #188: #179 → #180 → #181 → #182 → #183 → #184 → #185 → #188. PR #187 is a parallel design-only document based on #185. All remain unmerged.
