@@ -152,6 +152,7 @@ class MusicGenerateRequest(MusicEstimateRequest):
 
 class ImageEstimateRequest(BaseModel):
     prompt: str = Field(min_length=10, max_length=3000)
+    character_id: str | None = Field(default=None, min_length=36, max_length=36)
     aspect_ratio: Literal["1:1", "3:4", "4:3", "9:16", "16:9"] = "1:1"
     image_size: Literal["1K", "2K"] = "1K"
     reference_image_base64: str | None = Field(default=None, max_length=7_000_000)
@@ -165,6 +166,7 @@ class ImageGenerateRequest(ImageEstimateRequest):
 
 class VideoEstimateRequest(BaseModel):
     prompt: str = Field(min_length=10, max_length=3000)
+    character_id: str | None = Field(default=None, min_length=36, max_length=36)
     aspect_ratio: Literal["16:9", "9:16"] = "16:9"
     duration_seconds: Literal[5, 8, 10] = 5
     reference_image_base64: str | None = Field(default=None, max_length=7_000_000)
