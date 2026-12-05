@@ -166,6 +166,13 @@ def video_generation_status(job_id: UUID, user: StudioUser = Depends(get_current
 @app.post(f"{settings.api_prefix}/generation/jobs", status_code=201)
 def create_generation_request(payload: GenerationJobCreateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    # Billable modalities must use their dedicated quote/confirm/provider routes.
+    # This generic endpoint only creates non-provider draft work (e.g. render/effects).
+    if payload.kind in {"image", "video", "speech", "music"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Для платной генерации используйте специализированный маршрут с расчётом стоимости и резервированием квоты.",
+        )
     return create_generation_job(settings, user.user_id, payload)
 
 
