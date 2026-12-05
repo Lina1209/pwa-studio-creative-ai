@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     ollama_api_base: str = "http://localhost:11434"
 
+    # Speech transcription is deliberately disabled unless explicitly enabled in test.
+    stt_mock_enabled: bool = False
+    stt_max_audio_bytes: int = 1_048_576
+    stt_max_audio_seconds: int = 30
+
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
     supabase_url: str | None = None
     # Server-only key; never expose to frontend or API responses.
