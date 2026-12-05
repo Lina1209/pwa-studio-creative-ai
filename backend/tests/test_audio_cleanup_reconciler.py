@@ -78,13 +78,14 @@ class AudioCleanupReconcilerTests(unittest.TestCase):
         self.assertEqual(stats["lease_conflict"], 0)
         self.assertEqual(stats["lease_release_failed"], 0)
         get_calls = [call for call in calls if call[0] == "GET"]
-        self.assertEqual(len(get_calls), 3)  # backlog metrics + due + legacy work
-        due_params = next(call[2]["params"] for call in get_calls
-                          if str(call[2]["params"].get("settings->storage_cleanup->>next_retry_at", "")).startswith("lte."))
-        legacy_params = next(call[2]["params"] for call in get_calls
-                             if call[2]["params"].get("settings->storage_cleanup->>next_retry_at") == "is.null")
-        self.assertEqual(due_params["settings->storage_cleanup->>exhausted"], "not.is.true")
-        self.assertEqual(legacy_params["settings->storage_cleanup->>exhausted"], "not.is.true")
+        self.assertEqual(len(get_calls), 5)  # backlog metrics + due/legacy × exhausted false/null
+        query_params = [call[2]["params"] for call in get_calls]
+        self.assertTrue(any(str(params.get("settings->storage_cleanup->>next_retry_at", "")).startswith("lte.")
+                            and params.get("settings->storage_cleanup->>exhausted") == "neq.true"
+                            for params in query_params))
+        self.assertTrue(any(params.get("settings->storage_cleanup->>next_retry_at") == "is.null"
+                            and params.get("settings->storage_cleanup->>exhausted") == "is.null"
+                            for params in query_params))
         delete_call = next(c for c in calls if c[0] == "DELETE")
         self.assertEqual(delete_call[1], "media_assets")
         self.assertEqual(delete_call[2]["params"]["id"], f"eq.{ASSET}")
