@@ -12,6 +12,23 @@ class KatiVoiceSettingsTests(unittest.TestCase):
         self.assertEqual(len(kati_voice_settings.SUPPORTED_KATI_VOICES), 30)
         self.assertIn("Vindemiatrix", kati_voice_settings.SUPPORTED_KATI_VOICES)
 
+    @patch("app.services.kati_voice_settings.httpx.request")
+    def test_reads_are_filtered_to_the_requested_owner(self, request):
+        response = unittest.mock.Mock()
+        response.content = b'[{"voice_id":"Kore","language_code":"ru-RU","style":"warm","updated_at":null}]'
+        response.json.return_value = [{"voice_id":"Kore","language_code":"ru-RU","style":"warm","updated_at":None}]
+        response.raise_for_status.return_value = None
+        request.return_value = response
+        settings = SimpleNamespace(supabase_url="https://example.supabase.co", supabase_service_role_key="server-secret")
+        result = kati_voice_settings.get_kati_voice_settings(
+            settings, "00000000-0000-4000-8000-000000000001"
+        )
+        self.assertEqual(result["voice_id"], "Kore")
+        self.assertEqual(
+            request.call_args.kwargs["params"]["owner_id"],
+            "eq.00000000-0000-4000-8000-000000000001",
+        )
+
     def test_rejects_unsupported_voice(self):
         with self.assertRaises(HTTPException) as error:
             kati_voice_settings.save_kati_voice_settings(
