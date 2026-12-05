@@ -11,6 +11,7 @@ class FakeElement {
     this.value = ""; this.textContent = ""; this.className = ""; this.id = "";
   }
   append(...items) { this.children.push(...items); }
+  appendChild(item) { this.children.push(item); return item; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   dispatchEvent(event) { for (const fn of this.listeners[event.type] || []) fn(event); return true; }
   setAttribute(k, v) { this.attributes[k] = v; }
