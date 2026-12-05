@@ -22,6 +22,16 @@ def reserve(owner=OWNER_A, kind="image", limit=5, window=3600):
         return row[0]
 
 
+
+def claim_quote(owner, kind, quote_id):
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        row = conn.execute(
+            "select public.claim_generation_quote(%s, %s, %s, %s)",
+            (owner, kind, quote_id, 900),
+        ).fetchone()
+        return row[0]
+
+
 def main():
     if psycopg is None:
         raise RuntimeError("Install psycopg[binary] to run this disposable-PostgreSQL integration test")
@@ -78,7 +88,35 @@ def main():
     else:
         raise AssertionError("NULL generation kind must be rejected")
 
-    print("PASS: concurrent cap, owner isolation, release, job attachment, NULL validation")
+
+    # Concurrent submissions of the same quote must produce exactly one claim.
+    quote_id = "a" * 64
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        quote_results = list(pool.map(lambda _: claim_quote(OWNER_A, "speech", quote_id), range(20)))
+    quote_allowed = [r for r in quote_results if r["allowed"]]
+    assert len(quote_allowed) == 1, f"expected one quote claim, got {len(quote_allowed)}"
+
+    # Once attached to a job, a quote stays consumed even if its pending TTL is forced expired.
+    claim_id = quote_allowed[0]["claim_id"]
+    quote_job_id = str(uuid.uuid4())
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            "insert into public.generation_jobs(id, owner_id, kind) values (%s, %s, 'speech')",
+            (quote_job_id, OWNER_A),
+        )
+        attached = conn.execute(
+            "select public.attach_generation_quote_claim(%s, %s)",
+            (claim_id, quote_job_id),
+        ).fetchone()[0]
+        assert attached is True
+        conn.execute(
+            "update public.generation_quote_claims set expires_at = now() - interval '1 second' where id = %s",
+            (claim_id,),
+        )
+    replay = claim_quote(OWNER_A, "speech", quote_id)
+    assert replay["allowed"] is False, "attached quote must remain consumed"
+
+    print("PASS: quota concurrency, quote claim concurrency, quote replay protection, owner isolation, release and job attachment")
 
 
 if __name__ == "__main__":
