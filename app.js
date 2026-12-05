@@ -1408,7 +1408,7 @@ const movieHistoryStyle = document.createElement("style");
           record.voice_language_code=record.voice_language_code||"ru-RU";
           const voiceWrap=document.createElement("label");voiceWrap.textContent="Голос Gemini";
           const voiceSelect=document.createElement("select");voiceSelect.style.cssText="width:100%;padding:9px;background:#0f0e1d;color:#eee9fa;border-radius:8px;";
-          [["Kore","Kore · мягкий"],["Aoede","Aoede · мелодичный"],["Leda","Leda · спокойный"],["Zephyr","Zephyr · энергичный"],["Puck","Puck · живой"],["Charon","Charon · низкий"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;voiceSelect.append(option);});
+          geminiVoiceCatalog.forEach(([value,description,gender])=>{const option=document.createElement("option");option.value=value;option.textContent=value+" · "+description+" · "+gender;voiceSelect.append(option);});
           voiceSelect.value=record.voice_id;voiceSelect.addEventListener("change",()=>{record.voice_id=voiceSelect.value;});
           voiceWrap.append(voiceSelect);card.append(voiceWrap);
           const languageWrap=document.createElement("label");languageWrap.textContent="Язык голоса";
