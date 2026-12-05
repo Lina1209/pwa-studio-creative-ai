@@ -2842,7 +2842,9 @@ const movieHistoryStyle = document.createElement("style");
         if(saveCharacterReferenceButton){
           saveCharacterReferenceButton.dataset.characterId=selectedCharacterId||"";
           saveCharacterReferenceButton.dataset.assetId=result.asset_id||"";
-          saveCharacterReferenceButton.hidden=!(selectedCharacterId&&isUuid(result.asset_id));
+          const canPinReference=selectedCharacterId&&isUuid(result.asset_id)&&Number(result.file_size_bytes)<=5*1024*1024;
+          saveCharacterReferenceButton.hidden=!canPinReference;
+          if(selectedCharacterId&&!canPinReference&&generationFeedback)generationFeedback.textContent+=" Портрет больше 5 МБ — его нельзя закрепить как эталон.";
         }
         activeImageQuote = null;
         if (imageConsent) imageConsent.checked = false;
