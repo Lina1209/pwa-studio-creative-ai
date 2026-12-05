@@ -64,7 +64,7 @@ class GenerationReconciliationAdminTests(unittest.TestCase):
 
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["category"], "unknown_submit")
-        self.assertEqual(rows[1]["category"], "provider_accepted")
+        self.assertEqual(rows[1]["category"], "succeeded_cost_unknown")
         self.assertTrue(rows[1]["cost_unknown"])
         self.assertNotIn("prompt", rows[0])
         self.assertNotIn("settings", rows[0])
@@ -88,7 +88,7 @@ class GenerationReconciliationAdminTests(unittest.TestCase):
         self.assertEqual(rows[0]["category"], "submitting")
 
     @patch("app.services.generation_reconciliation_admin._rest")
-    def test_rejected_submission_is_distinguished(self, rest):
+    def test_unrecognized_submission_state_requires_review(self, rest):
         rest.return_value = [{
             "id": str(uuid4()),
             "kind": "speech",
@@ -99,7 +99,7 @@ class GenerationReconciliationAdminTests(unittest.TestCase):
             },
         }]
         rows = list_generation_reconciliation(self.settings)
-        self.assertEqual(rows[0]["category"], "known_rejection")
+        self.assertEqual(rows[0]["category"], "needs_review")
 
     @patch("app.services.generation_reconciliation_admin._rest")
     def test_invalid_rest_response_fails_closed(self, rest):
