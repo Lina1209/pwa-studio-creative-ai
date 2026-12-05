@@ -3,7 +3,10 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 import uuid
 
-import psycopg
+try:
+    import psycopg
+except ModuleNotFoundError:  # Unit-test discovery does not install integration-only dependencies.
+    psycopg = None
 
 
 OWNER_A = "00000000-0000-0000-0000-000000000001"
@@ -20,6 +23,9 @@ def reserve(owner=OWNER_A, kind="image", limit=5, window=3600):
 
 
 def main():
+    if psycopg is None:
+        raise RuntimeError("Install psycopg[binary] to run this disposable-PostgreSQL integration test")
+
     # Many simultaneous calls for one owner must never exceed the limit.
     with ThreadPoolExecutor(max_workers=20) as pool:
         results = list(pool.map(lambda _: reserve(), range(20)))
