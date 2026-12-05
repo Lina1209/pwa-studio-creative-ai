@@ -1,4 +1,4 @@
-"""Clean-install integration checks for migration 0013 on disposable PostgreSQL."""
+"""Clean-install and owner-reference integration checks on disposable PostgreSQL."""
 import os
 import uuid
 
@@ -6,6 +6,15 @@ import psycopg
 
 OWNER_A = "00000000-0000-0000-0000-000000000001"
 OWNER_B = "00000000-0000-0000-0000-000000000002"
+
+
+def rejected_by_fk(conn, statement, params, label):
+    try:
+        with conn.transaction():
+            conn.execute(statement, params)
+    except psycopg.errors.ForeignKeyViolation:
+        return
+    raise AssertionError(f"database allowed cross-owner reference: {label}")
 
 
 def run():
@@ -16,6 +25,7 @@ def run():
             "insert into public.projects(id, owner_id, title) values (%s,%s,'A'),(%s,%s,'B')",
             (project_a, OWNER_A, project_b, OWNER_B),
         )
+
         columns = {
             row[0] for row in conn.execute(
                 "select column_name from information_schema.columns "
@@ -42,32 +52,49 @@ def run():
             ).fetchone()[0]
             assert enabled, f"RLS is not enabled on {table}"
 
-        # Current migration only verifies FK existence, not matching owner IDs.
-        job_a = str(uuid.uuid4())
+        job_a, job_b = str(uuid.uuid4()), str(uuid.uuid4())
         conn.execute(
             "insert into public.generation_jobs(id,owner_id,project_id,kind,prompt) "
-            "values (%s,%s,%s,'image','fixture prompt')",
-            (job_a, OWNER_A, project_a),
+            "values (%s,%s,%s,'image','valid A'),(%s,%s,%s,'image','valid B')",
+            (job_a, OWNER_A, project_a, job_b, OWNER_B, project_b),
         )
-        cross_job = str(uuid.uuid4())
-        conn.execute(
-            "insert into public.generation_jobs(id,owner_id,project_id,kind,prompt) "
-            "values (%s,%s,%s,'image','cross-owner fixture')",
-            (cross_job, OWNER_A, project_b),
+        rejected_by_fk(
+            conn,
+            "insert into public.generation_jobs(owner_id,project_id,kind,prompt) "
+            "values (%s,%s,'image','cross project')",
+            (OWNER_A, project_b),
+            "generation_jobs.project_id",
         )
+        rejected_by_fk(
+            conn,
+            "insert into public.media_assets(owner_id,project_id,kind,object_path,mime_type,file_size_bytes) "
+            "values (%s,%s,'image',%s,'image/png',10)",
+            (OWNER_A, project_b, f"{OWNER_A}/foreign-project.png"),
+            "media_assets.project_id",
+        )
+        rejected_by_fk(
+            conn,
+            "insert into public.media_assets(owner_id,generation_job_id,kind,object_path,mime_type,file_size_bytes) "
+            "values (%s,%s,'image',%s,'image/png',10)",
+            (OWNER_A, job_b, f"{OWNER_A}/foreign-job.png"),
+            "media_assets.generation_job_id",
+        )
+
+        asset_a = str(uuid.uuid4())
         conn.execute(
             "insert into public.media_assets(id,owner_id,project_id,generation_job_id,kind,"
             "object_path,mime_type,file_size_bytes) "
             "values (%s,%s,%s,%s,'image',%s,'image/png',10)",
-            (str(uuid.uuid4()), OWNER_A, project_b, cross_job, f"{OWNER_A}/fixture.png"),
+            (asset_a, OWNER_A, project_a, job_a, f"{OWNER_A}/valid.png"),
         )
 
+        # Run owner visibility and write-denial checks before deleting fixtures.
         with conn.transaction():
             conn.execute("set local role authenticated")
             conn.execute("select set_config('request.jwt.claim.sub', %s, true)", (OWNER_A,))
             assert conn.execute(
                 "select count(*) from public.generation_jobs where owner_id=%s", (OWNER_A,)
-            ).fetchone()[0] == 2
+            ).fetchone()[0] == 1
             assert conn.execute(
                 "select count(*) from public.generation_jobs where owner_id=%s", (OWNER_B,)
             ).fetchone()[0] == 0
@@ -83,8 +110,6 @@ def run():
                 ),
             )
             for statement, params, label in attempts:
-                # Each expected RLS error must be isolated: PostgreSQL marks the
-                # current transaction failed after an error until rollback.
                 try:
                     with conn.transaction():
                         conn.execute(statement, params)
@@ -93,8 +118,23 @@ def run():
                 else:
                     raise AssertionError(f"RLS allowed {label}")
 
-    print("PASS: migration 0013 clean install, columns, RLS isolation and media path guard.")
-    print("KNOWN GAP: cross-owner project/job references pass FK checks; follow-up constraint required.")
+        # Deleting references detaches only optional FK columns and preserves ownership.
+        conn.execute("delete from public.projects where id=%s", (project_a,))
+        assert conn.execute(
+            "select project_id from public.generation_jobs where id=%s", (job_a,)
+        ).fetchone()[0] is None
+        assert conn.execute(
+            "select project_id, generation_job_id from public.media_assets where id=%s",
+            (asset_a,),
+        ).fetchone() == (None, uuid.UUID(job_a))
+        conn.execute("delete from public.generation_jobs where id=%s", (job_a,))
+        assert conn.execute(
+            "select owner_id, generation_job_id from public.media_assets where id=%s",
+            (asset_a,),
+        ).fetchone() == (uuid.UUID(OWNER_A), None)
+
+    print("PASS: canonical migration, owner RLS, private media path and same-owner references.")
+    print("PASS: cross-owner project/job references are rejected by composite foreign keys.")
 
 
 if __name__ == "__main__":
