@@ -66,6 +66,7 @@ jobs:
             owner_id uuid not null,
             kind text not null,
             settings jsonb not null default '{}'::jsonb,
+            created_at timestamptz not null default clock_timestamp(),
             updated_at timestamptz not null default clock_timestamp()
           );
           create table public.media_assets (
