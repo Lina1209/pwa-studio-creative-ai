@@ -31,7 +31,7 @@ def run():
         library_id = str(uuid.uuid4())
         conn.execute(
             "insert into public.character_library(id,owner_id,name,description,appearance_lock,voice_profile) "
-            "values (%s,%s,'Lina Hero','Canonical identity',%s,%s)",
+            "values (%s,%s,'Lina Hero','Canonical identity',%s::jsonb,%s::jsonb)",
             (library_id, OWNER_A, '{"hair":"red","eyes":"green"}', '{"voice":"ru-RU"}'),
         )
         character_a, character_b = str(uuid.uuid4()), str(uuid.uuid4())
