@@ -283,8 +283,7 @@ def reconcile_audio_cleanup_markers(
                 json_body={"settings": updated_settings, "updated_at": now_iso},
             )
 
-            if updated_marker["required"]:
-            else:
+            if not updated_marker["required"]:
                 stats["completed"] += 1
         finally:
             # A stale worker cannot release a newer worker's lease: the RPC
