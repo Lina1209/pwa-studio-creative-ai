@@ -3,12 +3,44 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services.auth import get_current_user, StudioUser
 
 from app.core.config import Settings
 from app.services.generation_reconciliation_admin import list_generation_reconciliation
 
 
 class GenerationReconciliationAdminTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.client = TestClient(app)
+        cls.route = next(
+            route.path for route in app.routes
+            if getattr(route, "name", "") == "admin_generation_reconciliation"
+        )
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_non_owner_is_forbidden_from_reconciliation_route(self):
+        app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=str(uuid4()), email="creator@example.test", role="creator"
+        )
+        response = self.client.get(self.route)
+        self.assertEqual(response.status_code, 403)
+
+    @patch("app.main.list_generation_reconciliation", return_value=[])
+    def test_owner_can_read_reconciliation_route(self, list_queue):
+        app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=str(uuid4()), email="owner@example.test", role="admin"
+        )
+        response = self.client.get(self.route)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+        list_queue.assert_called_once()
+
     def setUp(self):
         self.settings = Settings(
             supabase_url="https://example.supabase.co",
