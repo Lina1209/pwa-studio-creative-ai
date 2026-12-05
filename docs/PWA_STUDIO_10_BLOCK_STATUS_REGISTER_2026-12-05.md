@@ -1046,3 +1046,12 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Lyria actual charge is assigned immediately after provider success, before MP3 validation; the failure path retains the amount even if returned media is invalid.
 - Latest PR #162 head: `8657a69bb1f395ae959429529c13849418757680`.
 - Latest Backend CI run `47517217235` queued at register update time; pending.
+
+
+### PR #162 — video usage optional-field correction
+
+- Run `47517217235` failed in the new video regression test because the Omni usage helper still required `total_tool_use_tokens`, although Interactions marks it optional.
+- Fixed video usage parsing: omitted tool-use tokens now default to zero; malformed or negative values still fail closed.
+- Latest PR #162 head: `a049105b1e8e18dc4518416a2ac58cc1a8f936d3`.
+- CI for this latest head not yet reported by GitHub at register update time.
+
