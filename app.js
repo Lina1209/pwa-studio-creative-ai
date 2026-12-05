@@ -40,6 +40,9 @@
     $("#authDescription").textContent = mode === "signup" ? "Ваше личное пространство для творчества." : mode === "reset" ? "Отправим письмо со ссылкой для восстановления доступа." : "Войдите в своё творческое пространство.";
     setAuthMessage("");
   };
+  let katiCloudVoiceProfile = null;
+  let katiCloudVoiceOwnerId = null;
+
   const refreshAuthUI = session => {
     const nextUserId = session?.user?.id || null;
     if (nextUserId !== assistantUserId) {
@@ -59,6 +62,9 @@
       activeMessageThreadId = null;
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
+      katiCloudVoiceProfile = null;
+      katiCloudVoiceOwnerId = null;
+      const cloudVoicePanel = $("#katiVoiceSettingsPanel"); if (cloudVoicePanel) cloudVoicePanel.hidden = true;
       authContextVersion += 1;
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
@@ -307,12 +313,26 @@ const movieHistoryStyle = document.createElement("style");
     try {
       const profile = await apiRequest("/api/admin/kati-voice");
       if (authSession?.user?.id !== ownerId) return;
+      katiCloudVoiceProfile = {
+        voice_id: profile.voice_id || "Kore",
+        language_code: profile.language_code || "ru-RU",
+        style: profile.style || "warm, friendly, clear Russian female conversational voice"
+      };
+      katiCloudVoiceOwnerId = ownerId;
       katiVoicePanel.hidden = false;
+      assistantMessages?.querySelectorAll(".assistant-message.ai-message").forEach(bubble => {
+        const messageText = bubble.querySelector(".assistant-message-content")?.textContent || "";
+        attachKatiCloudSpeechAction(bubble, messageText.replace(/^Кати:\\s*/, ""));
+      });
       fillGeminiVoiceSelect($("#katiGeminiVoiceSelect"), profile.voice_id || "Kore");
       if ($("#katiGeminiVoiceLanguage")) $("#katiGeminiVoiceLanguage").value = profile.language_code || "ru-RU";
       if ($("#katiGeminiVoiceStyle")) $("#katiGeminiVoiceStyle").value = profile.style || "warm, friendly, clear Russian female conversational voice";
       if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = profile.updated_at ? "Сохранённый Gemini-профиль Кати загружен из защищённой базы." : "Пока используется начальный вариант. Выберите голос и нажмите «Сохранить».";
     } catch (error) {
+      if (authSession?.user?.id === ownerId) {
+        katiCloudVoiceProfile = null;
+        katiCloudVoiceOwnerId = null;
+      }
       if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Настройки доступны только владельцу и после обновления backend: " + error.message;
       try {
         const me = await apiRequest("/api/admin/me");
@@ -332,6 +352,12 @@ const movieHistoryStyle = document.createElement("style");
           language_code: $("#katiGeminiVoiceLanguage")?.value || "ru-RU",
           style: $("#katiGeminiVoiceStyle")?.value.trim() || ""
         })
+      });
+      katiCloudVoiceProfile = { voice_id: saved.voice_id, language_code: saved.language_code, style: saved.style };
+      katiCloudVoiceOwnerId = authSession?.user?.id || null;
+      assistantMessages?.querySelectorAll(".assistant-message.ai-message").forEach(bubble => {
+        const messageText = bubble.querySelector(".assistant-message-content")?.textContent || "";
+        attachKatiCloudSpeechAction(bubble, messageText.replace(/^Кати:\\s*/, ""));
       });
       if (katiGeminiVoiceStatus) katiGeminiVoiceStatus.textContent = "Сохранено: " + saved.voice_id + " · " + saved.language_code + ". Это облачный профиль по умолчанию для Кати.";
     } catch (error) {
@@ -1108,6 +1134,128 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Не удалось скопировать автоматически. Выделите текст ответа и скопируйте вручную.");
     }
   };
+  const attachKatiCloudSpeechAction = (bubble, content) => {
+    const ownerId = authSession?.user?.id;
+    if (!ownerId || authSession.user.is_anonymous || !katiCloudVoiceProfile ||
+        katiCloudVoiceOwnerId !== ownerId || bubble.querySelector(".kati-cloud-speech")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "kati-cloud-speech";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "secondary-button assistant-copy-button";
+    action.textContent = "♫ Озвучить голосом Gemini";
+    const status = document.createElement("small");
+    status.className = "helper-text";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    const player = document.createElement("audio");
+    player.controls = true;
+    player.preload = "none";
+    player.hidden = true;
+    wrap.append(action, status, player);
+    bubble.appendChild(wrap);
+
+    action.addEventListener("click", async () => {
+      const requestOwnerId = authSession?.user?.id;
+      const requestVersion = authContextVersion;
+      if (!requestOwnerId || requestOwnerId !== katiCloudVoiceOwnerId ||
+          !katiCloudVoiceProfile || authSession.user.is_anonymous) {
+        status.textContent = "Облачный голос доступен только владельцу студии.";
+        return;
+      }
+      const spokenText = String(content || "").trim().slice(0, 5000);
+      if (!spokenText) return;
+      const wasTruncated = String(content || "").trim().length > 5000;
+      const profile = { ...katiCloudVoiceProfile };
+      const isCurrent = () => authSession?.user?.id === requestOwnerId &&
+        authContextVersion === requestVersion && katiCloudVoiceOwnerId === requestOwnerId;
+      action.disabled = true;
+      status.textContent = "Считаем стоимость. Генерация пока не запускается…";
+      try {
+        const quote = await apiRequest("/api/generation/speech/estimate", {
+          method: "POST",
+          body: JSON.stringify({
+            text: spokenText,
+            voice: profile.voice_id || "Kore",
+            language_code: profile.language_code || "ru-RU",
+            style: profile.style || "warm, friendly, clear Russian female conversational voice"
+          })
+        });
+        if (!isCurrent()) return;
+        const range = "$" + Number(quote.estimated_cost_min_usd).toFixed(6) +
+          "–$" + Number(quote.estimated_cost_max_usd).toFixed(6);
+        status.textContent = "Оценка Gemini: " + range + " · примерно " +
+          quote.estimated_duration_min_seconds + "–" + quote.estimated_duration_max_seconds +
+          " сек. " + (wasTruncated ? "Озвучивается начало ответа (первые 5000 символов). " : "") +
+          (quote.notice || "");
+        if (!quote.can_generate || !quote.quote_id) {
+          status.textContent += " Сейчас генерация не готова на сервере.";
+          action.disabled = false;
+          return;
+        }
+        const controls = document.createElement("div");
+        controls.className = "backend-actions";
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.className = "primary-button";
+        confirm.textContent = "Подтвердить платную генерацию";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "secondary-button";
+        cancel.textContent = "Отмена";
+        controls.append(confirm, cancel);
+        wrap.insertBefore(controls, player);
+        cancel.addEventListener("click", () => {
+          controls.remove();
+          status.textContent = "Генерация отменена. Оплата не запускалась.";
+          action.disabled = false;
+        }, { once: true });
+        confirm.addEventListener("click", async () => {
+          if (!isCurrent()) {
+            controls.remove();
+            status.textContent = "Аккаунт изменился. Повторите запрос из нужного аккаунта.";
+            return;
+          }
+          confirm.disabled = true;
+          cancel.disabled = true;
+          status.textContent = "Создаём аудио после вашего подтверждения…";
+          try {
+            const result = await apiRequest("/api/generation/speech", {
+              method: "POST",
+              body: JSON.stringify({
+                text: spokenText,
+                voice: profile.voice_id || "Kore",
+                language_code: profile.language_code || "ru-RU",
+                style: profile.style || "warm, friendly, clear Russian female conversational voice",
+                quote_id: quote.quote_id,
+                confirm_provider_charge: true
+              })
+            });
+            if (!isCurrent()) return;
+            if (!result.audio_url) throw new Error("Сервер не вернул ссылку на аудио.");
+            player.src = result.audio_url;
+            player.hidden = false;
+            player.load();
+            status.textContent = "Аудио готово. Нажмите ▶ в плеере, чтобы прослушать. Ссылка действует около часа.";
+            controls.remove();
+            action.disabled = false;
+            action.textContent = "♫ Озвучить ещё раз";
+            if (typeof loadGenerationJobs === "function") loadGenerationJobs();
+          } catch (error) {
+            if (!isCurrent()) return;
+            status.textContent = "Не удалось создать аудио: " + error.message;
+            confirm.disabled = false;
+            cancel.disabled = false;
+          }
+        }, { once: true });
+      } catch (error) {
+        if (!isCurrent()) return;
+        status.textContent = "Не удалось рассчитать стоимость: " + error.message;
+        action.disabled = false;
+      }
+    });
+  };
+
   const renderAssistantMessage = (role, content) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
@@ -1121,6 +1269,7 @@ const movieHistoryStyle = document.createElement("style");
       copy.textContent = "⧉ Копировать";
       copy.addEventListener("click", () => copyAssistantText(content, copy));
       bubble.appendChild(copy);
+      attachKatiCloudSpeechAction(bubble, content);
     }
     assistantMessages.appendChild(bubble);
     const welcome = document.querySelector(".assistant-welcome");
