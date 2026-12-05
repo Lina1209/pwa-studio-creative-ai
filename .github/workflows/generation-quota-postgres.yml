@@ -1,0 +1,63 @@
+name: PostgreSQL atomic quota integration
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/0018_atomic_generation_quota_reservations.sql"
+      - "backend/tests/test_generation_quota_postgres.py"
+      - ".github/workflows/generation-quota-postgres.yml"
+  push:
+    branches:
+      - "fix/atomic-generation-quota-reservations-2026-12-04"
+    paths:
+      - "supabase/migrations/0018_atomic_generation_quota_reservations.sql"
+      - "backend/tests/test_generation_quota_postgres.py"
+      - ".github/workflows/generation-quota-postgres.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: quota_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d quota_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/quota_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL test driver
+        run: python -m pip install "psycopg[binary]==3.2.9"
+      - name: Create isolated Supabase-like fixture
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          create schema auth;
+          create table auth.users (id uuid primary key);
+          insert into auth.users(id) values
+            ('00000000-0000-0000-0000-000000000001'),
+            ('00000000-0000-0000-0000-000000000002');
+          create table public.generation_jobs (
+            id uuid primary key,
+            owner_id uuid not null references auth.users(id),
+            kind text not null,
+            created_at timestamptz not null default now()
+          );
+          SQL
+      - name: Apply migration to disposable PostgreSQL only
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0018_atomic_generation_quota_reservations.sql
+      - name: Test concurrency and quota lifecycle
+        run: python -m unittest backend.tests.test_generation_quota_postgres -v
