@@ -117,7 +117,7 @@ def generate_lyria_music(settings: Settings, prompt: str, model: str) -> Generat
             "Lyria returned an incomplete result; provider acceptance and billing are uncertain."
         ) from exc
     if mime_type != "audio/mpeg":
-        raise MusicProviderError("Lyria returned an unsupported audio encoding.")
+        raise MusicSubmissionUncertainError("Lyria returned an unsupported audio encoding after generation; do not resubmit automatically.")
     if not (audio.startswith(b"ID3") or (len(audio) >= 2 and audio[0] == 0xFF and (audio[1] & 0xE0) == 0xE0)):
-        raise MusicProviderError("Lyria returned data that is not a valid MP3 stream.")
+        raise MusicSubmissionUncertainError("Lyria returned malformed audio after generation; provider billing may have occurred.")
     return GeneratedMusic(content=audio, mime_type=mime_type, model=model, lyrics=lyrics)
