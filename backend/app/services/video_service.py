@@ -26,6 +26,23 @@ REFERENCE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 REFERENCE_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 
+def _actual_video_cost_usd(usage: object) -> float | None:
+    """Calculate actual Omni 1.2 output cost only from provider-reported video tokens."""
+    if not isinstance(usage, dict):
+        return None
+    for modality in usage.get("output_tokens_by_modality") or []:
+        if not isinstance(modality, dict) or modality.get("modality") != "video":
+            continue
+        try:
+            tokens = int(modality.get("tokens"))
+        except (TypeError, ValueError):
+            return None
+        if tokens < 0:
+            return None
+        return round(tokens * VIDEO_OUTPUT_PRICE_PER_MILLION_USD / 1_000_000, 6)
+    return None
+
+
 def _decode_reference_image(image_base64: str | None, mime_type: str | None) -> tuple[bytes | None, str | None, str | None]:
     if image_base64 is None and mime_type is None:
         return None, None, None
@@ -240,12 +257,7 @@ def check_video_generation(settings: Settings, owner_id: str, job_id: UUID) -> d
         if video.mime_type != "video/mp4" or not video.content or len(video.content) > MAX_VIDEO_BYTES:
             raise HTTPException(status_code=502, detail="Провайдер вернул пустое или слишком большое видео.")
         usage = operation.get("usage") if isinstance(operation.get("usage"), dict) else {}
-        video_tokens = 0
-        for modality in usage.get("output_tokens_by_modality") or []:
-            if isinstance(modality, dict) and modality.get("modality") == "video":
-                video_tokens = int(modality.get("tokens") or 0)
-                break
-        actual_cost = round(video_tokens * VIDEO_OUTPUT_PRICE_PER_MILLION_USD / 1_000_000, 6) if video_tokens else None
+        actual_cost = _actual_video_cost_usd(usage)
         billed_at = datetime.now(timezone.utc).isoformat()
         if actual_cost is not None:
             _rest(settings, "PATCH", "generation_jobs",
