@@ -1191,7 +1191,7 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Existing moderation list loading is isolated from reconciliation API failures.
 - Cache-busting versions updated for `styles.css` and `app.js`.
 - Files fetched back from branch and verified: `index.html`, `app.js`, `styles.css`.
-- Frontend-specific CI run was not observed; backend run #1079 belongs to PR #167, not PR #168.
+- Frontend syntax check run #190 / `47530889050` — PASS; job `frontend-syntax`, JavaScript syntax step succeeded. Backend run #1079 belongs to PR #167, not PR #168.
 - UI requires PR #167 endpoint to be merged and backend deployed before the queue can load. No merge/deploy has occurred.
 
 ### Provider reconciliation limits
