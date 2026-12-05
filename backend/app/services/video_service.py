@@ -43,7 +43,10 @@ def _actual_video_cost_usd(usage: object) -> float | None:
     values = {}
     for key in required:
         try:
-            values[key] = int(usage[key])
+            # The documented Interactions usage payload omits this field when
+            # no tools were used; treat omission as zero, but reject bad values.
+            raw_value = usage.get(key, 0) if key == "total_tool_use_tokens" else usage[key]
+            values[key] = int(raw_value)
         except (KeyError, TypeError, ValueError):
             return None
         if values[key] < 0:
