@@ -35,6 +35,15 @@ class VideoServiceTests(unittest.TestCase):
         }
         self.assertEqual(_actual_video_cost_usd(usage), 0.071991)
 
+    def test_actual_video_cost_accepts_documented_usage_without_tool_use_field(self):
+        usage = {
+            "total_input_tokens": 26,
+            "total_output_tokens": 28832,
+            "total_thought_tokens": 453,
+            "output_tokens_by_modality": [{"modality": "video", "tokens": 28832}],
+        }
+        self.assertEqual(_actual_video_cost_usd(usage), 0.3501)
+
     def test_actual_video_cost_stays_unset_without_complete_provider_usage(self):
         self.assertIsNone(_actual_video_cost_usd(None))
         self.assertIsNone(_actual_video_cost_usd({"output_tokens_by_modality": []}))
