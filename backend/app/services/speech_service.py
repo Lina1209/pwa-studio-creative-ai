@@ -58,7 +58,9 @@ def _actual_speech_cost_usd(
     values = {}
     for key in required:
         try:
-            values[key] = int(usage[key])
+            # Interactions omits total_tool_use_tokens when no tools were used.
+            raw_value = usage.get(key, 0) if key == "total_tool_use_tokens" else usage[key]
+            values[key] = int(raw_value)
         except (KeyError, TypeError, ValueError):
             return None
         if values[key] < 0:
