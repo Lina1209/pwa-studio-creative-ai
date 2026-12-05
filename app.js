@@ -14,6 +14,7 @@
   let resetMediaLibraryForAuthChange = () => {};
   // Auth callbacks can fire before the movie workspace's const bindings initialize.
   let movieWorkspaceReady = false;
+  let assistantHistoryReady = false;
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
@@ -112,9 +113,9 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0);
+      setTimeout(() => { if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (assistantHistoryReady) renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (movieWorkspaceReady) { renderMovieProjects(); loadMovieProjectsFromCloud(); } if (assistantHistoryReady) renderAssistantHistory(); if (typeof loadMediaLibrary === "function" && document.querySelector("#view-library.active")) loadMediaLibrary(true); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -1718,6 +1719,7 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("История пока недоступна. Проверьте, применена ли миграция Supabase. " + error.message);
     } finally { assistantHistoryBusy = false; }
   };
+  assistantHistoryReady = true;
   const startAssistantConversation = async () => {
     if (!authSession?.user || !supabaseClient) throw new Error("Сначала войдите в аккаунт.");
     const { data, error } = await supabaseClient.from("assistant_conversations")
