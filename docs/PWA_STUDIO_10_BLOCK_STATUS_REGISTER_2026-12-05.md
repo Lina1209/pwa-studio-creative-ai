@@ -257,7 +257,6 @@ PostgreSQL integration workflow для предыдущего head `3a43631105a9
 
 
 ## Повторный CI PR #137 — актуальный head PASS — 2026-12-05
-
 Актуальный head PR #137: `00edfdfd6861f63d2cc3e407f62d79906b42a5e7`.
 
 После исправления четырёх устаревших quota mocks оба workflow повторно завершились успешно:
@@ -517,8 +516,7 @@ Head SHA: `15b4d53483fbd129aebdb355f0db02820ff95e3a`
 - Open, draft, unmerged; stacked on PR #146.
 - Workflow run `47510774312`, run #184 — **PASS**. Job `audio-cleanup-lease-contract` passed:
   - Per-job lease concurrency/fencing test.
-  - Real PostgREST HTTP test against disposable PostgreSQL 17 + PostgREST v12.2.3.
-- HTTP contract confirms the exact JSON-path filter `settings->storage_cleanup->>required=eq.true`, ordering and limit, owner-scoped metadata DELETE, owner-scoped job PATCH, and JSON settings preservation.
+  - Real PostgREST HTTP test against disposable PostgreSQL 17 + PostgREST v12.2.3.- HTTP contract confirms the exact JSON-path filter `settings->storage_cleanup->>required=eq.true`, ordering and limit, owner-scoped metadata DELETE, owner-scoped job PATCH, and JSON settings preservation.
 - Initial test run found fixture cross-talk because the lease test had already seeded older pending rows. Test data was isolated under a unique owner and rerun passed.
 - Wallet-contract job in this workflow completed successfully but its unrelated proposed integration steps were skipped because their files are not part of this PR; not counted as a wallet PASS.
 - No live Supabase, Render, or Mirror access; no merge/deployment.
@@ -778,7 +776,6 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Добавлены deterministic tests для 31.12.2026 / 01.01.2027 и Flash-Lite.
 - CI check `145660463053` был queued на момент записи; итог пока не подтверждён.
 - Нет реальных Gemini вызовов, списаний, миграций, production/Supabase/Render/Mirror действий.
-
 
 
 ### PR #157 — CI result
@@ -1099,125 +1096,47 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Migration 0025 has not been applied to any live database. No live Supabase, Render, Mirror, provider calls, charges, merge or deployment.
 
 
-- CI follow-up for PR #163: Backend unit run `47519587680` (#1067) — **PASS**; PostgreSQL atomic quota integration run `47519587671` (#19) — **PASS**.
-- PR #163 head remains `30f105f97083f41125820f327c28d94c36b2540d`; PR remains open/draft/unmerged and stacked on #149. Migration 0025 is still unapplied to live Supabase.
-- Next read-only audit: provider-call ambiguity/idempotency and customer-credit settlement. The credit-system specification is explicitly marked design-only/not implemented; do not treat a customer credit wallet/ledger as live functionality.
-- Initial static trace found modality-specific differences: video stores a provider interaction ID after acceptance and has a recovery path; synchronous image/music/speech calls do not expose a durable provider request ID. TTS completion currently updates job status but does not persist a usage-derived `actual_cost_usd` in its service path. These are audit leads, not yet fully proven end-to-end findings; inspect the complete failure/retry and database constraints before proposing changes.
-- No paid provider calls, production writes, migration, merge or deployment.
+## PR #166 — расширение защиты ambiguous submit и durable pre-submit intent — 2026-12-05
 
+- Актуальная ветка: `fix/image-speech-ambiguous-submit-2026-12-05`; PR #166 stacked on PR #165 → #164 → provider-cost PR #162.
+- Последний head SHA: `8b91a424e86f3ae7049c1c1bc40970c967ed68ef`.
+- PR открыт, draft, unmerged; GitHub сообщает mergeable=true.
+- CI Backend unit tests run #1077 (run ID `47529275433`) — **IN PROGRESS** при последней проверке; job `backend-tests` выполнял установку зависимостей. PASS пока не подтверждён.
 
-### PR #163 — CI follow-up and workflow correction
+### Новые изменения, подтверждённые исходным кодом
 
-- На первоначальном head `30f105f97083f41125820f327c28d94c36b2540d` обе проверки завершились успешно: Backend unit run `47519587680` (#1067) — **PASS**; PostgreSQL atomic quota integration run `47519587671` (#19) — **PASS**.
-- При последующей проверке обнаружено дублирование migration 0025 в pull_request path filter и отсутствие migration 0025 в push path filter.
-- Исправлен workflow `.github/workflows/generation-quota-postgres.yml`: duplicate удалён, migration 0025 добавлена в push paths.
-- Workflow file blob после записи проверен: `f16fb317e5f1090f2a6be9b0ffd4b4682a4c1990`; commit `b383a2788a2c85a874fc527a53e00cfea8109c99`.
-- На corrected commit `b383a2788a2c85a874fc527a53e00cfea8109c99`: Backend unit tests run #1068 — **PASS**; PostgreSQL atomic quota integration run #20 — **PASS**. Numeric run IDs не были возвращены инструментом, поэтому не выдумываются.
-- PR #163 остаётся draft/open/unmerged, stacked on PR #149; migration 0025 не применялась к live Supabase.
+1. Добавлен общий helper `backend/app/services/provider_submission.py`.
+2. Все четыре direct modality services — video, image, speech и music — теперь перед внешним provider POST вызывают helper, который сохраняет в `generation_jobs.settings`:
+   - `submission_state=submitting`;
+   - `submission_started_at`;
+   - `reconciliation_required=true`.
+3. PATCH ограничен конкретным `job_id`, `owner_id` и текущим `status=processing`; используется `Prefer: return=representation`, чтобы подтвердить, что строка действительно обновлена.
+4. Если pre-submit marker не удалось подтвердить (ошибка REST или пустой ответ), helper fail-closed и не разрешает вызывать provider. Это закрывает crash window до provider call: после сохранения marker падение процесса оставляет job с явным in-flight/reconciliation состоянием.
+5. Для image/speech добавлены adapter-level mocked tests: 4xx definitive rejection; 5xx, timeout, malformed JSON и 2xx без пригодного media — uncertain.
+6. Добавлены helper tests: marker persisted, отсутствие строки/ошибка записи блокирует дальнейший путь, отсутствующий job ID запрещает отправку.
+7. Существующие service-level uncertain tests остаются; provider calls не выполняются реально.
 
-### Provider submit ambiguity and customer credits — follow-up audit
+### Границы и остаток
 
-- `docs/CREDIT_SYSTEM_SPEC.md` явно помечает кредитную систему как проектную спецификацию, **не внедрённую в приложение**. Следовательно, нельзя утверждать, что customer wallet/ledger, atomic debit, refund или settlement уже существуют.
-- `claim_generation_quote` + persisted job replay guard защищают от повторного использования идентичного quote ID после создания job. Это не универсальный provider idempotency key и не разрешает неоднозначность сетевого тайм-аута.
-- Video service сохраняет provider interaction ID после получения ответа и пытается повторить сохранение ID при ошибке PostgREST. Но если сам POST к провайдеру завершился сетевым тайм-аутом/потерей ответа, operation ID отсутствует; текущий catch переводит job в failed. Возможен сценарий: provider принял/запустил платную задачу, ответ потерялся, а локальная запись ошибочно стала failed.
-- Image/music/speech provider adapters используют синхронные POST без документированного idempotency key в просмотренном коде. Их сетевые ошибки преобразуются в общие provider errors; service catch переводит job в failed. Нельзя отличить доказанный отказ до принятия запроса от неизвестного исхода после отправки.
-- Поэтому GEN-08 уточнён как **High / open**: для ambiguous provider outcomes нельзя ставить обычный failed/refundable status и нельзя автоматически повторять платный submit. Нужны отдельное состояние reconciliation-required, сохранение submit intent до сетевого вызова, idempotency там, где провайдер поддерживает её, и manual/provider-log reconciliation там, где provider не предоставляет lookup.
-- Важно: PR #163 основан на ветке PR #149 и не содержит автоматически более поздние изменения provider-cost PR #158–162. Любое дальнейшее исправление должно сначала согласовать cumulative base/stack, чтобы не потерять usage accounting и предыдущие фиксы.
-- Следующий безопасный шаг: отдельный design/test PR на ambiguous submission lifecycle по всем четырём modality, без live provider calls; затем customer credit ledger остаётся отдельным будущим блоком после подтверждения, что он реально внедрён.
-- Production Supabase, Render и Mirror не затрагивались; paid provider calls, charges, migration, merge и deployment не выполнялись.
+- Новый marker не является provider idempotency key и не доказывает, что провайдер принял запрос. Он фиксирует только то, что приложение собиралось отправить запрос.
+- Если процесс падает после marker, но до отправки, job всё равно требует operator reconciliation; автоматический retry запрещён до выяснения фактов.
+- Для image/speech/music нет подтверждённого provider lookup ID; Lyria stateless request не имеет recoverable interaction ID. Video recovery возможен только если interaction ID успел сохраниться.
+- Owner-only reconciliation UI/queue, stale-submitting scanner, automatic provider log matching и safe operator resolution ещё не реализованы.
+- CI для последнего head ожидает результата; никаких PASS не заявляется.
+- Production Supabase/Render, отдельный Mirror, migrations, paid provider calls, merge и deployment не затрагивались.
 
+### Межблочное влияние
 
-### GEN-08 — design specification added
+- Блок 4 — все четыре generator paths получают durable pre-submit marker и fail-closed guard.
+- Блок 5 — speech/music платные submit теперь не должны уходить без persisted marker.
+- Блок 8 — unknown/submitting job сохраняет quota/job hold; provider actual cost остаётся null без evidence.
+- Блок 9 — появляется единый helper для owner/job-scoped state transition; production schema migration не требуется, так как marker хранится в уже используемом JSON settings поле (runtime schema compatibility всё ещё должна быть проверена в isolated integration).
 
-- Создан документ `docs/GEN08_PROVIDER_SUBMISSION_RECONCILIATION_DESIGN_2026-12-05.md` на этой же docs-ветке.
-- Commit с документом: `1eacea1016e62507e5fd61f590c89e88cae1dd74`; после повторного fetch подтверждён blob SHA `940b55f212b7509574026f409a35a5a466f1107b`.
-- Документ фиксирует proposed submission state machine, durable intent before provider POST, safe handling of ambiguous outcomes, provider-specific idempotency verification, owner-only reconciliation, test matrix, phased implementation и separation provider costs/customer credits.
-- Это design-only. Код, schema/migrations, worker, customer ledger и UI не менялись/не внедрялись.
-- Следующий gate перед реализацией: проверить официальные idempotency/lookup/error contracts каждого точного provider endpoint/model; затем выбрать cumulative base, включающую #155–#162 и quota/quote protections. Не использовать stale PR #163 как единственную базу.
-- No provider calls, paid tests, production/Mirror changes, migration, merge or deployment.
+### Следующие действия
 
+1. Дождаться CI #1077 и проверить результат/логи.
+2. Добавить failure-injection tests на каждом modality service: marker write fails → provider mock не вызван; marker write succeeds → provider вызывается ровно один раз.
+3. Проверить owner-only reconciliation query и отображение `submitting` отдельно от `unknown`.
+4. Добавить bounded stale-submitting reconciliation process; никаких автоматических повторных provider calls.
+5. После CI проверить, что terminal success не остаётся в активном reconciliation backlog, а failed-before-submit корректно освобождает/фиксирует quota reservation.
 
-## Video provider ambiguous-submit guard — PR #164 — 2026-12-05
-
-- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/164
-- Branch: `fix/video-ambiguous-submit-reconciliation-2026-12-05`.
-- Base: PR #162 branch `fix/provider-cost-persistence-failures-2026-12-05`, base SHA `75aa0abce99f4269fd8cd3fb23443e19ac4e2f21`. This preserves the provider-cost accounting fixes.
-- Head SHA: `18f0c60e2cde0237e6ec37ca1c91525a384c8f19`.
-- Provider adapter now classifies transport errors/timeouts, malformed JSON/2xx and HTTP 5xx as `VideoSubmissionUncertainError`; HTTP 4xx remains a definitive rejection; missing interaction ID after a successful response is uncertain.
-- Video service persists `submission_state=unknown` and `reconciliation_required=true`, keeps the job in non-terminal `processing`, and returns an explicit warning not to submit again. Status polling preserves the same reconciliation state if no interaction ID exists.
-- Tests added: timeout uncertainty, provider 5xx uncertainty, 4xx definitive rejection, service non-terminal persistence/no failed status, and poll behavior.
-- PR #164 is open/draft/unmerged. Workflow runs were not yet visible when checked; **CI pending / no PASS claimed**.
-- Scope is intentionally video only. Image/music/speech still require equivalent provider-specific treatment; do not assume this PR fixes them.
-- This is a safe hold state, not automatic reconciliation: no interaction ID means the provider cannot currently be polled through the known API. Operator/provider-side evidence is required before retry or refund. Do not label the job refunded or assume no provider charge.
-- No live provider calls/charges, production Supabase/Render/Mirror changes, migrations, merge or deployment.
-
-### Updated priority after PR #164
-
-1. Verify PR #164 CI and review provider error semantics against official Gemini API behavior.
-2. Design provider-specific uncertain-submit state for image/music/speech; do not assume HTTP 4xx/5xx semantics are identical across endpoints without evidence.
-3. Design an operator reconciliation queue and a customer-facing safe status. Customer credit wallet/ledger remains design-only and must be implemented separately with atomic job-linked idempotency constraints before monetization.
-
-
-## PR #164 — ambiguous paid video submission hold
-
-- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/164
-- Branch: `fix/video-ambiguous-submit-reconciliation-2026-12-05`
-- Base: `fix/provider-cost-persistence-failures-2026-12-05` (PR #162 provider-cost head `75aa0abce99f4269fd8cd3fb23443e19ac4e2f21`)
-- Head SHA: `18f0c60e2cde0237e6ec37ca1c91525a384c8f19`
-- State: open, draft, unmerged; latest PR snapshot says mergeable=true.
-- CI: Backend unit tests run #1069 — PASS. No PostgreSQL integration run was returned for this PR.
-- Changes: new `VideoSubmissionUncertainError`; provider timeout/transport error, 5xx, malformed response and missing interaction ID are treated as uncertain; 4xx remains definitive rejection. The job stays `processing`, persists `submission_state=unknown` and `reconciliation_required=true`; polling preserves the hold and warns against retry.
-- Tests: mocked timeout, 5xx, 4xx, service hold-state persistence, and polling.
-- Limitation: this is a safe hold, not automatic reconciliation. Without a provider interaction ID or documented idempotency/lookup key, an operator must reconcile against provider-side evidence before retrying or refunding. Do not infer that all 4xx responses are safe to retry; review provider semantics before any retry policy.
-- Safety: no live provider calls, charges, production Supabase/Render/Mirror changes, migrations, merge, or deployment.
-- Next: extend the same uncertain-submit contract to image/music/speech only after each provider's official idempotency and request-lookup semantics are verified; keep all modalities non-retryable on ambiguous outcomes until then.
-
-
-## PR #165 — Lyria stateless request contract and ambiguous submit hold
-
-- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/165
-- Branch: `fix/lyria-stateless-ambiguous-submit-2026-12-05`
-- Base: PR #164 branch `fix/video-ambiguous-submit-reconciliation-2026-12-05`; cumulative stack ultimately descends from PR #162 provider-cost accounting.
-- Head SHA: `3a5ce5ea08064461822265209d585e224f681fc5`
-- State: open, draft, unmerged; latest PR snapshot says mergeable=true.
-- CI: no workflow run returned yet for this head SHA; validation is pending.
-- Official contract evidence: Google Cloud Interactions API reference says `lyria-3-clip-preview` and `lyria-3-pro-preview` are available only with `store=false`; the request schema defaults `store` to true. The same reference documents get/list only for stored interactions. Google documentation describes stored interaction retrieval by ID and 7-day TTL. Lyria stateless requests therefore cannot be recovered by `interactions.get` if their response is lost.
-- Source links: https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/interactions-api ; https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/interactions/developer-guide ; Google AI Developers Forum support clarification that `store=false` omits persisted interaction ID: https://discuss.ai.google.dev/t/successful-google-lyria-interactions-api-responses-contain-inline-audio-but-no-top-level-id/181813
-- Changes: explicitly send `store=false`; classify timeout/transport/5xx/malformed or incomplete output as uncertain; preserve a non-terminal job with `submission_state=unknown` and `reconciliation_required=true`; no automatic retry or cleanup/failure marking; add mocked tests.
-- Limitation: because stateless Lyria response may have no provider interaction ID, the hold is not automatic reconciliation. Operator must reconcile against Google billing/log/support evidence. Do not mark provider actual cost as known without evidence.
-- Safety: no live provider calls, charges, production Supabase/Render/Mirror changes, migrations, merge, or deployment.
-
-## Official provider recovery contract — cross-modality follow-up
-
-- Google Cloud Interactions API supports `interactions.get` and `interactions.list` for stored interactions; stored records have a 7-day TTL. Listing currently returns metadata with only the ID field supported, so list-based reconciliation would require bounded project/time scanning plus fetching candidates, and should be implemented only after confirming the exact Gemini Developer API endpoint/credentials and filtering behavior used by this app.
-- Lyria 3 clip/Pro are explicitly stateless-only (`store=false`); no persisted interaction ID is available for recovery. The app's Lyria call now explicitly sets this flag in PR #165.
-- Image adapter uses synchronous `models/{model}:generateContent`; it has no durable operation ID in the reviewed code. TTS adapter uses synchronous Interactions API and currently does not persist any returned interaction ID. Both still need explicit ambiguous-outcome handling and provider-contract verification before retries.
-- Do not infer that Developer API and Vertex/Agent Platform REST endpoints are interchangeable. PR #164 and #165 only implement local hold behavior; no universal idempotency key or provider lookup has been established.
-- Next implementation priority: add the same no-resubmit uncertainty state to image and speech paths, then design an operator reconciliation view that separates known provider acceptance, unknown submit, known rejection, and unknown provider cost.
-
-
-## PR #165 — CI confirmation
-
-- Head SHA: `3a5ce5ea08064461822265209d585e224f681fc5`.
-- Backend unit tests workflow run #1070 (run ID `47527606943`) — **PASS**.
-- PR #165 remains open/draft/unmerged. The pass is for backend unit tests only; it is not a live provider test or production verification.
-
-## PR #166 — ambiguous image and speech submission hold
-
-- PR: https://github.com/Lina1209/pwa-studio-creative-ai/pull/166
-- Branch: `fix/image-speech-ambiguous-submit-2026-12-05`
-- Base: PR #165 branch `fix/lyria-stateless-ambiguous-submit-2026-12-05`; cumulative stack descends through #164 to provider-cost PR #162.
-- Head SHA: `b3f211ea9fa37daa4914dc84f57b46306f67006a`.
-- State: open, draft, unmerged; latest PR info reports mergeable=true.
-- Changes: image and speech provider adapters now classify transport/timeouts, HTTP 5xx, invalid JSON and successful-but-unusable media responses as uncertain. HTTP 4xx remains a definitive rejection. Their services preserve jobs in `processing`, write `submission_state=unknown` and `reconciliation_required=true`, avoid cleanup/failure marking, and return a no-resubmit warning. Actual cost remains null until supported provider usage/billing evidence exists.
-- Tests added: service-level mocked tests verify image/speech uncertain submissions remain processing, persist reconciliation state, do not become failed, and speech cleanup is skipped.
-- CI: no workflow run or commit status was returned for this head at the time of this update; **CI pending / no PASS claimed**.
-- Important limitation: image `generateContent` and TTS Interactions calls are synchronous and no durable request ID/verified idempotency lookup has been established. This PR provides a safe hold only; it does not automatically discover whether the provider accepted the request. Manual/provider-side reconciliation is required before retry/refund.
-- No live provider calls, paid tests, production Supabase/Render/Mirror changes, migrations, merge or deployment.
-
-### Updated provider recovery priority
-
-1. Confirm PR #166 CI and inspect test logs if any check fails.
-2. Add explicit provider adapter tests for image/speech 4xx definitive rejection versus 5xx/timeout uncertainty.
-3. Build an owner-only reconciliation queue that distinguishes known acceptance, unknown submit, known rejection, and unknown provider cost; do not auto-retry unknown submits.
-4. Verify provider request logs/billing evidence and exact API lookup contracts before any operator retry/refund control.
