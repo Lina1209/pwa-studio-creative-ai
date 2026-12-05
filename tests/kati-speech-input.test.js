@@ -1,0 +1,97 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+class FakeElement {
+  constructor(tag = "div") {
+    this.tagName = tag.toUpperCase(); this.children = []; this.listeners = {};
+    this.attributes = {}; this.hidden = false; this.disabled = false;
+    this.value = ""; this.textContent = ""; this.className = ""; this.id = "";
+  }
+  append(...items) { this.children.push(...items); }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  dispatchEvent(event) { for (const fn of this.listeners[event.type] || []) fn(event); return true; }
+  setAttribute(k, v) { this.attributes[k] = v; }
+  insertAdjacentElement(_where, el) { this.inserted = el; }
+  focus() {}
+  closest() { return null; }
+  click() { this.dispatchEvent({ type: "click", target: this }); }
+}
+class FakeEvent { constructor(type, options = {}) { this.type = type; Object.assign(this, options); } }
+
+function setup({ confirm = true } = {}) {
+  const form = new FakeElement("form"), input = new FakeElement("textarea");
+  const nodes = { assistantForm: form, assistantInput: input };
+  const document = {
+    readyState: "complete", hidden: false, head: new FakeElement("head"),
+    getElementById: id => nodes[id] || null,
+    createElement: tag => new FakeElement(tag),
+    addEventListener() {}
+  };
+  const instances = [];
+  class Recognition {
+    constructor() { instances.push(this); }
+    start() { this.started = true; }
+    stop() { this.stopped = true; }
+    abort() { this.aborted = true; }
+  }
+  const window = {
+    SpeechRecognition: Recognition, isSecureContext: true,
+    confirm: () => confirm, addEventListener() {}
+  };
+  const context = { document, window, location: { hostname: "localhost" },
+    Event: FakeEvent, Element: FakeElement };
+  vm.runInNewContext(fs.readFileSync("kati-speech-input.js", "utf8"), context);
+  const controls = form.inserted;
+  const [start, stop, cancel] = controls.children[1].children;
+  const preview = controls.children[2];
+  return { input, start, stop, cancel, preview, instances };
+}
+
+test("requires explicit consent before starting recognition", () => {
+  const app = setup({ confirm: false });
+  app.start.click();
+  assert.equal(app.instances.length, 0);
+  assert.match(app.preview.textContent, /не запущен/i);
+});
+
+test("inserts final transcript into input but never submits the form", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  assert.equal(session.lang, "ru-RU");
+  session.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "Привет, Кати" } }] });
+  app.stop.click();
+  session.onend();
+  assert.equal(app.input.value, "Привет, Кати");
+  assert.match(app.preview.textContent, /нажмите «Отправить»/);
+  assert.equal(session.stopped, true);
+});
+
+test("cancel discards transcript even if a late result arrives", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  app.cancel.click();
+  assert.equal(session.aborted, true);
+  session.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "секрет" } }] });
+  session.onend();
+  assert.equal(app.input.value, "");
+  assert.match(app.preview.textContent, /отменён/i);
+});
+
+test("recognition error discards partial text and permits a new session after onend", () => {
+  const app = setup();
+  app.start.click();
+  const first = app.instances[0];
+  first.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "не добавлять" } }] });
+  first.onerror({ error: "network" });
+  assert.equal(app.start.disabled, true, "start remains locked until onend");
+  first.onend();
+  assert.equal(app.input.value, "");
+  assert.equal(app.start.disabled, false);
+  app.start.click();
+  assert.equal(app.instances.length, 2);
+});
