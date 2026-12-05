@@ -16,7 +16,9 @@ class VideoServiceTests(unittest.TestCase):
         ten = estimate_video(settings, prompt, "16:9", 10)
         self.assertEqual(five["estimated_cost_usd"], 0.34752)
         self.assertEqual(ten["estimated_cost_usd"], 0.69504)
-        self.assertTrue(five["can_generate"])\n        self.assertEqual(five["model"], "gemini-omni-1.2-flash")\n        self.assertEqual(five["price_per_second_usd"], 0.069504)
+        self.assertTrue(five["can_generate"])
+        self.assertEqual(five["model"], "gemini-omni-1.2-flash")
+        self.assertEqual(five["price_per_second_usd"], 0.069504)
 
     def test_actual_video_cost_uses_omni_1_2_standard_rate(self):
         # 5,792 output tokens represent one second of 720p video.
