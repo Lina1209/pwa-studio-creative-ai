@@ -160,6 +160,7 @@
       if (document.hidden) stopForLeaving();
     });
     window.addEventListener("pagehide", stopForLeaving);
+    window.addEventListener("pwa-auth-context-changed", stopForLeaving);
     document.addEventListener("click", (event) => {
       const nav = event.target.closest("[data-view]");
       if (nav && nav.getAttribute("data-view") !== "assistant") stopForLeaving();
