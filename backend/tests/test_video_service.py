@@ -14,9 +14,9 @@ class VideoServiceTests(unittest.TestCase):
         prompt = "A cinematic sunrise over a quiet sea with gentle camera movement."
         five = estimate_video(settings, prompt, "16:9", 5)
         ten = estimate_video(settings, prompt, "16:9", 10)
-        self.assertEqual(five["estimated_cost_usd"], 0.5068)
-        self.assertEqual(ten["estimated_cost_usd"], 1.0136)
-        self.assertTrue(five["can_generate"])
+        self.assertEqual(five["estimated_cost_usd"], 0.34752)
+        self.assertEqual(ten["estimated_cost_usd"], 0.69504)
+        self.assertTrue(five["can_generate"])\n        self.assertEqual(five["model"], "gemini-omni-1.2-flash")\n        self.assertEqual(five["price_per_second_usd"], 0.069504)
 
     def test_video_generation_requires_paid_tier(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
