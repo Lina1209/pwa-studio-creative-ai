@@ -885,3 +885,12 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Latest PR #161 head now `a077af338159341463ee7c4bc9929d540677cbec`; backend unit run `47516187991` / run #1046 is in progress.
 - PR #160 corrected-head unit run `47516146068` is also in progress.
 
+
+
+### PR #160 — corrected image actual-cost tests passed
+
+- Latest head SHA: `f836ea7a4f68c21c838c72ceaa2d5ba6b57d749a`.
+- Backend unit run `47516146068` / check `145662013335` — **PASS**.
+- The image usage metadata preservation and actual-cost tests now pass on the corrected fixture.
+- PR #160 remains draft/open/unmerged.
+
