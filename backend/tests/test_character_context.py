@@ -71,7 +71,7 @@ class CharacterContextTests(unittest.TestCase):
         import base64
         import hashlib
 
-        image_bytes = b"\\x89PNG\\r\\n\\x1a\\n" + b"safe-test-image"
+        image_bytes = b"\x89PNG\r\n\x1a\n" + b"safe-test-image"
         def rows(_settings, table, _params):
             if table == "character_library":
                 return [{
