@@ -15,6 +15,17 @@ MAX_CHARACTER_REFERENCE_BYTES = 5 * 1024 * 1024
 ALLOWED_REFERENCE_MIME = {"image/png", "image/jpeg", "image/webp"}
 
 
+def _matches_image_signature(data: bytes, mime: str) -> bool:
+    if mime == "image/png":
+        return data.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+    if mime == "image/jpeg":
+        return data.startswith(b"\\xff\\xd8\\xff")
+    if mime == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return False
+
+
+
 def _headers(settings: Settings) -> dict[str, str]:
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.")
@@ -102,8 +113,9 @@ def resolve_character_context(settings: Settings, owner_id: str, character_id: s
             raise HTTPException(status_code=502, detail="Не удалось загрузить эталонное изображение персонажа.") from exc
         except httpx.HTTPError as exc:
             raise HTTPException(status_code=503, detail="Хранилище эталонных изображений временно недоступно.") from exc
-        if not data or len(data) > MAX_CHARACTER_REFERENCE_BYTES or len(data) != size:
-            raise HTTPException(status_code=422, detail="Размер эталонного изображения не совпадает с медиатекой.")
+        if (not data or len(data) > MAX_CHARACTER_REFERENCE_BYTES or len(data) != size
+                or not _matches_image_signature(data, mime)):
+            raise HTTPException(status_code=422, detail="Эталонный файл не прошёл проверку размера и формата.")
         reference_base64 = base64.b64encode(data).decode("ascii")
         reference_mime = mime
         reference_digest = hashlib.sha256(data).hexdigest()
