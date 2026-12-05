@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import patch
 
 from app.core.config import Settings
-from app.services.music_provider import MusicProviderError, _extract_music, generate_lyria_music
+from app.services.music_provider import (MusicProviderError, MusicSubmissionUncertainError,
+                                         _extract_music, generate_lyria_music)
 
 
 class MusicProviderTests(unittest.TestCase):
@@ -48,12 +49,36 @@ class MusicProviderTests(unittest.TestCase):
         self.assertEqual(args[0], "https://generativelanguage.googleapis.com/v1beta/interactions")
         self.assertEqual(kwargs["headers"]["Api-Revision"], "2026-05-20")
         self.assertEqual(kwargs["json"]["model"], "lyria-3.5")
+        self.assertIs(kwargs["json"]["store"], False)
         self.assertEqual(result.content, b"ID3music")
         self.assertEqual(result.lyrics, "Generated lyrics")
 
     def test_rejects_unknown_model(self):
         with self.assertRaises(ValueError):
             generate_lyria_music(Settings(gemini_api_key="test"), "A gentle piano melody.", "unknown")
+
+
+    @patch("app.services.music_provider.httpx.Client")
+    def test_timeout_is_uncertain_and_request_is_stateless(self, client_class):
+        import httpx
+        client = client_class.return_value.__enter__.return_value
+        client.post.side_effect = httpx.ReadTimeout("response timed out")
+        with self.assertRaises(MusicSubmissionUncertainError):
+            generate_lyria_music(Settings(gemini_api_key="test-only"),
+                                 "A warm cinematic piano theme for a hopeful ending.", "lyria-3.5")
+        self.assertIs(client.post.call_args.kwargs["json"]["store"], False)
+
+    @patch("app.services.music_provider.httpx.Client")
+    def test_provider_5xx_is_uncertain(self, client_class):
+        import httpx
+        response = client_class.return_value.__enter__.return_value.post.return_value
+        response.status_code = 503
+        request = httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/interactions")
+        response.request = request
+        response.raise_for_status.side_effect = httpx.HTTPStatusError("server error", request=request, response=response)
+        with self.assertRaises(MusicSubmissionUncertainError):
+            generate_lyria_music(Settings(gemini_api_key="test-only"),
+                                 "A warm cinematic piano theme for a hopeful ending.", "lyria-3.5")
 
 
 if __name__ == "__main__":
