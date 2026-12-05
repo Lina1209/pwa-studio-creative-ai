@@ -14,6 +14,7 @@ from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
 from app.services.music_provider import MusicSubmissionUncertainError, generate_lyria_music
+from app.services.provider_submission import mark_provider_submission_started
 from app.services.audio_cleanup import cleanup_audio_artifacts
 
 
@@ -92,6 +93,7 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
               json_body={"status": "processing", "provider": "google", "model": model,
                          "confirmed_at": now, "estimated_cost_usd": quote["estimated_cost_usd"],
                          "updated_at": now})
+        mark_provider_submission_started(settings, owner_id, job, _rest, provider="google", model=model)
         music = generate_lyria_music(settings, prompt, model)
         # The provider returned a successful generation response, so record the
         # fixed request charge even if local media validation/storage later fails.

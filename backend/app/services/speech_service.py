@@ -13,7 +13,8 @@ from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
-from app.services.speech_provider import generate_gemini_speech
+from app.services.speech_provider import SpeechSubmissionUncertainError, generate_gemini_speech
+from app.services.provider_submission import mark_provider_submission_started
 from app.services.audio_cleanup import cleanup_audio_artifacts
 
 
@@ -198,6 +199,7 @@ def generate_and_store_speech(
               json_body={"status": "processing", "provider": "gemini", "model": current_quote["model"],
                          "confirmed_at": now, "estimated_cost_usd": current_quote["estimated_cost_max_usd"],
                          "updated_at": now})
+        mark_provider_submission_started(settings, owner_id, job, _rest, provider="gemini", model=current_quote["model"])
         audio = generate_gemini_speech(settings, text, voice=voice, style=style, language_code=language_code)
         actual_cost = _actual_speech_cost_usd(
             audio.usage, audio.model,
@@ -262,6 +264,30 @@ def generate_and_store_speech(
                 "actual_cost_usd": actual_cost,
                 "message": "Озвучка создана и сохранена в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
+        if isinstance(exc, SpeechSubmissionUncertainError):
+            # The provider may have accepted and billed the request. Keep the
+            # job and quota hold for manual reconciliation; do not auto-retry.
+            uncertain_at = datetime.now(timezone.utc).isoformat()
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={
+                          "status": "processing",
+                          "settings": {**job.get("settings", {}),
+                                       "submission_state": "unknown",
+                                       "reconciliation_required": True},
+                          "error_code": "speech_submission_unknown",
+                          "error_message": "Provider acceptance and actual cost require reconciliation.",
+                          "updated_at": uncertain_at,
+                      })
+            except Exception:
+                pass
+            return {
+                "job_id": job_id, "status": "processing",
+                "reconciliation_required": True,
+                "actual_cost_usd": None,
+                "message": "Результат отправки озвучки пока неизвестен. Не запускайте запрос повторно; требуется сверка с провайдером.",
+            }
         cleanup_audio_artifacts(
             settings,
             owner_id=owner_id,

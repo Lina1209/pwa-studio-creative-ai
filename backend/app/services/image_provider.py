@@ -18,6 +18,12 @@ class ImageProviderError(RuntimeError):
     pass
 
 
+class ImageSubmissionUncertainError(ImageProviderError):
+    """The image request may have been accepted, but its outcome is unknown."""
+
+    pass
+
+
 @dataclass(frozen=True)
 class GeneratedImage:
     content: bytes
@@ -111,9 +117,21 @@ def generate_gemini_image(
             response.raise_for_status()
             payload = response.json()
     except httpx.HTTPStatusError as exc:
+        if exc.response.status_code >= 500:
+            raise ImageSubmissionUncertainError(
+                f"Gemini image submission returned HTTP {exc.response.status_code}; acceptance is uncertain."
+            ) from exc
         raise ImageProviderError(f"Gemini image request failed with HTTP {exc.response.status_code}.") from exc
     except (httpx.HTTPError, ValueError) as exc:
-        raise ImageProviderError("Gemini image service is temporarily unavailable.") from exc
-    content, mime_type = _extract_image(payload)
+        raise ImageSubmissionUncertainError(
+            "Gemini image submission outcome is unknown; do not submit it again automatically."
+        ) from exc
+    try:
+        content, mime_type = _extract_image(payload)
+    except ImageProviderError as exc:
+        # A 2xx response without a usable image may still represent billable work.
+        raise ImageSubmissionUncertainError(
+            "Gemini accepted the image request but returned no usable image; reconciliation is required."
+        ) from exc
     usage = payload.get('usageMetadata') if isinstance(payload.get('usageMetadata'), dict) else None
     return GeneratedImage(content=content, mime_type=mime_type, model=model, usage=usage)

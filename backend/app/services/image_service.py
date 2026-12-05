@@ -15,7 +15,8 @@ from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
-from app.services.image_provider import generate_gemini_image
+from app.services.image_provider import ImageSubmissionUncertainError, generate_gemini_image
+from app.services.provider_submission import mark_provider_submission_started
 
 
 IMAGE_PRICES_USD = {"1K": 0.067, "2K": 0.101}
@@ -168,6 +169,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
     metadata_inserted = False
     actual_cost = None
     try:
+        mark_provider_submission_started(settings, owner_id, job, _rest, provider="gemini", model=quote["model"])
         image = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
                                       reference_image=reference_bytes, reference_image_mime=reference_mime)
         actual_cost = _actual_image_cost_usd(image.usage, image_size, image.model)
@@ -228,6 +230,30 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
                 "reference_image_used": bool(reference_bytes),
                 "message": "Изображение создано и сохранено в личной медиатеке. Ссылка действует один час."}
     except Exception as exc:
+        if isinstance(exc, ImageSubmissionUncertainError):
+            # The provider may have accepted and billed the request. Preserve the
+            # processing job and quota hold; never clean up or automatically retry.
+            uncertain_at = datetime.now(timezone.utc).isoformat()
+            try:
+                _rest(settings, "PATCH", "generation_jobs",
+                      params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                      json_body={
+                          "status": "processing",
+                          "settings": {**job.get("settings", {}),
+                                       "submission_state": "unknown",
+                                       "reconciliation_required": True},
+                          "error_code": "image_submission_unknown",
+                          "error_message": "Provider acceptance and actual cost require reconciliation.",
+                          "updated_at": uncertain_at,
+                      })
+            except Exception:
+                pass
+            return {
+                "job_id": job_id, "status": "processing",
+                "reconciliation_required": True,
+                "actual_cost_usd": None,
+                "message": "Результат отправки изображения пока неизвестен. Не запускайте генерацию повторно; требуется сверка с провайдером.",
+            }
         if metadata_inserted:
             try:
                 _rest(settings, "DELETE", "media_assets", params={"generation_job_id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"})
