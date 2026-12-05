@@ -1268,3 +1268,33 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Это не production E2E, не provider billing reconciliation и не проверка развёрнутого endpoint. PR #167 остаётся отдельным draft/unmerged изменением.
 - UI PR #169 сравнен с этим base: `ahead_by=3`, `behind_by=0`; UI ветка синхронизирована с актуальным API base. На её head отдельный frontend CI run пока не обнаружен.
 - Реестр обновлён после завершения обоих CI runs; no merge/deploy or production changes.
+
+
+
+### PR #169 — owner reconciliation UI CI (2026-12-05)
+
+- Frontend syntax run #191 / `47533829675` — **PASS** on UI head `bcb3b0d24e25913a81ba717c7ad08ef6965a8c0e`.
+- JavaScript syntax step completed successfully.
+- UI branch compare against API base `cbdc3ac5ea677b22843241555c50e90821d4b4ac`: `ahead_by=3`, `behind_by=0`; no backend-base commits missing.
+- PR #169 GitHub mergeability was recalculated to true in subsequent PR inspection. Still draft/open/unmerged; no browser E2E.
+- The UI remains read-only; evidence submission and resolution controls are not implemented.
+
+### PR #170 — evidence-backed manual reconciliation design
+
+- URL: https://github.com/Lina1209/pwa-studio-creative-ai/pull/170
+- Branch: `docs/generation-reconciliation-evidence-resolution-design-2026-12-05`
+- Head: `b5c0926c70626479b14263d78c088e5f1537fb45`
+- Design-only draft PR; one Markdown document. No schema migration or runtime code.
+- Defines append-only provider evidence, explicit resolution state machine, atomic job + audit-log transaction, owner-only API/UI contract, and disposable PostgreSQL/PostgREST/API/browser test gates.
+- Critical rule: provider `not_found` is not proof of no charge. Never automatically retry ambiguous provider submissions or infer cost from estimates/local status.
+- Review found historical PR #58 proposal `generation_provider_attempts` assumes a different generation job schema (`user_id/job_type/request_snapshot` and worker leases) from the current generator path (`owner_id/kind/settings`). It is not a drop-in migration and must not be copied into current migrations.
+- Current actual-cost implementation work exists in open PRs #159–#162 (Gemini TTS usage, Gemini image usage, Lyria fixed successful-request price, and resilience to temporary accounting writes). All remain unmerged; no claim that those behaviors are live.
+- Before implementation, verify the actual current `generation_jobs` schema using a controlled schema snapshot. No production SQL or live Supabase access performed.
+
+### Reconciliation stage checkpoint
+
+- PR #167 backend unit #1084 and PostgREST integration #5: **PASS**.
+- PR #169 frontend syntax #191: **PASS**.
+- PR #170 evidence/resolution design: **draft, review pending**.
+- Browser E2E, live staging verification, provider billing reconciliation, evidence mutation API and immutable resolution flow: **not implemented / not verified**.
+- No merge/deploy, production DB change, migration, provider call, Render change, or Supabase Mirror access.
