@@ -302,10 +302,11 @@ const movieHistoryStyle = document.createElement("style");
   const katiVoicePanel = $("#katiVoiceSettingsPanel");
   const katiVoiceStatus = $("#katiVoiceStatus");
   const loadKatiVoiceSettings = async () => {
-    if (!authSession?.user || !katiVoicePanel) return;
+    const ownerId = authSession?.user?.id;
+    if (!ownerId || !katiVoicePanel) return;
     try {
       const profile = await apiRequest("/api/admin/kati-voice");
-      if (!authSession?.user) return;
+      if (authSession?.user?.id !== ownerId) return;
       katiVoicePanel.hidden = false;
       fillGeminiVoiceSelect($("#katiVoiceSelect"), profile.voice_id || "Kore");
       if ($("#katiVoiceLanguage")) $("#katiVoiceLanguage").value = profile.language_code || "ru-RU";
@@ -348,7 +349,7 @@ const movieHistoryStyle = document.createElement("style");
     if ($("#audioSpeechCharacter")) $("#audioSpeechCharacter").value = "";
     updateSpeechCount();
     resetSpeechQuote();
-    $('.nav-item[data-view="voice"]')[0]?.click();
+    $('.nav-item[data-view="voice"]')?.click();
     $("#audioSpeechText")?.focus();
     if (katiVoiceStatus) katiVoiceStatus.textContent = "Тестовая фраза подготовлена. Рассчитайте стоимость и подтвердите генерацию, чтобы услышать голос.";
   });
