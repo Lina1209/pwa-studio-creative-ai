@@ -1426,7 +1426,7 @@ Safety unchanged: no merges, deployments, production DB/Supabase/Render/Mirror c
 - Settings UI exposes 30 Gemini prebuilt voices with their official characteristic/gender labels, Russian/English selection and bounded style notes.
 - “Prepare Gemini test” only fills the existing quote-first speech workflow. It does not call Gemini automatically; user must request a cost estimate and explicitly confirm before generation.
 - Character library voice profiles and speech generator support the 30-voice allow-list.
-- CI at head `3659d6e7d7439b584d809010c6f80b6bb82ff7de`: full migration replay and Kati owner/RLS/permission test PASS (run `47549523956`); frontend syntax PASS (run `47549523982`). Backend unit run `47549523944` was still running at last check.
+- CI at head `3659d6e7d7439b584d809010c6f80b6bb82ff7de`: full migration replay and Kati owner/RLS/permission test PASS (run `47549523956`); frontend syntax PASS (run `47549523982`). Backend unit run `47549523944` PASS: 149 tests, including five Kati voice settings tests.
 - No production migration, live provider call, merge or deployment. Chat remains text-first; direct streamed Gemini voice replies are not yet wired.
 
 **Current voice direction:** PR #184 provides free device/browser voice comparison and optional spoken replies; PR #185 adds the saved cloud Gemini voice profile and a paid, quote-confirmed audio audition. Keep HeyGen Evgeniya/ElevenLabs separate until provider compatibility and costs are validated.
