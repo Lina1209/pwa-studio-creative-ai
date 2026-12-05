@@ -286,6 +286,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <label for="audioSpeechText">Текст для озвучивания</label>
         <textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Привет! Я Кати. Добро пожаловать в нашу творческую вселенную…"></textarea>
         <div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>До подтверждения текст не отправляется в Gemini</span></div>
+        <label for="audioSpeechCharacter">Голосовой профиль персонажа из общей библиотеки</label>
+        <select id="audioSpeechCharacter"><option value="">Без закреплённого персонажа — настройки ниже</option></select>
+        <p class="helper-text">Если у персонажа сохранены голос и манера речи, они будут применены автоматически. После выбора пересчитайте стоимость.</p>
         <div class="audio-form-row">
           <label for="audioSpeechVoice">Голос<select id="audioSpeechVoice"><option value="Kore">Kore · мягкий, выразительный</option><option value="Aoede">Aoede · лёгкий, мелодичный</option><option value="Leda">Leda · спокойный</option><option value="Zephyr">Zephyr · энергичный</option><option value="Puck">Puck · живой</option><option value="Charon">Charon · низкий</option></select></label>
           <label for="audioSpeechLanguage">Язык<select id="audioSpeechLanguage"><option value="ru-RU">Русский</option><option value="en-US">English</option></select></label>
