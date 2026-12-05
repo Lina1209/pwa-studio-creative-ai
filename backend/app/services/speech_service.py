@@ -14,6 +14,7 @@ from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.generation_quota import create_job_with_quota
 from app.services.speech_provider import SpeechSubmissionUncertainError, generate_gemini_speech
+from app.services.provider_submission import mark_provider_submission_started
 from app.services.audio_cleanup import cleanup_audio_artifacts
 
 
@@ -198,6 +199,7 @@ def generate_and_store_speech(
               json_body={"status": "processing", "provider": "gemini", "model": current_quote["model"],
                          "confirmed_at": now, "estimated_cost_usd": current_quote["estimated_cost_max_usd"],
                          "updated_at": now})
+        mark_provider_submission_started(settings, owner_id, job, _rest, provider="gemini", model=current_quote["model"])
         audio = generate_gemini_speech(settings, text, voice=voice, style=style, language_code=language_code)
         actual_cost = _actual_speech_cost_usd(
             audio.usage, audio.model,
