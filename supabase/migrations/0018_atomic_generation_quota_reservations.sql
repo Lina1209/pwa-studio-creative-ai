@@ -65,12 +65,12 @@ create or replace function public.attach_generation_quota_reservation(
 ) returns boolean
 language sql security definer
 set search_path = pg_catalog, public
-as $
+as $$
   update public.generation_quota_reservations
      set job_id = p_job_id
    where id = p_reservation_id
   returning true;
-$;
+$$;
 revoke all on function public.attach_generation_quota_reservation(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.attach_generation_quota_reservation(uuid,uuid) to service_role;
 
