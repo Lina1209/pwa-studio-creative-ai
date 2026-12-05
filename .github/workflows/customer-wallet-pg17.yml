@@ -16,6 +16,7 @@ on:
       - ".github/workflows/customer-wallet-pg17.yml"
       - "supabase/migrations/0020_generation_worker_leases.sql"
       - "backend/tests/test_generation_worker_lease_postgres.py"
+      - "backend/tests/test_audio_cleanup_postgrest_contract.py"
   push:
     branches: ["integration/canonical-studio-assembly"]
     paths:
@@ -140,6 +141,7 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/audio_lease_test
+      POSTGREST_URL: http://127.0.0.1:3000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -163,8 +165,34 @@ jobs:
             owner_id uuid not null,
             kind text not null
           );
+          create table public.media_assets (
+            id uuid primary key,
+            owner_id uuid not null
+          );
+          grant usage on schema public to service_role;
+          grant select, update on public.generation_jobs to service_role;
+          grant select, delete on public.media_assets to service_role;
           SQL
       - name: Apply worker lease migration to disposable PostgreSQL only
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0020_generation_worker_leases.sql
       - name: Verify concurrent lease acquisition and fencing
         run: python backend/tests/test_generation_worker_lease_postgres.py
+      - name: Start disposable PostgREST server
+        run: |
+          docker run -d --name audio-postgrest --network host \
+            -e PGRST_DB_URI="postgres://postgres:postgres@127.0.0.1:5432/audio_lease_test" \
+            -e PGRST_DB_SCHEMAS=public \
+            -e PGRST_DB_ANON_ROLE=service_role \
+            -e PGRST_JWT_SECRET="disposable-ci-only-secret-with-at-least-32-bytes" \
+            postgrest/postgrest:v12.2.3
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs audio-postgrest
+          exit 1
+      - name: Verify real PostgREST cleanup query and mutation contract
+        run: python backend/tests/test_audio_cleanup_postgrest_contract.py
+      - name: Stop disposable PostgREST server
+        if: always()
+        run: docker rm -f audio-postgrest || true
