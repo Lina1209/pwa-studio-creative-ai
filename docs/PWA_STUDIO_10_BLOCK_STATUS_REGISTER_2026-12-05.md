@@ -1061,3 +1061,12 @@ A draft test file was briefly created on `main` by a file-write call that did no
 - Added regression test for completed Omni interaction with usage metadata but failed media extraction.
 - Latest PR #162 head: `29efe81ca8ff3622980e7b763e9598387ad738e4`.
 - Latest Backend CI run `47517378429` queued; pending.
+
+
+### PR #162 — estimate/actual separation audit
+
+- Further review caught a response/metadata mapping defect in video completion: actual cost had been copied into the field named estimated cost.
+- Fixed both API response and media_assets metadata so estimate remains the original job estimate and actual cost is stored independently.
+- Regression test now asserts both values remain distinct in the completion response and saved media metadata.
+- Latest head: `1cd3c787fe5c56abfc5eb5cbbfafb1834d9484da`.
+- Backend CI run `47517454402` queued; pending.
