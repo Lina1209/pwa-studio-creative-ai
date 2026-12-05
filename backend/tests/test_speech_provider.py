@@ -11,6 +11,9 @@ from app.services.speech_provider import (
 )
 
 
+_VALID_WAV = b"RIFF" + b"0" * 4 + b"WAVE" + b"0" * 36
+
+
 class _Response:
     status_code = 200
 
@@ -24,7 +27,7 @@ class _Response:
                     "parts": [{
                         "inlineData": {
                             "mimeType": "audio/wav",
-                            "data": base64.b64encode(b"RIFF-test-audio").decode("ascii"),
+                            "data": base64.b64encode(_VALID_WAV).decode("ascii"),
                         }
                     }]
                 }
@@ -50,7 +53,7 @@ class _Client:
 class SpeechProviderTests(unittest.TestCase):
     def test_extracts_wav_audio(self):
         audio, mime = _audio_part(_Response().json())
-        self.assertEqual(audio, b"RIFF-test-audio")
+        self.assertEqual(audio, _VALID_WAV)
         self.assertEqual(mime, "audio/wav")
 
     def test_rejects_missing_audio(self):
