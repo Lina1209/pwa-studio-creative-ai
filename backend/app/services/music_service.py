@@ -81,16 +81,16 @@ def generate_and_store_music(settings: Settings, owner_id: str, *, prompt: str, 
         )), _rest, quote_id=quote_id,
     )
     job_id = job["id"]
-    now = datetime.now(timezone.utc).isoformat()
-    _rest(settings, "PATCH", "generation_jobs",
-          params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
-          json_body={"status": "processing", "provider": "google", "model": model,
-                     "confirmed_at": now, "estimated_cost_usd": quote["estimated_cost_usd"],
-                     "updated_at": now})
     object_path = f"{owner_id}/music/{uuid4()}.mp3"
     uploaded = False
     metadata_inserted = False
     try:
+        now = datetime.now(timezone.utc).isoformat()
+        _rest(settings, "PATCH", "generation_jobs",
+              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+              json_body={"status": "processing", "provider": "google", "model": model,
+                         "confirmed_at": now, "estimated_cost_usd": quote["estimated_cost_usd"],
+                         "updated_at": now})
         music = generate_lyria_music(settings, prompt, model)
         if (music.mime_type != "audio/mpeg" or not music.content
                 or len(music.content) > MAX_AUDIO_BYTES
