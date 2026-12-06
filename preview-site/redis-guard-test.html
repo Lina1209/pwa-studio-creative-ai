@@ -50,6 +50,10 @@ button:disabled{opacity:.45}
 <p>Вторая проверка безопасно проверяет лимит 3 запроса за 10 минут, общий лимит 25 в сутки и запрет параллельных запросов. Все тестовые ключи создаются в отдельном временном Redis-пространстве.</p>
 <button id="run-limits" type="button">Проверить три ограничения</button>
 <p id="limits-result" class="status" role="status" aria-live="polite">Проверка ограничений ещё не запускалась.</p>
+<hr>
+<p>Третья проверка имитирует отсутствие настройки Redis. Она не отключает реальный Redis, не делает сетевых запросов, не принимает аудио и не вызывает Deepgram. Проверяет безопасный отказ при отсутствии хранилища.</p>
+<button id="run-failclosed" type="button">Проверить безопасный отказ</button>
+<p id="failclosed-result" class="status" role="status" aria-live="polite">Проверка отказоустойчивости ещё не запускалась.</p>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -97,6 +101,19 @@ button:disabled{opacity:.45}
    $("limits-result").textContent="HTTP "+response.status+"\n"+JSON.stringify(data,null,2);
   }catch(e){$("limits-result").textContent="Сетевая ошибка: "+(e.message||"неизвестная ошибка");}
   finally{$("run-limits").disabled=false;}
+ };
+ $("run-failclosed").onclick=async()=>{
+  if(!token){$("failclosed-result").textContent="Сначала войдите в аккаунт.";return;}
+  $("run-failclosed").disabled=true;$("failclosed-result").textContent="Проверяю безопасный отказ без обращения к сети и без аудио…";
+  try{
+   const response=await fetch(API+"/api/speech/quota/fail-closed-self-test",{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+token,"Accept":"application/json"}
+   });
+   let data={};try{data=await response.json();}catch{}
+   $("failclosed-result").textContent="HTTP "+response.status+"\n"+JSON.stringify(data,null,2);
+  }catch(e){$("failclosed-result").textContent="Сетевая ошибка: "+(e.message||"неизвестная ошибка");}
+  finally{$("run-failclosed").disabled=false;}
  };
  $("run").onclick=async()=>{
   if(!token){result("Сначала войдите в аккаунт.");return;}
