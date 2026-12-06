@@ -142,7 +142,7 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
                 preview_media(self._settings(), str(OWNER),
                               "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
         self.assertEqual(caught.exception.status_code, 413)
-        clients[2].close.assert_called_once()
+        clients[1].close.assert_called_once()
         clients[3].close.assert_called_once()
 
 
