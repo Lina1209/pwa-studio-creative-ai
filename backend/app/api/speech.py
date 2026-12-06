@@ -100,6 +100,106 @@ def build_speech_router(settings) -> APIRouter:
                     settings, user.user_id, lock_token, key_prefix=key_prefix
                 )
 
+    @router.post(f"{settings.api_prefix}/speech/quota/limits-self-test")
+    async def speech_quota_limits_self_test(user: StudioUser = Depends(get_current_user)):
+        # Test-only diagnostic: every reservation uses a unique Redis hash-tag namespace.
+        # It never touches production quota keys, accepts audio, or calls a provider.
+        if settings.app_env != "test":
+            raise HTTPException(status_code=404, detail="Not found.")
+
+        from types import SimpleNamespace
+
+        diagnostic_id = str(uuid4())
+        base = f"pwa:{{stt-limits-selftest:{diagnostic_id}}}"
+        diagnostic_settings = SimpleNamespace(
+            redis_url=settings.redis_url,
+            stt_user_window_seconds=settings.stt_user_window_seconds,
+            stt_user_window_limit=3,
+            stt_global_daily_limit=25,
+            stt_concurrency_lease_ms=settings.stt_concurrency_lease_ms,
+        )
+        user_limit_enforced = False
+        global_limit_enforced = False
+        concurrency_limit_enforced = False
+        try:
+            # User window: three reservations fit; the fourth must be rejected.
+            for index in range(3):
+                token = await reserve_stt_request(
+                    diagnostic_settings, user.user_id, str(uuid4()),
+                    key_prefix=base + ":user-window",
+                )
+                await release_stt_request(
+                    diagnostic_settings, user.user_id, token,
+                    key_prefix=base + ":user-window",
+                )
+            try:
+                await reserve_stt_request(
+                    diagnostic_settings, user.user_id, str(uuid4()),
+                    key_prefix=base + ":user-window",
+                )
+            except SpeechQuotaExceeded:
+                user_limit_enforced = True
+
+            # Global daily ceiling: 25 distinct diagnostic users fit; the 26th is rejected.
+            for index in range(25):
+                diagnostic_user = f"global-check-{index}"
+                token = await reserve_stt_request(
+                    diagnostic_settings, diagnostic_user, str(uuid4()),
+                    key_prefix=base + ":global-day",
+                )
+                await release_stt_request(
+                    diagnostic_settings, diagnostic_user, token,
+                    key_prefix=base + ":global-day",
+                )
+            try:
+                await reserve_stt_request(
+                    diagnostic_settings, "global-check-over-limit", str(uuid4()),
+                    key_prefix=base + ":global-day",
+                )
+            except SpeechQuotaExceeded:
+                global_limit_enforced = True
+
+            # Concurrency: keep the first lease; a second request for the same user must fail.
+            concurrency_user = f"concurrency-check-{user.user_id}"
+            first_token = await reserve_stt_request(
+                diagnostic_settings, concurrency_user, str(uuid4()),
+                key_prefix=base + ":concurrency",
+            )
+            try:
+                try:
+                    await reserve_stt_request(
+                        diagnostic_settings, concurrency_user, str(uuid4()),
+                        key_prefix=base + ":concurrency",
+                    )
+                except SpeechQuotaExceeded:
+                    concurrency_limit_enforced = True
+            finally:
+                await release_stt_request(
+                    diagnostic_settings, concurrency_user, first_token,
+                    key_prefix=base + ":concurrency",
+                )
+
+            all_passed = (
+                user_limit_enforced and global_limit_enforced and concurrency_limit_enforced
+            )
+            return {
+                "status": "ok" if all_passed else "failed",
+                "user_window_limit_enforced": user_limit_enforced,
+                "user_window_limit": 3,
+                "global_daily_limit_enforced": global_limit_enforced,
+                "global_daily_limit": 25,
+                "concurrency_limit_enforced": concurrency_limit_enforced,
+                "max_concurrent_requests_per_user": 1,
+                "provider_called": False,
+                "audio_received": False,
+            }
+        except SpeechQuotaDuplicate as exc:
+            raise HTTPException(status_code=409, detail="Диагностический ключ уже использован.") from exc
+        except SpeechQuotaExceeded as exc:
+            raise HTTPException(status_code=429, detail="Неожиданное ограничение в диагностическом тесте.") from exc
+        except SpeechQuotaUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Хранилище лимитов недоступно.") from exc
+
     @router.post(f"{settings.api_prefix}/speech/transcriptions/live")
     async def live_speech_transcription(
         request: Request,
