@@ -218,6 +218,41 @@ def build_speech_router(settings) -> APIRouter:
         except SpeechQuotaUnavailable as exc:
             raise HTTPException(status_code=503, detail="Хранилище лимитов недоступно.") from exc
 
+    @router.post(f"{settings.api_prefix}/speech/quota/fail-closed-self-test")
+    async def speech_quota_fail_closed_self_test(user: StudioUser = Depends(get_current_user)):
+        # Test-only diagnostic: simulate missing shared-storage configuration.
+        # This performs no network request, accepts no audio, and never calls a provider.
+        if settings.app_env != "test":
+            raise HTTPException(status_code=404, detail="Not found.")
+
+        from types import SimpleNamespace
+
+        diagnostic_settings = SimpleNamespace(
+            redis_url=None,
+            stt_user_window_seconds=settings.stt_user_window_seconds,
+            stt_user_window_limit=settings.stt_user_window_limit,
+            stt_global_daily_limit=settings.stt_global_daily_limit,
+            stt_concurrency_lease_ms=settings.stt_concurrency_lease_ms,
+        )
+        try:
+            await reserve_stt_request(
+                diagnostic_settings, user.user_id, str(uuid4()),
+                key_prefix=f"pwa:{{stt-failclosed:{uuid4()}}}",
+            )
+        except SpeechQuotaUnavailable:
+            return {
+                "status": "ok",
+                "missing_storage_config_fails_closed": True,
+                "http_status_expected_for_live_request": 503,
+                "provider_called": False,
+                "audio_received": False,
+                "network_request_made": False,
+            }
+        raise HTTPException(
+            status_code=500,
+            detail="Fail-closed diagnostic did not reject missing storage configuration.",
+        )
+
     @router.post(f"{settings.api_prefix}/speech/transcriptions/live")
     async def live_speech_transcription(
         request: Request,
