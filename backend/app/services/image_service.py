@@ -74,7 +74,7 @@ def _headers(settings: Settings, content_type: str = "application/json") -> dict
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.")
     try:
-        return service_role_headers(settings.supabase_service_role_key) | {"Content-Type": content_type}
+        return service_role_headers(settings.supabase_service_role_key, prefer=None) | {"Content-Type": content_type}
     except ValueError as exc:
         raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.") from exc
 
