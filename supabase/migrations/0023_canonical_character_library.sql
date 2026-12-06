@@ -47,7 +47,7 @@ begin
       where file_name is null or file_type is null or storage_path is null
     $sql$;
   end if;
-end $;
+end $$;
 
 -- Every row needs a display name before the canonical write contract is enforced.
 -- Prefer its existing object filename; use a stable id-based label only as a last resort.

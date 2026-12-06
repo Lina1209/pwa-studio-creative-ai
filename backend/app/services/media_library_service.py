@@ -8,6 +8,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
 from app.services.media_asset_adapter import IMAGE_MIME_TYPES
 
 ALLOWED_MEDIA_TYPES = IMAGE_MIME_TYPES | {
@@ -21,9 +22,10 @@ SIGNED_URL_TTL_SECONDS = 1800
 def _headers(settings: Settings) -> dict[str, str]:
     if not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Хранилище медиатеки не настроено.")
-    return {"apikey": settings.supabase_service_role_key,
-            "Authorization": f"Bearer {settings.supabase_service_role_key}",
-            "Content-Type": "application/json"}
+    try:
+        return service_role_headers(settings.supabase_service_role_key, prefer=None)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Хранилище медиатеки не настроено.") from exc
 
 
 def _rest(settings: Settings, method: str, table: str, *, params=None):
