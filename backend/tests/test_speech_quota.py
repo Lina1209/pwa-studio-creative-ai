@@ -151,10 +151,24 @@ class SpeechQuotaRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await release_stt_request(self.settings, self.user_id, accepted[0])
 
         # The first accepted request consumed one quota unit. Two more fit; the fourth does not.
-        await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
-        await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
+        second = await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
+        await release_stt_request(self.settings, self.user_id, second)
+        third = await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
+        await release_stt_request(self.settings, self.user_id, third)
         with self.assertRaises(SpeechQuotaExceeded):
             await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
+
+    async def test_global_daily_ceiling_applies_across_users(self):
+        from uuid import uuid4
+        from app.services.speech_quota import SpeechQuotaExceeded, release_stt_request, reserve_stt_request
+
+        self.settings.stt_global_daily_limit = 2
+        for _ in range(2):
+            user_id = str(uuid4())
+            token = await reserve_stt_request(self.settings, user_id, str(uuid4()))
+            await release_stt_request(self.settings, user_id, token)
+        with self.assertRaises(SpeechQuotaExceeded):
+            await reserve_stt_request(self.settings, str(uuid4()), str(uuid4()))
 
     async def test_idempotency_key_is_atomic_and_duplicate_is_rejected(self):
         from uuid import uuid4
