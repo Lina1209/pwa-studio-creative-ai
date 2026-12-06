@@ -1214,8 +1214,10 @@ const movieHistoryStyle = document.createElement("style");
         const deletedIds = readMovieTombstones();
         if (deletedIds.length) {
           const { error: deleteError } = await supabaseClient.from("projects").delete()
-            .in("id", deletedIds).eq("owner_id", authSession.user.id).eq("project_type", "movie");
+            .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
           if (deleteError) throw deleteError;
+          // The request may finish after logout/account switch. Never touch the next account's local state.
+          if (authSession?.user?.id !== userId) return;
           writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
         }
         const localProjects = movieRead().filter(project => !deletedIds.includes(project.id));
@@ -1227,12 +1229,14 @@ const movieHistoryStyle = document.createElement("style");
           const { error } = await supabaseClient.from("projects").upsert(rows, { onConflict: "id" });
           if (error) throw error;
         }
+        if (authSession?.user?.id !== userId) return;
         const feedback = $("#movieFeedback");
         if (feedback) feedback.textContent = deletedIds.length
           ? "✓ Фильмы и удаления синхронизированы с облаком Supabase."
           : "✓ Изменения сохранены в облаке Supabase.";
       } catch (error) {
         console.error("Movie cloud sync failed:", error);
+        if (authSession?.user?.id !== userId) return;
         const feedback = $("#movieFeedback");
         if (feedback) feedback.textContent = "Черновик сохранён на этом устройстве, но облачная синхронизация не удалась. Проверьте соединение и повторите попытку.";
       } finally {
@@ -1261,6 +1265,7 @@ const movieHistoryStyle = document.createElement("style");
         const { error: deleteError } = await supabaseClient.from("projects").delete()
           .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
         if (deleteError) throw deleteError;
+        if (authSession?.user?.id !== userId) return;
         writeMovieTombstones([]);
       }
       const deletedSet = new Set(deletedIds);
@@ -1282,6 +1287,7 @@ const movieHistoryStyle = document.createElement("style");
       }
     } catch (error) {
       console.error("Movie cloud load failed:", error);
+      if (authSession?.user?.id !== userId) return;
       const feedback = $("#movieFeedback");
       if (feedback) feedback.textContent = "Не удалось загрузить фильмы из облака. Локальные черновики сохранены на устройстве.";
     } finally {
