@@ -2,7 +2,7 @@
 -- Old generator columns remain available for existing readers, but new writers
 -- use only owner_id, file_name, file_type, storage_path, project_id, metadata.
 
-do $
+do $$
 declare
   invalid_rows bigint;
 begin
@@ -14,7 +14,7 @@ begin
   if invalid_rows > 0 then
     raise exception 'Cannot enforce canonical media_assets contract: % rows have missing file_name, file_type or storage_path. Backfill or repair these rows first.', invalid_rows;
   end if;
-end $;
+end $$;
 
 alter table public.media_assets
   alter column file_name set not null,
