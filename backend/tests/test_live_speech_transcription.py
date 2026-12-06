@@ -41,6 +41,13 @@ class LiveSpeechTranscriptionTests(unittest.TestCase):
         main.settings.stt_max_audio_seconds = 30
         main.settings.supabase_service_role_key = None
         main.app.dependency_overrides[main.get_current_user] = lambda: USER
+        self.media_probe = patch(
+            "app.api.speech.validate_audio_duration",
+            new_callable=AsyncMock,
+            return_value=2.0,
+        )
+        self.media_probe_mock = self.media_probe.start()
+        self.addCleanup(self.media_probe.stop)
         self.provider = patch(
             "app.api.speech.transcribe_with_deepgram",
             new_callable=AsyncMock,
@@ -84,6 +91,8 @@ class LiveSpeechTranscriptionTests(unittest.TestCase):
         self.assertEqual(payload["provider"], "deepgram")
         self.assertEqual(payload["transcript"], "Привет, Кати!")
         self.assertEqual(payload["bytes_received"], 11)
+        self.assertEqual(payload["duration_seconds"], 2.0)
+        self.media_probe_mock.assert_awaited_once()
         self.assertNotIn("audio", payload)
         self.provider_mock.assert_awaited_once()
 
