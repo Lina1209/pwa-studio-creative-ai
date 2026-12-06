@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     deepgram_api_key: str | None = None
     stt_max_audio_bytes: int = 1_048_576
     stt_max_audio_seconds: int = 30
+    # Shared Redis limits are mandatory before any live STT provider request.
+    redis_url: str | None = None
+    stt_user_window_limit: int = 3
+    stt_user_window_seconds: int = 600
+    stt_global_daily_limit: int = 25
+    stt_concurrency_lease_ms: int = 60000
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
     supabase_url: str | None = None
