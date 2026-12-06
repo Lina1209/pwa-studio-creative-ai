@@ -1471,7 +1471,13 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
   const movieId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "movie-" + Date.now() + "-" + Math.random().toString(36).slice(2,9);
-  const movieSnapshot = project => { const copy={...project}; delete copy.versions; return copy; };
+  // Movie projects are JSON-persisted, so serialize a detached snapshot. A shallow copy
+  // would let later scene/cast/reference edits mutate older history entries by reference.
+  const movieSnapshot = project => {
+    const copy=JSON.parse(JSON.stringify(project));
+    delete copy.versions;
+    return copy;
+  };
   const addMovieVersion = project => {
     const versions=Array.isArray(project.versions)?project.versions:[];
     versions.unshift({savedAt:new Date().toISOString(),data:movieSnapshot(project)});
