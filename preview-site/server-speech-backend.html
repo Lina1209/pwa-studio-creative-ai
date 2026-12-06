@@ -41,6 +41,7 @@
   const SUPABASE_URL = "https://kpfhliahuhdwskldilrl.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_611RALkofnTDICDLtDAjrA_zH9BVxrK";
   const API_BASE = "https://pwa-studio-kati-stt-mock.onrender.com";
+  const LIVE_STT_PREVIEW_ENABLED = false; // Enable only after separate backend review, deployment, and key setup.
   const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
@@ -120,9 +121,10 @@
   $("stop").addEventListener("click", () => { if (recorder?.state === "recording") recorder.stop(); });
   $("discard").addEventListener("click", () => { discard(); status("Запись удалена. Ничего не отправлено."); });
   $("externalConsent").addEventListener("change", () => {
-    $("liveTranscribe").disabled = !$("externalConsent").checked || !blob || !accessToken;
+    $("liveTranscribe").disabled = !LIVE_STT_PREVIEW_ENABLED || !$("externalConsent").checked || !blob || !accessToken;
   });
   $("liveTranscribe").addEventListener("click", async () => {
+    if (!LIVE_STT_PREVIEW_ENABLED) { $("liveStatus").textContent = "Live STT ещё не включён. Никакой запрос не отправлен."; return; }
     if (!blob || !accessToken || !$("externalConsent").checked) return;
     const confirmed = confirm("Вы подтверждаете передачу этой аудиозаписи стороннему провайдеру Deepgram для распознавания?\n\nАудио покинет инфраструктуру PWA Studio. Не отправляйте конфиденциальные данные или чужой голос без разрешения.");
     if (!confirmed) return;
@@ -148,7 +150,7 @@
     } catch (error) {
       $("liveStatus").textContent = "Распознавание пока недоступно: " + (error.message || "ошибка сети") + ". Провайдер не был вызван, если серверный live-режим выключен.";
     } finally {
-      $("liveTranscribe").disabled = !$("externalConsent").checked || !blob || !accessToken;
+      $("liveTranscribe").disabled = !LIVE_STT_PREVIEW_ENABLED || !$("externalConsent").checked || !blob || !accessToken;
     }
   });
   $("send").addEventListener("click", async () => {
