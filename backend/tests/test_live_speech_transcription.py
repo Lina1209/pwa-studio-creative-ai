@@ -13,6 +13,7 @@ if "litellm" not in sys.modules:
 from app import main
 from app.services.auth import StudioUser
 from app.services.speech_service import SpeechProviderError, SpeechProviderRateLimitError
+from app.services.speech_quota import (SpeechQuotaDuplicate, SpeechQuotaExceeded, SpeechQuotaUnavailable)
 
 
 USER = StudioUser(
@@ -32,6 +33,7 @@ class LiveSpeechTranscriptionTests(unittest.TestCase):
             "stt_max_audio_bytes": main.settings.stt_max_audio_bytes,
             "stt_max_audio_seconds": main.settings.stt_max_audio_seconds,
             "supabase_service_role_key": main.settings.supabase_service_role_key,
+            "redis_url": main.settings.redis_url,
         }
         main.settings.app_env = "test"
         main.settings.stt_live_enabled = True
@@ -40,6 +42,13 @@ class LiveSpeechTranscriptionTests(unittest.TestCase):
         main.settings.stt_max_audio_bytes = 64
         main.settings.stt_max_audio_seconds = 30
         main.settings.supabase_service_role_key = None
+        main.settings.redis_url = "rediss://test-only"
+        self.reserve = patch("app.api.speech.reserve_stt_request", new_callable=AsyncMock, return_value="test-lock-token")
+        self.reserve_mock = self.reserve.start()
+        self.addCleanup(self.reserve.stop)
+        self.release = patch("app.api.speech.release_stt_request", new_callable=AsyncMock)
+        self.release_mock = self.release.start()
+        self.addCleanup(self.release.stop)
         main.app.dependency_overrides[main.get_current_user] = lambda: USER
         self.media_probe = patch(
             "app.api.speech.validate_audio_duration",
@@ -95,6 +104,41 @@ class LiveSpeechTranscriptionTests(unittest.TestCase):
         self.media_probe_mock.assert_awaited_once()
         self.assertNotIn("audio", payload)
         self.provider_mock.assert_awaited_once()
+        self.reserve_mock.assert_awaited_once_with(main.settings, USER.user_id, payload["request_id"])
+        self.release_mock.assert_awaited_once_with(main.settings, USER.user_id, "test-lock-token")
+
+    def test_shared_quota_unavailable_fails_closed_before_provider(self):
+        self.reserve_mock.side_effect = SpeechQuotaUnavailable("private Redis detail")
+        response = self.client.post("/api/speech/transcriptions/live", content=b"short-audio",
+            headers={"Content-Type": "audio/webm", "X-External-STT-Consent": "true"})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("private Redis detail", response.text)
+        self.provider_mock.assert_not_awaited()
+
+    def test_shared_quota_limit_rejects_before_provider(self):
+        self.reserve_mock.side_effect = SpeechQuotaExceeded("private quota detail")
+        response = self.client.post("/api/speech/transcriptions/live", content=b"short-audio",
+            headers={"Content-Type": "audio/webm", "X-External-STT-Consent": "true"})
+        self.assertEqual(response.status_code, 429)
+        self.assertNotIn("private quota detail", response.text)
+        self.provider_mock.assert_not_awaited()
+
+    def test_duplicate_idempotency_key_is_rejected(self):
+        self.reserve_mock.side_effect = SpeechQuotaDuplicate("private duplicate detail")
+        response = self.client.post("/api/speech/transcriptions/live", content=b"short-audio",
+            headers={"Content-Type": "audio/webm", "X-External-STT-Consent": "true",
+                     "Idempotency-Key": "123e4567-e89b-12d3-a456-426614174099"})
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn("private duplicate detail", response.text)
+        self.provider_mock.assert_not_awaited()
+
+    def test_invalid_idempotency_key_is_rejected(self):
+        response = self.client.post("/api/speech/transcriptions/live", content=b"short-audio",
+            headers={"Content-Type": "audio/webm", "X-External-STT-Consent": "true",
+                     "Idempotency-Key": "not-a-uuid"})
+        self.assertEqual(response.status_code, 400)
+        self.reserve_mock.assert_not_awaited()
+        self.provider_mock.assert_not_awaited()
 
     def test_live_endpoint_is_disabled_outside_test_environment(self):
         main.settings.app_env = "production"
