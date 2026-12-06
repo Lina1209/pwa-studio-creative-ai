@@ -16,6 +16,7 @@ from app.services.supabase_rest import service_role_headers
 logger = logging.getLogger(__name__)
 BUCKET = "studio-media"
 MAX_PREVIEW_BYTES = 50 * 1024 * 1024
+ALLOWED_PREVIEW_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg", "audio/webm", "video/mp4", "video/webm", "video/quicktime"}
 _RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
@@ -70,8 +71,8 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
     row = rows[0]
     path = _safe_path(row.get("storage_path"), owner)
     mime = row.get("file_type")
-    if not isinstance(mime, str) or not re.fullmatch(r"[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+", mime):
-        mime = "application/octet-stream"
+    if not isinstance(mime, str) or mime not in ALLOWED_PREVIEW_TYPES:
+        raise HTTPException(status_code=415, detail="This media type cannot be previewed.")
     encoded = quote(path, safe="/")
     url = f"{base}/storage/v1/object/authenticated/{BUCKET}/{encoded}"
     headers = service_role_headers(settings.supabase_service_role_key, prefer=None)
