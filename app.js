@@ -281,6 +281,7 @@ const movieHistoryStyle = document.createElement("style");
     privatePreviewUrls.forEach(url => URL.revokeObjectURL(url));
     privatePreviewUrls.clear();
   };
+  window.addEventListener("beforeunload", revokePrivatePreviews);
   const fetchPrivateMediaPreview = async assetId => {
     const token = authSession?.access_token;
     const userId = authSession?.user?.id;
