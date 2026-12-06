@@ -23,7 +23,7 @@ def _headers(settings: Settings) -> dict[str, str]:
     if not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Хранилище медиатеки не настроено.")
     try:
-        return service_role_headers(settings.supabase_service_role_key)
+        return service_role_headers(settings.supabase_service_role_key, prefer=None)
     except ValueError as exc:
         raise HTTPException(status_code=503, detail="Хранилище медиатеки не настроено.") from exc
 
