@@ -27,8 +27,9 @@
 <h2>2. Записать короткую фразу</h2>
 <p class="muted">Максимум 30 секунд и 1 MiB. Сначала можно прослушать запись; отправка — отдельным действием.</p>
 <div class="row">
-<button id="start">🎙 Начать запись</button><button id="stop" class="secondary" disabled>Остановить</button><button id="discard" class="secondary" disabled>Удалить</button><button id="send" disabled>Отправить тестовую запись</button>
+<button id="start">🎙 Начать запись</button><button id="stop" class="secondary" disabled>Остановить</button><button id="discard" class="secondary" disabled>Удалить</button><button id="send" disabled>Проверить передачу (без распознавания)</button>
 </div>
+<div class="notice warning" id="liveConsentPanel"><b>Отдельный тест распознавания (пока не включён)</b><br>Следующий этап отправит выбранную запись стороннему провайдеру Deepgram для распознавания речи. Это передача аудио за пределы PWA Studio. Не включайте согласие, если в записи есть конфиденциальные сведения или чужой голос без разрешения. Запись не должна попадать в историю чата или хранилище студии; обработка выполняется по правилам провайдера.<br><label class="sound"><input id="externalConsent" type="checkbox"> Я отдельно разрешаю отправить эту запись в Deepgram для распознавания.</label><button id="liveTranscribe" class="secondary" disabled>Распознать через Deepgram</button><p class="small" id="liveStatus" role="status" aria-live="polite">Live STT пока недоступен: сначала требуется проверка и отдельное включение тестового backend.</p></div>
 <label class="sound"><input id="soundCues" type="checkbox" checked> Звуковые сигналы включения, остановки и ошибки</label>
 <audio id="player" controls hidden></audio>
 <div id="status" class="status" role="status" aria-live="polite">Запись пока не начиналась.</div>
@@ -53,7 +54,7 @@
     blob = null; durationMs = 0; chunks = [];
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     blobUrl = null; $("player").pause(); $("player").removeAttribute("src"); $("player").load();
-    $("player").hidden = true; $("discard").disabled = true; $("send").disabled = true;
+    $("player").hidden = true; $("discard").disabled = true; $("send").disabled = true; $("liveTranscribe").disabled = true; $("externalConsent").checked = false;
   };
   const primeAudio = () => {
     if (!$("soundCues").checked) return;
@@ -108,7 +109,7 @@
         if (!result.size) { clearRecording(); status("Аудиоданные не получены. Попробуйте ещё раз."); }
         else if (result.size > MAX_BYTES) { clearRecording(); status("Запись больше 1 MiB и удалена. Запишите короче."); }
         else if (durationMs > MAX_MS + 1500) { clearRecording(); status("Запись длиннее 30 секунд и удалена."); }
-        else { blob = result; blobUrl = URL.createObjectURL(blob); $("player").src = blobUrl; $("player").hidden = false; $("discard").disabled = false; $("send").disabled = false; status("Запись готова: " + blob.size + " байт · " + Math.round(durationMs/1000) + " сек. · " + blob.type + ". Прослушайте её."); }
+        else { blob = result; blobUrl = URL.createObjectURL(blob); $("player").src = blobUrl; $("player").hidden = false; $("discard").disabled = false; $("send").disabled = false; $("liveTranscribe").disabled = true; $("externalConsent").checked = false; $("liveStatus").textContent = "Для каждой новой записи требуется отдельное согласие."; status("Запись готова: " + blob.size + " байт · " + Math.round(durationMs/1000) + " сек. · " + blob.type + ". Прослушайте её."); }
         if (timer) clearTimeout(timer); timer = null;
       };
       recorder.start(250); cue("start"); $("start").disabled = true; $("stop").disabled = false; $("discard").disabled = false;
@@ -118,6 +119,38 @@
   });
   $("stop").addEventListener("click", () => { if (recorder?.state === "recording") recorder.stop(); });
   $("discard").addEventListener("click", () => { discard(); status("Запись удалена. Ничего не отправлено."); });
+  $("externalConsent").addEventListener("change", () => {
+    $("liveTranscribe").disabled = !$("externalConsent").checked || !blob || !accessToken;
+  });
+  $("liveTranscribe").addEventListener("click", async () => {
+    if (!blob || !accessToken || !$("externalConsent").checked) return;
+    const confirmed = confirm("Вы подтверждаете передачу этой аудиозаписи стороннему провайдеру Deepgram для распознавания?\n\nАудио покинет инфраструктуру PWA Studio. Не отправляйте конфиденциальные данные или чужой голос без разрешения.");
+    if (!confirmed) return;
+    $("liveTranscribe").disabled = true;
+    $("liveStatus").textContent = "Live STT не включён на сервере. Запрос не будет отправлен провайдеру, пока тестовый backend не будет отдельно развёрнут и включён.";
+    try {
+      const contentType = (blob.type || "").split(";",1)[0].trim().toLowerCase();
+      const response = await fetch(API_BASE + "/api/speech/transcriptions/live", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + accessToken,
+          "Content-Type": contentType,
+          "X-Audio-Duration-Ms": String(Math.round(durationMs)),
+          "X-External-STT-Consent": "true"
+        },
+        body: blob
+      });
+      let data = {}; try { data = await response.json(); } catch {}
+      if (!response.ok) throw new Error(data.detail || "Ошибка сервера: " + response.status);
+      $("liveStatus").textContent = data.transcript
+        ? "Распознано: " + data.transcript
+        : "Ответ получен, но текст распознавания отсутствует.";
+    } catch (error) {
+      $("liveStatus").textContent = "Распознавание пока недоступно: " + (error.message || "ошибка сети") + ". Провайдер не был вызван, если серверный live-режим выключен.";
+    } finally {
+      $("liveTranscribe").disabled = !$("externalConsent").checked || !blob || !accessToken;
+    }
+  });
   $("send").addEventListener("click", async () => {
     if (!blob || !accessToken) return;
     const ok = confirm("Отправить аудиозапись на изолированный тестовый backend PWA Studio?\n\nСервер проверит только получение и размер. Распознавания, сохранения, AI и платных вызовов нет.");
