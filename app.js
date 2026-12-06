@@ -2055,9 +2055,15 @@ const movieHistoryStyle = document.createElement("style");
             if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории перед заменой."))return;
             const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
             const restored=versions[selectedIndex].data;
+            if(!restored||typeof restored!=="object"){ $("#movieFeedback").textContent="Не удалось восстановить эту версию: снимок повреждён."; return; }
             addMovieVersion(live); const keepVersions=live.versions;
-            latest[latest.findIndex(item=>item.id===project.id)]={...restored,versions:keepVersions,updatedAt:new Date().toISOString()};
-            if(movieWrite(latest)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Предыдущая версия восстановлена. Текущая версия сохранена в истории.";}
+            const restoredProject={...restored,id:live.id,versions:keepVersions,updatedAt:new Date().toISOString()};
+            latest[latest.findIndex(item=>item.id===project.id)]=restoredProject;
+            if(movieWrite(latest)){
+              activeMovieId=live.id; editingMovieId=live.id;
+              overlay.remove();renderMovieProjects();updateMovieStageCards();
+              $("#movieFeedback").textContent="Предыдущая версия восстановлена вместе со сценами и назначениями персонажей. Текущая версия сохранена в истории.";
+            }
           });
           restore.classList.add("movie-history-restore"); preview.append(restore);
         };
