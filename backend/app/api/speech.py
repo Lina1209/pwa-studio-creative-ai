@@ -47,11 +47,13 @@ def build_speech_router(settings) -> APIRouter:
                 "ValueError": "invalid_configuration",
             }
             category = safe_categories.get(cause_name, "redis_unavailable")
+            stage = getattr(exc, "diagnostic_stage", None) or "unknown"
             raise HTTPException(
                 status_code=503,
                 detail={
                     "message": "Хранилище лимитов недоступно.",
                     "diagnostic_category": category,
+                    "diagnostic_stage": stage,
                     "provider_called": False,
                 },
             ) from exc
