@@ -45,6 +45,13 @@ class LiveSpeechValidationTests(unittest.TestCase):
         main.settings.stt_max_audio_seconds = 30
         main.settings.supabase_service_role_key = None
         main.app.dependency_overrides[main.get_current_user] = lambda: USER
+        self.media_probe = patch(
+            "app.api.speech.validate_audio_duration",
+            new_callable=AsyncMock,
+            return_value=2.0,
+        )
+        self.media_probe_mock = self.media_probe.start()
+        self.addCleanup(self.media_probe.stop)
         self.provider = patch(
             "app.api.speech.transcribe_with_deepgram",
             new_callable=AsyncMock,
@@ -81,17 +88,11 @@ class LiveSpeechValidationTests(unittest.TestCase):
             self.post(content_type="application/octet-stream"), 415
         )
 
-    def test_rejects_missing_duration_hint(self):
-        self.assert_rejected_before_provider(self.post(duration=None), 400)
-
-    def test_rejects_non_numeric_duration_hint(self):
-        self.assert_rejected_before_provider(self.post(duration="two seconds"), 400)
-
-    def test_rejects_zero_duration_hint(self):
-        self.assert_rejected_before_provider(self.post(duration="0"), 400)
-
-    def test_rejects_duration_hint_above_configured_limit(self):
-        self.assert_rejected_before_provider(self.post(duration="30001"), 400)
+    def test_untrusted_client_duration_hint_is_ignored(self):
+        response = self.post(duration="not-a-real-duration")
+        self.assertEqual(response.status_code, 200)
+        self.media_probe_mock.assert_awaited_once()
+        self.provider_mock.assert_awaited_once()
 
     def test_rejects_empty_audio_body(self):
         self.assert_rejected_before_provider(self.post(audio=b""), 400)
