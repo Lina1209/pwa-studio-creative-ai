@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,10 +30,10 @@ class Settings(BaseSettings):
     stt_max_audio_seconds: int = 30
     # Shared Redis limits are mandatory before any live STT provider request.
     redis_url: str | None = None
-    stt_user_window_limit: int = 3
-    stt_user_window_seconds: int = 600
-    stt_global_daily_limit: int = 25
-    stt_concurrency_lease_ms: int = 60000
+    stt_user_window_limit: int = Field(default=3, ge=1, le=1000)
+    stt_user_window_seconds: int = Field(default=600, ge=60, le=86400)
+    stt_global_daily_limit: int = Field(default=25, ge=1, le=100000)
+    stt_concurrency_lease_ms: int = Field(default=60000, ge=1000, le=120000)
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
     supabase_url: str | None = None
