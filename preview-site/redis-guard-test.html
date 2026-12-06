@@ -27,7 +27,7 @@ button:disabled{opacity:.45}
 <main class="wrap">
 <section class="card">
 <h1>✦ Кати — проверка Redis</h1>
-<p>Отдельная тестовая страница для проверки настоящего резервирования Redis и защиты от повторного запроса.</p>
+<p>Отдельная тестовая страница для проверки резервирования Redis, повторных запросов и трёх ограничений безопасности.</p>
 <div class="warning"><b>Безопасность:</b> эта проверка отправляет только служебный POST-запрос на изолированный тестовый backend. Аудио не записывается и не передаётся. Deepgram и другие речевые провайдеры не вызываются. Токен не показывается, не сохраняется в браузере и используется только в памяти этой вкладки.</div>
 <h2>1. Войти в тестовую сессию</h2>
 <label for="email">Email аккаунта PWA Studio</label>
@@ -43,9 +43,13 @@ button:disabled{opacity:.45}
 </section>
 <section id="test" class="card hidden">
 <h2>2. Проверить резервирование</h2>
-<p>Нажмите кнопку один раз. Backend создаст временную диагностическую бронь в отдельном Redis-пространстве, проверит отказ на повторном ключе и не вызовет провайдера.</p>
-<button id="run" type="button">Проверить Redis сейчас</button>
+<p>Первая проверка подтверждает резервирование и отклонение повторного ключа.</p>
+<button id="run" type="button">Проверить резервирование</button>
 <p id="result" class="status" role="status" aria-live="polite">Проверка ещё не запускалась.</p>
+<hr>
+<p>Вторая проверка безопасно проверяет лимит 3 запроса за 10 минут, общий лимит 25 в сутки и запрет параллельных запросов. Все тестовые ключи создаются в отдельном временном Redis-пространстве.</p>
+<button id="run-limits" type="button">Проверить три ограничения</button>
+<p id="limits-result" class="status" role="status" aria-live="polite">Проверка ограничений ещё не запускалась.</p>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -80,6 +84,19 @@ button:disabled{opacity:.45}
   token=null;await supabase.auth.signOut();
   $("test").classList.add("hidden");$("logout").classList.add("hidden");$("login").classList.remove("hidden");
   $("password").value="";result("Проверка не запускалась.");account("Вы вышли. Токен удалён из памяти вкладки.");
+ };
+ $("run-limits").onclick=async()=>{
+  if(!token){$("limits-result").textContent="Сначала войдите в аккаунт.";return;}
+  $("run-limits").disabled=true;$("limits-result").textContent="Проверяю три ограничения Redis… Аудио не отправляется.";
+  try{
+   const response=await fetch(API+"/api/speech/quota/limits-self-test",{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+token,"Accept":"application/json"}
+   });
+   let data={};try{data=await response.json();}catch{}
+   $("limits-result").textContent="HTTP "+response.status+"\n"+JSON.stringify(data,null,2);
+  }catch(e){$("limits-result").textContent="Сетевая ошибка: "+(e.message||"неизвестная ошибка");}
+  finally{$("run-limits").disabled=false;}
  };
  $("run").onclick=async()=>{
   if(!token){result("Сначала войдите в аккаунт.");return;}
