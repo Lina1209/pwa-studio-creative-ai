@@ -1,7 +1,7 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -165,7 +165,7 @@ def get_media_library(media_type: str = "all", limit: int = 60, user: StudioUser
 
 
 @app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/content")
-def preview_private_media(asset_id: UUID, range_header: str | None = None, user: StudioUser = Depends(get_current_user)):
+def preview_private_media(asset_id: UUID, range_header: str | None = Header(default=None, alias="Range"), user: StudioUser = Depends(get_current_user)):
     """Stream private media to the authenticated owner without exposing Storage URLs."""
     ensure_user_not_suspended(settings, user.user_id, "media")
     return preview_media(settings, user.user_id, str(asset_id), range_header)
