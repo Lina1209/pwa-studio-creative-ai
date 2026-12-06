@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171329"><title>Кати — безопасная проверка передачи аудио</title>
+<style>
+:root{color-scheme:dark;--muted:#c4bdd5}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:20px;background:radial-gradient(circle at 15% 10%,#40315e,#171329 55%);font:16px system-ui,sans-serif;color:#fff}.wrap{max-width:720px;margin:4vh auto}.card{padding:22px;border:1px solid #66558c;border-radius:20px;background:#211b35;box-shadow:0 20px 60px #08061180;margin-bottom:14px}h1,h2{margin:0 0 10px}.muted{color:var(--muted);line-height:1.5}.badge{display:inline-block;padding:5px 9px;border-radius:99px;background:#49376c;color:#e5d9ff;font-size:12px}.notice{padding:12px;border-radius:12px;background:#302744;font-size:13px;line-height:1.5;margin:14px 0}.warning{border:1px solid #a97945}.row{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0}button{padding:11px 15px;border:0;border-radius:10px;background:#8c70d8;color:white;font:inherit;cursor:pointer}.secondary{background:#4b3b70}button:disabled{opacity:.45;cursor:not-allowed}input{width:100%;padding:12px;border:1px solid #75658f;border-radius:10px;background:#171329;color:white;font:inherit;margin:5px 0 12px}label{font-size:13px;color:var(--muted)}audio{width:100%;margin:10px 0}.status{padding:12px;border-radius:10px;background:#171329;min-height:54px;line-height:1.5;overflow-wrap:anywhere}.small{font-size:12px;color:var(--muted)}.hidden{display:none!important}.sound{display:flex;align-items:center;gap:8px;margin:10px 0}.sound input{width:18px;margin:0}
+</style></head>
+<body><main class="wrap">
+<section class="card">
+<span class="badge">ИЗОЛИРОВАННЫЙ BACKEND · ТОЛЬКО MOCK</span>
+<h1>🎙 Кати — проверка передачи записи</h1>
+<p class="muted">Проверяем, доходит ли короткая аудиозапись от браузера до отдельного тестового сервера.</p>
+<div class="notice warning"><b>Перед тестом:</b> вход выполняется напрямую через Supabase Auth вашего проекта. После отдельного подтверждения аудио отправится по HTTPS на изолированный Render backend. Сервер проверит формат и размер, не выполняет распознавание, не сохраняет и не пересылает аудио. Нет AI, платных вызовов, Supabase Storage или записи в историю.</div>
+<div id="authPanel">
+<h2>1. Войти в аккаунт студии</h2>
+<label for="email">Электронная почта</label><input id="email" type="email" autocomplete="username" placeholder="Ваш email">
+<label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" placeholder="Пароль вводится только на этой странице">
+<div class="row"><button id="login">Войти</button></div>
+<p class="small">Не отправляйте пароль в чат. Введите его только здесь. Сессия хранится в памяти этой вкладки и не сохраняется в localStorage.</p>
+</div>
+<div id="signedIn" class="hidden">
+<p id="account" class="muted"></p><button id="logout" class="secondary">Выйти</button>
+</div>
+</section>
+<section id="recordPanel" class="card hidden">
+<h2>2. Записать короткую фразу</h2>
+<p class="muted">Максимум 30 секунд и 1 MiB. Сначала можно прослушать запись; отправка — отдельным действием.</p>
+<div class="row">
+<button id="start">🎙 Начать запись</button><button id="stop" class="secondary" disabled>Остановить</button><button id="discard" class="secondary" disabled>Удалить</button><button id="send" disabled>Отправить тестовую запись</button>
+</div>
+<label class="sound"><input id="soundCues" type="checkbox" checked> Звуковые сигналы включения, остановки и ошибки</label>
+<audio id="player" controls hidden></audio>
+<div id="status" class="status" role="status" aria-live="polite">Запись пока не начиналась.</div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+  const SUPABASE_URL = "https://kpfhliahuhdwskldilrl.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_611RALkofnTDICDLtDAjrA_zH9BVxrK";
+  const API_BASE = "https://pwa-studio-kati-stt-mock.onrender.com";
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+  const $ = id => document.getElementById(id);
+  let accessToken = null, recorder = null, stream = null, chunks = [], blob = null, blobUrl = null;
+  let startedAt = 0, durationMs = 0, timer = null, audioContext = null;
+  const MAX_BYTES = 1024 * 1024, MAX_MS = 30000;
+  const status = message => $("status").textContent = message;
+  const releaseMic = () => { if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; };
+  const clearRecording = () => {
+    blob = null; durationMs = 0; chunks = [];
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = null; $("player").pause(); $("player").removeAttribute("src"); $("player").load();
+    $("player").hidden = true; $("discard").disabled = true; $("send").disabled = true;
+  };
+  const primeAudio = () => {
+    if (!$("soundCues").checked) return;
+    try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; if (!audioContext) audioContext = new C(); if (audioContext.state === "suspended") audioContext.resume().catch(() => {}); } catch {}
+  };
+  const cue = kind => {
+    if (!$("soundCues").checked || !audioContext) return;
+    try { const tones = kind === "start" ? [660,880] : kind === "stop" ? [880,660] : [220,180];
+      tones.forEach((hz,i) => { const osc=audioContext.createOscillator(), gain=audioContext.createGain(), at=audioContext.currentTime+i*.13; osc.type="sine"; osc.frequency.setValueAtTime(hz,at); gain.gain.setValueAtTime(.0001,at); gain.gain.exponentialRampToValueAtTime(.12,at+.018); gain.gain.exponentialRampToValueAtTime(.0001,at+.11); osc.connect(gain); gain.connect(audioContext.destination); osc.start(at); osc.stop(at+.12); });
+    } catch {}
+  };
+  $("login").addEventListener("click", async () => {
+    const email = $("email").value.trim(), password = $("password").value;
+    if (!email || !password) { alert("Введите email и пароль."); return; }
+    $("login").disabled = true;
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      accessToken = data.session?.access_token || null;
+      if (!accessToken) throw new Error("Не удалось получить сессию.");
+      $("password").value = "";
+      $("account").textContent = "Вход выполнен: " + (data.user.email || "аккаунт студии");
+      $("authPanel").classList.add("hidden"); $("signedIn").classList.remove("hidden"); $("recordPanel").classList.remove("hidden");
+      status("Вход подтверждён. Запись включается только после нажатия.");
+    } catch (error) { alert("Не удалось войти: " + (error.message || "проверьте данные и попробуйте ещё раз.")); }
+    finally { $("login").disabled = false; }
+  });
+  $("logout").addEventListener("click", async () => {
+    discard(); accessToken = null; await supabase.auth.signOut();
+    $("recordPanel").classList.add("hidden"); $("signedIn").classList.add("hidden"); $("authPanel").classList.remove("hidden");
+    status("Вы вышли. Запись удалена.");
+  });
+  const discard = () => {
+    if (timer) clearTimeout(timer); timer = null;
+    if (recorder && recorder.state !== "inactive") { recorder.ondataavailable = null; recorder.onstop = null; try { recorder.stop(); } catch {} }
+    recorder = null; releaseMic(); clearRecording();
+    $("start").disabled = !accessToken; $("stop").disabled = true;
+  };
+  const mime = () => ["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4","audio/webm","audio/ogg"].find(t => MediaRecorder.isTypeSupported?.(t)) || "";
+  $("start").addEventListener("click", async () => {
+    primeAudio();
+    if (!accessToken || recorder) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { status("Запись недоступна в этом браузере. Можно завершить тест позже."); return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true }); chunks = [];
+      const type = mime(); recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); startedAt = Date.now();
+      recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+      recorder.onstop = () => {
+        durationMs = Date.now() - startedAt; cue("stop");
+        const result = new Blob(chunks, { type: recorder?.mimeType || type || "application/octet-stream" });
+        releaseMic(); recorder = null; $("start").disabled = false; $("stop").disabled = true;
+        if (!result.size) { clearRecording(); status("Аудиоданные не получены. Попробуйте ещё раз."); }
+        else if (result.size > MAX_BYTES) { clearRecording(); status("Запись больше 1 MiB и удалена. Запишите короче."); }
+        else if (durationMs > MAX_MS + 1500) { clearRecording(); status("Запись длиннее 30 секунд и удалена."); }
+        else { blob = result; blobUrl = URL.createObjectURL(blob); $("player").src = blobUrl; $("player").hidden = false; $("discard").disabled = false; $("send").disabled = false; status("Запись готова: " + blob.size + " байт · " + Math.round(durationMs/1000) + " сек. · " + blob.type + ". Прослушайте её."); }
+        if (timer) clearTimeout(timer); timer = null;
+      };
+      recorder.start(250); cue("start"); $("start").disabled = true; $("stop").disabled = false; $("discard").disabled = false;
+      status("Идёт запись. Нажмите «Остановить», когда закончите. Максимум 30 секунд.");
+      timer = setTimeout(() => { if (recorder?.state === "recording") recorder.stop(); }, MAX_MS);
+    } catch (error) { cue("error"); releaseMic(); recorder = null; $("start").disabled = false; $("stop").disabled = true; status(error.name === "NotAllowedError" ? "Доступ к микрофону запрещён. Разрешите его для этого сайта." : "Не удалось начать запись. Проверьте микрофон."); }
+  });
+  $("stop").addEventListener("click", () => { if (recorder?.state === "recording") recorder.stop(); });
+  $("discard").addEventListener("click", () => { discard(); status("Запись удалена. Ничего не отправлено."); });
+  $("send").addEventListener("click", async () => {
+    if (!blob || !accessToken) return;
+    const ok = confirm("Отправить аудиозапись на изолированный тестовый backend PWA Studio?\n\nСервер проверит только получение и размер. Распознавания, сохранения, AI и платных вызовов нет.");
+    if (!ok) return;
+    $("send").disabled = true; $("start").disabled = true;
+    status("Отправляем запись на тестовый сервер по HTTPS…");
+    try {
+      const contentType = (blob.type || "").split(";",1)[0].trim().toLowerCase();
+      const response = await fetch(API_BASE + "/api/speech/transcriptions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + accessToken, "Content-Type": contentType, "X-Audio-Duration-Ms": String(Math.round(durationMs)) },
+        body: blob
+      });
+      let data = {}; try { data = await response.json(); } catch {}
+      if (!response.ok) throw new Error(data.detail || "Ошибка сервера: " + response.status);
+      if (data.mode === "mock") status("✓ Сервер получил " + data.bytes_received + " байт. Передача проверена. Распознавания не было; аудио не сохранено, текст чата не затронут.");
+      else status("Сервер ответил, но формат результата не распознан. Текст чата не затронут.");
+    } catch (error) { status("Не удалось проверить передачу: " + (error.message || "ошибка сети") + ". Запись осталась только в этой вкладке."); $("send").disabled = !blob; }
+    finally { $("start").disabled = false; }
+  });
+  window.addEventListener("pagehide", () => { discard(); accessToken = null; });
+})();
+</script>
+</body></html>
