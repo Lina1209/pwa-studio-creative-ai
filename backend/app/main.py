@@ -127,25 +127,25 @@ def post_studio_character(payload: dict, user: StudioUser = Depends(get_current_
                             payload.get("appearance_notes", ""))
 
 
-@app.patch(f"{settings.api_prefix}/characters/{character_id}")
+@app.patch(f"{settings.api_prefix}/characters/{{character_id}}")
 def patch_studio_character(character_id: UUID, payload: dict, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return update_character(settings, user.user_id, str(character_id), payload)
 
 
-@app.post(f"{settings.api_prefix}/characters/{character_id}/archive")
+@app.post(f"{settings.api_prefix}/characters/{{character_id}}/archive")
 def post_archive_studio_character(character_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return archive_character(settings, user.user_id, str(character_id))
 
 
-@app.post(f"{settings.api_prefix}/characters/{character_id}/references/{{asset_id}}")
+@app.post(f"{settings.api_prefix}/characters/{{character_id}}/references/{{asset_id}}")
 def post_character_reference(character_id: UUID, asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return add_character_reference(settings, user.user_id, str(character_id), str(asset_id))
 
 
-@app.delete(f"{settings.api_prefix}/characters/{character_id}/references/{{asset_id}}")
+@app.delete(f"{settings.api_prefix}/characters/{{character_id}}/references/{{asset_id}}")
 def delete_character_reference(character_id: UUID, asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return remove_character_reference(settings, user.user_id, str(character_id), str(asset_id))
