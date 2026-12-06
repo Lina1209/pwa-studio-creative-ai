@@ -17,7 +17,7 @@
 <button id="discard" class="secondary" disabled>Удалить</button>
 <button id="mock" disabled>Проверить mock</button>
 </div>
-<audio id="player" controls hidden></audio>
+<label class="sound-toggle"><input id="soundCues" type="checkbox" checked> Звуковые сигналы включения, остановки и ошибки</label>\n<audio id="player" controls hidden></audio>
 <div id="status" class="status" role="status" aria-live="polite">Нажмите «Начать запись» и разрешите доступ к микрофону. Максимум 30 секунд и 1 MiB.</div>
 <p class="small">Если микрофон не запускается: проверьте разрешение сайта в настройках браузера. Для доступа к микрофону нужен HTTPS. Если этот браузер не поддерживает MediaRecorder, текстовый чат остаётся доступным.</p>
 <p class="foot"><a href="./chat.html">← Вернуться к тестовому чату Кати</a></p>
@@ -29,11 +29,23 @@
  const MAX_BYTES=1024*1024,MAX_MS=30000;
  let recorder=null,stream=null,chunks=[],blob=null,url=null,timer=null,started=0,duration=0;
  const say=t=>status.textContent=t;
+ let audioContext=null;
+ const primeAudio=()=>{
+  if(!$("soundCues").checked)return;
+  try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;if(!audioContext)audioContext=new AudioCtx();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});}catch{}
+ };
+ const cue=(kind)=>{
+  if(!$("soundCues").checked||!audioContext)return;
+  try{
+   const tones=kind==="start"?[660,880]:kind==="stop"?[880,660]:[220,180];
+   tones.forEach((hz,i)=>{const osc=audioContext.createOscillator(),gain=audioContext.createGain(),at=audioContext.currentTime+i*.13;osc.type="sine";osc.frequency.setValueAtTime(hz,at);gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.12,at+.018);gain.gain.exponentialRampToValueAtTime(.0001,at+.11);osc.connect(gain);gain.connect(audioContext.destination);osc.start(at);osc.stop(at+.12);});
+  }catch{}
+ };
  const release=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;};
  const clear=()=>{blob=null;duration=0;chunks=[];if(url)URL.revokeObjectURL(url);url=null;player.pause();player.removeAttribute("src");player.load();player.hidden=true;discard.disabled=true;mock.disabled=true;};
  const reset=()=>{start.disabled=false;stop.disabled=true;};
  const mime=()=>["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4","audio/webm","audio/ogg"].find(t=>MediaRecorder.isTypeSupported?.(t))||"";
- start.addEventListener("click",async()=>{
+ start.addEventListener("click",async()=>{\n  primeAudio();
   if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){say("Этот браузер не поддерживает запись через MediaRecorder или соединение не защищено. Можно пользоваться текстовым чатом.");return;}
   try{
    stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];const type=mime();recorder=new MediaRecorder(stream,type?{mimeType:type}:undefined);started=Date.now();
