@@ -35,6 +35,20 @@ class AudioDurationValidationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(duration, 2.75)
         self.assertEqual(process.input, b"webm-bytes")
 
+    async def test_uses_packet_timestamps_when_webm_container_duration_is_missing(self):
+        payload = json.dumps({
+            "streams": [{"codec_type": "audio"}],
+            "format": {"duration": "N/A"},
+            "packets": [
+                {"pts_time": "0.000", "duration_time": "0.020"},
+                {"pts_time": "0.020", "duration_time": "0.020"},
+                {"pts_time": "2.960", "duration_time": "0.020"},
+            ],
+        }).encode()
+        with patch("app.services.speech_media.asyncio.create_subprocess_exec", new=AsyncMock(return_value=FakeProcess(payload))):
+            duration = await validate_audio_duration(b"browser-webm", max_seconds=30)
+        self.assertAlmostEqual(duration, 2.98)
+
     async def test_rejects_duration_above_limit(self):
         payload = json.dumps({
             "streams": [{"codec_type": "audio"}],
