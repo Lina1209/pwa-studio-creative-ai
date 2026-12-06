@@ -96,3 +96,76 @@ class SpeechQuotaTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(__import__("os").environ.get("STT_TEST_REDIS_URL"), "requires ephemeral Redis service")
+class SpeechQuotaRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import os
+        from uuid import uuid4
+        from redis.asyncio import Redis
+        import app.services.speech_quota as quota
+
+        self.user_id = str(uuid4())
+        self.redis_url = os.environ["STT_TEST_REDIS_URL"]
+        self.redis = Redis.from_url(self.redis_url, decode_responses=True)
+        await self.redis.flushdb()  # CI provides a dedicated ephemeral Redis DB.
+        quota._client = self.redis
+        quota._client_url = self.redis_url
+        self.settings = type("Settings", (), {
+            "redis_url": self.redis_url,
+            "stt_user_window_seconds": 600,
+            "stt_user_window_limit": 3,
+            "stt_global_daily_limit": 25,
+            "stt_concurrency_lease_ms": 60000,
+        })()
+
+    async def asyncTearDown(self):
+        await self.redis.flushdb()
+        await self.redis.aclose()
+
+    async def test_concurrent_requests_are_atomically_serialized_and_quota_enforced(self):
+        from uuid import uuid4
+        from app.services.speech_quota import (
+            SpeechQuotaDuplicate,
+            SpeechQuotaExceeded,
+            release_stt_request,
+            reserve_stt_request,
+        )
+
+        request_ids = [str(uuid4()) for _ in range(8)]
+
+        async def attempt(request_id):
+            try:
+                token = await reserve_stt_request(self.settings, self.user_id, request_id)
+                return ("ok", token)
+            except SpeechQuotaExceeded:
+                return ("limited", None)
+
+        results = await asyncio.gather(*(attempt(rid) for rid in request_ids))
+        accepted = [token for state, token in results if state == "ok"]
+        limited = [state for state, _ in results if state == "limited"]
+        self.assertEqual(len(accepted), 1)
+        self.assertEqual(len(limited), 7)
+
+        await release_stt_request(self.settings, self.user_id, accepted[0])
+
+        # The first accepted request consumed one quota unit. Two more fit; the fourth does not.
+        await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
+        await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
+        with self.assertRaises(SpeechQuotaExceeded):
+            await reserve_stt_request(self.settings, self.user_id, str(uuid4()))
+
+    async def test_idempotency_key_is_atomic_and_duplicate_is_rejected(self):
+        from uuid import uuid4
+        from app.services.speech_quota import (
+            SpeechQuotaDuplicate,
+            release_stt_request,
+            reserve_stt_request,
+        )
+
+        request_id = str(uuid4())
+        token = await reserve_stt_request(self.settings, self.user_id, request_id)
+        await release_stt_request(self.settings, self.user_id, token)
+        with self.assertRaises(SpeechQuotaDuplicate):
+            await reserve_stt_request(self.settings, self.user_id, request_id)
