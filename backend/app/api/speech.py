@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from app.services.auth import StudioUser, get_current_user
 from app.services.moderation_service import ensure_user_not_suspended
+from app.services.speech_media import MediaValidationError, validate_audio_duration
 from app.services.speech_service import (
     SpeechProviderError,
     SpeechProviderRateLimitError,
@@ -31,8 +32,6 @@ def build_speech_router(settings) -> APIRouter:
                 detail="Для отправки аудио внешнему сервису требуется отдельное подтверждение.",
             )
 
-        # The isolated test service has no service-role key or DB access.
-        # In test mode only, suspension storage is therefore unavailable.
         if settings.supabase_service_role_key:
             ensure_user_not_suspended(settings, user.user_id, "assistant")
         elif settings.app_env != "test":
@@ -46,17 +45,7 @@ def build_speech_router(settings) -> APIRouter:
         if media_type not in allowed_types:
             raise HTTPException(status_code=415, detail="Формат аудио не поддерживается.")
 
-        # This duration is a client hint, not a server-verified media measurement.
-        duration_hint = request.headers.get("x-audio-duration-ms")
-        if duration_hint is None:
-            raise HTTPException(status_code=400, detail="Не указана длительность аудиозаписи.")
-        try:
-            duration_value = int(duration_hint)
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail="Некорректная длительность аудио.") from exc
-        if duration_value < 1 or duration_value > settings.stt_max_audio_seconds * 1000:
-            raise HTTPException(status_code=400, detail="Запись должна быть не длиннее установленного лимита.")
-
+        # Client duration is deliberately ignored: it is untrusted input.
         declared_length = request.headers.get("content-length")
         if declared_length:
             try:
@@ -74,18 +63,28 @@ def build_speech_router(settings) -> APIRouter:
             raise HTTPException(status_code=400, detail="Аудиозапись пуста.")
 
         try:
+            duration_seconds = await validate_audio_duration(
+                bytes(audio), max_seconds=settings.stt_max_audio_seconds
+            )
+        except MediaValidationError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Не удалось проверить аудиозапись или её длительность превышает лимит.",
+            ) from exc
+
+        try:
             transcript = await transcribe_with_deepgram(settings, bytes(audio), media_type)
         except SpeechProviderRateLimitError as exc:
             raise HTTPException(status_code=429, detail="Лимит запросов STT-провайдера достигнут.") from exc
         except SpeechProviderError as exc:
             raise HTTPException(status_code=502, detail="Сервис распознавания временно недоступен.") from exc
 
-        # Audio bytes are held only in request memory and are never persisted or logged.
         return {
             "mode": "live",
             "provider": "deepgram",
             "transcript": transcript,
             "bytes_received": len(audio),
+            "duration_seconds": duration_seconds,
             "request_id": str(uuid4()),
         }
 
