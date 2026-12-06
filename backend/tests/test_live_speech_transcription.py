@@ -12,6 +12,7 @@ if "litellm" not in sys.modules:
 
 from app import main
 from app.services.auth import StudioUser
+from app.services.speech_service import SpeechProviderError, SpeechProviderRateLimitError
 
 
 USER = StudioUser(
@@ -113,6 +114,36 @@ class LiveSpeechTranscriptionTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 503)
         self.provider_mock.assert_not_awaited()
+
+    def test_provider_rate_limit_is_returned_as_429_without_upstream_details(self):
+        self.provider_mock.side_effect = SpeechProviderRateLimitError("private upstream detail")
+        response = self.client.post(
+            "/api/speech/transcriptions/live",
+            content=b"short-audio",
+            headers={
+                "Content-Type": "audio/webm",
+                "X-Audio-Duration-Ms": "2000",
+                "X-External-STT-Consent": "true",
+            },
+        )
+        self.assertEqual(response.status_code, 429)
+        self.assertNotIn("private upstream detail", response.text)
+        self.provider_mock.assert_awaited_once()
+
+    def test_provider_failure_is_returned_as_502_without_upstream_details(self):
+        self.provider_mock.side_effect = SpeechProviderError("private upstream detail")
+        response = self.client.post(
+            "/api/speech/transcriptions/live",
+            content=b"short-audio",
+            headers={
+                "Content-Type": "audio/webm",
+                "X-Audio-Duration-Ms": "2000",
+                "X-External-STT-Consent": "true",
+            },
+        )
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn("private upstream detail", response.text)
+        self.provider_mock.assert_awaited_once()
 
     def test_live_endpoint_rejects_audio_over_configured_size_limit(self):
         response = self.client.post(
