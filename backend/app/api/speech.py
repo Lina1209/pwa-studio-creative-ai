@@ -1,10 +1,17 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from app.services.auth import StudioUser, get_current_user
 from app.services.moderation_service import ensure_user_not_suspended
 from app.services.speech_media import MediaValidationError, validate_audio_duration
+from app.services.speech_quota import (
+    SpeechQuotaDuplicate,
+    SpeechQuotaExceeded,
+    SpeechQuotaUnavailable,
+    release_stt_request,
+    reserve_stt_request,
+)
 from app.services.speech_service import (
     SpeechProviderError,
     SpeechProviderRateLimitError,
@@ -19,6 +26,7 @@ def build_speech_router(settings) -> APIRouter:
     async def live_speech_transcription(
         request: Request,
         external_stt_consent: str | None = Header(default=None, alias="X-External-STT-Consent"),
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
         user: StudioUser = Depends(get_current_user),
     ):
         # This provider pilot is intentionally restricted to the isolated test environment.
@@ -36,6 +44,14 @@ def build_speech_router(settings) -> APIRouter:
             ensure_user_not_suspended(settings, user.user_id, "assistant")
         elif settings.app_env != "test":
             raise HTTPException(status_code=503, detail="Moderation storage is not configured.")
+
+        if idempotency_key:
+            try:
+                request_id = str(UUID(idempotency_key))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise HTTPException(status_code=400, detail="Некорректный Idempotency-Key.") from exc
+        else:
+            request_id = str(uuid4())
 
         allowed_types = {
             "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg",
@@ -72,12 +88,27 @@ def build_speech_router(settings) -> APIRouter:
                 detail="Не удалось проверить аудиозапись или её длительность превышает лимит.",
             ) from exc
 
+        # Reserve shared quota only after validation and immediately before the provider call.
+        try:
+            lock_token = await reserve_stt_request(settings, user.user_id, request_id)
+        except SpeechQuotaDuplicate as exc:
+            raise HTTPException(status_code=409, detail="Этот запрос STT уже был принят.") from exc
+        except SpeechQuotaExceeded as exc:
+            raise HTTPException(status_code=429, detail="Лимит запросов распознавания достигнут.") from exc
+        except SpeechQuotaUnavailable as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Защита лимитов распознавания временно недоступна; запрос не отправлен.",
+            ) from exc
+
         try:
             transcript = await transcribe_with_deepgram(settings, bytes(audio), media_type)
         except SpeechProviderRateLimitError as exc:
             raise HTTPException(status_code=429, detail="Лимит запросов STT-провайдера достигнут.") from exc
         except SpeechProviderError as exc:
             raise HTTPException(status_code=502, detail="Сервис распознавания временно недоступен.") from exc
+        finally:
+            await release_stt_request(settings, user.user_id, lock_token)
 
         return {
             "mode": "live",
@@ -85,7 +116,7 @@ def build_speech_router(settings) -> APIRouter:
             "transcript": transcript,
             "bytes_received": len(audio),
             "duration_seconds": duration_seconds,
-            "request_id": str(uuid4()),
+            "request_id": request_id,
         }
 
     return router
