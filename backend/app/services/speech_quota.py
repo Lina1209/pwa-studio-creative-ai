@@ -125,3 +125,13 @@ async def release_stt_request(settings, user_id: str, lock_token: str) -> None:
     except (RedisError, asyncio.TimeoutError, OSError, ValueError):
         # The lease has a short TTL; do not expose Redis details or mask provider results.
         logger.warning("STT concurrency lease release failed; lease will expire by TTL.")
+
+
+async def check_stt_quota_storage(settings) -> None:
+    """Verify Redis connectivity without reserving quota or calling an STT provider."""
+    if not settings.redis_url:
+        raise SpeechQuotaUnavailable("Shared STT quota storage is not configured.")
+    try:
+        await _get_client(settings.redis_url).ping()
+    except (RedisError, asyncio.TimeoutError, OSError, ValueError) as exc:
+        raise SpeechQuotaUnavailable("Shared STT quota storage is unavailable.") from exc
