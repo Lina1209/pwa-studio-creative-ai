@@ -98,6 +98,11 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
                 raise HTTPException(status_code=413, detail="The media file exceeds the 50 MB preview limit.")
     except HTTPException:
         raise
+    except httpx.HTTPStatusError as exc:
+        client.close()
+        status = 404 if exc.response.status_code == 404 else 503
+        logger.warning("Media preview upstream rejected: status=%s", exc.response.status_code)
+        raise HTTPException(status_code=status, detail="Media asset not found." if status == 404 else "Media preview is temporarily unavailable.") from exc
     except (httpx.HTTPError, ValueError) as exc:
         client.close()
         logger.warning("Media preview upstream failed: %s", type(exc).__name__)
