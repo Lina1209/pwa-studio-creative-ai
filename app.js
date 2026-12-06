@@ -60,6 +60,7 @@
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
       authContextVersion += 1;
+      revokePrivatePreviews();
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -271,6 +272,44 @@ const movieHistoryStyle = document.createElement("style");
     try { data = await response.json(); } catch {}
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
+  };
+  const privatePreviewUrls = new Set();
+  const privatePreviewControllers = new Set();
+  const revokePrivatePreviews = () => {
+    privatePreviewControllers.forEach(controller => controller.abort());
+    privatePreviewControllers.clear();
+    privatePreviewUrls.forEach(url => URL.revokeObjectURL(url));
+    privatePreviewUrls.clear();
+  };
+  window.addEventListener("beforeunload", revokePrivatePreviews);
+  const fetchPrivateMediaPreview = async assetId => {
+    const token = authSession?.access_token;
+    const userId = authSession?.user?.id;
+    const version = authContextVersion;
+    if (!token || !userId) throw new Error("Войдите в аккаунт, чтобы открыть этот материал.");
+    const controller = new AbortController();
+    privatePreviewControllers.add(controller);
+    try {
+      const response = await fetch(getApiBase() + "/api/media/assets/" + encodeURIComponent(assetId) + "/content", {
+        headers: { Authorization: "Bearer " + token },
+        signal: controller.signal,
+        cache: "no-store"
+      });
+      if (!response.ok) {
+        let detail = "";
+        try { detail = (await response.json()).detail || ""; } catch {}
+        throw new Error(detail || "Не удалось открыть защищённый материал (" + response.status + ").");
+      }
+      const blob = await response.blob();
+      if (controller.signal.aborted || version !== authContextVersion || authSession?.user?.id !== userId) {
+        throw new DOMException("Account changed during media preview.", "AbortError");
+      }
+      const url = URL.createObjectURL(blob);
+      privatePreviewUrls.add(url);
+      return url;
+    } finally {
+      privatePreviewControllers.delete(controller);
+    }
   };
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
@@ -3180,6 +3219,7 @@ const movieHistoryStyle = document.createElement("style");
     let unifiedMediaFilter = "all";
     const loadUnifiedMedia = async () => {
       if (!unifiedMediaGrid) return;
+      revokePrivatePreviews();
       if (!authSession?.access_token) {
         unifiedMediaGrid.replaceChildren();
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Войдите в аккаунт, чтобы открыть личные материалы.";
@@ -3207,7 +3247,22 @@ const movieHistoryStyle = document.createElement("style");
             preview.preload = "metadata";
             preview.style.width = "100%";
           }
-          preview.src = asset.playback_url;
+          const previewControllerVersion = authContextVersion;
+          fetchPrivateMediaPreview(asset.id).then(url => {
+            if (!card.isConnected || previewControllerVersion !== authContextVersion) {
+              URL.revokeObjectURL(url);
+              privatePreviewUrls.delete(url);
+              return;
+            }
+            preview.src = url;
+            if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
+          }).catch(error => {
+            if (error.name !== "AbortError" && card.isConnected) {
+              const notice = document.createElement("small");
+              notice.textContent = error.message || "Предпросмотр недоступен.";
+              details.append(notice);
+            }
+          });
           if (asset.media_type === "video") preview.playsInline = true;
           const details = document.createElement("div");
           details.className = "saved-image-details";
@@ -3222,14 +3277,17 @@ const movieHistoryStyle = document.createElement("style");
           const refresh = document.createElement("button");
           refresh.type = "button";
           refresh.className = "secondary-button";
-          refresh.textContent = "↻ Обновить ссылку";
+          refresh.textContent = "↻ Обновить предпросмотр";
           refresh.addEventListener("click", async () => {
             refresh.disabled = true;
             try {
-              const fresh = await apiRequest("/api/media/assets/" + encodeURIComponent(asset.id) + "/url");
-              preview.src = fresh.playback_url;
+              const oldUrl = preview.src && preview.src.startsWith("blob:") ? preview.src : null;
+              const freshUrl = await fetchPrivateMediaPreview(asset.id);
+              if (!card.isConnected) { URL.revokeObjectURL(freshUrl); privatePreviewUrls.delete(freshUrl); return; }
+              preview.src = freshUrl;
               if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
-              if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Защищённая ссылка обновлена.";
+              if (oldUrl) { URL.revokeObjectURL(oldUrl); privatePreviewUrls.delete(oldUrl); }
+              if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Защищённый предпросмотр обновлён.";
             } catch (error) {
               if (unifiedMediaStatus) unifiedMediaStatus.textContent = error.message || "Не удалось обновить ссылку.";
             } finally { refresh.disabled = false; }
@@ -3240,7 +3298,7 @@ const movieHistoryStyle = document.createElement("style");
           card.append(preview, details);
           unifiedMediaGrid.append(card);
         });
-        if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Материалов: " + assets.length + ". Ссылки действуют 30 минут. Удаление из этого раздела не предусмотрено — оригиналы сохраняются.";
+        if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Материалов: " + assets.length + ". Предпросмотр загружается через авторизованный API; временные ссылки Storage браузеру не передаются. Удаление из этого раздела не предусмотрено — оригиналы сохраняются.";
       } catch (error) {
         unifiedMediaGrid.textContent = error.message || "Не удалось загрузить медиатеку.";
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Проверьте подключение и попробуйте ещё раз.";

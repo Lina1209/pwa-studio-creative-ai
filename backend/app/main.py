@@ -1,7 +1,7 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -26,6 +26,7 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.services.media_service import list_media, get_media
 from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
+from app.services.media_preview_service import preview_media
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -43,7 +44,8 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "Range"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
 
 
@@ -161,6 +163,13 @@ def delete_character_reference(character_id: UUID, asset_id: UUID, user: StudioU
 def get_media_library(media_type: str = "all", limit: int = 60, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return list_media_assets(settings, user.user_id, media_type, limit)
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/content")
+def preview_private_media(asset_id: UUID, range_header: str | None = Header(default=None, alias="Range"), user: StudioUser = Depends(get_current_user)):
+    """Stream private media to the authenticated owner without exposing Storage URLs."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return preview_media(settings, user.user_id, str(asset_id), range_header)
 
 
 @app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/url")
@@ -354,18 +363,18 @@ def generation_requests(user: StudioUser = Depends(get_current_user)):
     return list_generation_jobs(settings, user.user_id)
 
 
-@app.get(f"{settings.api_prefix}/generation/jobs/{job_id}")
+@app.get(f"{settings.api_prefix}/generation/jobs/{{job_id}}")
 def generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
     return get_generation_job(settings, user.user_id, job_id)
 
 
-@app.post(f"{settings.api_prefix}/generation/jobs/{job_id}/confirm")
+@app.post(f"{settings.api_prefix}/generation/jobs/{{job_id}}/confirm")
 def confirm_generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return confirm_generation_job(settings, user.user_id, job_id)
 
 
-@app.post(f"{settings.api_prefix}/generation/jobs/{job_id}/cancel")
+@app.post(f"{settings.api_prefix}/generation/jobs/{{job_id}}/cancel")
 def cancel_generation_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
     return cancel_generation_job(settings, user.user_id, job_id)
 
