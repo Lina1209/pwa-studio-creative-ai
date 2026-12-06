@@ -49,6 +49,10 @@ class SpeechQuotaError(Exception):
 class SpeechQuotaUnavailable(SpeechQuotaError):
     """Shared quota storage is missing or unavailable."""
 
+    def __init__(self, message: str, diagnostic_stage: str | None = None):
+        super().__init__(message)
+        self.diagnostic_stage = diagnostic_stage
+
 
 class SpeechQuotaExceeded(SpeechQuotaError):
     """A shared quota or concurrency limit was reached."""
@@ -132,6 +136,11 @@ async def check_stt_quota_storage(settings) -> None:
     if not settings.redis_url:
         raise SpeechQuotaUnavailable("Shared STT quota storage is not configured.")
     try:
-        await _get_client(settings.redis_url).ping()
+        client = _get_client(settings.redis_url)
+    except ValueError as exc:
+        raise SpeechQuotaUnavailable("Shared STT quota client configuration is invalid.", diagnostic_stage="client_creation") from exc
+
+    try:
+        await client.ping()
     except (RedisError, asyncio.TimeoutError, OSError, ValueError) as exc:
-        raise SpeechQuotaUnavailable("Shared STT quota storage is unavailable.") from exc
+        raise SpeechQuotaUnavailable("Shared STT quota storage is unavailable.", diagnostic_stage="ping") from exc
