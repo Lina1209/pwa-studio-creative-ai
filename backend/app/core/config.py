@@ -20,8 +20,11 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     ollama_api_base: str = "http://localhost:11434"
 
-    # Speech transcription is deliberately disabled unless explicitly enabled in test.
+    # Speech endpoints are disabled by default and can only run in test environments.
     stt_mock_enabled: bool = False
+    stt_live_enabled: bool = False
+    stt_provider: Literal["none", "deepgram"] = "none"
+    deepgram_api_key: str | None = None
     stt_max_audio_bytes: int = 1_048_576
     stt_max_audio_seconds: int = 30
 
