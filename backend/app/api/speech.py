@@ -70,10 +70,18 @@ def build_speech_router(settings) -> APIRouter:
         key_prefix = f"pwa:{{stt-selftest:{diagnostic_id}}}"
         request_id = str(uuid4())
         lock_token = None
+        fresh_lock_token = None
         try:
             lock_token = await reserve_stt_request(
                 settings, user.user_id, request_id, key_prefix=key_prefix
             )
+            # Release before retrying the same idempotency key. This proves that
+            # duplicate detection is independent of the active concurrency lease.
+            await release_stt_request(
+                settings, user.user_id, lock_token, key_prefix=key_prefix
+            )
+            lock_token = None
+
             try:
                 await reserve_stt_request(
                     settings, user.user_id, request_id, key_prefix=key_prefix
@@ -82,11 +90,17 @@ def build_speech_router(settings) -> APIRouter:
                 duplicate_rejected = True
             else:
                 duplicate_rejected = False
+
+            # A fresh request must be reservable after the prior lease is released.
+            fresh_lock_token = await reserve_stt_request(
+                settings, user.user_id, str(uuid4()), key_prefix=key_prefix
+            )
+            lock_release_confirmed = fresh_lock_token is not None
             return {
-                "status": "ok" if duplicate_rejected else "failed",
+                "status": "ok" if duplicate_rejected and lock_release_confirmed else "failed",
                 "reservation_succeeded": True,
                 "duplicate_rejected": duplicate_rejected,
-                "lock_release_attempted": True,
+                "lock_release_confirmed": lock_release_confirmed,
                 "provider_called": False,
                 "audio_received": False,
             }
@@ -98,6 +112,10 @@ def build_speech_router(settings) -> APIRouter:
             if lock_token is not None:
                 await release_stt_request(
                     settings, user.user_id, lock_token, key_prefix=key_prefix
+                )
+            if fresh_lock_token is not None:
+                await release_stt_request(
+                    settings, user.user_id, fresh_lock_token, key_prefix=key_prefix
                 )
 
     @router.post(f"{settings.api_prefix}/speech/quota/limits-self-test")
