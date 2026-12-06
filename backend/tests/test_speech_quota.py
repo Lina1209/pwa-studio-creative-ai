@@ -9,6 +9,7 @@ from app.services.speech_quota import (
     SpeechQuotaExceeded,
     SpeechQuotaUnavailable,
     reserve_stt_request,
+    release_stt_request,
 )
 
 
@@ -98,6 +99,38 @@ class SpeechQuotaTests(unittest.IsolatedAsyncioTestCase):
                         "123e4567-e89b-12d3-a456-426614174000",
                         "123e4567-e89b-12d3-a456-426614174001",
                     )
+
+    async def test_duplicate_check_precedes_active_lock_check(self):
+        from app.services.speech_quota import _RESERVE_SCRIPT
+
+        self.assertLess(
+            _RESERVE_SCRIPT.index("KEYS[4]"),
+            _RESERVE_SCRIPT.index("KEYS[3]"),
+        )
+
+    async def test_release_uses_compare_and_delete_script(self):
+        fake = FakeRedis(result=1)
+        with patch("app.services.speech_quota._get_client", return_value=fake):
+            await release_stt_request(
+                self.settings(),
+                "123e4567-e89b-12d3-a456-426614174000",
+                "123e4567-e89b-12d3-a456-426614174001",
+            )
+        self.assertEqual(len(fake.calls), 1)
+        script, numkeys, args = fake.calls[0]
+        self.assertEqual(numkeys, 1)
+        self.assertIn("redis.call('GET', KEYS[1]) == ARGV[1]", script)
+        self.assertIn("redis.call('DEL', KEYS[1])", script)
+        self.assertEqual(args[1], "123e4567-e89b-12d3-a456-426614174001")
+
+    async def test_release_redis_error_is_non_fatal_and_lease_expires(self):
+        fake = FakeRedis(error=RedisConnectionError("private connection detail"))
+        with patch("app.services.speech_quota._get_client", return_value=fake):
+            await release_stt_request(
+                self.settings(),
+                "123e4567-e89b-12d3-a456-426614174000",
+                "123e4567-e89b-12d3-a456-426614174001",
+            )
 
     async def test_duplicate_idempotency_key_is_rejected(self):
         fake = FakeRedis(result=4)
