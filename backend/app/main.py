@@ -231,7 +231,12 @@ async def mock_speech_transcription(
     # only in an explicitly enabled test environment; never in production.
     if settings.app_env != "test" or not settings.stt_mock_enabled:
         raise HTTPException(status_code=503, detail="Тестовое распознавание речи отключено.")
-    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    # The isolated mock service intentionally has no Supabase service-role key or DB access.
+    # In this test-only mode moderation storage is unavailable; production always keeps the check.
+    if settings.supabase_service_role_key:
+        ensure_user_not_suspended(settings, user.user_id, "assistant")
+    elif settings.app_env != "test":
+        raise HTTPException(status_code=503, detail="Moderation storage is not configured.")
 
     allowed_types = {
         "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg",
