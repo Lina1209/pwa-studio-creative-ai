@@ -34,7 +34,7 @@ def _parse_range(value: str | None) -> tuple[int, int] | None:
     if value is None:
         return None
     match = _RANGE_RE.fullmatch(value.strip())
-    if not match or (not match.group(1) and not match.group(2)):
+    if not match or not match.group(1):
         raise HTTPException(status_code=416, detail="Invalid byte range.")
     start = int(match.group(1) or 0)
     end = int(match.group(2)) if match.group(2) else MAX_PREVIEW_BYTES - 1
