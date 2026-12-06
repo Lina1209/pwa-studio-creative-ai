@@ -42,6 +42,18 @@ cp .env.example .env
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+## Isolated speech transcription pilot (disabled by default)
+
+- `POST /api/speech/transcriptions` remains a mock-only upload check; it does not recognize or store audio.
+- `POST /api/speech/transcriptions/live` is a separate optional Deepgram pilot. It is available only when `APP_ENV=test`, `STT_LIVE_ENABLED=true`, `STT_PROVIDER=deepgram`, and a server-side `DEEPGRAM_API_KEY` are all configured.
+- Every live request must also include the explicit `X-External-STT-Consent: true` header. The browser must show a separate consent confirmation before sending audio to Deepgram.
+- The pilot accepts short audio up to the configured byte limit and a client-supplied duration hint. The duration hint is not authoritative media verification; do not use it as a production safeguard.
+- Audio is sent directly from request memory to Deepgram, is not written to disk or Supabase, and is not logged. The request sets `mip_opt_out=true`. Only the transcript and minimal request metadata are returned.
+- The pilot is not production-ready: add server-side media-duration verification, production moderation/storage policy, rate limits, provider-budget caps, consent/version audit handling, and privacy disclosures before any production use.
+- Never add the Deepgram key to browser code, Git, or a client-visible response. Do not enable live STT in Render until the user has reviewed the provider and explicitly approved sending a sample recording to it.
+
+Deepgram's current pricing page advertises $200 in starting credit with no credit card required; usage after credits may be billable. Confirm current account terms before testing. See the official [Deepgram pre-recorded audio guide](https://developers.deepgram.com/docs/pre-recorded-audio), [supported audio formats](https://developers.deepgram.com/docs/supported-audio-formats), and [pricing](https://deepgram.com/pricing).
+
 ## AI configuration
 
 Set `AI_PROVIDER`, `AI_MODEL` and the matching provider secret in the host's environment settings. Supported initial providers: `openai`, `deepseek`, `anthropic` and `ollama`. Never expose provider keys in frontend code or health responses.
