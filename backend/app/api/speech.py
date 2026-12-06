@@ -32,7 +32,29 @@ def build_speech_router(settings) -> APIRouter:
         try:
             await check_stt_quota_storage(settings)
         except SpeechQuotaUnavailable as exc:
-            raise HTTPException(status_code=503, detail="Хранилище лимитов недоступно.") from exc
+            cause = exc.__cause__
+            cause_name = type(cause).__name__ if cause is not None else "UnknownError"
+            safe_categories = {
+                "AuthenticationError": "authentication_error",
+                "AuthorizationError": "authorization_error",
+                "ConnectionError": "connection_error",
+                "TimeoutError": "timeout",
+                "BusyLoadingError": "server_loading",
+                "ResponseError": "redis_response_error",
+                "InvalidResponse": "invalid_response",
+                "OSError": "network_error",
+                "TimeoutError": "timeout",
+                "ValueError": "invalid_configuration",
+            }
+            category = safe_categories.get(cause_name, "redis_unavailable")
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "message": "Хранилище лимитов недоступно.",
+                    "diagnostic_category": category,
+                    "provider_called": False,
+                },
+            ) from exc
         return {"status": "ok", "redis": "connected", "provider_called": False}
 
     @router.post(f"{settings.api_prefix}/speech/transcriptions/live")
