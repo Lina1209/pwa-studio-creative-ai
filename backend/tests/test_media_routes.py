@@ -82,5 +82,21 @@ class PrivateMediaRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
 
+    def test_private_preview_uses_authenticated_owner_and_range_header(self):
+        asset_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        expected = {"preview": "stream"}
+        with patch.object(main, "ensure_user_not_suspended"), patch.object(
+            main, "preview_media", return_value=expected
+        ) as preview_mock:
+            response = self.client.get(
+                f"/api/media/assets/{asset_id}/content",
+                headers={"Range": "bytes=0-15"},
+            )
+        self.assertEqual(response.status_code, 200)
+        preview_mock.assert_called_once_with(
+            main.settings, OWNER, asset_id, "bytes=0-15"
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
