@@ -2695,7 +2695,10 @@ const movieHistoryStyle = document.createElement("style");
       resetImageQuote("Эталон изменён. Рассчитайте стоимость заново.");
       if (referenceStatus) referenceStatus.textContent = "Загружаем выбранное изображение из вашей медиатеки…";
       try {
-        const response = await fetch(asset.image_url, {credentials: "omit"});
+        const previewUrl = await fetchPrivateMediaPreview(asset.asset_id);
+        let response;
+        try { response = await fetch(previewUrl); }
+        finally { URL.revokeObjectURL(previewUrl); privatePreviewUrls.delete(previewUrl); }
         if (!response.ok) throw new Error("Не удалось открыть сохранённое изображение.");
         const blob = await response.blob();
         const mime = (blob.type || asset.mime_type || "").split(";")[0].toLowerCase();
@@ -3390,11 +3393,19 @@ const movieHistoryStyle = document.createElement("style");
           });
           card.append(title, description, appearance, refs, select, attach, archive);
           (character.references || []).forEach(reference => {
-            if (!reference.image_url) return;
+            if (!reference.asset_id) return;
             const referenceWrap = document.createElement("div");
             referenceWrap.className = "character-reference-item";
             const img = document.createElement("img");
-            img.src = reference.image_url;
+            const referenceAccountVersion = authContextVersion;
+            fetchPrivateMediaPreview(reference.asset_id).then(url => {
+              if (!img.isConnected || referenceAccountVersion !== authContextVersion) {
+                URL.revokeObjectURL(url); privatePreviewUrls.delete(url); return;
+              }
+              img.src = url;
+            }).catch(error => {
+              if (img.isConnected && error.name !== "AbortError") img.alt = "Эталон временно недоступен";
+            });
             img.alt = "Эталон персонажа " + character.name;
             img.loading = "lazy";
             img.style.width = "72px";
@@ -3408,7 +3419,7 @@ const movieHistoryStyle = document.createElement("style");
             useForImage.addEventListener("click", async () => {
               try {
                 if (typeof window.useSavedImageAsReference !== "function") throw new Error("Генератор изображений пока недоступен.");
-                await window.useSavedImageAsReference({image_url:reference.image_url, mime_type:reference.mime_type}, character);
+                await window.useSavedImageAsReference({asset_id:reference.asset_id, mime_type:reference.mime_type}, character);
                 if (characterLibraryStatus) characterLibraryStatus.textContent = "Эталон «" + character.name + "» выбран для генерации изображения. Проверьте описание сцены и пересчитайте стоимость.";
               } catch (error) {
                 if (characterLibraryStatus) characterLibraryStatus.textContent = error.message || "Не удалось передать эталон в генератор изображений.";
@@ -3480,7 +3491,10 @@ const movieHistoryStyle = document.createElement("style");
       const characterName = character?.name || "Персонаж";
       if (videoReferenceStatus) videoReferenceStatus.textContent = "Загружаем эталон персонажа «" + characterName + "»…";
       try {
-        const response = await fetch(reference.image_url, {credentials:"omit"});
+        const previewUrl = await fetchPrivateMediaPreview(reference.asset_id);
+        let response;
+        try { response = await fetch(previewUrl); }
+        finally { URL.revokeObjectURL(previewUrl); privatePreviewUrls.delete(previewUrl); }
         if (!response.ok) throw new Error("Не удалось открыть эталон из личной медиатеки.");
         const blob = await response.blob();
         const mime = (blob.type || reference.mime_type || "").split(";")[0].toLowerCase();
