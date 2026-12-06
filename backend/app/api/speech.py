@@ -9,6 +9,7 @@ from app.services.speech_quota import (
     SpeechQuotaDuplicate,
     SpeechQuotaExceeded,
     SpeechQuotaUnavailable,
+    check_stt_quota_storage,
     release_stt_request,
     reserve_stt_request,
 )
@@ -21,6 +22,18 @@ from app.services.speech_service import (
 
 def build_speech_router(settings) -> APIRouter:
     router = APIRouter()
+
+    @router.get(f"{settings.api_prefix}/speech/quota/health")
+    async def speech_quota_health():
+        # Diagnostic endpoint exists only on isolated test deployments.
+        # It pings Redis; it does not reserve quota, accept audio, or call a provider.
+        if settings.app_env != "test":
+            raise HTTPException(status_code=404, detail="Not found.")
+        try:
+            await check_stt_quota_storage(settings)
+        except SpeechQuotaUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Хранилище лимитов недоступно.") from exc
+        return {"status": "ok", "redis": "connected", "provider_called": False}
 
     @router.post(f"{settings.api_prefix}/speech/transcriptions/live")
     async def live_speech_transcription(
