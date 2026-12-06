@@ -8,11 +8,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.image_service import _headers, _rest
+from app.services.image_service import _rest
 
 IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
@@ -20,26 +19,6 @@ IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-
-def _signed_image_url(settings: Settings, storage_path: str) -> str | None:
-    """Create a short-lived URL only after the asset has passed owner checks."""
-    url = (
-        f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/"
-        f"studio-media/{storage_path}"
-    )
-    try:
-        with httpx.Client(timeout=15.0) as client:
-            response = client.post(url, json={"expiresIn": 1800}, headers=_headers(settings))
-            response.raise_for_status()
-            signed = response.json()
-        signed_path = signed.get("signedURL") or signed.get("signedUrl")
-        if not isinstance(signed_path, str) or not signed_path:
-            return None
-        if signed_path.startswith("http"):
-            return signed_path
-        return settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
-    except (httpx.HTTPError, ValueError):
-        return None
 
 
 def list_characters(settings: Settings, owner_id: str, include_archived: bool = False) -> list[dict]:
@@ -89,13 +68,9 @@ def list_characters(settings: Settings, owner_id: str, include_archived: bool = 
         asset = assets.get(str(ref.get("asset_id")))
         if not asset:
             continue
-        image_url = _signed_image_url(settings, asset["storage_path"])
-        if not image_url:
-            continue
         grouped.setdefault(str(ref["character_id"]), []).append({
             "id": ref.get("id"),
             "asset_id": ref.get("asset_id"),
-            "image_url": image_url,
             "mime_type": asset.get("file_type"),
             "created_at": ref.get("created_at"),
         })
