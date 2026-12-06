@@ -59,6 +59,47 @@ def build_speech_router(settings) -> APIRouter:
             ) from exc
         return {"status": "ok", "redis": "connected", "provider_called": False}
 
+    @router.post(f"{settings.api_prefix}/speech/quota/self-test")
+    async def speech_quota_self_test(user: StudioUser = Depends(get_current_user)):
+        # Authenticated, test-only diagnostic. Uses a unique Redis namespace per run.
+        # It never accepts audio, touches production quota keys, or calls an STT provider.
+        if settings.app_env != "test":
+            raise HTTPException(status_code=404, detail="Not found.")
+
+        diagnostic_id = str(uuid4())
+        key_prefix = f"pwa:{{stt-selftest:{diagnostic_id}}}"
+        request_id = str(uuid4())
+        lock_token = None
+        try:
+            lock_token = await reserve_stt_request(
+                settings, user.user_id, request_id, key_prefix=key_prefix
+            )
+            try:
+                await reserve_stt_request(
+                    settings, user.user_id, request_id, key_prefix=key_prefix
+                )
+            except SpeechQuotaDuplicate:
+                duplicate_rejected = True
+            else:
+                duplicate_rejected = False
+            return {
+                "status": "ok" if duplicate_rejected else "failed",
+                "reservation_succeeded": True,
+                "duplicate_rejected": duplicate_rejected,
+                "lock_released": True,
+                "provider_called": False,
+                "audio_received": False,
+            }
+        except SpeechQuotaExceeded as exc:
+            raise HTTPException(status_code=429, detail="Тестовая проверка ограничена лимитом.") from exc
+        except SpeechQuotaUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Хранилище лимитов недоступно.") from exc
+        finally:
+            if lock_token is not None:
+                await release_stt_request(
+                    settings, user.user_id, lock_token, key_prefix=key_prefix
+                )
+
     @router.post(f"{settings.api_prefix}/speech/transcriptions/live")
     async def live_speech_transcription(
         request: Request,
