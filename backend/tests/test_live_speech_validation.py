@@ -52,6 +52,18 @@ class LiveSpeechValidationTests(unittest.TestCase):
         )
         self.media_probe_mock = self.media_probe.start()
         self.addCleanup(self.media_probe.stop)
+        self.reserve = patch(
+            "app.api.speech.reserve_stt_request",
+            new_callable=AsyncMock,
+            return_value="test-lock-token",
+        )
+        self.reserve_mock = self.reserve.start()
+        self.addCleanup(self.reserve.stop)
+        self.release = patch(
+            "app.api.speech.release_stt_request", new_callable=AsyncMock
+        )
+        self.release_mock = self.release.start()
+        self.addCleanup(self.release.stop)
         self.provider = patch(
             "app.api.speech.transcribe_with_deepgram",
             new_callable=AsyncMock,
@@ -93,6 +105,9 @@ class LiveSpeechValidationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.media_probe_mock.assert_awaited_once()
         self.provider_mock.assert_awaited_once()
+        request_id = response.json()["request_id"]
+        self.reserve_mock.assert_awaited_once_with(main.settings, USER.user_id, request_id)
+        self.release_mock.assert_awaited_once_with(main.settings, USER.user_id, "test-lock-token")
 
     def test_rejects_empty_audio_body(self):
         self.assert_rejected_before_provider(self.post(audio=b""), 400)
