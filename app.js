@@ -1615,19 +1615,20 @@ const movieHistoryStyle = document.createElement("style");
       assignmentLabel.append(sceneCharacterAssignmentsInput);
       movieCharacterSelection=new Set(Array.isArray(project.characterLibraryIds)?project.characterLibraryIds:[]);
       casting.append(castingTitle,castingHelp,castingList,castingStatus,assignmentLabel); form.append(casting);
-      apiRequest("/api/characters").then(characters=>{
+      apiRequest("/api/characters?include_archived=true").then(characters=>{
         movieLibraryCharacters=Array.isArray(characters)?characters:[];
         if(!movieLibraryCharacters.length){castingStatus.textContent="Библиотека пока пуста. Сначала создайте персонажей в Медиатеке и добавьте им эталонные изображения.";return;}
         castingList.replaceChildren();
         movieLibraryCharacters.forEach(character=>{
           const label=document.createElement("label"); label.style.cssText="display:flex;align-items:flex-start;gap:10px;padding:10px;border:1px solid rgba(166,154,187,.2);border-radius:10px;";
-          const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.checked=movieCharacterSelection.has(character.id); checkbox.style.cssText="margin-top:4px;accent-color:#a98aff;";
+          const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.checked=movieCharacterSelection.has(character.id); checkbox.disabled=Boolean(character.is_archived)&&!checkbox.checked; checkbox.style.cssText="margin-top:4px;accent-color:#a98aff;";
           checkbox.addEventListener("change",()=>{if(checkbox.checked)movieCharacterSelection.add(character.id);else movieCharacterSelection.delete(character.id);});
           const details=document.createElement("span"); details.style.cssText="display:grid;gap:3px;";
           const name=document.createElement("b"); name.textContent=character.name;
           const desc=document.createElement("small"); desc.textContent=[character.description,character.appearance_notes].filter(Boolean).join(" · ")||"Описание пока не добавлено.";
           const refs=document.createElement("small"); refs.textContent="Эталонов: "+(character.references||[]).length;
-          details.append(name,desc,refs); label.append(checkbox,details); castingList.append(label);
+          const archiveNote=document.createElement("small"); if(character.is_archived)archiveNote.textContent="В архиве · сохранён для ранее созданных фильмов";
+          details.append(name,desc,refs); if(character.is_archived)details.append(archiveNote); label.append(checkbox,details); castingList.append(label);
         });
         castingStatus.textContent="Отметьте героев фильма и распределите их по сценам ниже. Выбрано: "+movieCharacterSelection.size+". Изменения сохранятся вместе с этапом.";
       }).catch(error=>{castingStatus.textContent="Не удалось загрузить библиотеку персонажей: "+(error.message||"ошибка");});
@@ -1653,7 +1654,7 @@ const movieHistoryStyle = document.createElement("style");
         if(movieLibraryCharacters.length){
           movieLibraryCharacters.forEach(character=>{
             const label=document.createElement("label"); label.style.cssText="display:flex;gap:9px;align-items:flex-start;font-size:13px;color:#e5def5;";
-            const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.checked=selectedIds.has(character.id); checkbox.style.cssText="margin-top:3px;accent-color:#a98aff;";
+            const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.checked=selectedIds.has(character.id); checkbox.disabled=Boolean(character.is_archived)&&!checkbox.checked; checkbox.style.cssText="margin-top:3px;accent-color:#a98aff;";
             checkbox.addEventListener("change",()=>{
               if(checkbox.checked)selectedIds.add(character.id);else selectedIds.delete(character.id);
               scene.characterIds=[...selectedIds];
@@ -1664,7 +1665,8 @@ const movieHistoryStyle = document.createElement("style");
             const name=document.createElement("b"); name.textContent=character.name;
             const notes=document.createElement("small"); notes.textContent=[character.description,character.appearance_notes].filter(Boolean).join(" · ")||"Описание не добавлено.";
             const refs=document.createElement("small"); refs.textContent="Эталонных изображений: "+(Array.isArray(character.references)?character.references.length:0);
-            details.append(name,notes,refs); label.append(checkbox,details); cast.append(label);
+            const archiveNote=document.createElement("small"); if(character.is_archived)archiveNote.textContent="В архиве · сохранён для ранее созданных фильмов";
+            details.append(name,notes,refs); if(character.is_archived)details.append(archiveNote); label.append(checkbox,details); cast.append(label);
           });
         }else{
           const empty=document.createElement("p"); empty.textContent=sceneCharacterLibraryLoaded?"Библиотека пока пуста. Добавьте персонажей в Медиатеке, чтобы назначать их сценам.":"Загрузка библиотеки персонажей…"; empty.style.cssText="margin:0;font-size:12px;color:#b9b2ca;"; cast.append(empty);
@@ -1725,7 +1727,7 @@ const movieHistoryStyle = document.createElement("style");
       sceneCardsContainer=document.createElement("div"); sceneCardsContainer.style.cssText="display:grid;gap:12px;";
       const addScene=document.createElement("button"); addScene.type="button"; addScene.className="secondary-button"; addScene.textContent="+ Добавить сцену";
       sceneProductionCards=Array.isArray(project.sceneProductionCards)?project.sceneProductionCards.map(item=>({...item,characterIds:Array.isArray(item.characterIds)?[...item.characterIds]:[]})):[];
-      apiRequest("/api/characters").then(characters=>{
+      apiRequest("/api/characters?include_archived=true").then(characters=>{
         movieLibraryCharacters=Array.isArray(characters)?characters:[];
         sceneCharacterLibraryLoaded=true;
         renderSceneProductionCards();
