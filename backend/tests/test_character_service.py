@@ -61,7 +61,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(rest.call_args.args[1], "DELETE")
         self.assertEqual(rest.call_args.args[2], "character_media_references")
 
-    @patch("app.services.character_service._signed_image_url", return_value="https://signed.example/image.png")
     @patch("app.services.character_service._rest", side_effect=[
         [{"id": "char-1", "name": "Кати", "description": "", "appearance_notes": "",
           "is_archived": False, "created_at": "now", "updated_at": "now"}],
@@ -69,10 +68,13 @@ class CharacterLibraryTests(unittest.TestCase):
         [{"id": "asset-1", "file_type": "image/png",
           "storage_path": "00000000-0000-0000-0000-000000000001/images/a.png"}],
     ])
-    def test_list_returns_owner_scoped_short_lived_reference(self, rest, sign):
+    def test_list_returns_asset_ids_without_exposing_storage_urls(self, rest):
         result = list_characters(self.settings, self.owner)
-        self.assertEqual(result[0]["references"][0]["image_url"], "https://signed.example/image.png")
-        self.assertEqual(result[0]["references"][0]["mime_type"], "image/png")
+        reference = result[0]["references"][0]
+        self.assertEqual(reference["asset_id"], "asset-1")
+        self.assertEqual(reference["mime_type"], "image/png")
+        self.assertNotIn("image_url", reference)
+        self.assertNotIn("storage_path", reference)
         self.assertEqual(rest.call_args_list[2].kwargs["params"]["owner_id"], f"eq.{self.owner}")
 
     @patch("app.services.character_service._rest", return_value=[{"id": "char-1", "name": "Кати"}])
