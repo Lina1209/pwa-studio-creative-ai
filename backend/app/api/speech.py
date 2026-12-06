@@ -86,7 +86,7 @@ def build_speech_router(settings) -> APIRouter:
                 "status": "ok" if duplicate_rejected else "failed",
                 "reservation_succeeded": True,
                 "duplicate_rejected": duplicate_rejected,
-                "lock_released": True,
+                "lock_release_attempted": True,
                 "provider_called": False,
                 "audio_received": False,
             }
