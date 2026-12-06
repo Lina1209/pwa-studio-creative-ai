@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,10 +21,19 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     ollama_api_base: str = "http://localhost:11434"
 
-    # Speech transcription is deliberately disabled unless explicitly enabled in test.
+    # Speech endpoints are disabled by default and can only run in test environments.
     stt_mock_enabled: bool = False
+    stt_live_enabled: bool = False
+    stt_provider: Literal["none", "deepgram"] = "none"
+    deepgram_api_key: str | None = None
     stt_max_audio_bytes: int = 1_048_576
     stt_max_audio_seconds: int = 30
+    # Shared Redis limits are mandatory before any live STT provider request.
+    redis_url: str | None = None
+    stt_user_window_limit: int = Field(default=3, ge=1, le=1000)
+    stt_user_window_seconds: int = Field(default=600, ge=60, le=86400)
+    stt_global_daily_limit: int = Field(default=25, ge=1, le=100000)
+    stt_concurrency_lease_ms: int = Field(default=60000, ge=1000, le=120000)
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
     supabase_url: str | None = None
