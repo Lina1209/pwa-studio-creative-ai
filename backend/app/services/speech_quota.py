@@ -82,7 +82,7 @@ async def reserve_stt_request(settings, user_id: str, request_id: str) -> str:
     window = int(now.timestamp()) // settings.stt_user_window_seconds
     day = now.strftime("%Y%m%d")
     lock_token = request_id
-    prefix = "pwa:stt"
+    prefix = "pwa:{stt}"
     keys = [
         f"{prefix}:user:{user_id}:window:{window}",
         f"{prefix}:global:day:{day}",
