@@ -10,18 +10,18 @@ The live endpoint remains test-only and disabled by default. The client-supplied
 
 Do not add a process-local counter or an in-memory token bucket. Render may run more than one instance and restart instances; local counters can be bypassed by routing requests to another instance or by a restart.
 
-Before any live provider test beyond a manually approved single sample, require a shared Redis-compatible store:
+Implementation status in this PR: a Redis-backed reservation guard has been added to the isolated test route. It is still unverified by CI and has not been connected to a live Redis instance. Before any live provider test, require a shared Redis-compatible store:
 
 - `REDIS_URL` is server-only and must use TLS/authentication when supplied by a managed provider.
 - Fail closed: if the shared store is missing, unavailable, or times out, reject the live STT request before contacting Deepgram.
-- Apply an atomic Redis Lua operation (or equivalent transaction) keyed by authenticated user ID and UTC time window. Enforce a per-user short-window request limit and a global daily request ceiling.
+- The current implementation uses one atomic Redis Lua script keyed by authenticated user UUID, a fixed 10-minute UTC epoch window, the UTC calendar day, a per-user concurrency lease, and a per-user idempotency key. Defaults are 3 requests/user/window, 25 total/day, one concurrent request/user.
 - Reserve quota atomically before the provider call. Do not increment after the call, because concurrent requests could all pass the check.
-- Use idempotency/request IDs to prevent retries from double-reserving. Release a reservation only for failures known to have happened before the provider accepted the request; otherwise retain it conservatively.
+- An optional UUID `Idempotency-Key` is scoped to the authenticated user and retained for 24 hours; duplicate keys return 409 without contacting the provider. When the client omits it, the server generates a new request UUID, so retry-safe idempotency requires the client to reuse a key. Quota reservations are never refunded, including provider errors; only the concurrency lease is released, and its 60-second TTL is a crash-safety fallback.
 - Keep separate counters for request count and verified audio duration. Until duration is server-verified, do not use client duration hints for a monetary budget or claim they enforce an audio-seconds cap.
 - Configure a hard provider-side spend limit as a second independent control. An application counter is not a substitute for the provider's account-level spend controls.
 - Return generic 429 responses. Never return Redis keys, provider bodies, or account/billing details.
 
-Suggested initial pilot ceilings (to be explicitly reviewed before implementation): 3 requests per user per 10 minutes; 25 requests total per UTC day; maximum one concurrent request per user. These are conservative test defaults, not production capacity targets.
+The implemented ceilings (3 requests per user per 10-minute fixed window; 25 requests total per UTC day; one concurrent request per user) are conservative test defaults, not production capacity targets. The Redis client is pinned in requirements. No `REDIS_URL` or Deepgram key is configured by this code change.
 
 ## Server-side media validation decision
 
@@ -51,7 +51,7 @@ If a safe pinned FFprobe binary cannot be guaranteed in the deployment image, us
 
 ## Rollout gates
 
-1. Implement and test Redis-backed limits on a separate test branch.
+1. Run CI and add a real Redis integration/concurrency test on a separate test branch.
 2. Add and test real server-side duration probing in the isolated Docker image.
 3. Verify provider-side spending cap and account terms without exposing credentials.
 4. Keep the feature flag off until the user explicitly approves sending a specific recording to Deepgram.
