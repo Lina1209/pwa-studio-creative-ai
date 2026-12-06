@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171329"><title>Кати — тест Redis-защиты</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:20px;background:#171329;color:#fff;font:16px system-ui,sans-serif}.wrap{max-width:680px;margin:4vh auto}.card{background:#241d39;border:1px solid #66558c;border-radius:18px;padding:22px;margin-bottom:14px}p{color:#c9c1d9;line-height:1.5}.warning{background:#392b28;border:1px solid #a97945;border-radius:12px;padding:12px;color:#fff}input{display:block;width:100%;padding:12px;margin:8px 0 12px;border-radius:9px;background:#171329;color:#fff;border:1px solid #75658f;font:inherit}button{padding:11px 15px;border:0;border-radius:9px;background:#8c70d8;color:#fff;font:inherit;margin:5px 5px 5px 0}button:disabled{opacity:.45}audio{width:100%;margin:10px 0}.status{background:#171329;border-radius:10px;padding:12px;min-height:50px;overflow-wrap:anywhere}.hidden{display:none}
+</style></head><body><main class="wrap">
+<section class="card"><h1>🎙 Кати — проверка Redis-защиты</h1>
+<p>Это отдельная тестовая страница. Она нужна только для проверки, что backend блокирует распознавание, если Redis не подключён.</p>
+<div class="warning"><b>Важно:</b> запись будет отправлена только на изолированный тестовый сервер PWA Studio. В его настройках намеренно отсутствует REDIS_URL, поэтому запрос должен завершиться HTTP 503 до обращения к Deepgram. В этом тесте Deepgram не вызывается, стороннему провайдеру аудио не передаётся. Не записывайте конфиденциальные сведения.</div>
+<h2>1. Войти в аккаунт</h2>
+<label>Email</label><input id="email" type="email" autocomplete="username">
+<label>Пароль</label><input id="password" type="password" autocomplete="current-password">
+<button id="login">Войти</button><button id="logout" class="hidden">Выйти</button><p id="account"></p>
+</section>
+<section id="test" class="card hidden"><h2>2. Короткая запись</h2><p>Запишите нейтральную фразу на 2–4 секунды, прослушайте и нажмите «Проверить защиту».</p>
+<button id="start">Начать запись</button><button id="stop" disabled>Остановить</button><button id="send" disabled>Проверить защиту</button>
+<audio id="player" controls class="hidden"></audio><p id="status" class="status" role="status">Запись ещё не создана.</p>
+</section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+ const SUPABASE_URL="https://kpfhliahuhdwskldilrl.supabase.co";
+ const SUPABASE_KEY="sb_publishable_611RALkofnTDICDLtDAjrA_zH9BVxrK";
+ const API="https://pwa-studio-kati-stt-guard-test.onrender.com";
+ const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ const $=id=>document.getElementById(id); let token=null,stream=null,recorder=null,chunks=[],blob=null,url=null;
+ const status=t=>$("status").textContent=t;
+ $("login").onclick=async()=>{ $("login").disabled=true; try{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;token=data.session?.access_token;if(!token)throw Error("Не получена сессия");$("password").value="";$("account").textContent="Вход выполнен: "+(data.user.email||"аккаунт");$("test").classList.remove("hidden");$("logout").classList.remove("hidden");$("login").classList.add("hidden");}catch(e){alert("Ошибка входа: "+e.message);}finally{$("login").disabled=false;}};
+ $("logout").onclick=async()=>{discard();token=null;await supabase.auth.signOut();$("test").classList.add("hidden");$("logout").classList.add("hidden");$("login").classList.remove("hidden");$("account").textContent="Вы вышли.";};
+ function discard(){if(recorder&&recorder.state!=="inactive"){recorder.onstop=null;try{recorder.stop()}catch{}}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;recorder=null;blob=null;if(url)URL.revokeObjectURL(url);url=null;$("player").removeAttribute("src");$("player").classList.add("hidden");$("send").disabled=true;$("start").disabled=false;$("stop").disabled=true;}
+ $("start").onclick=async()=>{try{discard();stream=await navigator.mediaDevices.getUserMedia({audio:true});const mime=["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4","audio/webm","audio/ogg"].find(x=>MediaRecorder.isTypeSupported(x))||"";recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);chunks=[];recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};recorder.onstop=()=>{const type=recorder.mimeType||mime||"application/octet-stream";blob=new Blob(chunks,{type});stream?.getTracks().forEach(t=>t.stop());stream=null;recorder=null;if(blob.size>1024*1024){discard();status("Файл больше 1 MiB, удалён.");return;}url=URL.createObjectURL(blob);$("player").src=url;$("player").classList.remove("hidden");$("send").disabled=false;$("start").disabled=false;$("stop").disabled=true;status("Запись готова: "+blob.size+" байт, "+blob.type+". Прослушайте перед проверкой.");};recorder.start(200);$("start").disabled=true;$("stop").disabled=false;status("Идёт запись… остановите через 2–4 секунды.");setTimeout(()=>{if(recorder?.state==="recording")recorder.stop()},5000);}catch(e){status("Не удалось включить микрофон: "+e.message);}};
+ $("stop").onclick=()=>{if(recorder?.state==="recording")recorder.stop()};
+ $("send").onclick=async()=>{if(!token||!blob)return;const type=blob.type.split(";",1)[0].toLowerCase();if(!["audio/webm","audio/ogg","audio/mp4","audio/mpeg","audio/wav","audio/x-wav","audio/aac","audio/3gpp"].includes(type)){status("Этот формат не поддержан: "+type);return;}$("send").disabled=true;status("Отправляю запись на изолированный backend для проверки Redis-защиты…");try{const response=await fetch(API+"/api/speech/transcriptions/live",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":type,"X-External-STT-Consent":"true"},body:blob});let data={};try{data=await response.json()}catch{}if(response.status===503){status("✓ Защита сработала: HTTP 503. Redis не настроен, запрос остановлен до вызова Deepgram. Провайдер не вызывался; аудио ему не передавалось. Ответ сервера: "+(data.detail||"Service Unavailable"));}else if(response.status===401){status("401: сессия не принята тестовым backend. Повторно войдите в аккаунт.");}else{status("Получен HTTP "+response.status+": "+JSON.stringify(data));}}catch(e){status("Сетевая ошибка: "+e.message);}finally{$("send").disabled=false;}};
+})();
+</script></body></html>
