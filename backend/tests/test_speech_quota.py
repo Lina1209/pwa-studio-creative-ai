@@ -67,10 +67,26 @@ class SpeechQuotaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(fake.calls), 1)
         script, numkeys, args = fake.calls[0]
         self.assertEqual(numkeys, 4)
+        self.assertTrue(args[0].startswith("pwa:{stt}:user:"))
         self.assertIn("redis.call('INCR', KEYS[1])", script)
         self.assertIn("redis.call('INCR', KEYS[2])", script)
         self.assertEqual(args[4], 3)
         self.assertEqual(args[5], 25)
+
+
+    async def test_custom_diagnostic_namespace_is_isolated(self):
+        fake = FakeRedis(result=0)
+        prefix = "pwa:{stt-selftest:unique-run}"
+        with patch("app.services.speech_quota._get_client", return_value=fake):
+            await reserve_stt_request(
+                self.settings(),
+                "123e4567-e89b-12d3-a456-426614174000",
+                "123e4567-e89b-12d3-a456-426614174001",
+                key_prefix=prefix,
+            )
+        keys = fake.calls[0][2][:4]
+        self.assertTrue(all(key.startswith(prefix + ":") for key in keys))
+        self.assertFalse(any(key.startswith("pwa:{stt}:") for key in keys))
 
     async def test_user_global_and_concurrency_limits_reject(self):
         for result in (1, 2, 3):
