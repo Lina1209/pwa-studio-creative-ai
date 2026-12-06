@@ -98,5 +98,27 @@ class PrivateMediaRouteTests(unittest.TestCase):
         )
 
 
+    def test_private_preview_requires_a_bearer_session(self):
+        main.app.dependency_overrides.clear()
+        with patch("app.services.auth.get_settings", return_value=Settings(
+            supabase_url="https://example.supabase.co"
+        )):
+            response = self.client.get(
+                "/api/media/assets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/content"
+            )
+        self.assertEqual(response.status_code, 401)
+
+    def test_private_preview_of_foreign_asset_returns_not_found_for_current_owner(self):
+        foreign_asset_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        with patch.object(main, "ensure_user_not_suspended"), patch.object(
+            main,
+            "preview_media",
+            side_effect=main.HTTPException(status_code=404, detail="Media asset not found."),
+        ) as preview_mock:
+            response = self.client.get(f"/api/media/assets/{foreign_asset_id}/content")
+        self.assertEqual(response.status_code, 404)
+        preview_mock.assert_called_once_with(main.settings, OWNER, foreign_asset_id, None)
+
+
 if __name__ == "__main__":
     unittest.main()
