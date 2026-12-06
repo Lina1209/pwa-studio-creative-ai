@@ -49,6 +49,10 @@ jobs:
           node --check kati-server-speech-input.js
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
+      - name: Собрать изолированный backend и проверить FFprobe
+        run: |
+          docker build -f backend/Dockerfile -t pwa-studio-kati-stt-test .
+          docker run --rm --entrypoint ffprobe pwa-studio-kati-stt-test -version
       - name: Проверить наличие элементов Кати
         run: |
           python - <<'PY'
