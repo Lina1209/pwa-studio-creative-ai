@@ -1683,9 +1683,9 @@ const movieHistoryStyle = document.createElement("style");
           const input=document.querySelector("#imagePrompt");
           if(!input){return;}
           input.value=makeGeneratorPrompt("imagePrompt"); input.dispatchEvent(new Event("input",{bubbles:true}));
-          const firstReference=movieLibraryCharacters.filter(item=>selectedIds.has(item.id)).flatMap(item=>(item.references||[]).map(reference=>({reference,character:item}))).find(item=>item.reference.image_url);
+          const firstReference=movieLibraryCharacters.filter(item=>selectedIds.has(item.id)).flatMap(item=>(item.references||[]).map(reference=>({reference,character:item}))).find(item=>item.reference.asset_id);
           if(firstReference&&typeof window.useSavedImageAsReference==="function"){
-            await window.useSavedImageAsReference(firstReference.reference);
+            await window.useSavedImageAsReference(firstReference.reference,firstReference.character);
           }else{
             document.querySelector("#imageGenerationForm")?.scrollIntoView({behavior:"smooth",block:"start"});
           }
@@ -1695,9 +1695,9 @@ const movieHistoryStyle = document.createElement("style");
           const input=document.querySelector("#videoPrompt");
           if(!input){return;}
           input.value=makeGeneratorPrompt("videoPrompt"); input.dispatchEvent(new Event("input",{bubbles:true}));
-          const firstReference=movieLibraryCharacters.filter(item=>selectedIds.has(item.id)).flatMap(item=>(item.references||[]).map(reference=>({reference,character:item}))).find(item=>item.reference.image_url);
+          const firstReference=movieLibraryCharacters.filter(item=>selectedIds.has(item.id)).flatMap(item=>(item.references||[]).map(reference=>({reference,character:item}))).find(item=>item.reference.asset_id);
           if(firstReference&&typeof window.useCharacterReferenceInVideo==="function"){
-            await window.useCharacterReferenceInVideo(firstReference.reference,firstReference.character.name);
+            await window.useCharacterReferenceInVideo(firstReference.reference,firstReference.character);
           }else{
             document.querySelector("#videoGenerationForm")?.scrollIntoView({behavior:"smooth",block:"start"});
           }
