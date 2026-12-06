@@ -76,7 +76,9 @@ def _get_client(redis_url: str) -> Redis:
     return _client
 
 
-async def reserve_stt_request(settings, user_id: str, request_id: str) -> str:
+async def reserve_stt_request(
+    settings, user_id: str, request_id: str, *, key_prefix: str = "pwa:{stt}"
+) -> str:
     """Atomically reserve shared user/global quota and a per-user concurrency lease."""
     redis_url = settings.redis_url
     if not redis_url:
@@ -119,11 +121,13 @@ async def reserve_stt_request(settings, user_id: str, request_id: str) -> str:
     return lock_token
 
 
-async def release_stt_request(settings, user_id: str, lock_token: str) -> None:
+async def release_stt_request(
+    settings, user_id: str, lock_token: str, *, key_prefix: str = "pwa:{stt}"
+) -> None:
     """Release only the concurrency lease; quota reservations are never refunded."""
     if not settings.redis_url:
         return
-    key = f"pwa:{{stt}}:user:{user_id}:lock"
+    key = f"{key_prefix}:user:{user_id}:lock"
     try:
         await _get_client(settings.redis_url).eval(_RELEASE_SCRIPT, 1, key, lock_token)
     except (RedisError, asyncio.TimeoutError, OSError, ValueError):
