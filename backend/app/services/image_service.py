@@ -15,6 +15,7 @@ from app.core.config import Settings
 from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.media_asset_adapter import canonical_media_asset_payload
+from app.services.supabase_rest import service_role_headers
 from app.services.image_provider import generate_gemini_image
 
 
@@ -72,8 +73,10 @@ def estimate_image(settings: Settings, prompt: str, aspect_ratio: str, image_siz
 def _headers(settings: Settings, content_type: str = "application/json") -> dict[str, str]:
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.")
-    key = settings.supabase_service_role_key
-    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": content_type}
+    try:
+        return service_role_headers(settings.supabase_service_role_key) | {"Content-Type": content_type}
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Личное хранилище не настроено на сервере.") from exc
 
 
 def _rest(settings: Settings, method: str, path: str, *, params=None, json_body=None, headers=None):
