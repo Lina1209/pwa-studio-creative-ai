@@ -3218,6 +3218,7 @@ const movieHistoryStyle = document.createElement("style");
     let unifiedMediaFilter = "all";
     const loadUnifiedMedia = async () => {
       if (!unifiedMediaGrid) return;
+      revokePrivatePreviews();
       if (!authSession?.access_token) {
         unifiedMediaGrid.replaceChildren();
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Войдите в аккаунт, чтобы открыть личные материалы.";
