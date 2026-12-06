@@ -17,7 +17,8 @@
 <button id="discard" class="secondary" disabled>Удалить</button>
 <button id="mock" disabled>Проверить mock</button>
 </div>
-<label class="sound-toggle"><input id="soundCues" type="checkbox" checked> Звуковые сигналы включения, остановки и ошибки</label>\n<audio id="player" controls hidden></audio>
+<label class="sound-toggle"><input id="soundCues" type="checkbox" checked> Звуковые сигналы включения, остановки и ошибки</label>
+<audio id="player" controls hidden></audio>
 <div id="status" class="status" role="status" aria-live="polite">Нажмите «Начать запись» и разрешите доступ к микрофону. Максимум 30 секунд и 1 MiB.</div>
 <p class="small">Если микрофон не запускается: проверьте разрешение сайта в настройках браузера. Для доступа к микрофону нужен HTTPS. Если этот браузер не поддерживает MediaRecorder, текстовый чат остаётся доступным.</p>
 <p class="foot"><a href="./chat.html">← Вернуться к тестовому чату Кати</a></p>
@@ -45,7 +46,8 @@
  const clear=()=>{blob=null;duration=0;chunks=[];if(url)URL.revokeObjectURL(url);url=null;player.pause();player.removeAttribute("src");player.load();player.hidden=true;discard.disabled=true;mock.disabled=true;};
  const reset=()=>{start.disabled=false;stop.disabled=true;};
  const mime=()=>["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4","audio/webm","audio/ogg"].find(t=>MediaRecorder.isTypeSupported?.(t))||"";
- start.addEventListener("click",async()=>{\n  primeAudio();
+ start.addEventListener("click",async()=>{
+  primeAudio();
   if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){say("Этот браузер не поддерживает запись через MediaRecorder или соединение не защищено. Можно пользоваться текстовым чатом.");return;}
   try{
    stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];const type=mime();recorder=new MediaRecorder(stream,type?{mimeType:type}:undefined);started=Date.now();
