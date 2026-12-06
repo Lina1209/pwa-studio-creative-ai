@@ -13,7 +13,11 @@ if "litellm" not in sys.modules:
 from app import main
 from app.services.auth import StudioUser
 from app.services.speech_service import SpeechProviderError, SpeechProviderRateLimitError
-from app.services.speech_quota import (SpeechQuotaDuplicate, SpeechQuotaExceeded, SpeechQuotaUnavailable)
+from app.services.speech_quota import (
+    SpeechQuotaDuplicate,
+    SpeechQuotaExceeded,
+    SpeechQuotaUnavailable,
+)
 
 
 USER = StudioUser(
