@@ -1214,7 +1214,7 @@ const movieHistoryStyle = document.createElement("style");
         const deletedIds = readMovieTombstones();
         if (deletedIds.length) {
           const { error: deleteError } = await supabaseClient.from("projects").delete()
-            .in("id", deletedIds).eq("owner_id", authSession.user.id).eq("project_type", "movie");
+            .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
           if (deleteError) throw deleteError;
           // The request may finish after logout/account switch. Never touch the next account's local state.
           if (authSession?.user?.id !== userId) return;
