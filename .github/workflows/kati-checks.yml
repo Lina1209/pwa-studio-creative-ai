@@ -14,6 +14,16 @@ jobs:
   validate:
     name: Проверка JavaScript, Python и экрана Кати
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - name: Получить исходный код
         uses: actions/checkout@v4
@@ -30,6 +40,7 @@ jobs:
       - name: Проверить тесты авторизации и речи
         env:
           PYTHONPATH: backend
+          STT_TEST_REDIS_URL: redis://localhost:6379/15
         run: python -m unittest discover -s backend/tests -v
       - name: Проверить синтаксис JavaScript
         run: |
