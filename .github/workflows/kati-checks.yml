@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/kati-russian-live-assistant
+      - test/kati-deepgram-stt-isolated-2026-12-06
   pull_request:
     branches:
       - main
