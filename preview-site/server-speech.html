@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#171329"><title>Кати — тест записи для резервного голосового ввода</title>
 <style>
-:root{color-scheme:dark;--muted:#c4bdd5}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:22px;background:radial-gradient(circle at 15% 10%,#40315e,#171329 55%);font:16px system-ui,sans-serif;color:#fff}.wrap{max-width:700px;margin:5vh auto}.card{padding:24px;border:1px solid #66558c;border-radius:20px;background:#211b35;box-shadow:0 20px 60px #08061180}h1{margin:0 0 8px}.muted{color:var(--muted);line-height:1.55}.badge{display:inline-block;padding:5px 9px;border-radius:99px;background:#49376c;color:#e5d9ff;font-size:12px}.warning{padding:12px;border-radius:12px;background:#302744;font-size:13px;line-height:1.5}.actions{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0}button{padding:12px 16px;border:0;border-radius:10px;background:#8c70d8;color:white;font:inherit;cursor:pointer}.secondary{background:#4b3b70}button:disabled{opacity:.45;cursor:not-allowed}audio{width:100%;margin:10px 0}.status{padding:12px;border-radius:10px;background:#171329;min-height:54px;line-height:1.5;overflow-wrap:anywhere}.small{font-size:12px;color:var(--muted)}a{color:#d6c3ff}.foot{font-size:12px;text-align:center;margin-top:16px}
+:root{color-scheme:dark;--muted:#c4bdd5}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:22px;background:radial-gradient(circle at 15% 10%,#40315e,#171329 55%);font:16px system-ui,sans-serif;color:#fff}.wrap{max-width:700px;margin:5vh auto}.card{padding:24px;border:1px solid #66558c;border-radius:20px;background:#211b35;box-shadow:0 20px 60px #08061180}h1{margin:0 0 8px}.muted{color:var(--muted);line-height:1.55}.badge{display:inline-block;padding:5px 9px;border-radius:99px;background:#49376c;color:#e5d9ff;font-size:12px}.warning{padding:12px;border-radius:12px;background:#302744;font-size:13px;line-height:1.5}.actions{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0}button{padding:12px 16px;border:0;border-radius:10px;background:#8c70d8;color:white;font:inherit;cursor:pointer}.secondary{background:#4b3b70}button:disabled{opacity:.45;cursor:not-allowed}audio{width:100%;margin:10px 0}.status{padding:12px;border-radius:10px;background:#171329;min-height:54px;line-height:1.5;overflow-wrap:anywhere}.small{font-size:12px;color:var(--muted)}.sound-toggle{display:flex;align-items:center;gap:9px;margin:10px 0;color:var(--muted);font-size:14px}.sound-toggle input{width:18px;height:18px}a{color:#d6c3ff}.foot{font-size:12px;text-align:center;margin-top:16px}
 </style></head>
 <body><main class="wrap"><section class="card">
 <span class="badge">ИЗОЛИРОВАННЫЙ PREVIEW · ЛОКАЛЬНЫЙ MOCK</span>
@@ -39,14 +39,14 @@
    stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];const type=mime();recorder=new MediaRecorder(stream,type?{mimeType:type}:undefined);started=Date.now();
    recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
    recorder.onstop=()=>{
-    duration=Date.now()-started;const result=new Blob(chunks,{type:recorder?.mimeType||type||"application/octet-stream"});release();reset();recorder=null;
+    duration=Date.now()-started;cue("stop");const result=new Blob(chunks,{type:recorder?.mimeType||type||"application/octet-stream"});release();reset();recorder=null;
     if(!result.size){clear();say("Браузер не вернул аудиоданные. Попробуйте ещё раз.");}
     else if(result.size>MAX_BYTES){clear();say("Запись больше 1 MiB и удалена. Попробуйте записать короче.");}
     else{blob=result;url=URL.createObjectURL(blob);player.src=url;player.hidden=false;discard.disabled=false;mock.disabled=false;say("Запись готова: "+blob.size+" байт · "+Math.round(duration/1000)+" сек. · "+(blob.type||"тип не указан")+". Прослушайте её.");}
     if(timer)clearTimeout(timer);timer=null;
    };
-   recorder.start(250);start.disabled=true;stop.disabled=false;discard.disabled=false;say("Идёт запись. Она остаётся только на этом устройстве. Автоматическая остановка через 30 секунд.");timer=setTimeout(()=>{if(recorder?.state==="recording")recorder.stop();},MAX_MS);
-  }catch(e){release();recorder=null;reset();say(e?.name==="NotAllowedError"?"Доступ к микрофону запрещён. Разрешите микрофон для этого сайта.":"Не удалось начать запись. Проверьте микрофон и разрешения браузера.");}
+   recorder.start(250);cue("start");start.disabled=true;stop.disabled=false;discard.disabled=false;say("Идёт запись. Она остаётся только на этом устройстве. Автоматическая остановка через 30 секунд.");timer=setTimeout(()=>{if(recorder?.state==="recording")recorder.stop();},MAX_MS);
+  }catch(e){cue("error");release();recorder=null;reset();say(e?.name==="NotAllowedError"?"Доступ к микрофону запрещён. Разрешите микрофон для этого сайта.":"Не удалось начать запись. Проверьте микрофон и разрешения браузера.");}
  });
  stop.addEventListener("click",()=>{if(recorder?.state==="recording")recorder.stop();});
  discard.addEventListener("click",()=>{
