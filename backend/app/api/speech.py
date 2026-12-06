@@ -265,6 +265,11 @@ def build_speech_router(settings) -> APIRouter:
             raise HTTPException(status_code=503, detail="Живое распознавание речи отключено.")
         if settings.stt_provider != "deepgram" or not settings.deepgram_api_key:
             raise HTTPException(status_code=503, detail="Провайдер распознавания не настроен.")
+        # The isolated Render service deliberately carries a fake sentinel, never a
+        # provider credential. Reject it before reading the request body so an
+        # accidental browser submission cannot forward audio to Deepgram.
+        if settings.deepgram_api_key == "TEST_SENTINEL_NOT_A_REAL_PROVIDER_KEY":
+            raise HTTPException(status_code=503, detail="Тестовый ключ не является ключом провайдера; аудио не отправлено.")
         if external_stt_consent != "true":
             raise HTTPException(
                 status_code=400,
