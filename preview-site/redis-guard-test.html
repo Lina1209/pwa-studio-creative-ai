@@ -54,6 +54,10 @@ button:disabled{opacity:.45}
 <p>Третья проверка имитирует отсутствие настройки Redis. Она не отключает реальный Redis, не делает сетевых запросов, не принимает аудио и не вызывает Deepgram. Проверяет безопасный отказ при отсутствии хранилища.</p>
 <button id="run-failclosed" type="button">Проверить безопасный отказ</button>
 <p id="failclosed-result" class="status" role="status" aria-live="polite">Проверка отказоустойчивости ещё не запускалась.</p>
+<hr>
+<p>Четвёртая проверка отправляет только пустой служебный POST без аудио. Тестовый фальшивый ключ должен остановить запрос до чтения тела и до обращения к Deepgram.</p>
+<button id="run-sentinel" type="button">Проверить блокировку тестового ключа</button>
+<p id="sentinel-result" class="status" role="status" aria-live="polite">Проверка тестового ключа ещё не запускалась.</p>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -114,6 +118,25 @@ button:disabled{opacity:.45}
    $("failclosed-result").textContent="HTTP "+response.status+"\n"+JSON.stringify(data,null,2);
   }catch(e){$("failclosed-result").textContent="Сетевая ошибка: "+(e.message||"неизвестная ошибка");}
   finally{$("run-failclosed").disabled=false;}
+ };
+ $("run-sentinel").onclick=async()=>{
+  if(!token){$("sentinel-result").textContent="Сначала войдите в аккаунт.";return;}
+  $("run-sentinel").disabled=true;
+  $("sentinel-result").textContent="Отправляю пустой служебный запрос без аудио. Deepgram вызываться не должен…";
+  try{
+   const response=await fetch(API+"/api/speech/transcriptions/live",{
+    method:"POST",
+    headers:{
+     "Authorization":"Bearer "+token,
+     "X-External-STT-Consent":"true",
+     "Content-Type":"audio/webm",
+     "Accept":"application/json"
+    }
+   });
+   let data={};try{data=await response.json();}catch{}
+   $("sentinel-result").textContent="HTTP "+response.status+"\\n"+JSON.stringify(data,null,2);
+  }catch(e){$("sentinel-result").textContent="Сетевая ошибка: "+(e.message||"неизвестная ошибка");}
+  finally{$("run-sentinel").disabled=false;}
  };
  $("run").onclick=async()=>{
   if(!token){result("Сначала войдите в аккаунт.");return;}
