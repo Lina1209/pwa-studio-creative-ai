@@ -269,17 +269,39 @@ body.light .message-new-form input,body.light .direct-message-form input{backgro
 }
 
 
-/* Образ Кати: анимация, состояния и адаптивность */
+/* Unified generation foundation — image request UI */
+.generation-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:18px;align-items:stretch}
+.generation-form,.generation-preview,.generation-jobs-panel{padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.generation-kicker{font-size:10px;letter-spacing:1.5px;color:var(--purple);font-weight:800;margin-bottom:10px}
+.generation-form h2{font:700 22px Manrope,sans-serif;margin:0 0 18px}
+.generation-form label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin:13px 0 7px}
+.generation-form textarea,.generation-form input,.generation-form select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--panel2);color:var(--text);outline:none}
+.generation-form textarea:focus,.generation-form input:focus,.generation-form select:focus{border-color:var(--purple)}
+.generation-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.generation-form .primary-button{margin-top:17px;width:100%}
+.generation-preview{display:flex;flex-direction:column;min-height:390px}
+.generation-preview-art{flex:1;min-height:220px;margin:16px 0;border-radius:14px;background:radial-gradient(circle at 70% 20%,#6b4bb0 0,transparent 38%),linear-gradient(145deg,#17142b,#252044 55%,#101b2b);display:grid;place-content:center;text-align:center;color:#d8c8ff}
+.generation-preview-art span{font-size:58px;line-height:1.1}.generation-preview-art small{font-size:10px;letter-spacing:3px;line-height:1.8}
+.generation-result{font-size:12px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+.generation-jobs-panel{margin-top:18px}.generation-jobs-list{display:grid;gap:10px;margin-top:12px}
+.generation-job-row{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.generation-job-top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.generation-job-status{font-size:10px;color:var(--purple);font-weight:800;text-transform:uppercase}
+.generation-job-prompt{font-size:12px;color:var(--muted);overflow-wrap:anywhere;white-space:pre-wrap}
+.generation-job-actions{display:flex;gap:8px;flex-wrap:wrap}.generation-job-actions button{font-size:11px;padding:7px 10px}
+@media(max-width:760px){.generation-layout{grid-template-columns:1fr}.generation-form,.generation-preview,.generation-jobs-panel{padding:16px}.generation-fields{grid-template-columns:1fr 1fr}}
+
+
+/* Kati — lightweight 2D character layer */
 .kati-stage{position:relative;display:grid;place-items:center;width:min(100%,260px);height:230px;margin:24px auto 10px;border-radius:28px;background:radial-gradient(ellipse at 50% 80%,#9b7bff32,transparent 65%),linear-gradient(145deg,#211b3b,#17152a);border:1px solid #a58aff35;overflow:hidden}
 .kati-avatar{position:relative;z-index:1;filter:drop-shadow(0 12px 18px #08061155);animation:kati-float 4.5s ease-in-out infinite;transform-origin:50% 90%}
 .kati-avatar-large{width:190px;height:207px;margin-top:17px}
-.kati-avatar-large svg{display:block;width:100%;height:100%;overflow:visible}
+.kati-avatar-large img{display:block;width:100%;height:100%;object-fit:contain;overflow:visible;border-radius:50%}
 .kati-eyes{transform-box:fill-box;transform-origin:center;animation:kati-blink 5.8s ease-in-out infinite}
 @keyframes kati-blink{0%,46%,48%,100%{transform:scaleY(1)}47%{transform:scaleY(.08)}}
 .kati-spark{position:absolute;color:#d8c5ff;text-shadow:0 0 14px #b69aff;font-size:21px;animation:kati-twinkle 2.8s ease-in-out infinite}
 .kati-spark-one{top:35px;right:34px}.kati-spark-two{left:34px;bottom:43px;animation-delay:1.1s}
 .kati-mini-avatar{flex:0 0 58px;width:58px;height:58px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(145deg,#a78aff,#5964bf);box-shadow:0 5px 20px #8061d944;overflow:hidden}
-.kati-mini-avatar svg{width:58px;height:58px;display:block}
+.kati-mini-avatar img{width:58px;height:58px;display:block;object-fit:cover;border-radius:18px}
 .kati-float{position:fixed;z-index:30;right:22px;bottom:22px;display:flex;align-items:center;gap:8px;padding:10px 16px 10px 11px;border:1px solid #c7b1ff88;border-radius:999px;background:linear-gradient(135deg,#a98aff,#665bd0);color:#fff;box-shadow:0 8px 28px #08061166;font-weight:700;font-size:12px;transition:transform .2s,box-shadow .2s}
 .kati-float:hover{transform:translateY(-3px);box-shadow:0 12px 32px #8061d966}.kati-float span{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#ffffff28;font-size:16px}
 @keyframes kati-float{0%,100%{transform:translateY(0) rotate(-.5deg)}50%{transform:translateY(-5px) rotate(.5deg)}}
@@ -297,6 +319,33 @@ body.light .kati-stage{background:radial-gradient(ellipse at 50% 80%,#9b7bff24,t
 .kati-mode-note{flex-basis:100%;padding-left:17px;color:var(--muted);font-size:10px;line-height:1.45}
 @media(max-width:520px){.kati-presence{gap:7px}.kati-mode-soon{margin-left:0}.kati-mode-note{padding-left:0}}
 
+/* Local media players */
+.local-media-workbench{margin:0 0 20px;padding:22px}
+.local-media-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:18px}
+.local-media-heading h2{font:700 19px Manrope;margin:0}
+.local-media-heading p{font-size:11px;color:var(--muted);line-height:1.6;margin:7px 0 0;max-width:650px}
+.local-media-badge{font-size:9px;color:#c7b6ff;border:1px solid #a58aff45;background:#8b6cf218;border-radius:20px;padding:8px 11px;white-space:nowrap}
+.local-media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.local-player-card{min-width:0;padding:17px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(145deg,#1b1930,#141323)}
+.local-player-title{display:flex;align-items:center;gap:11px;margin-bottom:15px}
+.local-player-title>span{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#8b6cf222;color:#c6b2ff;font-size:19px}
+.local-player-title h3{font:700 14px Manrope;margin:0}
+.local-player-title small{display:block;color:var(--muted);font-size:9px;margin-top:4px}
+.local-file-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.local-file-pick{display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px;border:1px dashed #a58aff66;border-radius:9px;background:#8b6cf20e;color:#d8ccff;font-size:11px;cursor:pointer}
+.local-file-pick:hover{border-color:#c4adff;background:#8b6cf21c}
+.local-file-pick span{font-size:17px}
+.local-file-name{min-height:18px;color:var(--muted);font-size:10px;overflow-wrap:anywhere;margin:10px 0}
+.local-player-card audio,.local-player-card video{display:block;width:100%;max-width:100%;margin:12px 0;border-radius:9px}
+.local-player-card video{max-height:310px;background:#080811;object-fit:contain}
+.local-player-options{display:flex;align-items:center;gap:9px;margin-top:12px}
+.local-player-options label{font-size:10px;color:var(--muted)}
+.local-player-options select{min-width:76px;background:#0f0e1d;border:1px solid var(--line);border-radius:7px;color:var(--text);padding:7px;font-size:10px}
+.local-clear-button{margin-left:auto;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:7px;padding:7px 10px;font-size:10px}
+.local-clear-button:disabled{opacity:.4;cursor:not-allowed}
+body.light .local-player-card{background:#faf9ff;border-color:#e4deef}
+body.light .local-player-options select{background:#fff;color:#28223c}
+@media(max-width:720px){.local-media-workbench{padding:16px}.local-media-heading{display:block}.local-media-badge{display:inline-flex;margin-top:12px}.local-media-grid{grid-template-columns:1fr}.local-player-card{padding:14px}}
 
 /* Kati presence and conversation states */
 .kati-state-label{display:inline-flex;align-items:center;gap:8px;margin:0 auto 8px;padding:7px 12px;border:1px solid #9b7bff42;border-radius:999px;background:#8b6cf216;color:#cbbaff;font-size:10px;letter-spacing:.1px}
@@ -310,3 +359,390 @@ body.light .kati-stage{background:radial-gradient(ellipse at 50% 80%,#9b7bff24,t
 @keyframes kati-think{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-8px) rotate(1.5deg)}}
 @keyframes kati-answer{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-7px) scale(1.025)}}
 body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0ff}
+
+
+/* User-initiated Kati speech playback */
+.assistant-speak-button{margin:7px 6px 0 0;border:1px solid rgba(155,123,255,.38);border-radius:999px;padding:6px 11px;background:rgba(155,123,255,.09);color:var(--text);font-size:11px}
+.assistant-speak-button:hover{background:rgba(155,123,255,.17)}
+
+.kati-mic-button{border:1px solid rgba(101,214,160,.35);border-radius:999px;padding:7px 12px;background:rgba(101,214,160,.09);color:var(--text);font-size:11px;font-weight:700}
+.kati-mic-button:hover:not(:disabled){background:rgba(101,214,160,.18)}
+.kati-mic-button:disabled{opacity:.55;cursor:not-allowed}
+
+
+/* Kati's reactive presence: gentle visual feedback for each interaction state */
+.kati-stage::before{content:"";position:absolute;inset:18px;border:1px solid #bba5ff20;border-radius:24px;pointer-events:none;transition:all .35s ease}
+.kati-stage::after{content:"";position:absolute;width:118px;height:118px;border-radius:50%;background:#a78aff18;filter:blur(3px);bottom:20px;transition:all .35s ease;pointer-events:none}
+.kati-stage[data-kati-state="listening"]::before{border-color:#72e3bd88;box-shadow:0 0 0 5px #72e3bd12,0 0 26px #72e3bd25}
+.kati-stage[data-kati-state="listening"]::after{background:#72e3bd25;animation:kati-listen-pulse 1.5s ease-in-out infinite}
+.kati-stage[data-kati-state="thinking"]::before{border-color:#bba5ff80;box-shadow:0 0 24px #bba5ff25}
+.kati-stage[data-kati-state="thinking"] .kati-avatar{animation:kati-think 1.1s ease-in-out infinite}
+.kati-stage[data-kati-state="answering"]::before,.kati-stage[data-kati-state="speaking"]::before{border-color:#f4a4d188;box-shadow:0 0 24px #f4a4d125}
+.kati-stage[data-kati-state="answering"] .kati-avatar,.kati-stage[data-kati-state="speaking"] .kati-avatar{animation:kati-answer 1.6s ease-in-out infinite}
+.kati-stage[data-kati-state="listening"] .kati-avatar{animation:kati-listen 1.8s ease-in-out infinite}
+@keyframes kati-listen-pulse{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.12);opacity:1}}
+@keyframes kati-listen{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-4px) rotate(1deg)}}
+@keyframes kati-think{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(2deg)}}
+@keyframes kati-answer{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.015)}}
+@media(prefers-reduced-motion:reduce){.kati-stage::before,.kati-stage::after,.kati-avatar,.kati-eyes,.kati-spark{animation:none!important;transition:none!important}}
+
+/* Kati facial expressiveness: idle blinking, warm smile and state-driven brows */
+.kati-eyes{transform-box:fill-box;transform-origin:center;animation:kati-blink 5.2s ease-in-out infinite}
+.kati-avatar svg{overflow:visible}
+.kati-stage[data-kati-state="listening"] .kati-eyes{animation:kati-attentive 1.6s ease-in-out infinite}
+.kati-stage[data-kati-state="thinking"] .kati-eyes{animation:kati-think-eyes 1.2s ease-in-out infinite}
+.kati-stage[data-kati-state="answering"] .kati-eyes,.kati-stage[data-kati-state="speaking"] .kati-eyes{animation:kati-speaking-eyes 1.4s ease-in-out infinite}
+.kati-stage[data-kati-state="idle"] .kati-avatar{animation:kati-idle-breathe 4.2s ease-in-out infinite}
+@keyframes kati-blink{0%,4%,48%,52%,100%{transform:scaleY(1)}5%,6%{transform:scaleY(.12)}50%{transform:scaleY(.12)}}
+@keyframes kati-attentive{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.92)}}
+@keyframes kati-think-eyes{0%,100%{transform:translateY(0) scaleY(1)}50%{transform:translateY(-2px) scaleY(.94)}}
+@keyframes kati-speaking-eyes{0%,100%{transform:scaleY(1)}35%{transform:scaleY(.96)}}
+@keyframes kati-idle-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.kati-eyes,.kati-stage[data-kati-state="idle"] .kati-avatar{animation:none!important}}
+
+
+/* Kati expressive mouth: subtle idle smile, animated only while she speaks */
+.kati-mouth{transform-box:fill-box;transform-origin:center;transition:transform .18s ease}
+.kati-mouth-open{opacity:0;transform-box:fill-box;transform-origin:center;transform:scaleY(.15)}
+.kati-stage[data-kati-state="speaking"] .kati-smile{opacity:.25}
+.kati-stage[data-kati-state="speaking"] .kati-mouth-open{opacity:1;animation:kati-mouth-talk .22s ease-in-out infinite alternate}
+.kati-stage[data-kati-state="answering"] .kati-mouth{animation:kati-mouth-warm .55s ease-in-out 2}
+@keyframes kati-mouth-talk{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+@keyframes kati-mouth-warm{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.kati-mouth,.kati-mouth-open{animation:none!important;transition:none!important}.kati-stage[data-kati-state="speaking"] .kati-mouth-open{opacity:1}}
+
+/* Contextual facial reactions */
+.kati-stage[data-kati-emotion="happy"] .kati-avatar{filter:drop-shadow(0 0 10px #ffcf8b55)}
+.kati-stage[data-kati-emotion="happy"] .kati-smile{stroke-width:5}
+.kati-stage[data-kati-emotion="supportive"] .kati-avatar{filter:drop-shadow(0 0 10px #8ecaff35);animation:kati-comfort 2.2s ease-in-out infinite}
+.kati-stage[data-kati-emotion="curious"] .kati-avatar{transform:rotate(2deg)}
+.kati-stage[data-kati-emotion="surprised"] .kati-eyes{transform:scale(1.08)}
+@keyframes kati-comfort{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.kati-stage[data-kati-emotion="supportive"] .kati-avatar{animation:none!important}}
+
+.kati-voice-settings{width:100%;margin:10px 0;padding:9px 11px;border:1px solid var(--border-color,#ded7ec);border-radius:12px;background:rgba(145,119,190,.06);font-size:.92rem}
+.kati-voice-settings summary{cursor:pointer;font-weight:600}
+.kati-voice-controls{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding-top:12px}
+.kati-voice-controls select{grid-column:1/-1;width:100%;min-width:0;padding:9px;border-radius:8px;border:1px solid var(--border-color,#ded7ec);background:var(--panel-bg,#fff);color:inherit}
+.kati-voice-controls input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent,#9274c5)}
+.kati-voice-controls output{font-variant-numeric:tabular-nums;text-align:right}
+.kati-voice-controls .kati-mode-note{grid-column:1/-1;margin:0}
+
+
+/* Kati 2D/2.5D avatar: subtle idle presence and state-driven mouth motion.
+   Speaking animation is deliberately illustrative, not phoneme-accurate lip-sync. */
+.kati-stage .kati-avatar-large {
+  transform-origin: 50% 92%;
+  animation: kati-avatar-idle 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+.kati-stage .kati-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kati-avatar-blink 6.4s infinite;
+}
+.kati-stage[data-kati-state="thinking"] .kati-avatar-large {
+  animation: kati-avatar-thinking 1.8s ease-in-out infinite;
+}
+.kati-stage[data-kati-state="listening"] .kati-avatar-large {
+  animation: kati-avatar-listening 2.4s ease-in-out infinite;
+}
+.kati-stage[data-kati-state="speaking"] .kati-mouth-open {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kati-avatar-mouth 260ms ease-in-out infinite alternate;
+}
+.kati-stage[data-kati-state="speaking"] .kati-smile {
+  opacity: .18;
+}
+.kati-stage[data-kati-state="speaking"] .kati-mouth-open {
+  opacity: 1;
+}
+.kati-stage:not([data-kati-state="speaking"]) .kati-mouth-open {
+  opacity: 0;
+}
+.kati-stage[data-kati-state="listening"] .kati-eyes {
+  animation: none;
+  transform: scaleY(.94);
+}
+.kati-stage[data-kati-state="thinking"] .kati-smile {
+  transform: rotate(-5deg);
+  transform-origin: center;
+}
+@keyframes kati-avatar-idle {
+  0%,100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-3px) rotate(-.5deg); }
+}
+@keyframes kati-avatar-blink {
+  0%,44%,48%,82%,86%,100% { transform: scaleY(1); }
+  46%,84% { transform: scaleY(.08); }
+}
+@keyframes kati-avatar-thinking {
+  0%,100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-2px) rotate(1.2deg); }
+}
+@keyframes kati-avatar-listening {
+  0%,100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-1px) rotate(-1deg); }
+}
+@keyframes kati-avatar-mouth {
+  from { transform: scaleY(.45) scaleX(.85); }
+  to { transform: scaleY(1.5) scaleX(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kati-stage .kati-avatar-large,
+  .kati-stage .kati-eyes,
+  .kati-stage[data-kati-state="thinking"] .kati-avatar-large,
+  .kati-stage[data-kati-state="listening"] .kati-avatar-large,
+  .kati-stage[data-kati-state="speaking"] .kati-mouth-open {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+
+/* Kati expression layer: small, inexpensive emotional cues on the existing SVG. */
+.kati-stage .kati-mouth,
+.kati-stage .kati-eyes,
+.kati-stage .kati-avatar-large {
+  transition: transform 220ms ease, opacity 220ms ease, filter 220ms ease;
+}
+.kati-stage[data-kati-state="answering"] .kati-avatar-large {
+  filter: drop-shadow(0 7px 15px rgba(145, 91, 225, .2));
+}
+.kati-stage[data-kati-state="answering"] .kati-smile {
+  stroke-width: 4.8;
+  transform: scale(1.06);
+  transform-origin: center;
+}
+.kati-stage[data-kati-state="thinking"] .kati-eyes {
+  transform: translateY(-1px) rotate(-3deg);
+}
+.kati-stage[data-kati-state="listening"] .kati-avatar-large {
+  filter: drop-shadow(0 0 12px rgba(125, 190, 255, .32));
+}
+.kati-stage[data-kati-state="error"] .kati-avatar-large {
+  filter: saturate(.82);
+}
+.kati-stage[data-kati-state="error"] .kati-smile {
+  opacity: .45;
+}
+.kati-stage[data-kati-state="idle"] .kati-avatar-large {
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kati-stage .kati-mouth,
+  .kati-stage .kati-eyes,
+  .kati-stage .kati-avatar-large {
+    transition: none !important;
+  }
+}
+
+
+/* Kati welcome voice sample: explicit playback only, compact on mobile. */
+.kati-welcome-sample{display:grid;gap:7px;max-width:440px;margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(155,123,255,.07)}
+.kati-welcome-sample label{font-size:12px;font-weight:700;color:var(--text)}
+.kati-welcome-sample audio{display:block;width:100%;max-width:100%;height:38px}
+.kati-welcome-sample small{font-size:10px;line-height:1.45;color:var(--muted)}
+
+
+/* Kati expressive states: visual feedback for listening, thinking and speaking. */
+.kati-stage{transition:box-shadow .25s ease,border-color .25s ease,background .25s ease}
+.kati-avatar-large .kati-mouth-open{transform-box:fill-box;transform-origin:center;opacity:0;transform:scaleY(.15)}
+.kati-stage[data-kati-state="listening"]{border-color:#70d9b6aa;box-shadow:0 0 0 3px #70d9b61c,0 0 32px #70d9b62b}
+.kati-stage[data-kati-state="listening"] .kati-avatar{animation:kati-listen 1.8s ease-in-out infinite}
+.kati-stage[data-kati-state="answering"]{border-color:#b69affaa;box-shadow:0 0 0 3px #a58aff18,0 0 30px #9b7bff25}
+.kati-stage[data-kati-state="answering"] .kati-avatar{animation:kati-think 2.2s ease-in-out infinite}
+.kati-stage[data-kati-state="thinking"]{border-color:#b69affaa;box-shadow:0 0 0 3px #a58aff18,0 0 30px #9b7bff25}
+.kati-stage[data-kati-state="thinking"] .kati-avatar{animation:kati-think 2.2s ease-in-out infinite}
+.kati-stage[data-kati-state="speaking"] .kati-avatar{animation:kati-speak 1.4s ease-in-out infinite}
+.kati-stage[data-kati-state="speaking"] .kati-mouth-open{opacity:.9;animation:kati-mouth 0.34s ease-in-out infinite alternate}
+.kati-stage[data-kati-state="speaking"] .kati-smile{opacity:.45}
+.kati-stage[data-kati-state="happy"] .kati-avatar{animation:kati-happy .65s ease-in-out 2}
+.kati-stage[data-kati-state="happy"]{border-color:#f2c27c88;box-shadow:0 0 26px #f2c27c22}
+.kati-state-label.is-busy .kati-state-pulse{animation:kati-pulse .9s ease-in-out infinite}
+@keyframes kati-listen{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.012)}}
+@keyframes kati-think{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-2px) rotate(-1deg)}70%{transform:translateY(0) rotate(1deg)}}
+@keyframes kati-speak{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes kati-mouth{from{transform:scaleY(.25)}to{transform:scaleY(1.25)}}
+@keyframes kati-happy{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-7px) rotate(1.5deg)}}
+@keyframes kati-pulse{0%,100%{opacity:.5;transform:scale(.9)}50%{opacity:1;transform:scale(1.15)}}
+@media(prefers-reduced-motion:reduce){.kati-stage,.kati-avatar-large .kati-mouth-open{transition:none;animation:none!important}.kati-stage[data-kati-state="speaking"] .kati-mouth-open{opacity:.35}}
+
+
+/* One consistent Kati portrait across the home card and assistant stage */
+.kati-avatar-large img{filter:drop-shadow(0 8px 14px #08061155);}
+.kati-stage[data-kati-state="thinking"] .kati-avatar-large{animation:kati-float 1.8s ease-in-out infinite;}
+.kati-stage[data-kati-state="listening"] .kati-avatar-large{filter:drop-shadow(0 0 12px #72d9d055);}
+.kati-stage[data-kati-state="speaking"] .kati-avatar-large{filter:drop-shadow(0 0 14px #c4a7ff88);}
+.kati-stage[data-kati-emotion="happy"] .kati-avatar-large{filter:drop-shadow(0 0 13px #ffcf8b77);}
+.kati-stage[data-kati-emotion="supportive"] .kati-avatar-large{filter:drop-shadow(0 0 12px #8ecaff55);}
+@media(prefers-reduced-motion:reduce){.kati-stage[data-kati-state="thinking"] .kati-avatar-large{animation:none!important}}
+
+
+/* Kati emotion cues: ambient expression lighting complements the speaking/listening motion */
+.kati-stage[data-kati-emotion="happy"]::after{
+  background:#ffd58a35;box-shadow:0 0 35px #ffd58a30;transform:scale(1.14);
+}
+.kati-stage[data-kati-emotion="supportive"]::after{
+  background:#8ecaff30;box-shadow:0 0 32px #8ecaff25;transform:scale(1.08);
+}
+.kati-stage[data-kati-emotion="curious"]::before{
+  border-color:#bba5ff88;box-shadow:0 0 24px #bba5ff22;
+}
+.kati-stage[data-kati-emotion="surprised"]::after{
+  background:#e6b5ff38;box-shadow:0 0 38px #e6b5ff35;transform:scale(1.2);
+}
+.kati-stage[data-kati-emotion="happy"] .kati-spark,
+.kati-stage[data-kati-emotion="surprised"] .kati-spark{
+  opacity:1;animation:kati-spark-reaction 1.1s ease-in-out 2;
+}
+.kati-stage[data-kati-emotion="supportive"] .kati-state-label{
+  border-color:#8ecaff66;background:#8ecaff12;
+}
+@keyframes kati-spark-reaction{
+  0%,100%{transform:scale(1);opacity:.65}
+  50%{transform:scale(1.28);opacity:1;filter:drop-shadow(0 0 8px #e8c9ff)}
+}
+@media(prefers-reduced-motion:reduce){
+ .kati-stage[data-kati-emotion] .kati-spark{animation:none!important}
+ .kati-stage[data-kati-emotion]::before,
+ .kati-stage[data-kati-emotion]::after{transition:none!important}
+}
+
+/* Kati portrait artwork — first integration of the approved character */
+.kati-mini-avatar img{
+  object-fit:cover;
+  object-position:center 24%;
+}
+.kati-stage{
+  width:min(100%,320px);
+  height:300px;
+  background:radial-gradient(ellipse at 50% 82%,#a88aff35,transparent 68%),linear-gradient(145deg,#211b3b,#17152a);
+}
+.kati-avatar-large{
+  width:270px;
+  height:270px;
+  margin:0;
+  border-radius:24px;
+  overflow:hidden;
+  animation:kati-float 5.2s ease-in-out infinite;
+}
+.kati-avatar-large img{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  object-position:center;
+  border-radius:20px;
+  filter:drop-shadow(0 8px 20px #08061144);
+}
+@media(max-width:600px){
+  .kati-stage{height:270px}
+  .kati-avatar-large{width:245px;height:245px}
+  .companion-card{align-items:flex-start;flex-wrap:wrap}
+}
+
+/* Kati speech-reactive portrait: lightweight 2.5D cues driven by real speech boundary events */
+.kati-stage[data-kati-state="listening"] .kati-avatar-large{
+  animation:kati-listen-bob 1.8s ease-in-out infinite;
+}
+.kati-stage[data-kati-state="thinking"] .kati-avatar-large{
+  animation:kati-think-breathe 2.6s ease-in-out infinite;
+}
+.kati-stage[data-kati-state="speaking"] .kati-avatar-large{
+  transition:filter .12s ease,transform .12s ease;
+}
+.kati-stage[data-kati-state="speaking"][data-kati-speech-beat="on"] .kati-avatar-large{
+  transform:translateY(-2px) scale(1.025);
+}
+.kati-stage[data-kati-state="speaking"][data-kati-speech-beat="off"] .kati-avatar-large{
+  transform:translateY(0) scale(.995);
+}
+@keyframes kati-listen-bob{
+  0%,100%{transform:translateY(0) rotate(0)}
+  35%{transform:translateY(-2px) rotate(-.6deg)}
+  70%{transform:translateY(0) rotate(.45deg)}
+}
+@keyframes kati-think-breathe{
+  0%,100%{filter:drop-shadow(0 8px 18px #08061144)}
+  50%{filter:drop-shadow(0 10px 24px #a88aff55)}
+}
+@media(prefers-reduced-motion:reduce){
+  .kati-stage[data-kati-state="listening"] .kati-avatar-large,
+  .kati-stage[data-kati-state="thinking"] .kati-avatar-large{animation:none!important}
+  .kati-stage[data-kati-state="speaking"] .kati-avatar-large{transition:none!important}
+}
+
+/* Speech-boundary pulse: follows browser word events without claiming lip-sync */
+.kati-stage[data-kati-state="speaking"][data-kati-speech-beat="on"]::after{
+  transform:scale(1.22);
+  opacity:.95;
+  box-shadow:0 0 34px #f4a4d155;
+}
+.kati-stage[data-kati-state="speaking"] .kati-avatar{
+  will-change:transform;
+}
+.kati-stage[data-kati-state="speaking"][data-kati-speech-beat="on"] .kati-avatar{
+  filter:drop-shadow(0 8px 24px #f4a4d144);
+}
+@media(prefers-reduced-motion:reduce){
+  .kati-stage[data-kati-state="speaking"] .kati-avatar{will-change:auto}
+}
+
+/* Kati 2.5D stage foundation: depth layers around the approved portrait */
+.kati-depth-wrap{
+ position:relative;isolation:isolate;width:270px;height:270px;
+ display:grid;place-items:center;perspective:900px;
+ transform:rotateX(var(--kati-tilt-x,0deg)) rotateY(var(--kati-tilt-y,0deg));
+ transition:transform .28s ease-out;will-change:transform;
+}
+.kati-depth-halo{
+ position:absolute;inset:12%;z-index:-2;border-radius:50%;
+ background:radial-gradient(circle,#c6a7ff55 0%,#7c62b833 42%,transparent 72%);
+ filter:blur(12px);animation:kati-depth-breathe 5.5s ease-in-out infinite;
+}
+.kati-depth-orbit{
+ position:absolute;inset:5%;border:1px solid #d8c5ff30;border-radius:46% 54% 52% 48%;
+ pointer-events:none;
+}
+.kati-depth-orbit-back{z-index:-1;transform:rotate(-18deg) scale(.96);animation:kati-orbit-drift 13s linear infinite}
+.kati-depth-orbit-front{inset:10% 2%;border-color:#f2c8df35;transform:rotate(24deg) scale(1.04);animation:kati-orbit-drift 17s linear infinite reverse}
+.kati-avatar-large{position:relative;z-index:1;transform:translateZ(22px);background:linear-gradient(145deg,#2c2445aa,#17152a55);box-shadow:0 18px 36px #08061155,0 0 0 1px #d8c5ff20}
+.kati-avatar-large img{transform:translateZ(18px);backface-visibility:hidden}
+.kati-stage .kati-spark{z-index:3;filter:drop-shadow(0 0 8px #e8c9ff88)}
+@keyframes kati-depth-breathe{0%,100%{transform:scale(.94);opacity:.65}50%{transform:scale(1.08);opacity:1}}
+@keyframes kati-orbit-drift{from{rotate:0deg}to{rotate:360deg}}
+@media(max-width:600px){.kati-depth-wrap{width:245px;height:245px}}
+@media(prefers-reduced-motion:reduce){
+ .kati-depth-wrap,.kati-depth-halo,.kati-depth-orbit{animation:none!important;transition:none!important}
+}
+
+
+/* Kati live presence cues: listening, thinking and speaking */
+.kati-stage[data-kati-state="listening"] .kati-avatar{animation:kati-listen 1.35s ease-in-out infinite}
+.kati-stage[data-kati-state="speaking"] .kati-avatar{animation:kati-speak .42s ease-in-out infinite alternate}
+.kati-stage[data-kati-state="listening"]{box-shadow:0 0 0 1px #79d9bd55,0 0 28px #79d9bd22}
+.kati-stage[data-kati-state="speaking"]{box-shadow:0 0 0 1px #79caff66,0 0 30px #79caff25}
+.kati-stage[data-kati-state="listening"] .kati-state-pulse{background:#79d9bd;box-shadow:0 0 0 5px #79d9bd22,0 0 15px #79d9bd}
+.kati-stage[data-kati-state="speaking"] .kati-state-pulse{background:#79caff;box-shadow:0 0 0 5px #79caff22,0 0 15px #79caff}
+.kati-stage[data-kati-speech-beat="on"] .kati-avatar{transform:translateY(-2px) scale(1.018)}
+@keyframes kati-listen{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-1deg)}}
+@keyframes kati-speak{from{transform:translateY(0) scale(1)}to{transform:translateY(-3px) scale(1.012)}}
+@media(prefers-reduced-motion:reduce){.kati-stage[data-kati-state="listening"] .kati-avatar,.kati-stage[data-kati-state="speaking"] .kati-avatar{animation:none!important}}
+
+
+/* Inline Kati SVG: face layers are now addressable by the voice-state controller. */
+.kati-avatar-large .kati-inline-portrait{
+  display:block;width:100%;height:100%;object-fit:contain;overflow:visible;
+  border-radius:20px;filter:drop-shadow(0 8px 20px #08061144);
+}
+.kati-mini-avatar .kati-inline-portrait{
+  display:block;width:58px;height:58px;object-fit:cover;border-radius:18px;
+}
+.kati-inline-portrait #kati-speaking-mouth{transition:opacity .12s ease;}
+.kati-inline-portrait.is-speaking #kati-speaking-mouth{opacity:1!important;}
+.kati-inline-portrait.is-speaking #kati-smile{opacity:.22;}
+.kati-inline-portrait.speech-beat #kati-speaking-mouth{animation:kati-mouth-talk .16s ease-out 1;}
+@media(prefers-reduced-motion:reduce){
+  .kati-inline-portrait,.kati-inline-portrait *{animation:none!important;transition:none!important;}
+}
