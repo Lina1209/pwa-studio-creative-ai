@@ -26,6 +26,7 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.services.media_service import list_media, get_media
 from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
+from app.services.media_preview_service import preview_media
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -161,6 +162,13 @@ def delete_character_reference(character_id: UUID, asset_id: UUID, user: StudioU
 def get_media_library(media_type: str = "all", limit: int = 60, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     return list_media_assets(settings, user.user_id, media_type, limit)
+
+
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/content")
+def preview_private_media(asset_id: UUID, range_header: str | None = None, user: StudioUser = Depends(get_current_user)):
+    """Stream private media to the authenticated owner without exposing Storage URLs."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return preview_media(settings, user.user_id, str(asset_id), range_header)
 
 
 @app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/url")
