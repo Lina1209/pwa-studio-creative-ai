@@ -16,11 +16,11 @@ from app.services.supabase_rest import service_role_headers
 logger = logging.getLogger(__name__)
 BUCKET = "studio-media"
 MAX_PREVIEW_BYTES = 50 * 1024 * 1024
-_RANGE_RE = re.compile(r"^bytes=(\\d*)-(\\d*)$")
+_RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
 def _safe_path(value: object, owner_id: UUID) -> str:
-    if not isinstance(value, str) or not value or "\\\\" in value:
+    if not isinstance(value, str) or not value or "\\" in value:
         raise HTTPException(status_code=404, detail="Media asset not found.")
     path = PurePosixPath(value)
     if path.is_absolute() or len(path.parts) < 3 or path.parts[0] != str(owner_id):
