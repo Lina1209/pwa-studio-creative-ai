@@ -28,6 +28,8 @@ class UnifiedMediaPreviewLifecycleTests(unittest.TestCase):
         self.assertIn("loadVersion !== unifiedMediaLoadVersion", self.loader)
         self.assertIn("!card.isConnected || loadVersion !== unifiedMediaLoadVersion", self.loader)
         self.assertIn("if (loadVersion !== unifiedMediaLoadVersion) return", self.loader)
+        self.assertIn("card.isConnected && loadVersion === unifiedMediaLoadVersion", self.loader)
+        self.assertIn("!card.isConnected || loadVersion !== unifiedMediaLoadVersion || previewControllerVersion !== authContextVersion", self.loader)
 
 
 if __name__ == "__main__":
