@@ -1,6 +1,8 @@
 """Owner-scoped media library listing and short-lived private playback URLs."""
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+
 from urllib.parse import quote
 from uuid import UUID
 
@@ -18,6 +20,18 @@ ALLOWED_MEDIA_TYPES = IMAGE_MIME_TYPES | {"image/gif"} | {
     "audio/ogg", "audio/webm",
 }
 SIGNED_URL_TTL_SECONDS = 1800
+
+
+def _is_owner_storage_path(value: object, owner_id: str) -> bool:
+    if not isinstance(value, str) or not value or "\\" in value:
+        return False
+    path = PurePosixPath(value)
+    return (
+        not path.is_absolute()
+        and len(path.parts) >= 3
+        and path.parts[0] == owner_id
+        and all(part not in {"", ".", ".."} for part in path.parts)
+    )
 
 
 def _headers(settings: Settings) -> dict[str, str]:
@@ -46,8 +60,7 @@ def _rest(settings: Settings, method: str, table: str, *, params=None):
 
 def _signed_url(settings: Settings, owner_id: str, asset: dict) -> str:
     path, mime = asset.get("storage_path"), asset.get("file_type")
-    if (not isinstance(path, str) or not path.startswith(f"{owner_id}/")
-            or path.startswith("/") or ".." in path.split("/")
+    if (not _is_owner_storage_path(path, owner_id)
             or mime not in ALLOWED_MEDIA_TYPES):
         raise HTTPException(status_code=404, detail="Медиаматериал не найден.")
     encoded_path = quote(path, safe="/")
@@ -83,14 +96,14 @@ def list_media_assets(settings: Settings, owner_id: str, media_type: str = "all"
         if row.get("file_type") not in ALLOWED_MEDIA_TYPES:
             continue
         path = row.get("storage_path")
-        if not isinstance(path, str) or not path.startswith(f"{owner_id}/"):
+        if not _is_owner_storage_path(path, owner_id):
             continue
         metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
         mime = row.get("file_type", "")
         result.append({"id": row.get("id"), "file_name": row.get("file_name"),
                        "file_type": mime, "media_type": mime.split("/", 1)[0],
                        "created_at": row.get("created_at"),
-                       "file_size_bytes": metadata.get("file_size_bytes"),
+                       "file_size_bytes": metadata.get("file_size_bytes", metadata.get("size_bytes")),
                        "duration_seconds": metadata.get("duration_seconds"),
                        "prompt": metadata.get("prompt") or metadata.get("text") or "",
                        "provider": metadata.get("provider") or metadata.get("source")})
