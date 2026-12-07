@@ -3306,7 +3306,7 @@ const movieHistoryStyle = document.createElement("style");
             unifiedMediaPreviewUrls.add(url);
             if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
           }).catch(error => {
-            if (error.name !== "AbortError" && card.isConnected) {
+            if (error.name !== "AbortError" && card.isConnected && loadVersion === unifiedMediaLoadVersion) {
               const notice = document.createElement("small");
               notice.textContent = error.message || "Предпросмотр недоступен.";
               details.append(notice);
@@ -3332,7 +3332,11 @@ const movieHistoryStyle = document.createElement("style");
             try {
               const oldUrl = preview.src && preview.src.startsWith("blob:") ? preview.src : null;
               const freshUrl = await fetchPrivateMediaPreview(asset.id);
-              if (!card.isConnected) { URL.revokeObjectURL(freshUrl); privatePreviewUrls.delete(freshUrl); return; }
+              if (!card.isConnected || loadVersion !== unifiedMediaLoadVersion || previewControllerVersion !== authContextVersion) {
+                URL.revokeObjectURL(freshUrl);
+                privatePreviewUrls.delete(freshUrl);
+                return;
+              }
               preview.src = freshUrl;
               unifiedMediaPreviewUrls.add(freshUrl);
               if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
