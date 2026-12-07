@@ -61,6 +61,7 @@
       assistantUserId = nextUserId;
       authContextVersion += 1;
       revokePrivatePreviews();
+      window.dispatchEvent(new Event("pwa-auth-context-changed"));
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -3797,6 +3798,12 @@ const movieHistoryStyle = document.createElement("style");
       row.append(info, progress, actions); mediaUploadQueue.append(row);
     });
   };
+  window.addEventListener("pwa-auth-context-changed", () => {
+    mediaPending.forEach(entry => entry.xhr?.abort());
+    mediaPending.clear();
+    mediaRenderQueue();
+    mediaSetStatus("Аккаунт изменился. Незавершённая очередь загрузки очищена; выберите файлы заново.", true);
+  });
   const mediaLoadLibrary = async () => {
     if (!mediaLibraryItems) return;
     if (!authSession?.access_token) {
