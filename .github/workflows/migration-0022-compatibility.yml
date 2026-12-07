@@ -112,6 +112,16 @@ jobs:
             'image/png',
             1234
           );
+          SQL
+      - name: Apply migration 0022 twice
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
+      - name: Apply canonical character and media aliases migration 0023
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0023_canonical_character_library.sql
+      - name: Seed canonical character after table creation
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO public.characters (
             id, owner_id, name, description
           ) VALUES (
@@ -121,14 +131,8 @@ jobs:
             'Canonical record survives reference creation'
           );
           SQL
-      - name: Apply migration 0022 twice
-        run: |
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
-      - name: Apply canonical migrations 0023 and 0024
-        run: |
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0023_canonical_character_library.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0024_media_assets_canonical_write_contract.sql
+      - name: Apply canonical media write contract migration 0024
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0024_media_assets_canonical_write_contract.sql
       - name: Assert ownership, preservation, RLS, aliases, and references
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
       - name: Run static migration regression tests
