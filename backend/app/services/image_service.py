@@ -235,7 +235,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
         raise HTTPException(status_code=502, detail="Не удалось завершить генерацию изображения.") from exc
 
 def _is_saved_image_path(value: object, owner_id: str) -> bool:
-    if not isinstance(value, str) or not value or "\\\\" in value:
+    if not isinstance(value, str) or not value or "\\" in value:
         return False
     path = PurePosixPath(value)
     return (not path.is_absolute() and len(path.parts) >= 3
