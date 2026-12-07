@@ -113,7 +113,7 @@ def download_media(settings: Settings, owner_id: str, asset_id: str) -> Streamin
                     transferred += len(chunk)
                     if transferred > MAX_DOWNLOAD_BYTES:
                         logger.warning("Media download exceeded byte limit; stream terminated.")
-                        raise HTTPException(status_code=413, detail="The media file exceeds the 50 MB download limit.")
+                        raise RuntimeError("Media download exceeded the byte limit after response headers were sent.")
                     yield chunk
         except httpx.HTTPError as exc:
             logger.warning("Media download stream failed: error_type=%s", type(exc).__name__)
