@@ -38,7 +38,7 @@ class CharacterLibraryTests(unittest.TestCase):
     @patch("app.services.character_service._rest", side_effect=[
         [{"id": "char-1"}],
         [{"id": "asset-1", "file_type": "image/png",
-          "storage_path": "00000000-0000-0000-0000-000000000001/images/a.png"}],
+          "storage_path": "00000000-0000-0000-0000-000000000001/uploads/a.png"}],
         [{"id": "ref-1"}],
     ])
     def test_reference_requires_owned_character_and_canonical_asset(self, rest):
@@ -55,6 +55,17 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 404)
         self.assertEqual(rest.call_count, 2)
 
+    @patch("app.services.character_service._rest", side_effect=[
+        [{"id": "char-1"}],
+        [{"id": "asset-1", "file_type": "image/png",
+          "storage_path": "00000000-0000-0000-0000-000000000001/../other/a.png"}],
+    ])
+    def test_reference_rejects_traversal_storage_paths(self, rest):
+        with self.assertRaises(HTTPException) as raised:
+            add_character_reference(self.settings, self.owner, "char-1", "asset-1")
+        self.assertEqual(raised.exception.status_code, 404)
+        self.assertEqual(rest.call_count, 2)
+
     @patch("app.services.character_service._rest", return_value=[{"id": "char-1"}])
     def test_remove_only_deletes_reference_relation(self, rest):
         remove_character_reference(self.settings, self.owner, "char-1", "asset-1")
@@ -66,7 +77,7 @@ class CharacterLibraryTests(unittest.TestCase):
           "is_archived": False, "created_at": "now", "updated_at": "now"}],
         [{"id": "ref-1", "character_id": "char-1", "asset_id": "asset-1", "created_at": "now"}],
         [{"id": "asset-1", "file_type": "image/png",
-          "storage_path": "00000000-0000-0000-0000-000000000001/images/a.png"}],
+          "storage_path": "00000000-0000-0000-0000-000000000001/uploads/a.png"}],
     ])
     def test_list_returns_asset_ids_without_exposing_storage_urls(self, rest):
         result = list_characters(self.settings, self.owner)
