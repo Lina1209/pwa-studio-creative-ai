@@ -23,9 +23,9 @@ alter table public.media_assets
 
 do $$
 declare
-  column_name text;
+  v_column_name text;
 begin
-  foreach column_name in array array[
+  foreach v_column_name in array array[
     'generation_job_id', 'kind', 'bucket_id', 'object_path',
     'mime_type', 'file_size_bytes', 'width', 'height', 'duration_seconds'
   ]
@@ -34,9 +34,9 @@ begin
       select 1 from information_schema.columns as c
       where c.table_schema = 'public'
         and c.table_name = 'media_assets'
-        and c.column_name = column_name
+        and c.column_name = v_column_name
     ) then
-      execute format('alter table public.media_assets alter column %I drop not null', column_name);
+      execute format('alter table public.media_assets alter column %I drop not null', v_column_name);
     end if;
   end loop;
 end $$;
