@@ -12,7 +12,7 @@ from app.services.supabase_rest import service_role_headers
 from app.services.media_asset_adapter import IMAGE_MIME_TYPES
 from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 
-ALLOWED_MEDIA_TYPES = IMAGE_MIME_TYPES | {
+ALLOWED_MEDIA_TYPES = IMAGE_MIME_TYPES | {"image/gif"} | {
     "video/mp4", "video/webm", "video/quicktime",
     "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav",
     "audio/ogg", "audio/webm",
@@ -74,7 +74,7 @@ def list_media_assets(settings: Settings, owner_id: str, media_type: str = "all"
               "order": "created_at.desc", "limit": str(max(1, min(int(limit), 100))),
               "or": VISIBLE_ASSET_OR_FILTER}
     if media_type == "image":
-        params["file_type"] = "in.(image/png,image/jpeg,image/webp)"
+        params["file_type"] = "in.(image/png,image/jpeg,image/webp,image/gif)"
     elif media_type in {"video", "audio"}:
         params["file_type"] = f"like.{media_type}/*"
     rows = _rest(settings, "GET", "media_assets", params=params) or []
