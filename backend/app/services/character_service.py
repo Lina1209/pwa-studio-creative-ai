@@ -6,6 +6,7 @@ Source media objects are never copied, overwritten, or deleted by this service.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 from typing import Any
 
 from fastapi import HTTPException
@@ -18,6 +19,18 @@ IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _is_owned_image_path(value: object, owner_id: str) -> bool:
+    if not isinstance(value, str) or not value or "\\" in value:
+        return False
+    path = PurePosixPath(value)
+    return (
+        not path.is_absolute()
+        and len(path.parts) >= 3
+        and path.parts[0] == owner_id
+        and all(part not in {"", ".", ".."} for part in path.parts)
+    )
 
 
 
@@ -56,8 +69,7 @@ def list_characters(settings: Settings, owner_id: str, include_archived: bool = 
             path = asset.get("storage_path")
             mime = asset.get("file_type")
             if (
-                isinstance(path, str)
-                and path.startswith(f"{owner_id}/images/")
+                _is_owned_image_path(path, owner_id)
                 and isinstance(mime, str)
                 and mime.lower() in IMAGE_MIME_TYPES
             ):
@@ -148,8 +160,7 @@ def add_character_reference(settings: Settings, owner_id: str, character_id: str
     path = asset[0].get("storage_path")
     mime = asset[0].get("file_type")
     if (
-        not isinstance(path, str)
-        or not path.startswith(f"{owner_id}/images/")
+        not _is_owned_image_path(path, owner_id)
         or not isinstance(mime, str)
         or mime.lower() not in IMAGE_MIME_TYPES
     ):
