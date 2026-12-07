@@ -10,6 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "supabase" / "migrations" / "0022_character_library.sql"
+MEDIA_CONTRACT_MIGRATION = ROOT / "supabase" / "migrations" / "0024_media_assets_canonical_write_contract.sql"
 
 
 class CharacterLibraryMigrationCompatibilityTests(unittest.TestCase):
@@ -17,6 +18,13 @@ class CharacterLibraryMigrationCompatibilityTests(unittest.TestCase):
     def setUpClass(cls):
         cls.sql = MIGRATION.read_text(encoding="utf-8")
         cls.normalized = re.sub(r"\s+", " ", cls.sql.lower())
+
+    def test_0024_uses_unambiguous_plpgsql_loop_variable(self):
+        media_sql = re.sub(r"\\s+", " ", MEDIA_CONTRACT_MIGRATION.read_text(encoding="utf-8").lower())
+        self.assertIn("v_column_name text", media_sql)
+        self.assertIn("foreach v_column_name in array", media_sql)
+        self.assertIn("c.column_name = v_column_name", media_sql)
+        self.assertNotIn("c.column_name = column_name", media_sql)
 
     def test_adds_new_columns_to_existing_0001_table(self):
         for column in ("owner_id", "appearance_notes", "is_archived", "updated_at"):
