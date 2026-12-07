@@ -1,0 +1,74 @@
+name: Migration 0022 legacy compatibility
+
+on:
+  push:
+    branches:
+      - fix/migration-0022-legacy-character-compat-2026-12-07
+  pull_request:
+    paths:
+      - "supabase/migrations/0001_initial_schema.sql"
+      - "supabase/migrations/0022_character_library.sql"
+      - "supabase/tests/0022_legacy_character_fixture.sql"
+      - "supabase/tests/0022_legacy_character_assertions.sql"
+      - "backend/tests/test_migration_0022_compatibility_contract.py"
+      - ".github/workflows/migration-0022-compatibility.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  legacy-upgrade:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pwa_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: pwa_migration_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Bootstrap minimal Supabase auth objects
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
+          );
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql
+          STABLE
+          AS $$ SELECT NULL::uuid $$;
+          SQL
+      - name: Apply legacy initial schema
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0001_initial_schema.sql
+      - name: Seed a legacy character and media FK target
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_fixture.sql
+      - name: Apply migration 0022 twice
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
+      - name: Assert ownership, preservation, RLS, and references
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
+      - name: Run static migration regression tests
+        run: python -m unittest backend.tests.test_migration_0022_compatibility_contract -v
