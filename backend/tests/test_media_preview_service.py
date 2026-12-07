@@ -20,7 +20,8 @@ class PrivateMediaPreviewValidationTests(unittest.TestCase):
         self.assertIsNone(_parse_range(None))
 
     def test_rejects_invalid_and_oversized_ranges(self):
-        for value in ("items=0-1", "bytes=-0", "bytes=20-10", f"bytes=-{MAX_PREVIEW_BYTES + 1}", f"bytes=0-{MAX_PREVIEW_BYTES}", "bytes=-"):
+        huge_number = "9" * 5000
+        for value in ("items=0-1", "bytes=-0", "bytes=20-10", f"bytes=-{MAX_PREVIEW_BYTES + 1}", f"bytes=0-{MAX_PREVIEW_BYTES}", "bytes=-", f"bytes={huge_number}-", f"bytes=-{huge_number}"):
             with self.subTest(value=value), self.assertRaises(HTTPException) as caught:
                 _parse_range(value)
             self.assertEqual(caught.exception.status_code, 416)
