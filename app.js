@@ -3686,4 +3686,145 @@ const movieHistoryStyle = document.createElement("style");
   }
 
 
+  // Private media library uploads. Each selected file keeps one idempotency key
+  // for all retries in this page session; the key is never regenerated on retry.
+  const mediaUploadInput = $("#mediaUploadFiles");
+  const mediaUploadButton = $("#startMediaUpload");
+  const mediaUploadStatus = $("#mediaUploadStatus");
+  const mediaUploadQueue = $("#mediaUploadQueue");
+  const mediaLibraryItems = $("#mediaLibraryItems");
+  const mediaPending = new Map();
+  const MEDIA_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+  const MEDIA_UPLOAD_TYPES = new Set([
+    "image/jpeg","image/png","image/webp","image/gif",
+    "audio/mpeg","audio/mp4","audio/wav","audio/ogg","audio/webm",
+    "video/mp4","video/webm","video/quicktime"
+  ]);
+  const mediaFormatBytes = bytes => {
+    if (!Number.isFinite(bytes)) return "Размер неизвестен";
+    return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + " МБ" : Math.max(1, Math.round(bytes / 1024)) + " КБ";
+  };
+  const mediaSetStatus = (message, isError = false) => {
+    if (!mediaUploadStatus) return;
+    mediaUploadStatus.textContent = message;
+    mediaUploadStatus.classList.toggle("media-upload-error", isError);
+  };
+  const mediaCreateKey = () => {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    const bytes = new Uint8Array(16); window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, value => value.toString(16).padStart(2,"0")).join("");
+  };
+  const mediaRenderQueue = () => {
+    if (!mediaUploadQueue) return;
+    mediaUploadQueue.replaceChildren();
+    mediaPending.forEach((entry, key) => {
+      const row = document.createElement("div"); row.className = "media-upload-row";
+      const info = document.createElement("div"); info.className = "media-upload-info";
+      const name = document.createElement("b"); name.textContent = entry.file.name;
+      const detail = document.createElement("span"); detail.textContent = entry.status || mediaFormatBytes(entry.file.size);
+      info.append(name, detail);
+      const progress = document.createElement("progress"); progress.max = 100; progress.value = entry.progress || 0;
+      const actions = document.createElement("div"); actions.className = "media-upload-row-actions";
+      if (entry.failed) {
+        const retry = document.createElement("button"); retry.type = "button"; retry.className = "secondary-button"; retry.textContent = "Повторить";
+        retry.addEventListener("click", () => mediaUploadOne(key)); actions.append(retry);
+      }
+      row.append(info, progress, actions); mediaUploadQueue.append(row);
+    });
+  };
+  const mediaLoadLibrary = async () => {
+    if (!mediaLibraryItems) return;
+    if (!authSession?.access_token) {
+      mediaLibraryItems.textContent = "Войдите в аккаунт, чтобы увидеть личные материалы.";
+      return;
+    }
+    mediaLibraryItems.textContent = "Загружаем список материалов…";
+    try {
+      const data = await apiRequest("/api/media?limit=60&offset=0");
+      const items = Array.isArray(data.items) ? data.items : [];
+      mediaLibraryItems.replaceChildren();
+      if (!items.length) {
+        const empty = document.createElement("p"); empty.className = "helper-text"; empty.textContent = "Пока нет загруженных файлов. Выберите изображения, видео или аудио выше.";
+        mediaLibraryItems.append(empty); return;
+      }
+      items.forEach(item => {
+        const card = document.createElement("article"); card.className = "media-library-item";
+        const icon = document.createElement("span"); icon.className = "media-library-icon";
+        const type = String(item.file_type || "").split("/")[0];
+        icon.textContent = type === "image" ? "▧" : type === "video" ? "▶" : "♫";
+        const details = document.createElement("div"); details.className = "media-library-details";
+        const title = document.createElement("b"); title.textContent = item.file_name || "Без названия";
+        const meta = document.createElement("small");
+        const date = item.created_at ? new Date(item.created_at).toLocaleString() : "Дата не указана";
+        meta.textContent = [item.file_type || "Файл", date, mediaFormatBytes(item.metadata?.size_bytes)].join(" · ");
+        details.append(title, meta); card.append(icon, details); mediaLibraryItems.append(card);
+      });
+    } catch (error) {
+      mediaLibraryItems.textContent = error.message || "Не удалось загрузить медиатеку.";
+    }
+  };
+  const mediaUploadOne = key => {
+    const entry = mediaPending.get(key);
+    if (!entry || entry.uploading) return;
+    if (!authSession?.access_token) { mediaSetStatus("Сначала войдите в аккаунт.", true); return; }
+    entry.uploading = true; entry.failed = false; entry.progress = 0; entry.status = "Подготовка загрузки…"; mediaRenderQueue();
+    const xhr = new XMLHttpRequest();
+    entry.xhr = xhr;
+    xhr.open("POST", getApiBase() + "/api/media/upload");
+    xhr.setRequestHeader("Authorization", "Bearer " + authSession.access_token);
+    xhr.setRequestHeader("Idempotency-Key", key);
+    xhr.upload.addEventListener("progress", event => {
+      if (event.lengthComputable) entry.progress = Math.round(event.loaded / event.total * 100);
+      entry.status = "Загружается… " + entry.progress + "%"; mediaRenderQueue();
+    });
+    xhr.addEventListener("load", async () => {
+      entry.uploading = false; entry.xhr = null;
+      let body = {}; try { body = JSON.parse(xhr.responseText || "{}"); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) {
+        entry.progress = 100; entry.status = "Загружено"; mediaPending.delete(key);
+        mediaSetStatus("Файл «" + entry.file.name + "» успешно сохранён в личной медиатеке.");
+        mediaRenderQueue(); await mediaLoadLibrary(); return;
+      }
+      entry.failed = true; entry.status = (body.detail || "Ошибка сервера (" + xhr.status + ").") + " — ключ повтора сохранён.";
+      mediaSetStatus(entry.status, true); mediaRenderQueue();
+    });
+    xhr.addEventListener("error", () => {
+      entry.uploading = false; entry.xhr = null; entry.failed = true;
+      entry.status = "Сбой сети. Повторите отправку — будет использован тот же ключ.";
+      mediaSetStatus(entry.status, true); mediaRenderQueue();
+    });
+    xhr.addEventListener("timeout", () => {
+      entry.uploading = false; entry.xhr = null; entry.failed = true;
+      entry.status = "Истекло время ожидания. Повторите отправку с тем же ключом.";
+      mediaSetStatus(entry.status, true); mediaRenderQueue();
+    });
+    xhr.timeout = 180000;
+    const form = new FormData(); form.append("file", entry.file, entry.file.name);
+    entry.status = "Отправляем файл…"; mediaRenderQueue(); xhr.send(form);
+  };
+  mediaUploadButton?.addEventListener("click", () => {
+    if (!authSession?.access_token) { mediaSetStatus("Для загрузки войдите в аккаунт.", true); return; }
+    const files = Array.from(mediaUploadInput?.files || []);
+    if (!files.length) { mediaSetStatus("Сначала выберите один или несколько файлов.", true); return; }
+    let added = 0;
+    for (const file of files) {
+      const mime = String(file.type || "").toLowerCase();
+      if (!MEDIA_UPLOAD_TYPES.has(mime)) { mediaSetStatus("Формат файла «" + file.name + "» не поддерживается.", true); continue; }
+      if (!file.size || file.size > MEDIA_UPLOAD_MAX_BYTES) { mediaSetStatus("Файл «" + file.name + "» пуст или превышает лимит 50 МБ.", true); continue; }
+      const key = mediaCreateKey(); mediaPending.set(key, {file, progress:0, status:"В очереди", uploading:false, failed:false}); added++;
+    }
+    if (mediaUploadInput) mediaUploadInput.value = "";
+    mediaRenderQueue();
+    if (added) {
+      mediaSetStatus("В очереди " + added + " файл(ов). Загрузка началась.");
+      Array.from(mediaPending.keys()).forEach(key => { const entry=mediaPending.get(key); if(entry && !entry.uploading && !entry.failed && entry.status==="В очереди") mediaUploadOne(key); });
+    }
+  });
+  $("#refreshMediaLibrary")?.addEventListener("click", mediaLoadLibrary);
+  document.addEventListener("click", event => {
+    if (event.target.closest('[data-view="library"]')) setTimeout(mediaLoadLibrary, 0);
+  });
+  mediaRenderQueue();
+
+
 })();
