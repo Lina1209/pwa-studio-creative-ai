@@ -4,10 +4,18 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.image_service import estimate_image, generate_and_store_image, set_image_favorite
+from app.services.image_service import estimate_image, generate_and_store_image, set_image_favorite, _is_saved_image_path
 
 
 class ImageServiceTests(unittest.TestCase):
+    def test_saved_image_gallery_accepts_owner_uploads_for_character_picker(self):
+        owner = "00000000-0000-0000-0000-000000000001"
+        self.assertTrue(_is_saved_image_path(f"{owner}/uploads/photo.png", owner))
+        self.assertTrue(_is_saved_image_path(f"{owner}/images/generated.png", owner))
+        self.assertFalse(_is_saved_image_path(f"{owner}/../other/photo.png", owner))
+        self.assertFalse(_is_saved_image_path(f"{owner}\\\\other/photo.png", owner))
+        self.assertFalse(_is_saved_image_path(f"other/uploads/photo.png", owner))
+
     def test_1k_and_2k_quotes(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
                             supabase_service_role_key="test-role", gemini_api_tier="paid")
