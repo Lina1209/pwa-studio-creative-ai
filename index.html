@@ -8,7 +8,7 @@
   <title>PWA Studio — Creative AI</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=20261129-1">
+  <link rel="stylesheet" href="./styles.css?v=20261207-media-upload-1">
   <script src="https://cdn.tailwindcss.com"></script>
 <style id="assistant-history-styles">
 .assistant-history-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -274,6 +274,16 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     </div>
   </div>
   <div class="panel generation-jobs-panel"><div class="result-head"><b>Мои задания генерации</b><span class="draft-badge">ЛИЧНОЕ</span></div><div id="generationJobsList" class="generation-jobs-list"><p class="helper-text">Войдите в аккаунт, чтобы загрузить список заданий.</p></div></div>
+  <div class="panel media-upload-panel" id="mediaUploadPanel">
+    <div class="result-head"><div><b>Мои загруженные материалы</b><p class="helper-text">Личное хранилище: изображения, видео и аудио. Файлы доступны только после входа в ваш аккаунт.</p></div><span class="draft-badge">ПРИВАТНО</span></div>
+    <label for="mediaUploadFiles">Выберите файлы с устройства</label>
+    <input id="mediaUploadFiles" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm" multiple>
+    <p class="helper-text">До 50 МБ на файл. Поддерживаются JPG, PNG, WebP, GIF, MP4, WebM, MOV, MP3, M4A, WAV и OGG. Загрузка начнётся только после нажатия кнопки.</p>
+    <div class="media-upload-actions"><button id="startMediaUpload" class="primary-button" type="button">Загрузить выбранные файлы</button><button id="refreshMediaLibrary" class="secondary-button" type="button">Обновить список</button></div>
+    <div id="mediaUploadStatus" class="helper-text" role="status" aria-live="polite">Войдите в аккаунт, чтобы загружать материалы в личную медиатеку.</div>
+    <div id="mediaUploadQueue" class="media-upload-queue" aria-live="polite"></div>
+    <div id="mediaLibraryItems" class="media-library-items"><p class="helper-text">Ваши загруженные материалы появятся здесь.</p></div>
+  </div>
 </section>
       <section class="view audio-lab-view" id="view-voice">
   <div class="audio-lab-heading">
