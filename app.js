@@ -3297,7 +3297,7 @@ const movieHistoryStyle = document.createElement("style");
           }
           const previewControllerVersion = authContextVersion;
           fetchPrivateMediaPreview(asset.id).then(url => {
-            if (!card.isConnected || previewControllerVersion !== authContextVersion) {
+            if (!card.isConnected || loadVersion !== unifiedMediaLoadVersion || previewControllerVersion !== authContextVersion) {
               URL.revokeObjectURL(url);
               privatePreviewUrls.delete(url);
               return;
@@ -3354,6 +3354,7 @@ const movieHistoryStyle = document.createElement("style");
         });
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Материалов: " + assets.length + ". Предпросмотр загружается через авторизованный API; временные ссылки Storage браузеру не передаются. Удаление из этого раздела не предусмотрено — оригиналы сохраняются.";
       } catch (error) {
+        if (loadVersion !== unifiedMediaLoadVersion) return;
         unifiedMediaGrid.textContent = error.message || "Не удалось загрузить медиатеку.";
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Проверьте подключение и попробуйте ещё раз.";
       }
