@@ -3756,7 +3756,7 @@ const movieHistoryStyle = document.createElement("style");
         const title = document.createElement("b"); title.textContent = item.file_name || "Без названия";
         const meta = document.createElement("small");
         const date = item.created_at ? new Date(item.created_at).toLocaleString() : "Дата не указана";
-        meta.textContent = [item.file_type || "Файл", date, mediaFormatBytes(item.metadata?.size_bytes)].join(" · ");
+        meta.textContent = [item.file_type || "Файл", date, mediaFormatBytes(item.metadata?.file_size_bytes)].join(" · ");
         details.append(title, meta); card.append(icon, details); mediaLibraryItems.append(card);
       });
     } catch (error) {
