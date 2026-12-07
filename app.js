@@ -2862,9 +2862,21 @@ const movieHistoryStyle = document.createElement("style");
         const placeholder = $("#imagePlaceholder");
         const download = $("#imageDownloadLink");
         const badge = $("#imageResultBadge");
-        if (preview) { preview.src = result.image_url; preview.hidden = false; }
+        const generatedPreviewUrl = await fetchPrivateMediaPreview(result.asset_id);
+        if (preview) {
+          const previousUrl = preview.src && preview.src.startsWith("blob:") ? preview.src : null;
+          preview.src = generatedPreviewUrl;
+          preview.hidden = false;
+          if (previousUrl) { URL.revokeObjectURL(previousUrl); privatePreviewUrls.delete(previousUrl); }
+        }
         if (placeholder) placeholder.hidden = true;
-        if (download) { download.href = result.image_url; download.hidden = false; download.download = "mirror-studio-avatar." + (result.mime_type === "image/jpeg" ? "jpg" : result.mime_type === "image/webp" ? "webp" : "png"); }
+        if (download) {
+          const previousDownloadUrl = download.href && download.href.startsWith("blob:") ? download.href : null;
+          download.href = generatedPreviewUrl;
+          download.hidden = false;
+          download.download = "pwa-studio-image." + (result.mime_type === "image/jpeg" ? "jpg" : result.mime_type === "image/webp" ? "webp" : result.mime_type === "image/gif" ? "gif" : "png");
+          if (previousDownloadUrl && previousDownloadUrl !== preview?.src) { URL.revokeObjectURL(previousDownloadUrl); privatePreviewUrls.delete(previousDownloadUrl); }
+        }
         if (badge) badge.textContent = "ГОТОВО";
         if (generationResult) generationResult.textContent =
           result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
@@ -2889,6 +2901,22 @@ const movieHistoryStyle = document.createElement("style");
     const savedImagesStatus = $("#savedImagesStatus");
     let savedImagesCache = [];
     let savedImagesMode = "all";
+    const savedImagePreviewUrls = new Map();
+    const savedImagePreviewPending = new Map();
+    const getSavedImagePreview = asset => {
+      const assetId = String(asset.asset_id || asset.id || "");
+      if (!assetId) return Promise.reject(new Error("У изображения отсутствует идентификатор."));
+      const cached = savedImagePreviewUrls.get(assetId);
+      if (cached && privatePreviewUrls.has(cached)) return Promise.resolve(cached);
+      if (cached) savedImagePreviewUrls.delete(assetId);
+      if (savedImagePreviewPending.has(assetId)) return savedImagePreviewPending.get(assetId);
+      const pending = fetchPrivateMediaPreview(assetId).then(url => {
+        savedImagePreviewUrls.set(assetId, url);
+        return url;
+      }).finally(() => savedImagePreviewPending.delete(assetId));
+      savedImagePreviewPending.set(assetId, pending);
+      return pending;
+    };
     let imageCollections = [];
     let activeCollectionId = null;
     let activeCollectionImages = null;
@@ -3059,6 +3087,7 @@ const movieHistoryStyle = document.createElement("style");
           ? (activeCollectionImages || [])
           : (savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache));
       savedImagesGrid.replaceChildren();
+      const galleryAccountVersion = authContextVersion;
       if (!visible.length) {
         savedImagesGrid.textContent = activeVersionGroupId
           ? "В этой истории пока нет доступных версий."
@@ -3074,7 +3103,6 @@ const movieHistoryStyle = document.createElement("style");
         card.className = "saved-image-card";
         card.dataset.assetId = String(asset.id);
         const img = document.createElement("img");
-        img.src = asset.image_url;
         img.alt = (asset.prompt || "Изображение из личной медиатеки").slice(0, 180);
         img.loading = "lazy";
         img.decoding = "async";
@@ -3106,10 +3134,28 @@ const movieHistoryStyle = document.createElement("style");
         });
         const link = document.createElement("a");
         link.className = "secondary-button";
-        link.href = asset.image_url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
+        link.download = asset.file_name || ("pwa-studio-image-" + asset.id);
         link.textContent = "Открыть / скачать";
+        const cachedPreview = savedImagePreviewUrls.get(String(asset.asset_id || asset.id));
+        if (cachedPreview && privatePreviewUrls.has(cachedPreview)) {
+          img.src = cachedPreview;
+          link.href = cachedPreview;
+        } else {
+          getSavedImagePreview(asset).then(url => {
+            if (galleryAccountVersion !== authContextVersion || !card.isConnected) return;
+            img.src = url;
+            link.href = url;
+          }).catch(error => {
+            if (error.name === "AbortError" || !card.isConnected || galleryAccountVersion !== authContextVersion) return;
+            const notice = document.createElement("small");
+            notice.textContent = error.message || "Защищённый предпросмотр недоступен.";
+            details.append(notice);
+            link.removeAttribute("href");
+            link.setAttribute("aria-disabled", "true");
+          });
+        }
         card.append(img, details);
         const useAsReference = document.createElement("button");
         useAsReference.type = "button";
@@ -3227,11 +3273,11 @@ const movieHistoryStyle = document.createElement("style");
         return;
       }
       savedImagesGrid.textContent = "Загружаем ваши изображения…";
-      if (savedImagesStatus) savedImagesStatus.textContent = "Обновляем защищённые ссылки.";
+      if (savedImagesStatus) savedImagesStatus.textContent = "Обновляем личную галерею через защищённый предпросмотр.";
       try {
         savedImagesCache = await apiRequest("/api/media/images");
         renderSavedImages();
-        if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + savedImagesCache.length + ". Защищённые ссылки действуют 30 минут.";
+        if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + savedImagesCache.length + ". Файлы открываются через авторизованный API; временные ссылки Storage браузеру не передаются.";
         await loadImageCollections();
         await loadImageVersionGroups();
       } catch (error) {
