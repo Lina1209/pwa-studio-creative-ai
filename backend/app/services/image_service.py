@@ -163,15 +163,6 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             response = client.post(upload_url, content=image.content, headers=headers)
             response.raise_for_status()
         uploaded = True
-        sign_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/studio-media/{object_path}"
-        with httpx.Client(timeout=20.0) as client:
-            signed = client.post(sign_url, json={"expiresIn": 3600}, headers=_headers(settings))
-            signed.raise_for_status()
-            signed_data = signed.json()
-        signed_path = signed_data.get("signedURL") or signed_data.get("signedUrl")
-        if not isinstance(signed_path, str) or not signed_path:
-            raise HTTPException(status_code=502, detail="Не удалось создать временную ссылку на изображение.")
-        image_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
         asset_id = str(uuid4())
         asset_payload = canonical_media_asset_payload(
             owner_id=owner_id, asset_id=asset_id, file_name=object_path.rsplit("/", 1)[-1],
@@ -201,13 +192,13 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
               json_body={"status": "succeeded", "actual_cost_usd": quote["estimated_cost_usd"],
                          "completed_at": completed, "updated_at": completed})
-        return {"asset_id": asset_id, "job_id": job_id, "image_url": image_url,
+        return {"asset_id": asset_id, "job_id": job_id,
                 "mime_type": image.mime_type, "file_size_bytes": len(image.content),
                 "provider": "Google Gemini Nano Banana 2", "model": image.model,
                 "estimated_cost_usd": quote["estimated_cost_usd"],
                 "reference_image_used": bool(reference_bytes),
                 "history_version": history_version,
-                "message": "Изображение создано и сохранено в личной медиатеке. Ссылка действует один час."}
+                "message": "Изображение создано и сохранено в личной медиатеке. Предпросмотр доступен через защищённый API."}
     except Exception as exc:
         if metadata_inserted:
             try:
@@ -248,7 +239,7 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
     """Return only the caller's image metadata with short-lived private playback URLs."""
     rows = _rest(settings, "GET", "media_assets", params={
         "owner_id": f"eq.{owner_id}",
-        "file_type": "in.(image/png,image/jpeg,image/webp)",
+        "file_type": "in.(image/png,image/jpeg,image/webp,image/gif)",
         "select": "id,file_name,file_type,storage_path,metadata,created_at",
         "order": "created_at.desc", "limit": str(max(1, min(limit, 60))),
         "or": VISIBLE_ASSET_OR_FILTER,
@@ -262,22 +253,12 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
         path = row.get("storage_path")
         if not _is_saved_image_path(path, owner_id):
             continue
-        try:
-            url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/studio-media/{path}"
-            with httpx.Client(timeout=15.0) as client:
-                response = client.post(url, json={"expiresIn": 1800}, headers=_headers(settings))
-                response.raise_for_status()
-                signed = response.json()
-            signed_path = signed.get("signedURL") or signed.get("signedUrl")
-            if not isinstance(signed_path, str) or not signed_path:
-                continue
-            image_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
-        except (httpx.HTTPError, ValueError):
-            continue
         metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
         results.append({
-            "id": row["id"], "generation_job_id": metadata.get("generation_job_id"),
-            "image_url": image_url, "mime_type": row.get("file_type"),
+            "id": row["id"], "asset_id": row["id"],
+            "file_name": row.get("file_name") or "",
+            "generation_job_id": metadata.get("generation_job_id"),
+            "mime_type": row.get("file_type"),
             "file_size_bytes": metadata.get("file_size_bytes", metadata.get("size_bytes")),
             "prompt": metadata.get("prompt", ""),
             "aspect_ratio": metadata.get("aspect_ratio"),
