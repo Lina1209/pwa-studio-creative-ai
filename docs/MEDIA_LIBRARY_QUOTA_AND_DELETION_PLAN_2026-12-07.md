@@ -7,7 +7,7 @@ Status: design/audit only. No production database or Storage changes have been m
 - The authenticated upload API accepts the allowlisted image, audio and video MIME types and caps a single upload at 50 MiB.
 - Upload bytes are copied into a bounded temporary snapshot, signature-checked, then that exact snapshot is sent to the private `studio-media` bucket.
 - A media metadata row is inserted after Storage upload. On an upload or metadata failure, the service attempts a compensating Storage DELETE; failure is logged, but there is no confirmed durable retry worker.
-- Media listing and protected preview/download are owner-scoped. Normal listing hides rows whose `metadata.deletion_status` is not null/active.
+- Media listing, signed-URL refresh, protected preview/download, character-reference lookup, saved-image gallery, favorites, collection insertion, and image-version insertion are owner-scoped and now apply the same visibility filter: rows whose `metadata.deletion_status` is neither null nor active are hidden.
 - No media-specific durable upload rate limit, aggregate per-owner storage quota, reservation ledger, complete asset-delete endpoint, or confirmed orphan-reconciliation worker was found in the inspected code.
 - The 50 MiB application cap is lower than the 100 MiB bucket cap in migration 0005. Keep the application limit authoritative unless product requirements deliberately change it.
 - Image validation currently checks declared MIME against file signatures. It does not decode images, impose pixel/frame limits, scan malware, or sanitize EXIF metadata. Pillow is not currently listed in `backend/requirements.txt`.
@@ -86,7 +86,7 @@ This is not a malware scanner. Do not describe it as one.
 
 ### 4. Streaming limit correctness
 
-Preview/download currently pre-check Content-Length when present and also count streamed bytes. If Content-Length is absent or false, the stream can exceed the limit after response headers have been sent; at that point a clean HTTP 413 cannot reliably be returned. Add tests for absent, malformed, understated and overstated lengths. Prefer aborting the upstream stream and closing the client cleanly, and document that the client may receive a truncated response rather than a new status code.
+Preview/download pre-check Content-Length when present and count streamed bytes independently. Preview rejects malformed Content-Length before response start and does not forward Content-Length to the browser, because an upstream value may be inaccurate. If a stream without a usable length exceeds 50 MiB after response headers have been sent, the upstream stream is closed and the response is terminated; a clean HTTP 413 cannot reliably be returned at that point, so the client may receive a truncated response. Regression tests cover unknown and malformed preview lengths and over-limit download streaming. Real HTTP/browser behavior still needs isolated staging verification.
 
 ### 5. Required verification before release
 
