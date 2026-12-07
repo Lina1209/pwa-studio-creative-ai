@@ -94,5 +94,17 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(result["name"], "Кати")
 
 
+    @patch("app.services.character_service._rest", side_effect=[
+        [{"id": "char-gif"}],
+        [{"id": "asset-gif", "file_type": "image/gif",
+          "storage_path": "00000000-0000-0000-0000-000000000001/uploads/animated.gif"}],
+        [{"id": "ref-gif"}],
+    ])
+    def test_gif_upload_can_be_attached_as_character_reference(self, rest):
+        result = add_character_reference(self.settings, self.owner, "char-gif", "asset-gif")
+        self.assertTrue(result["attached"])
+        self.assertEqual(result["asset_id"], "asset-gif")
+
+
 if __name__ == "__main__":
     unittest.main()
