@@ -13,7 +13,7 @@ class ImageServiceTests(unittest.TestCase):
         self.assertTrue(_is_saved_image_path(f"{owner}/uploads/photo.png", owner))
         self.assertTrue(_is_saved_image_path(f"{owner}/images/generated.png", owner))
         self.assertFalse(_is_saved_image_path(f"{owner}/../other/photo.png", owner))
-        self.assertFalse(_is_saved_image_path(f"{owner}\\\\other/photo.png", owner))
+        self.assertFalse(_is_saved_image_path(f"{owner}\\other/photo.png", owner))
         self.assertFalse(_is_saved_image_path(f"other/uploads/photo.png", owner))
 
     def test_1k_and_2k_quotes(self):
