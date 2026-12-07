@@ -101,6 +101,8 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(result, {"asset_id": "asset-1", "is_favorite": True})
         self.assertEqual(rest.call_args_list[0].args[1], "GET")
         self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
         self.assertEqual(rest.call_args_list[1].args[1], "POST")
         self.assertIn("merge-duplicates", rest.call_args_list[1].kwargs["headers"]["Prefer"])
 
@@ -149,6 +151,8 @@ class ImageServiceTests(unittest.TestCase):
         self.assertTrue(result["added"])
         self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["owner_id"], "eq.owner-1")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
         self.assertEqual(rest.call_args_list[2].args[2], "media_asset_collection_items")
 
     @patch("app.services.image_service._rest", return_value=[])
@@ -193,6 +197,8 @@ class ImageServiceTests(unittest.TestCase):
         result = create_image_version_group(settings, "owner-1", "asset-1", "Мой персонаж")
         self.assertEqual(result["version_count"], 1)
         self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
         self.assertEqual(rest.call_args_list[2].kwargs["json_body"]["version_number"], 1)
         self.assertEqual(rest.call_args_list[2].kwargs["json_body"]["asset_id"], "asset-1")
 
@@ -206,6 +212,8 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(result["version_number"], 3)
         self.assertEqual(rest.call_args_list[0].kwargs["params"]["owner_id"], "eq.owner-1")
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["owner_id"], "eq.owner-1")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
         self.assertEqual(rest.call_args_list[4].kwargs["json_body"]["label"], "Новый образ")
 
     @patch("app.services.image_service._rest", return_value=[])
