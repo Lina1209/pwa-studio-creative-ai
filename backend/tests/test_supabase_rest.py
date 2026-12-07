@@ -1,6 +1,5 @@
 import unittest
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
