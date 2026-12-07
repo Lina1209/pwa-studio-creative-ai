@@ -9,6 +9,7 @@ on:
       - "supabase/migrations/**"
       - "supabase/tests/0022_legacy_character_fixture.sql"
       - "supabase/tests/0022_legacy_character_assertions.sql"
+      - "supabase/tests/security_write_permission_probe.sql"
       - ".github/workflows/full-migration-chain.yml"
 
 permissions:
@@ -96,8 +97,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 24 ]; then
-            echo "Expected 24 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 25 ]; then
+            echo "Expected 25 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
