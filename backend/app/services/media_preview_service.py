@@ -31,17 +31,31 @@ def _safe_path(value: object, owner_id: UUID) -> str:
     return "/".join(path.parts)
 
 
-def _parse_range(value: str | None) -> tuple[int, int] | None:
+def _parse_range(value: str | None) -> str | None:
+    """Validate one byte range and preserve its semantics for the Storage origin.
+
+    Open-ended and suffix ranges must be resolved by Storage because only it
+    knows the object's actual length. The response-size guard caps proxied bytes.
+    """
     if value is None:
         return None
-    match = _RANGE_RE.fullmatch(value.strip())
-    if not match or not match.group(1):
+    normalized = value.strip()
+    match = _RANGE_RE.fullmatch(normalized)
+    if not match or (not match.group(1) and not match.group(2)):
         raise HTTPException(status_code=416, detail="Invalid byte range.")
-    start = int(match.group(1) or 0)
-    end = int(match.group(2)) if match.group(2) else MAX_PREVIEW_BYTES - 1
-    if end < start or end - start + 1 > MAX_PREVIEW_BYTES:
-        raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
-    return start, end
+
+    first, last = match.groups()
+    if first:
+        start = int(first)
+        if last:
+            end = int(last)
+            if end < start or end - start + 1 > MAX_PREVIEW_BYTES:
+                raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
+    else:
+        suffix_length = int(last)
+        if suffix_length <= 0 or suffix_length > MAX_PREVIEW_BYTES:
+            raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
+    return normalized
 
 
 def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header: str | None = None):
@@ -78,7 +92,7 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
     headers = service_role_headers(settings.supabase_service_role_key, prefer=None)
     requested = _parse_range(range_header)
     if requested:
-        headers["Range"] = f"bytes={requested[0]}-{requested[1]}"
+        headers["Range"] = requested
     client = httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0))
     try:
         upstream = client.send(client.build_request("GET", url, headers=headers), stream=True)
