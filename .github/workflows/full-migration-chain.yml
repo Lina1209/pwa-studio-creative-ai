@@ -60,10 +60,10 @@ jobs:
           CREATE FUNCTION auth.uid()
           RETURNS uuid
           LANGUAGE sql
-          GRANT USAGE ON SCHEMA auth TO authenticated;
-          GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
           STABLE
           AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+          GRANT USAGE ON SCHEMA auth TO authenticated;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
           CREATE TABLE storage.buckets (
             id text PRIMARY KEY,
             name text NOT NULL,
