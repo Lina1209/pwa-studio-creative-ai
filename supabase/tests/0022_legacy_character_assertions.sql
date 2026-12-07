@@ -90,6 +90,16 @@ values (
   '40000000-0000-0000-0000-000000000001'
 );
 
+-- The canonical library is intentionally separate from legacy studio_characters.
+-- Seed its own character before checking its asset-reference contract.
+insert into public.characters (id, owner_id, name, description)
+values (
+  '50000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000001',
+  'Canonical test character',
+  'Canonical reference fixture'
+);
+
 insert into public.character_media_references (owner_id, character_id, asset_id)
 values (
   '10000000-0000-0000-0000-000000000001',
