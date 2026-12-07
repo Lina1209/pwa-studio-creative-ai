@@ -105,3 +105,24 @@ INSERT INTO public.user_reports (
 
 RESET ROLE;
 \echo 'PASS: server-owned writes denied; ordinary report submission allowed.'
+
+
+\echo '=== Backend service_role write permissions ==='
+DO $$
+BEGIN
+  IF NOT has_table_privilege('service_role', 'public.generation_jobs', 'SELECT')
+     OR NOT has_table_privilege('service_role', 'public.generation_jobs', 'INSERT')
+     OR NOT has_table_privilege('service_role', 'public.generation_jobs', 'UPDATE')
+     OR NOT has_table_privilege('service_role', 'public.generation_jobs', 'DELETE')
+     OR NOT has_table_privilege('service_role', 'public.media_assets', 'SELECT')
+     OR NOT has_table_privilege('service_role', 'public.media_assets', 'INSERT')
+     OR NOT has_table_privilege('service_role', 'public.media_assets', 'UPDATE')
+     OR NOT has_table_privilege('service_role', 'public.media_assets', 'DELETE')
+     OR NOT has_table_privilege('service_role', 'public.user_reports', 'SELECT')
+     OR NOT has_table_privilege('service_role', 'public.user_reports', 'INSERT')
+     OR NOT has_table_privilege('service_role', 'public.user_reports', 'UPDATE')
+     OR NOT has_table_privilege('service_role', 'public.user_reports', 'DELETE')
+  THEN
+    RAISE EXCEPTION 'Backend service_role is missing required server-owned write privileges';
+  END IF;
+END $$;
