@@ -3254,9 +3254,19 @@ const movieHistoryStyle = document.createElement("style");
     const unifiedMediaGrid = $("#unifiedMediaGrid");
     const unifiedMediaStatus = $("#unifiedMediaStatus");
     let unifiedMediaFilter = "all";
+    let unifiedMediaLoadVersion = 0;
+    const unifiedMediaPreviewUrls = new Set();
+    const revokeUnifiedMediaPreviews = () => {
+      unifiedMediaPreviewUrls.forEach(url => {
+        URL.revokeObjectURL(url);
+        privatePreviewUrls.delete(url);
+      });
+      unifiedMediaPreviewUrls.clear();
+    };
     const loadUnifiedMedia = async () => {
       if (!unifiedMediaGrid) return;
-      revokePrivatePreviews();
+      const loadVersion = ++unifiedMediaLoadVersion;
+      revokeUnifiedMediaPreviews();
       if (!authSession?.access_token) {
         unifiedMediaGrid.replaceChildren();
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Войдите в аккаунт, чтобы открыть личные материалы.";
@@ -3266,6 +3276,7 @@ const movieHistoryStyle = document.createElement("style");
       if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Получаем только ваши файлы и обновляем временные ссылки.";
       try {
         const assets = await apiRequest("/api/media/assets?media_type=" + encodeURIComponent(unifiedMediaFilter) + "&limit=100");
+        if (loadVersion !== unifiedMediaLoadVersion || authSession?.access_token == null) return;
         unifiedMediaGrid.replaceChildren();
         if (!assets.length) {
           unifiedMediaGrid.textContent = "В этой категории пока нет сохранённых материалов.";
@@ -3292,6 +3303,7 @@ const movieHistoryStyle = document.createElement("style");
               return;
             }
             preview.src = url;
+            unifiedMediaPreviewUrls.add(url);
             if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
           }).catch(error => {
             if (error.name !== "AbortError" && card.isConnected) {
@@ -3322,8 +3334,13 @@ const movieHistoryStyle = document.createElement("style");
               const freshUrl = await fetchPrivateMediaPreview(asset.id);
               if (!card.isConnected) { URL.revokeObjectURL(freshUrl); privatePreviewUrls.delete(freshUrl); return; }
               preview.src = freshUrl;
+              unifiedMediaPreviewUrls.add(freshUrl);
               if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
-              if (oldUrl) { URL.revokeObjectURL(oldUrl); privatePreviewUrls.delete(oldUrl); }
+              if (oldUrl) {
+                URL.revokeObjectURL(oldUrl);
+                privatePreviewUrls.delete(oldUrl);
+                unifiedMediaPreviewUrls.delete(oldUrl);
+              }
               if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Защищённый предпросмотр обновлён.";
             } catch (error) {
               if (unifiedMediaStatus) unifiedMediaStatus.textContent = error.message || "Не удалось обновить ссылку.";
