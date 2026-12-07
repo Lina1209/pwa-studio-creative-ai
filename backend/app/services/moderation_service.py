@@ -3,14 +3,14 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.core.supabase import service_role_headers
+from app.services.supabase_rest import service_role_headers
 
 
 def _request(settings: Settings, method: str, table: str, *, params=None, payload=None):
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Moderation storage is not configured.")
     base = settings.supabase_url.rstrip("/")
-    headers = service_role_headers(settings)
+    headers = service_role_headers(settings.supabase_service_role_key)
     try:
         response = httpx.request(
             method,
