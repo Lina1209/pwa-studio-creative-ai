@@ -17,6 +17,7 @@ from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.media_asset_adapter import canonical_media_asset_payload
 from app.services.supabase_rest import service_role_headers
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 from app.services.image_provider import generate_gemini_image
 
 
@@ -250,6 +251,7 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
         "file_type": "in.(image/png,image/jpeg,image/webp)",
         "select": "id,file_name,file_type,storage_path,metadata,created_at",
         "order": "created_at.desc", "limit": str(max(1, min(limit, 60))),
+        "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     favorite_rows = _rest(settings, "GET", "media_asset_favorites", params={
         "owner_id": f"eq.{owner_id}", "select": "asset_id",
@@ -290,7 +292,7 @@ def set_image_favorite(settings: Settings, owner_id: str, asset_id: str, is_favo
     """Change only the caller's favorite relation; never modify or delete the media asset."""
     owned = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}",
-        "file_type": "in.(image/png,image/jpeg,image/webp)", "select": "id", "limit": "1",
+        "file_type": "in.(image/png,image/jpeg,image/webp)", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not owned:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
@@ -334,13 +336,13 @@ def create_image_collection(settings: Settings, owner_id: str, name: str) -> dic
 
 def add_image_to_collection(settings: Settings, owner_id: str, collection_id: str, asset_id: str) -> dict:
     collection = _rest(settings, "GET", "media_asset_collections", params={
-        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
     asset = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
-        "select": "id", "limit": "1",
+        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
@@ -352,7 +354,7 @@ def add_image_to_collection(settings: Settings, owner_id: str, collection_id: st
 
 def remove_image_from_collection(settings: Settings, owner_id: str, collection_id: str, asset_id: str) -> dict:
     collection = _rest(settings, "GET", "media_asset_collections", params={
-        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
@@ -366,7 +368,7 @@ def list_image_collection_assets(settings: Settings, owner_id: str, collection_i
     """Return signed URLs only for images in a collection owned by the caller."""
     collection = _rest(settings, "GET", "media_asset_collections", params={
         "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}",
-        "select": "id", "limit": "1",
+        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
@@ -406,7 +408,7 @@ def create_image_version_group(settings: Settings, owner_id: str, asset_id: str,
         raise HTTPException(status_code=422, detail="Название истории должно содержать от 1 до 80 символов.")
     asset = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
-        "select": "id", "limit": "1",
+        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
@@ -425,13 +427,13 @@ def create_image_version_group(settings: Settings, owner_id: str, asset_id: str,
 
 def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id: str, label: str | None = None) -> dict:
     group = _rest(settings, "GET", "media_asset_version_groups", params={
-        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not group:
         raise HTTPException(status_code=404, detail="История изображения не найдена.")
     asset = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
-        "select": "id", "limit": "1",
+        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
@@ -457,7 +459,7 @@ def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id
 
 def list_image_versions(settings: Settings, owner_id: str, group_id: str) -> list[dict]:
     group = _rest(settings, "GET", "media_asset_version_groups", params={
-        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
+        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not group:
         raise HTTPException(status_code=404, detail="История изображения не найдена.")
