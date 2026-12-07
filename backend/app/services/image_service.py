@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import PurePosixPath
 from hashlib import sha256
 import base64
 import binascii
@@ -233,6 +234,15 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             raise HTTPException(status_code=502, detail="Не удалось загрузить или зарегистрировать изображение.") from exc
         raise HTTPException(status_code=502, detail="Не удалось завершить генерацию изображения.") from exc
 
+def _is_saved_image_path(value: object, owner_id: str) -> bool:
+    if not isinstance(value, str) or not value or "\\\\" in value:
+        return False
+    path = PurePosixPath(value)
+    return (not path.is_absolute() and len(path.parts) >= 3
+            and path.parts[0] == owner_id and path.parts[1] in {"images", "uploads"}
+            and all(part not in {"", ".", ".."} for part in path.parts))
+
+
 def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> list[dict]:
     """Return only the caller's image metadata with short-lived private playback URLs."""
     rows = _rest(settings, "GET", "media_assets", params={
@@ -248,7 +258,7 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
     results = []
     for row in rows:
         path = row.get("storage_path")
-        if not isinstance(path, str) or not path.startswith(f"{owner_id}/images/"):
+        if not _is_saved_image_path(path, owner_id):
             continue
         try:
             url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/studio-media/{path}"
@@ -266,7 +276,7 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
         results.append({
             "id": row["id"], "generation_job_id": metadata.get("generation_job_id"),
             "image_url": image_url, "mime_type": row.get("file_type"),
-            "file_size_bytes": metadata.get("file_size_bytes"),
+            "file_size_bytes": metadata.get("file_size_bytes", metadata.get("size_bytes")),
             "prompt": metadata.get("prompt", ""),
             "aspect_ratio": metadata.get("aspect_ratio"),
             "image_size": metadata.get("image_size"),
