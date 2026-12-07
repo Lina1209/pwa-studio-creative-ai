@@ -122,6 +122,41 @@ class MediaUploadTests(unittest.TestCase):
         self.assertEqual(metadata_payload["file_name"], "holiday.png")
 
     @patch("app.services.media_upload_service.httpx.Client")
+    def test_upload_uses_secret_key_without_bearer_for_storage_and_metadata(self, client_factory):
+        settings = Settings(
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="sb_secret_upload_test",
+        )
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        storage_response = MagicMock()
+        storage_response.raise_for_status.return_value = None
+        metadata_response = MagicMock()
+        metadata_response.raise_for_status.return_value = None
+        metadata_response.json.return_value = [{
+            "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "project_id": None,
+            "file_name": "secret-key.png",
+            "file_type": "image/png",
+            "created_at": "2026-12-07T00:00:00+00:00",
+            "metadata": {"size_bytes": len(self.png), "category": "image"},
+        }]
+        client.post.side_effect = [storage_response, metadata_response]
+        client_factory.return_value = client
+
+        result = upload_media(
+            settings, OWNER, io.BytesIO(self.png), "secret-key.png", "image/png"
+        )
+
+        self.assertEqual(result["file_name"], "secret-key.png")
+        self.assertEqual(client.post.call_count, 2)
+        for call in client.post.call_args_list:
+            headers = call.kwargs["headers"]
+            self.assertEqual(headers["apikey"], "sb_secret_upload_test")
+            self.assertNotIn("Authorization", headers)
+
+    @patch("app.services.media_upload_service.httpx.Client")
     def test_upload_uses_the_exact_snapshot_that_was_signature_checked(self, client_factory):
         source = io.BytesIO(self.png)
         client = MagicMock()

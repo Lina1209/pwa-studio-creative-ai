@@ -4,6 +4,7 @@ from uuid import UUID
 import httpx
 
 from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
 from app.services.ai_service import AIResult
 
 logger = logging.getLogger(__name__)
@@ -36,15 +37,7 @@ def record_ai_usage(
         "cost_source": result.cost_source,
     }
     url = f"{settings.supabase_url.rstrip('/')}/rest/v1/ai_usage"
-    headers = {
-        "apikey": settings.supabase_service_role_key,
-        "Content-Type": "application/json",
-        "Prefer": "return=minimal",
-    }
-    # New Supabase sb_secret_* keys are API keys, not JWTs. They must be
-    # sent only via apikey; legacy service_role keys are JWTs and use both.
-    if settings.supabase_service_role_key.startswith("eyJ"):
-        headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+    headers = service_role_headers(settings.supabase_service_role_key, prefer="return=minimal")
     try:
         with httpx.Client(timeout=5.0) as client:
             response = client.post(url, json=payload, headers=headers)
@@ -68,12 +61,7 @@ def reserve_guest_chat_request(settings: Settings, *, user_id: str) -> bool:
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise GuestQuotaUnavailable("Guest chat quota protection is not configured.")
     url = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/reserve_guest_chat_request"
-    headers = {
-        "apikey": settings.supabase_service_role_key,
-        "Content-Type": "application/json",
-    }
-    if settings.supabase_service_role_key.startswith("eyJ"):
-        headers["Authorization"] = f"Bearer {settings.supabase_service_role_key}"
+    headers = service_role_headers(settings.supabase_service_role_key, prefer=None)
     try:
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
