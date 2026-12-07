@@ -61,7 +61,7 @@ jobs:
           RETURNS uuid
           LANGUAGE sql
           STABLE
-          AS $$ SELECT NULL::uuid $$;
+          AS $ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
           CREATE TABLE storage.buckets (
             id text PRIMARY KEY,
             name text NOT NULL,
@@ -133,6 +133,9 @@ jobs:
 
       - name: Assert legacy preservation, canonical aliases, RLS and references
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
+
+      - name: Probe authenticated client write permissions (expected findings)
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
 
       - name: Report final schema and migration inventory
         run: |
