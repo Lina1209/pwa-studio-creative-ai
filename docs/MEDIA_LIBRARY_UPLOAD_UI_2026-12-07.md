@@ -30,7 +30,9 @@ Pending file objects and keys are held in memory only. A page reload clears the 
 
 - Uploads require an authenticated account.
 - The UI does not use the service-role key and does not create public Storage URLs.
-- The list endpoint returns safe metadata only. This UI intentionally does not yet add playback, download, delete, sharing, or public gallery controls.
+- The list endpoint returns safe metadata only. Preview uses the authenticated owner-scoped `GET /api/media/assets/{asset_id}/content` proxy; download uses the authenticated owner-scoped `POST /api/media/{asset_id}/download` proxy. Both stream through the backend and do not expose Storage paths, signed URLs, or public URLs.
+- Preview blobs are held as temporary browser object URLs and revoked when the preview is closed or replaced. Download uses a temporary object URL revoked after the browser receives the file.
+- Delete, sharing, and public gallery controls are intentionally not included.
 - The separate audio/video local-preview controls remain local to the browser and are not silently uploaded.
 - The reconciliation CLI is not scheduled by this change. No Render Cron Job, migration, deployment, or production setting is changed.
 
@@ -42,6 +44,10 @@ Pending file objects and keys are held in memory only. A page reload clears the 
 4. Select an unsupported MIME type or a file larger than 50 MiB; confirm it is rejected before network submission.
 5. Simulate a network failure or timeout and use **Повторить**; confirm the retry uses the same in-memory idempotency key.
 6. Sign out and confirm uploads and the private list require authentication.
-7. Confirm local audio/video preview still states that files stay in the browser.
+7. Open each supported media type with **Просмотр** and confirm content loads through the authenticated backend proxy.
+8. Download an owned file with **Скачать** and confirm the browser receives the original filename.
+9. Try an asset ID belonging to another account; preview and download must return not found.
+10. Confirm no public or signed Storage URL is exposed in the page.
+11. Confirm local audio/video preview still states that files stay in the browser.
 
 This PR is intentionally based on the Draft idempotency backend PR and must not be merged independently of its dependency chain.
