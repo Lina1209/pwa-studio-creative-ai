@@ -332,7 +332,7 @@ class MediaUploadTests(unittest.TestCase):
 
         self.assertEqual(caught.exception.status_code, 502)
         self.assertEqual(client.post.call_count, 2)
-        client.delete.assert_called_once()
+        client.delete.assert_not_called()
 
 
 if __name__ == "__main__":
