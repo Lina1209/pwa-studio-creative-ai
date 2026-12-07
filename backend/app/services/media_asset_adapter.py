@@ -10,7 +10,7 @@ from copy import deepcopy
 from typing import Any
 from uuid import UUID
 
-IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
+IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 
 
 def _uuid(value: str, field: str) -> str:
