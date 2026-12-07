@@ -61,6 +61,7 @@
       assistantUserId = nextUserId;
       authContextVersion += 1;
       revokePrivatePreviews();
+      window.dispatchEvent(new Event("pwa-auth-context-changed"));
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -3797,6 +3798,12 @@ const movieHistoryStyle = document.createElement("style");
       row.append(info, progress, actions); mediaUploadQueue.append(row);
     });
   };
+  window.addEventListener("pwa-auth-context-changed", () => {
+    mediaPending.forEach(entry => entry.xhr?.abort());
+    mediaPending.clear();
+    mediaRenderQueue();
+    mediaSetStatus("Аккаунт изменился. Незавершённая очередь загрузки очищена; выберите файлы заново.", true);
+  });
   const mediaLoadLibrary = async () => {
     if (!mediaLibraryItems) return;
     if (!authSession?.access_token) {
@@ -3821,7 +3828,7 @@ const movieHistoryStyle = document.createElement("style");
         const title = document.createElement("b"); title.textContent = item.file_name || "Без названия";
         const meta = document.createElement("small");
         const date = item.created_at ? new Date(item.created_at).toLocaleString() : "Дата не указана";
-        meta.textContent = [item.file_type || "Файл", date, mediaFormatBytes(item.metadata?.file_size_bytes)].join(" · ");
+        meta.textContent = [item.file_type || "Файл", date, mediaFormatBytes(item.metadata?.size_bytes)].join(" · ");
         details.append(title, meta);
         const actions = document.createElement("div"); actions.className = "media-library-item-actions";
         const preview = document.createElement("button"); preview.type = "button"; preview.className = "secondary-button"; preview.textContent = "Просмотр";
