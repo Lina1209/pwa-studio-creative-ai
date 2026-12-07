@@ -2059,10 +2059,22 @@ const movieHistoryStyle = document.createElement("style");
             addMovieVersion(live); const keepVersions=live.versions;
             const restoredProject={...restored,id:live.id,versions:keepVersions,updatedAt:new Date().toISOString()};
             latest[latest.findIndex(item=>item.id===project.id)]=restoredProject;
+            const workflowPanel=$("#movieWorkflowPanel");
+            const wasWorkbenchVisible=!!workflowPanel&&!workflowPanel.hidden;
+            const previousView=workflowPanel?.getAttribute("data-active-stage")||"";
             if(movieWrite(latest)){
               activeMovieId=live.id; editingMovieId=live.id;
               overlay.remove();renderMovieProjects();updateMovieStageCards();
-              $("#movieFeedback").textContent="Предыдущая версия восстановлена вместе со сценами и назначениями персонажей. Текущая версия сохранена в истории.";
+              if(wasWorkbenchVisible){
+                if(previousView==="details")openMovieDetailsStage(live.id);
+                else if(previousView==="overview"||previousView==="complete"||!previousView)openMovieOverview(live.id);
+                else {
+                  const stageIndex=movieStages.findIndex(stage=>stage.key===previousView);
+                  if(stageIndex>=0)openMovieStage(live.id,stageIndex);
+                  else openMovieOverview(live.id);
+                }
+              }
+              $("#movieFeedback").textContent="Предыдущая версия восстановлена вместе со сценами и назначениями персонажей. Рабочая панель обновлена. Текущая версия сохранена в истории.";
             }
           });
           restore.classList.add("movie-history-restore"); preview.append(restore);
