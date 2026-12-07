@@ -83,7 +83,7 @@ $$;
 -- The legacy table also has user_id NOT NULL and an RLS policy based on it.
 -- Keep both ownership columns synchronized so legacy inserts (user_id only)
 -- and new owner-scoped inserts (owner_id only) continue to work.
-do $
+do $$
 begin
   if exists (
     select 1
@@ -121,7 +121,7 @@ begin
     ';
   end if;
 end
-$;
+$$;
 
 create index if not exists studio_characters_owner_updated_idx
   on public.studio_characters(owner_id, updated_at desc);
