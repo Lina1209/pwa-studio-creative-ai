@@ -100,3 +100,29 @@ The current Mini Cinema cloud code serializes the project snapshot into `project
 - Test migrations 0023 and 0024 on a disposable schema cloned from the observed column layout, with representative empty and non-empty fixtures.
 - Add/confirm automated schema-contract tests that fail clearly when the canonical character columns/relation are missing.
 - Keep the PR draft/unmerged. No production deployment or live database mutation is authorized by this diagnostic.
+
+
+## Follow-up: project snapshot/version reference scan
+
+A second read-only query scanned each complete `projects.settings` JSON representation and the serialized `versions` array for HTTP(S) URLs and common media-reference property names (`asset_id`, `media_asset_id`, `character_id`, `avatar_url`, `image_url`, `storage_path`).
+
+For all 7 projects:
+- `has_url = false`
+- `has_media_reference_keys = false`
+- `versions_have_url = false`
+
+Version counts remained 20, 11, 6, 13, 0, 10, and 6.
+
+This is reassuring evidence that the current project settings/version snapshots do not contain obvious URL or named media-reference fields. It is not proof that no opaque/encoded reference exists, nor does it validate every future snapshot shape. The existing project rows and versions remain preservation-critical.
+
+## Migration preflight interpretation (not execution)
+
+Against the observed live schema, migration 0023 appears structurally additive for the missing character contract:
+- Adds `appearance_notes`, `is_archived`, and `updated_at` to the existing `characters` table if absent.
+- Creates `character_media_references`.
+- Adds the canonical media columns only if absent; they already exist in the live schema.
+- Creates supporting indexes and enables RLS on the new/character tables.
+
+Migration 0024 checks for missing canonical `file_name`, `file_type`, or `storage_path` values before setting those columns NOT NULL. At the time of inspection `media_assets` had zero rows, so the guard would find zero invalid rows if the table remains unchanged. This is a preflight inference only; neither migration has been executed.
+
+Before production use, the ordered migration chain still needs to be applied and tested on a disposable database initialized from the repository's full migration history and then reconciled to the observed live schema. Verify policies, grants, triggers, FK behavior, and API service-role access as well as columns. Do not use production as the test environment.
