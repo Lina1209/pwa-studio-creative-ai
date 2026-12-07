@@ -8,7 +8,7 @@ class UnifiedMediaPreviewLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = (ROOT / "app.js").read_text(encoding="utf-8")
-        start = cls.source.index("const loadUnifiedMedia = async")
+        start = cls.source.index("let unifiedMediaFilter =")
         end = cls.source.index('$("#refreshUnifiedMedia")', start)
         cls.loader = cls.source[start:end]
 
