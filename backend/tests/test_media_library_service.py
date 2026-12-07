@@ -19,17 +19,20 @@ class MediaLibraryServiceTests(unittest.TestCase):
     @patch("app.services.media_library_service._rest", return_value=[
         {"id": ASSET, "file_name": "clip.mp4", "file_type": "video/mp4",
          "storage_path": f"{OWNER}/videos/clip.mp4",
-         "metadata": {"file_size_bytes": 120, "duration_seconds": 3}, "created_at": "now"},
+         "metadata": {"size_bytes": 120, "duration_seconds": 3}, "created_at": "now"},
         {"id": "foreign", "file_name": "x.mp4", "file_type": "video/mp4",
          "storage_path": f"{OTHER}/videos/x.mp4", "metadata": {}},
         {"id": "unsafe", "file_name": "x.svg", "file_type": "image/svg+xml",
          "storage_path": f"{OWNER}/images/x.svg", "metadata": {}},
+        {"id": "traversal", "file_name": "escape.mp4", "file_type": "video/mp4",
+         "storage_path": f"{OWNER}/../other/escape.mp4", "metadata": {}},
     ])
     def test_lists_only_owner_owned_supported_assets_without_signed_urls(self, rest):
         with patch("app.services.media_library_service._signed_url", side_effect=AssertionError("listing must not mint signed URLs")):
             result = list_media_assets(self.settings, OWNER)
         self.assertEqual([item["id"] for item in result], [ASSET])
         self.assertEqual(result[0]["media_type"], "video")
+        self.assertEqual(result[0]["file_size_bytes"], 120)
         self.assertNotIn("playback_url", result[0])
         self.assertEqual(rest.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertIn("or", rest.call_args.kwargs["params"])
