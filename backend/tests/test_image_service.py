@@ -16,6 +16,29 @@ class ImageServiceTests(unittest.TestCase):
         self.assertFalse(_is_saved_image_path(f"{owner}\\other/photo.png", owner))
         self.assertFalse(_is_saved_image_path(f"other/uploads/photo.png", owner))
 
+    @patch("app.services.image_service._rest", side_effect=[
+        [{"id":"asset-1","file_name":"portrait.gif","file_type":"image/gif",
+          "storage_path":"00000000-0000-0000-0000-000000000001/uploads/portrait.gif",
+          "metadata":{"prompt":"Portrait","size_bytes":123},"created_at":"2026-12-07T00:00:00Z"}],
+        [{"asset_id":"asset-1"}],
+    ])
+    @patch("app.services.image_service.httpx.Client")
+    def test_saved_image_listing_uses_asset_ids_without_signed_storage_urls(self, client, rest):
+        from app.services.image_service import list_saved_images
+        settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
+        result = list_saved_images(settings, "00000000-0000-0000-0000-000000000001")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["id"], "asset-1")
+        self.assertEqual(result[0]["asset_id"], "asset-1")
+        self.assertEqual(result[0]["file_name"], "portrait.gif")
+        self.assertEqual(result[0]["file_size_bytes"], 123)
+        self.assertTrue(result[0]["is_favorite"])
+        self.assertNotIn("image_url", result[0])
+        self.assertEqual(rest.call_args_list[0].kwargs["params"]["file_type"],
+                         "in.(image/png,image/jpeg,image/webp,image/gif)")
+        client.assert_not_called()
+
+
     def test_1k_and_2k_quotes(self):
         settings = Settings(gemini_api_key="test", supabase_url="https://example.supabase.co",
                             supabase_service_role_key="test-role", gemini_api_tier="paid")
@@ -225,15 +248,16 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 404)
         rest.assert_called_once()
 
-    @patch("app.services.image_service.list_saved_images", return_value=[{"id": "asset-1", "image_url": "signed"}])
+    @patch("app.services.image_service.list_saved_images", return_value=[{"id": "asset-1", "asset_id": "asset-1"}])
     @patch("app.services.image_service._rest", side_effect=[
         [{"id": "group-1"}], [{"asset_id": "asset-1", "version_number": 1, "label": "Оригинал"}]
     ])
-    def test_list_versions_returns_only_owned_group_images(self, rest, list_images):
+    def test_list_versions_returns_only_owned_group_assets_without_signed_urls(self, rest, list_images):
         from app.services.image_service import list_image_versions
         settings = Settings(supabase_url="https://example.supabase.co", supabase_service_role_key="test-role")
         result = list_image_versions(settings, "owner-1", "group-1")
-        self.assertEqual(result[0]["image_url"], "signed")
+        self.assertEqual(result[0]["asset_id"], "asset-1")
+        self.assertNotIn("image_url", result[0])
         self.assertEqual(result[0]["version_number"], 1)
         list_images.assert_called_once_with(settings, "owner-1", limit=60)
 
