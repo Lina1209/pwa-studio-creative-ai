@@ -46,6 +46,8 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertTrue(result["attached"])
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["owner_id"], f"eq.{self.owner}")
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["select"], "id,file_type,storage_path")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
         self.assertEqual(rest.call_args_list[2].args[2], "character_media_references")
 
     @patch("app.services.character_service._rest", side_effect=[[{"id": "char-1"}], []])
@@ -87,6 +89,8 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertNotIn("image_url", reference)
         self.assertNotIn("storage_path", reference)
         self.assertEqual(rest.call_args_list[2].kwargs["params"]["owner_id"], f"eq.{self.owner}")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[2].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
 
     @patch("app.services.character_service._rest", return_value=[{"id": "char-1", "name": "Кати"}])
     def test_create_normalizes_name(self, rest):
