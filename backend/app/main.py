@@ -260,6 +260,17 @@ def media_library(
     return list_media(settings, user.user_id, limit=limit, offset=offset)
 
 
+@app.get(f"{settings.api_prefix}/media/assets/{{asset_id}}/content")
+def preview_private_media(
+    asset_id: str,
+    range_header: str | None = Header(default=None, alias="Range"),
+    user: StudioUser = Depends(get_current_user),
+):
+    """Stream a private preview after verifying the current user's ownership."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return preview_media(settings, user.user_id, asset_id, range_header)
+
+
 @app.post(f"{settings.api_prefix}/media/{{asset_id}}/download")
 def download_private_media(asset_id: str, user: StudioUser = Depends(get_current_user)):
     """Stream an owned private object; never expose a signed Storage URL."""
