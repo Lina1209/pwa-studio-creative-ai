@@ -45,6 +45,10 @@ def _parse_range(value: str | None) -> str | None:
         raise HTTPException(status_code=416, detail="Invalid byte range.")
 
     first, last = match.groups()
+    # Bound decimal input before int() so hostile multi-thousand-digit Range
+    # headers produce a controlled 416 instead of an uncaught ValueError.
+    if len(first) > 20 or len(last) > 20:
+        raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
     if first:
         start = int(first)
         if last:
