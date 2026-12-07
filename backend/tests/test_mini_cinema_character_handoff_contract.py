@@ -39,7 +39,7 @@ class MiniCinemaCharacterHandoffContractTests(unittest.TestCase):
             "  // Shared bridge for Audio", 1
         )[0]
         self.assertIn('"/api/media/assets/" + encodeURIComponent(assetId) + "/content"', preview)
-        self.assertIn('"Authorization": "Bearer " + token', preview)
+        self.assertIn('Authorization: "Bearer " + token', preview)
         self.assertIn('cache: "no-store"', preview)
         self.assertIn("authSession?.user?.id !== userId", preview)
 
