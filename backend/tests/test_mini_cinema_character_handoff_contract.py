@@ -42,6 +42,10 @@ class MiniCinemaCharacterHandoffContractTests(unittest.TestCase):
         self.assertIn('Authorization: "Bearer " + token', preview)
         self.assertIn('cache: "no-store"', preview)
         self.assertIn("authSession?.user?.id !== userId", preview)
+        self.assertIn("controller.signal.aborted || version !== authContextVersion", preview)
+        self.assertIn("URL.createObjectURL(blob)", preview)
+        self.assertIn("privatePreviewControllers.delete(controller)", preview)
+        self.assertLess(preview.index("authSession?.user?.id !== userId"), preview.index("URL.createObjectURL(blob)"))
 
     def test_private_previews_are_aborted_and_revoked_when_account_context_changes(self):
         revoke = self.js.split("const revokePrivatePreviews = () => {", 1)[1].split(
