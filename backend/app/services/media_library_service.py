@@ -117,7 +117,8 @@ def get_media_asset_url(settings: Settings, owner_id: str, asset_id: str) -> dic
         raise HTTPException(status_code=404, detail="Медиаматериал не найден.") from exc
     rows = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_id}",
-        "select": "id,file_name,file_type,storage_path,metadata,created_at", "limit": "1"})
+        "select": "id,file_name,file_type,storage_path,metadata,created_at", "limit": "1",
+        "or": VISIBLE_ASSET_OR_FILTER})
     if not rows:
         raise HTTPException(status_code=404, detail="Медиаматериал не найден.")
     asset = rows[0]
