@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.media_library_service import get_media_asset_url, list_media_assets
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 
 OWNER = "00000000-0000-0000-0000-000000000001"
 OTHER = "00000000-0000-0000-0000-000000000002"
@@ -71,7 +72,7 @@ class MediaLibraryServiceTests(unittest.TestCase):
         self.assertEqual(rest.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertIn("or", rest.call_args.kwargs["params"])
         self.assertEqual(rest.call_args.kwargs["params"]["or"],
-                         __import__("app.services.media_service", fromlist=["VISIBLE_ASSET_OR_FILTER"]).VISIBLE_ASSET_OR_FILTER)
+                         VISIBLE_ASSET_OR_FILTER)
 
     @patch("app.services.media_library_service._rest", return_value=[])
     def test_foreign_asset_looks_not_found(self, rest):
