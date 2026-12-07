@@ -62,7 +62,7 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
 
         upstream = MagicMock()
         upstream.status_code = storage_status
-        upstream.headers = storage_headers or {"content-length": "4"}
+        upstream.headers = storage_headers if storage_headers is not None else {"content-length": "4"}
         upstream.iter_bytes.return_value = iter([b"data"])
         storage_client = MagicMock()
         storage_client.build_request.side_effect = lambda method, url, headers: {
