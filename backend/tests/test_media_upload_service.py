@@ -1,5 +1,6 @@
 import io
 import unittest
+from uuid import UUID
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -34,6 +35,53 @@ class MediaUploadTests(unittest.TestCase):
             supabase_service_role_key="eyJtest-server-key",
         )
         self.png = b"\x89PNG\r\n\x1a\n" + b"test-payload"
+
+        self.reserve_patch = patch(
+            "app.services.media_upload_service._reserve_upload",
+            return_value={"created": True, "state": "uploading", "object_path": f"{OWNER}/uploads/test.png"},
+        )
+        self.state_patch = patch("app.services.media_upload_service._set_upload_state", return_value=True)
+        self.reserve_mock = self.reserve_patch.start()
+        self.state_mock = self.state_patch.start()
+
+    def tearDown(self):
+        self.reserve_patch.stop()
+        self.state_patch.stop()
+
+    def test_in_progress_idempotency_key_never_starts_second_storage_upload(self):
+        self.reserve_mock.return_value = {
+            "created": False, "state": "uploading", "object_path": f"{OWNER}/uploads/original.png"
+        }
+        with patch("app.services.media_upload_service.httpx.Client") as client_factory:
+            with self.assertRaises(HTTPException) as caught:
+                upload_media(
+                    self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png",
+                    idempotency_key="upload-key-0001",
+                )
+        self.assertEqual(caught.exception.status_code, 409)
+        client_factory.assert_not_called()
+
+    def test_completed_idempotency_key_returns_original_asset_without_storage_post(self):
+        expected = {"id": "asset-existing", "file_name": "holiday.png"}
+        self.reserve_mock.return_value = {
+            "created": False, "state": "completed", "media_asset_id": "asset-existing"
+        }
+        with patch("app.services.media_upload_service._get_asset", return_value=expected) as get_asset:
+            result = upload_media(
+                self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png",
+                idempotency_key="upload-key-0002",
+            )
+        self.assertEqual(result, expected)
+        get_asset.assert_called_once_with(self.settings, UUID(OWNER), "asset-existing")
+
+    def test_invalid_idempotency_key_is_rejected_before_reservation(self):
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(
+                self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png",
+                idempotency_key="short",
+            )
+        self.assertEqual(caught.exception.status_code, 400)
+        self.reserve_mock.assert_not_called()
 
     def test_filename_is_display_safe_and_not_used_as_storage_path(self):
         self.assertEqual(_clean_filename("../../private\\\\photo.png"), "photo.png")
@@ -197,7 +245,7 @@ class MediaUploadTests(unittest.TestCase):
         self.assertEqual(client.post.call_count, 2)
 
     @patch("app.services.media_upload_service.httpx.Client")
-    def test_failed_metadata_insert_triggers_storage_compensation(self, client_factory):
+    def test_failed_metadata_insert_is_queued_for_durable_recovery(self, client_factory):
         client = MagicMock()
         client.__enter__.return_value = client
         client.__exit__.return_value = None
@@ -211,10 +259,10 @@ class MediaUploadTests(unittest.TestCase):
 
         with self.assertRaises(HTTPException):
             upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
-        client.delete.assert_called_once()
+        client.delete.assert_not_called()
 
     @patch("app.services.media_upload_service.httpx.Client")
-    def test_storage_timeout_attempts_compensating_delete(self, client_factory):
+    def test_storage_timeout_is_queued_for_durable_recovery(self, client_factory):
         client = MagicMock()
         client.__enter__.return_value = client
         client.__exit__.return_value = None
@@ -226,8 +274,7 @@ class MediaUploadTests(unittest.TestCase):
             upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
 
         self.assertEqual(caught.exception.status_code, 502)
-        client.delete.assert_called_once()
-        self.assertIn("/storage/v1/object/studio-media/", client.delete.call_args.args[0])
+        client.delete.assert_not_called()
 
 
     @patch("app.services.media_upload_service.httpx.Client")
@@ -252,26 +299,22 @@ class MediaUploadTests(unittest.TestCase):
         client.delete.assert_called_once()
 
     @patch("app.services.media_upload_service.httpx.Client")
-    def test_failed_compensation_does_not_mask_original_upload_failure(self, client_factory):
+    def test_ambiguous_timeout_is_recorded_for_recovery_without_delete(self, client_factory):
         client = MagicMock()
         client.__enter__.return_value = client
         client.__exit__.return_value = None
         client.post.side_effect = httpx.ReadTimeout("ambiguous storage timeout")
-        cleanup = MagicMock()
-        cleanup.raise_for_status.side_effect = httpx.ConnectError("cleanup unavailable")
-        client.delete.return_value = cleanup
         client_factory.return_value = client
 
-        with self.assertLogs("app.services.media_upload_service", level="ERROR") as captured:
-            with self.assertRaises(HTTPException) as caught:
-                upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
 
         self.assertEqual(caught.exception.status_code, 502)
-        self.assertIn("orphan cleanup is required", " ".join(captured.output))
-        client.delete.assert_called_once()
+        client.delete.assert_not_called()
+        self.state_mock.assert_called_once()
 
     @patch("app.services.media_upload_service.httpx.Client")
-    def test_empty_metadata_response_triggers_compensation(self, client_factory):
+    def test_empty_metadata_response_is_queued_for_recovery(self, client_factory):
         client = MagicMock()
         client.__enter__.return_value = client
         client.__exit__.return_value = None

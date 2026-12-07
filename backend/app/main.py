@@ -44,7 +44,7 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization", "Range"],
+    allow_headers=["Content-Type", "Authorization", "Range", "Idempotency-Key"],
     expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
 
@@ -237,13 +237,14 @@ def post_saved_image_collection(payload: dict, user: StudioUser = Depends(get_cu
 def upload_private_media(
     file: UploadFile = File(...),
     project_id: str | None = None,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     user: StudioUser = Depends(get_current_user),
 ):
-    """Upload a private media object through the backend after type/size checks."""
+    """Upload private media; clients should reuse Idempotency-Key when retrying."""
     ensure_user_not_suspended(settings, user.user_id, "media")
     try:
         return upload_media(settings, user.user_id, file.file, file.filename or "upload",
-                            file.content_type or "", project_id)
+                            file.content_type or "", project_id, idempotency_key)
     finally:
         file.file.close()
 
