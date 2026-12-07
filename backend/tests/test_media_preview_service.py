@@ -100,6 +100,22 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "private, no-store, max-age=0")
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
 
+    def test_range_request_rejects_storage_response_that_ignores_range(self):
+        from unittest.mock import patch
+        from app.services.media_preview_service import preview_media
+
+        clients = self._mock_clients([
+            {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+             "storage_path": f"{OWNER}/uploads/clip.mp4", "file_type": "video/mp4"}
+        ], storage_status=200, storage_headers={"content-length": "4"})
+        with patch("app.services.media_preview_service.httpx.Client", side_effect=clients[:2]):
+            with self.assertRaises(HTTPException) as caught:
+                preview_media(self._settings(), str(OWNER),
+                              "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bytes=0-3")
+        self.assertEqual(caught.exception.status_code, 502)
+        clients[3].close.assert_called_once()
+        clients[1].close.assert_called_once()
+
     def test_suffix_and_open_ended_ranges_are_forwarded_without_rewriting(self):
         from unittest.mock import patch
         from app.services.media_preview_service import preview_media
