@@ -43,6 +43,19 @@ class MiniCinemaCharacterHandoffContractTests(unittest.TestCase):
         self.assertIn('cache: "no-store"', preview)
         self.assertIn("authSession?.user?.id !== userId", preview)
 
+    def test_private_previews_are_aborted_and_revoked_when_account_context_changes(self):
+        revoke = self.js.split("const revokePrivatePreviews = () => {", 1)[1].split(
+            "window.addEventListener(\"beforeunload\", revokePrivatePreviews)", 1
+        )[0]
+        self.assertIn("privatePreviewControllers.forEach(controller => controller.abort())", revoke)
+        self.assertIn("privatePreviewControllers.clear()", revoke)
+        self.assertIn("privatePreviewUrls.forEach(url => URL.revokeObjectURL(url))", revoke)
+        auth_change = self.js.split("const refreshAuthUI = session => {", 1)[1].split(
+            "authSession = session;", 1
+        )[0]
+        self.assertIn("authContextVersion += 1", auth_change)
+        self.assertIn("revokePrivatePreviews()", auth_change)
+
     def test_image_and_video_character_reference_loaders_use_private_asset_id(self):
         image_loader = self.js.split("window.useSavedImageAsReference = async", 1)[1].split(
             "const imageRequestPayload", 1
