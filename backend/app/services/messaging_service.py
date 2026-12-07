@@ -4,13 +4,13 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.core.supabase import service_role_headers
+from app.services.supabase_rest import service_role_headers
 
 
 def _request(settings: Settings, method: str, table: str, *, params=None, payload=None, prefer="return=representation"):
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Messaging storage is not configured.")
-    headers = service_role_headers(settings, prefer=prefer)
+    headers = service_role_headers(settings.supabase_service_role_key, prefer=prefer)
     try:
         response = httpx.request(
             method, f"{settings.supabase_url.rstrip('/')}/rest/v1/{table}",
@@ -145,7 +145,7 @@ def ensure_target_not_owner(settings: Settings, target_id: str):
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Administrator protection is temporarily unavailable.")
 
-    headers = service_role_headers(settings, include_content_type=False)
+    headers = service_role_headers(settings.supabase_service_role_key, prefer=None)
     try:
         response = httpx.get(
             f"{settings.supabase_url.rstrip('/')}/auth/v1/admin/users/{target}",
