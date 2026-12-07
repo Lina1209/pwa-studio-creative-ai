@@ -43,12 +43,14 @@ class PrivateMediaRouteTests(unittest.TestCase):
             response = self.client.post(
                 "/api/media/upload",
                 files={"file": ("photo.png", b"fake-content", "image/png")},
+                headers={"Idempotency-Key": "route-upload-key-01"},
             )
         self.assertEqual(response.status_code, 201)
         args = upload_mock.call_args.args
         self.assertEqual(args[1], OWNER)
         self.assertEqual(args[3], "photo.png")
         self.assertEqual(args[4], "image/png")
+        self.assertEqual(args[6], "route-upload-key-01")
 
 
     def test_upload_route_forwards_optional_project_id(self):

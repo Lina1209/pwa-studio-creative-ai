@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import re
 import tempfile
@@ -29,6 +30,8 @@ ALLOWED_TYPES = {
     "video/webm": ("webm", "video"),
     "video/quicktime": ("mov", "video"),
 }
+_IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
+_MEDIA_SELECT = "id,project_id,file_name,file_type,created_at,metadata"
 
 
 def _chunks(file_obj: BinaryIO, chunk_size: int = 1024 * 1024):
@@ -76,7 +79,6 @@ def _headers(settings: Settings, content_type: str | None = None) -> dict[str, s
 
 
 def _clean_filename(value: str) -> str:
-    # The original name is display-only; object paths are generated independently.
     name = Path(value.replace("\\", "/")).name
     name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()
     name = name[:120]
@@ -129,8 +131,100 @@ def _project_is_owned(settings: Settings, owner_id: UUID, project_id: UUID) -> b
         raise HTTPException(status_code=503, detail="Media library is temporarily unavailable.") from exc
 
 
+def _rpc(settings: Settings, function: str, payload: dict, *, timeout: float = 12.0):
+    endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/{function}"
+    with httpx.Client(timeout=timeout) as client:
+        response = client.post(endpoint, json=payload, headers=_headers(settings, "application/json"))
+        response.raise_for_status()
+        data = response.json()
+    if isinstance(data, list):
+        return data
+    if isinstance(data, bool):
+        return [data]
+    raise ValueError(f"Unexpected {function} response")
+
+
+def _reserve_upload(settings: Settings, *, owner_id: UUID, idempotency_key: str,
+                    fingerprint: str, object_path: str, file_name: str,
+                    file_type: str, project_id: UUID | None, size: int,
+                    category: str) -> dict:
+    try:
+        rows = _rpc(settings, "reserve_media_upload", {
+            "p_owner_id": str(owner_id),
+            "p_idempotency_key": idempotency_key,
+            "p_fingerprint": fingerprint,
+            "p_object_path": object_path,
+            "p_file_name": file_name,
+            "p_file_type": file_type,
+            "p_project_id": str(project_id) if project_id else None,
+            "p_size_bytes": size,
+            "p_category": category,
+        })
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (400, 409, 422) and "idempotency_key_conflict" in exc.response.text:
+            raise HTTPException(status_code=409, detail="This idempotency key was already used for different file content.") from exc
+        logger.warning("Media upload reservation failed: upstream_status=%s", exc.response.status_code)
+        raise HTTPException(status_code=503, detail="Media upload reservation is temporarily unavailable.") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Media upload reservation failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Media upload reservation is temporarily unavailable.") from exc
+    if not rows or not isinstance(rows[0], dict):
+        raise HTTPException(status_code=503, detail="Media upload reservation returned an invalid response.")
+    return rows[0]
+
+
+def _set_upload_state(settings: Settings, owner_id: UUID, idempotency_key: str, state: str,
+                      *, media_asset_id: str | None = None, error_code: str | None = None,
+                      lease_token: str | None = None) -> bool:
+    try:
+        rows = _rpc(settings, "set_media_upload_state", {
+            "p_owner_id": str(owner_id),
+            "p_idempotency_key": idempotency_key,
+            "p_state": state,
+            "p_media_asset_id": media_asset_id,
+            "p_error_code": error_code,
+            "p_lease_token": lease_token,
+        })
+        return bool(rows and rows[0] is True)
+    except Exception as exc:
+        logger.error("Media upload ledger update failed: error_type=%s", type(exc).__name__)
+        return False
+
+
+def _get_asset(settings: Settings, owner_id: UUID, asset_id: str) -> dict:
+    endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            response = client.get(endpoint, params={
+                "select": _MEDIA_SELECT, "id": f"eq.{asset_id}",
+                "owner_id": f"eq.{owner_id}", "limit": "1",
+            }, headers=_headers(settings))
+            response.raise_for_status()
+            rows = response.json()
+        if isinstance(rows, list) and rows:
+            from app.services.media_service import _public_asset
+            return _public_asset(rows[0])
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Completed media upload lookup failed: error_type=%s", type(exc).__name__)
+    raise HTTPException(status_code=503, detail="The completed media upload could not be read.")
+
+
+def _fingerprint(snapshot: BinaryIO, content_type: str, project_id: UUID | None) -> str:
+    digest = hashlib.sha256()
+    digest.update(content_type.encode("utf-8"))
+    digest.update(b"\0")
+    digest.update(str(project_id or "").encode("ascii"))
+    digest.update(b"\0")
+    snapshot.seek(0)
+    for chunk in _chunks(snapshot):
+        digest.update(chunk)
+    snapshot.seek(0)
+    return digest.hexdigest()
+
+
 def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_name: str,
-                 content_type: str, project_id: str | None = None) -> dict:
+                 content_type: str, project_id: str | None = None,
+                 idempotency_key: str | None = None) -> dict:
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Media library is not configured.")
     try:
@@ -139,8 +233,10 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
         raise HTTPException(status_code=401, detail="A valid user identity is required.") from exc
     if content_type not in ALLOWED_TYPES:
         raise HTTPException(status_code=415, detail="This media type is not supported.")
-    # Fast preflight for ordinary seekable uploads; the bounded snapshot below
-    # remains authoritative and protects against changing or misleading streams.
+    if idempotency_key is None:
+        idempotency_key = str(uuid4())
+    if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_RE.fullmatch(idempotency_key):
+        raise HTTPException(status_code=400, detail="Idempotency-Key must be 8-128 safe characters.")
     try:
         file_obj.seek(0, 2)
         declared_size = file_obj.tell()
@@ -159,35 +255,39 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
             raise HTTPException(status_code=404, detail="Project not found.")
 
     snapshot, size = _snapshot_and_validate(file_obj, content_type)
-    extension, category = ALLOWED_TYPES[content_type]
-    safe_name = _clean_filename(file_name)
-    object_path = f"{verified_owner}/uploads/{uuid4()}.{extension}"
-    encoded_path = quote(object_path, safe="/")
-    base = settings.supabase_url.rstrip("/")
-    storage_url = f"{base}/storage/v1/object/{BUCKET}/{encoded_path}"
     try:
-        with httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
-            snapshot.seek(0)
-            try:
+        extension, category = ALLOWED_TYPES[content_type]
+        safe_name = _clean_filename(file_name)
+        fingerprint = _fingerprint(snapshot, content_type, verified_project)
+        proposed_path = f"{verified_owner}/uploads/{uuid4()}.{extension}"
+        reservation = _reserve_upload(
+            settings, owner_id=verified_owner, idempotency_key=idempotency_key,
+            fingerprint=fingerprint, object_path=proposed_path, file_name=safe_name,
+            file_type=content_type, project_id=verified_project, size=size, category=category,
+        )
+        if not reservation.get("created"):
+            if reservation.get("state") == "completed" and reservation.get("media_asset_id"):
+                return _get_asset(settings, verified_owner, str(reservation["media_asset_id"]))
+            raise HTTPException(status_code=409, detail="An upload with this key is already in progress or needs recovery.")
+        object_path = reservation.get("object_path")
+        if not isinstance(object_path, str) or not object_path.startswith(f"{verified_owner}/uploads/"):
+            raise HTTPException(status_code=503, detail="The upload reservation contains an invalid object path.")
+
+        encoded_path = quote(object_path, safe="/")
+        base = settings.supabase_url.rstrip("/")
+        storage_url = f"{base}/storage/v1/object/{BUCKET}/{encoded_path}"
+        try:
+            with httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
+                snapshot.seek(0)
                 stored = client.post(
                     storage_url,
                     content=_chunks(snapshot),
                     headers={**_headers(settings, content_type), "x-upsert": "false", "Content-Length": str(size)},
                 )
                 stored.raise_for_status()
-            except Exception:
-                # A timeout/disconnect may happen after Storage accepted the object.
-                # DELETE the exact generated key to avoid an untracked orphan.
-                try:
-                    cleanup = client.delete(storage_url, headers=_headers(settings))
-                    cleanup.raise_for_status()
-                except Exception:
-                    logger.error("Media upload compensation failed after Storage error; orphan cleanup is required.")
-                raise
-            try:
                 response = client.post(
                     f"{base}/rest/v1/media_assets",
-                    params={"select": "id,project_id,file_name,file_type,created_at,metadata"},
+                    params={"select": _MEDIA_SELECT},
                     json={
                         "owner_id": str(verified_owner),
                         "project_id": str(verified_project) if verified_project else None,
@@ -207,26 +307,23 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
                 if not isinstance(rows, list) or not rows:
                     raise ValueError("Media metadata insert returned no row")
                 from app.services.media_service import _public_asset
-                return _public_asset(rows[0])
-            except Exception:
-                # Compensate for an object upload whose metadata insert failed.
-                try:
-                    deleted = client.delete(storage_url, headers=_headers(settings))
-                    deleted.raise_for_status()
-                except Exception:
-                    logger.error("Media upload compensation failed; orphan cleanup is required.")
+                asset = _public_asset(rows[0])
+                if asset.get("id"):
+                    _set_upload_state(settings, verified_owner, idempotency_key, "completed",
+                                      media_asset_id=str(asset["id"]))
+                else:
+                    _set_upload_state(settings, verified_owner, idempotency_key, "reconcile_required",
+                                      error_code="metadata_id_missing")
+                return asset
+        except Exception as exc:
+            _set_upload_state(settings, verified_owner, idempotency_key, "reconcile_required",
+                              error_code=type(exc).__name__.lower()[:64])
+            if isinstance(exc, HTTPException):
                 raise
-    except HTTPException:
-        raise
-    except httpx.HTTPStatusError as exc:
-        status = exc.response.status_code
-        logger.warning("Media upload failed: upstream_status=%s", status)
-        raise HTTPException(status_code=502, detail="The media upload could not be completed.") from exc
-    except (httpx.HTTPError, ValueError) as exc:
-        logger.warning("Media upload failed: error_type=%s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="The media upload could not be completed.") from exc
-    except Exception as exc:
-        logger.warning("Media upload failed: error_type=%s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="The media upload could not be completed.") from exc
+            if isinstance(exc, httpx.HTTPStatusError):
+                logger.warning("Media upload failed: upstream_status=%s", exc.response.status_code)
+            else:
+                logger.warning("Media upload failed: error_type=%s", type(exc).__name__)
+            raise HTTPException(status_code=502, detail="The media upload could not be completed; recovery has been queued.") from exc
     finally:
         snapshot.close()
