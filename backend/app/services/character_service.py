@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.image_service import _rest
 from app.services.media_asset_adapter import IMAGE_MIME_TYPES
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 
 
 def _now() -> str:
@@ -63,6 +64,7 @@ def list_characters(settings: Settings, owner_id: str, include_archived: bool = 
             "id": "in.(" + ",".join(asset_ids) + ")",
             "select": "id,file_name,file_type,storage_path,metadata,created_at",
             "limit": "500",
+            "or": VISIBLE_ASSET_OR_FILTER,
         }) or []
         for asset in asset_rows:
             path = asset.get("storage_path")
@@ -153,6 +155,7 @@ def add_character_reference(settings: Settings, owner_id: str, character_id: str
     asset = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}",
         "select": "id,file_type,storage_path", "limit": "1",
+        "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
