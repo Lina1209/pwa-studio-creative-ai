@@ -6,13 +6,13 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.core.supabase import service_role_headers
+from app.services.supabase_rest import service_role_headers
 
 
 def _request(settings: Settings, method: str, *, params=None, payload=None, prefer="return=representation"):
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Profile storage is not configured.")
-    headers = service_role_headers(settings, prefer=prefer)
+    headers = service_role_headers(settings.supabase_service_role_key, prefer=prefer)
     try:
         response = httpx.request(
             method, f"{settings.supabase_url.rstrip('/')}/rest/v1/user_profiles",
