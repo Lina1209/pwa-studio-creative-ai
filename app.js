@@ -2862,15 +2862,18 @@ const movieHistoryStyle = document.createElement("style");
         const placeholder = $("#imagePlaceholder");
         const download = $("#imageDownloadLink");
         const badge = $("#imageResultBadge");
-        const generatedPreviewUrl = await fetchPrivateMediaPreview(result.asset_id);
-        if (preview) {
+        let generatedPreviewUrl = null;
+        let generatedPreviewError = null;
+        try { generatedPreviewUrl = await fetchPrivateMediaPreview(result.asset_id); }
+        catch (error) { generatedPreviewError = error; }
+        if (generatedPreviewUrl && preview) {
           const previousUrl = preview.src && preview.src.startsWith("blob:") ? preview.src : null;
           preview.src = generatedPreviewUrl;
           preview.hidden = false;
           if (previousUrl) { URL.revokeObjectURL(previousUrl); privatePreviewUrls.delete(previousUrl); }
         }
-        if (placeholder) placeholder.hidden = true;
-        if (download) {
+        if (placeholder && generatedPreviewUrl) placeholder.hidden = true;
+        if (generatedPreviewUrl && download) {
           const previousDownloadUrl = download.href && download.href.startsWith("blob:") ? download.href : null;
           download.href = generatedPreviewUrl;
           download.hidden = false;
@@ -2880,11 +2883,12 @@ const movieHistoryStyle = document.createElement("style");
         if (badge) badge.textContent = "ГОТОВО";
         if (generationResult) generationResult.textContent =
           result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
-        if (generationFeedback) generationFeedback.textContent = result.history_version?.version_number
+        if (generationFeedback) generationFeedback.textContent = (result.history_version?.version_number
           ? "Готово! Изображение сохранено в медиатеке как версия " + result.history_version.version_number + "."
           : (result.history_version?.attached === false
             ? "Изображение сохранено. Не удалось автоматически добавить его в историю — его можно прикрепить вручную из галереи."
-            : "Готово! Изображение сохранено в личной медиатеке.");
+            : "Готово! Изображение сохранено в личной медиатеке.")) +
+          (generatedPreviewError ? " Предпросмотр сейчас недоступен; откройте личную галерею и обновите её." : "");
         activeImageQuote = null;
         if (imageConsent) imageConsent.checked = false;
         if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
