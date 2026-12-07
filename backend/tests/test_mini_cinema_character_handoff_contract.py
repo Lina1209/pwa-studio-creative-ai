@@ -36,7 +36,7 @@ class MiniCinemaCharacterHandoffContractTests(unittest.TestCase):
 
     def test_private_preview_fetch_is_authenticated_and_uses_asset_id(self):
         preview = self.js.split("const fetchPrivateMediaPreview = async assetId => {", 1)[1].split(
-            "const ", 1
+            "\\n\\n  // Shared bridge for Audio", 1
         )[0]
         self.assertIn('"/api/media/assets/" + encodeURIComponent(assetId) + "/content"', preview)
         self.assertIn('"Authorization": "Bearer " + token', preview)
