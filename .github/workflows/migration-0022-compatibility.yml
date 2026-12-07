@@ -1,0 +1,139 @@
+name: Migration 0022 legacy compatibility
+
+on:
+  push:
+    branches:
+      - fix/migration-0022-legacy-character-compat-2026-12-07
+  pull_request:
+    paths:
+      - "supabase/migrations/0001_initial_schema.sql"
+      - "supabase/migrations/0005_cloud_projects_and_storage.sql"
+      - "supabase/migrations/0013_generation_jobs_and_assets.sql"
+      - "supabase/migrations/0022_character_library.sql"
+      - "supabase/migrations/0023_canonical_character_library.sql"
+      - "supabase/migrations/0024_media_assets_canonical_write_contract.sql"
+      - "supabase/tests/0022_legacy_character_fixture.sql"
+      - "supabase/tests/0022_legacy_character_assertions.sql"
+      - "backend/tests/test_migration_0022_compatibility_contract.py"
+      - ".github/workflows/migration-0022-compatibility.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  legacy-upgrade:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pwa_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: pwa_migration_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Bootstrap minimal Supabase auth and storage objects
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          CREATE SCHEMA auth;
+          CREATE SCHEMA storage;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
+          );
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql
+          STABLE
+          AS $$ SELECT NULL::uuid $$;
+          CREATE TABLE storage.buckets (
+            id text PRIMARY KEY,
+            name text NOT NULL,
+            public boolean NOT NULL DEFAULT false,
+            file_size_limit bigint,
+            allowed_mime_types text[]
+          );
+          CREATE TABLE storage.objects (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            bucket_id text NOT NULL,
+            name text NOT NULL
+          );
+          ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+          CREATE FUNCTION storage.foldername(object_name text)
+          RETURNS text[]
+          LANGUAGE sql
+          IMMUTABLE
+          AS $$
+            SELECT CASE
+              WHEN array_length(string_to_array(object_name, '/'), 1) > 1
+              THEN (string_to_array(object_name, '/'))[1:array_length(string_to_array(object_name, '/'), 1) - 1]
+              ELSE ARRAY[]::text[]
+            END
+          $$;
+          SQL
+      - name: Apply legacy initial schema
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0001_initial_schema.sql
+      - name: Apply cloud projects and private storage contract
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0005_cloud_projects_and_storage.sql
+      - name: Apply generation jobs and legacy media assets
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0013_generation_jobs_and_assets.sql
+      - name: Seed legacy character and asset rows
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_fixture.sql
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.media_assets (
+            id, owner_id, kind, bucket_id, object_path, mime_type, file_size_bytes
+          ) VALUES (
+            '40000000-0000-0000-0000-000000000001',
+            '10000000-0000-0000-0000-000000000001',
+            'image',
+            'studio-media',
+            '10000000-0000-0000-0000-000000000001/reference/portrait.png',
+            'image/png',
+            1234
+          );
+          SQL
+      - name: Apply migration 0022 twice
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/0022_character_library.sql
+      - name: Apply canonical character and media aliases migration 0023
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0023_canonical_character_library.sql
+      - name: Seed canonical character after table creation
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.characters (
+            id, owner_id, name, description
+          ) VALUES (
+            '50000000-0000-0000-0000-000000000001',
+            '10000000-0000-0000-0000-000000000001',
+            'Canonical character',
+            'Canonical record survives reference creation'
+          );
+          SQL
+      - name: Apply canonical media write contract migration 0024
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/0024_media_assets_canonical_write_contract.sql
+      - name: Assert ownership, preservation, RLS, aliases, and references
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
+      - name: Run static migration regression tests
+        run: python -m unittest discover -s backend/tests -p 'test_migration_0022_compatibility_contract.py' -v
