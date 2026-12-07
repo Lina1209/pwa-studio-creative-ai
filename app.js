@@ -1381,6 +1381,7 @@ const movieHistoryStyle = document.createElement("style");
         .from("projects")
         .select("id, owner_id, title, description, project_type, status, settings, created_at, updated_at")
         .eq("project_type", "movie")
+        .eq("owner_id", userId)
         .order("updated_at", { ascending: false });
       if (error) throw error;
       if (authSession?.user?.id !== userId) return;
