@@ -230,5 +230,67 @@ class MediaUploadTests(unittest.TestCase):
         self.assertIn("/storage/v1/object/studio-media/", client.delete.call_args.args[0])
 
 
+    @patch("app.services.media_upload_service.httpx.Client")
+    def test_storage_failure_never_attempts_metadata_insert(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        failed = MagicMock()
+        failed.raise_for_status.side_effect = httpx.HTTPStatusError(
+            "storage unavailable", request=MagicMock(), response=MagicMock(status_code=503)
+        )
+        client.post.return_value = failed
+        client.delete.return_value.raise_for_status.return_value = None
+        client_factory.return_value = client
+
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
+
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertEqual(client.post.call_count, 1)
+        self.assertIn("/storage/v1/object/studio-media/", client.post.call_args.args[0])
+        client.delete.assert_called_once()
+
+    @patch("app.services.media_upload_service.httpx.Client")
+    def test_failed_compensation_does_not_mask_original_upload_failure(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        client.post.side_effect = httpx.ReadTimeout("ambiguous storage timeout")
+        cleanup = MagicMock()
+        cleanup.raise_for_status.side_effect = httpx.ConnectError("cleanup unavailable")
+        client.delete.return_value = cleanup
+        client_factory.return_value = client
+
+        with self.assertLogs("app.services.media_upload_service", level="ERROR") as captured:
+            with self.assertRaises(HTTPException) as caught:
+                upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
+
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertIn("orphan cleanup is required", " ".join(captured.output))
+        client.delete.assert_called_once()
+
+    @patch("app.services.media_upload_service.httpx.Client")
+    def test_empty_metadata_response_triggers_compensation(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        stored = MagicMock()
+        stored.raise_for_status.return_value = None
+        metadata = MagicMock()
+        metadata.raise_for_status.return_value = None
+        metadata.json.return_value = []
+        client.post.side_effect = [stored, metadata]
+        client.delete.return_value.raise_for_status.return_value = None
+        client_factory.return_value = client
+
+        with self.assertRaises(HTTPException) as caught:
+            upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
+
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertEqual(client.post.call_count, 2)
+        client.delete.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
