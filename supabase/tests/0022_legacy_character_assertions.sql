@@ -1,4 +1,4 @@
--- Assertions for the disposable 0001 -> 0022 migration test.
+-- Assertions for the disposable 0001 -> 0005 -> 0013 -> 0022 -> 0023 -> 0024 test.
 do $$
 declare
   character_row record;
@@ -63,13 +63,37 @@ begin
 end
 $$;
 
-insert into public.media_assets (id)
-values ('40000000-0000-0000-0000-000000000001');
+-- Migration 0023 should backfill canonical aliases from 0013 legacy fields.
+do $$
+declare
+  asset_row record;
+begin
+  select file_name, file_type, storage_path
+    into asset_row
+  from public.media_assets
+  where id = '40000000-0000-0000-0000-000000000001';
+  if not found then
+    raise exception 'Seeded media asset is missing';
+  end if;
+  if asset_row.file_name <> 'portrait.png'
+     or asset_row.file_type <> 'image/png'
+     or asset_row.storage_path <> '10000000-0000-0000-0000-000000000001/reference/portrait.png' then
+    raise exception 'Canonical media asset aliases were not backfilled correctly';
+  end if;
+end
+$$;
 
 insert into public.studio_character_references (owner_id, character_id, asset_id)
 values (
   '10000000-0000-0000-0000-000000000001',
   '30000000-0000-0000-0000-000000000001',
+  '40000000-0000-0000-0000-000000000001'
+);
+
+insert into public.character_media_references (owner_id, character_id, asset_id)
+values (
+  '10000000-0000-0000-0000-000000000001',
+  '50000000-0000-0000-0000-000000000001',
   '40000000-0000-0000-0000-000000000001'
 );
 
@@ -81,7 +105,15 @@ begin
       and character_id = '30000000-0000-0000-0000-000000000001'
       and asset_id = '40000000-0000-0000-0000-000000000001'
   ) then
-    raise exception 'Owner-scoped character reference could not be stored';
+    raise exception 'Legacy studio character reference could not be stored';
+  end if;
+  if not exists (
+    select 1 from public.character_media_references
+    where owner_id = '10000000-0000-0000-0000-000000000001'
+      and character_id = '50000000-0000-0000-0000-000000000001'
+      and asset_id = '40000000-0000-0000-0000-000000000001'
+  ) then
+    raise exception 'Canonical character reference could not be stored';
   end if;
 end
 $$;
