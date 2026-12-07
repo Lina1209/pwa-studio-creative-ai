@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 from app.services.media_asset_adapter import IMAGE_MIME_TYPES
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 
 ALLOWED_MEDIA_TYPES = IMAGE_MIME_TYPES | {
     "video/mp4", "video/webm", "video/quicktime",
@@ -70,7 +71,8 @@ def list_media_assets(settings: Settings, owner_id: str, media_type: str = "all"
         raise HTTPException(status_code=422, detail="Тип должен быть all, image, video или audio.")
     params = {"owner_id": f"eq.{owner_id}",
               "select": "id,file_name,file_type,storage_path,metadata,created_at",
-              "order": "created_at.desc", "limit": str(max(1, min(int(limit), 100)))}
+              "order": "created_at.desc", "limit": str(max(1, min(int(limit), 100))),
+              "or": VISIBLE_ASSET_OR_FILTER}
     if media_type == "image":
         params["file_type"] = "in.(image/png,image/jpeg,image/webp)"
     elif media_type in {"video", "audio"}:
@@ -84,14 +86,10 @@ def list_media_assets(settings: Settings, owner_id: str, media_type: str = "all"
         if not isinstance(path, str) or not path.startswith(f"{owner_id}/"):
             continue
         metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
-        try:
-            playback_url = _signed_url(settings, owner_id, row)
-        except HTTPException:
-            continue
         mime = row.get("file_type", "")
         result.append({"id": row.get("id"), "file_name": row.get("file_name"),
                        "file_type": mime, "media_type": mime.split("/", 1)[0],
-                       "playback_url": playback_url, "created_at": row.get("created_at"),
+                       "created_at": row.get("created_at"),
                        "file_size_bytes": metadata.get("file_size_bytes"),
                        "duration_seconds": metadata.get("duration_seconds"),
                        "prompt": metadata.get("prompt") or metadata.get("text") or "",
