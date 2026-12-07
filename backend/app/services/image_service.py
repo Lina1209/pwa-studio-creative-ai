@@ -368,7 +368,7 @@ def list_image_collection_assets(settings: Settings, owner_id: str, collection_i
     """Return signed URLs only for images in a collection owned by the caller."""
     collection = _rest(settings, "GET", "media_asset_collections", params={
         "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}",
-        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
+        "select": "id", "limit": "1",
     }) or []
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
