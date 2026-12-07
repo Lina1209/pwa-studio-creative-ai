@@ -236,7 +236,7 @@ def _is_saved_image_path(value: object, owner_id: str) -> bool:
 
 
 def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> list[dict]:
-    """Return only the caller's image metadata with short-lived private playback URLs."""
+    """Return only the caller's image metadata and asset IDs; previews use the authenticated media API."""
     rows = _rest(settings, "GET", "media_assets", params={
         "owner_id": f"eq.{owner_id}",
         "file_type": "in.(image/png,image/jpeg,image/webp,image/gif)",
