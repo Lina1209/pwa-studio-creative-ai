@@ -336,7 +336,7 @@ def create_image_collection(settings: Settings, owner_id: str, name: str) -> dic
 
 def add_image_to_collection(settings: Settings, owner_id: str, collection_id: str, asset_id: str) -> dict:
     collection = _rest(settings, "GET", "media_asset_collections", params={
-        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
+        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
     }) or []
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
@@ -354,7 +354,7 @@ def add_image_to_collection(settings: Settings, owner_id: str, collection_id: st
 
 def remove_image_from_collection(settings: Settings, owner_id: str, collection_id: str, asset_id: str) -> dict:
     collection = _rest(settings, "GET", "media_asset_collections", params={
-        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
+        "id": f"eq.{collection_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
     }) or []
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
@@ -427,7 +427,7 @@ def create_image_version_group(settings: Settings, owner_id: str, asset_id: str,
 
 def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id: str, label: str | None = None) -> dict:
     group = _rest(settings, "GET", "media_asset_version_groups", params={
-        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
+        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
     }) or []
     if not group:
         raise HTTPException(status_code=404, detail="История изображения не найдена.")
@@ -459,7 +459,7 @@ def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id
 
 def list_image_versions(settings: Settings, owner_id: str, group_id: str) -> list[dict]:
     group = _rest(settings, "GET", "media_asset_version_groups", params={
-        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
+        "id": f"eq.{group_id}", "owner_id": f"eq.{owner_id}", "select": "id", "limit": "1",
     }) or []
     if not group:
         raise HTTPException(status_code=404, detail="История изображения не найдена.")
