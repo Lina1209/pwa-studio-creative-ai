@@ -296,7 +296,7 @@ class MediaUploadTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 502)
         self.assertEqual(client.post.call_count, 1)
         self.assertIn("/storage/v1/object/studio-media/", client.post.call_args.args[0])
-        client.delete.assert_called_once()
+        client.delete.assert_not_called()
 
     @patch("app.services.media_upload_service.httpx.Client")
     def test_ambiguous_timeout_is_recorded_for_recovery_without_delete(self, client_factory):
