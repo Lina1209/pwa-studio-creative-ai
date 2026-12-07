@@ -31,17 +31,35 @@ def _safe_path(value: object, owner_id: UUID) -> str:
     return "/".join(path.parts)
 
 
-def _parse_range(value: str | None) -> tuple[int, int] | None:
+def _parse_range(value: str | None) -> str | None:
+    """Validate one byte range and preserve its semantics for the Storage origin.
+
+    Open-ended and suffix ranges must be resolved by Storage because only it
+    knows the object's actual length. The response-size guard caps proxied bytes.
+    """
     if value is None:
         return None
-    match = _RANGE_RE.fullmatch(value.strip())
-    if not match or not match.group(1):
+    normalized = value.strip()
+    match = _RANGE_RE.fullmatch(normalized)
+    if not match or (not match.group(1) and not match.group(2)):
         raise HTTPException(status_code=416, detail="Invalid byte range.")
-    start = int(match.group(1) or 0)
-    end = int(match.group(2)) if match.group(2) else MAX_PREVIEW_BYTES - 1
-    if end < start or end - start + 1 > MAX_PREVIEW_BYTES:
+
+    first, last = match.groups()
+    # Bound decimal input before int() so hostile multi-thousand-digit Range
+    # headers produce a controlled 416 instead of an uncaught ValueError.
+    if len(first) > 20 or len(last) > 20:
         raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
-    return start, end
+    if first:
+        start = int(first)
+        if last:
+            end = int(last)
+            if end < start or end - start + 1 > MAX_PREVIEW_BYTES:
+                raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
+    else:
+        suffix_length = int(last)
+        if suffix_length <= 0 or suffix_length > MAX_PREVIEW_BYTES:
+            raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
+    return normalized
 
 
 def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header: str | None = None):
@@ -78,7 +96,7 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
     headers = service_role_headers(settings.supabase_service_role_key, prefer=None)
     requested = _parse_range(range_header)
     if requested:
-        headers["Range"] = f"bytes={requested[0]}-{requested[1]}"
+        headers["Range"] = requested
     client = httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0))
     try:
         upstream = client.send(client.build_request("GET", url, headers=headers), stream=True)
@@ -90,6 +108,12 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
             upstream.close()
             client.close()
             return Response(status_code=416, headers=response_headers)
+        # Never return a full 200 response to a client that requested a byte range.
+        # This can happen if an upstream proxy silently ignores the Range header.
+        if requested and (upstream.status_code != 206 or not upstream.headers.get("content-range")):
+            upstream.close()
+            client.close()
+            raise HTTPException(status_code=502, detail="Media storage did not honor the requested byte range.")
         raw_length = upstream.headers.get("content-length")
         if raw_length:
             length = int(raw_length)
