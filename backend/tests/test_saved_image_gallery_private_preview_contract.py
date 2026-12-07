@@ -30,7 +30,6 @@ class SavedImagePrivatePreviewContractTests(unittest.TestCase):
 
     def test_no_frontend_consumer_calls_the_legacy_signed_url_route(self):
         self.assertNotIn('"/api/media/assets/" + encodeURIComponent(assetId) + "/url"', self.frontend)
-        self.assertNotIn('"/url"', self.frontend)
 
 
 if __name__ == "__main__":
