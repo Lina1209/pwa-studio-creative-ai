@@ -108,6 +108,12 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
             upstream.close()
             client.close()
             return Response(status_code=416, headers=response_headers)
+        # Never return a full 200 response to a client that requested a byte range.
+        # This can happen if an upstream proxy silently ignores the Range header.
+        if requested and (upstream.status_code != 206 or not upstream.headers.get("content-range")):
+            upstream.close()
+            client.close()
+            raise HTTPException(status_code=502, detail="Media storage did not honor the requested byte range.")
         raw_length = upstream.headers.get("content-length")
         if raw_length:
             length = int(raw_length)
