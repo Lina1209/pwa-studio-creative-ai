@@ -117,3 +117,41 @@ begin
   end if;
 end
 $$;
+
+-- Both old and new write contracts must satisfy the legacy NOT NULL user_id.
+insert into public.studio_characters (id, owner_id, name, description)
+values (
+  '30000000-0000-0000-0000-000000000002',
+  '10000000-0000-0000-0000-000000000001',
+  'Created with owner_id only',
+  'New API write contract'
+);
+
+insert into public.studio_characters (id, user_id, name, description)
+values (
+  '30000000-0000-0000-0000-000000000003',
+  '10000000-0000-0000-0000-000000000001',
+  'Created with user_id only',
+  'Legacy write contract'
+);
+
+do $$
+begin
+  if not exists (
+    select 1 from public.studio_characters
+    where id = '30000000-0000-0000-0000-000000000002'
+      and owner_id = '10000000-0000-0000-0000-000000000001'
+      and user_id = '10000000-0000-0000-0000-000000000001'
+  ) then
+    raise exception 'New owner_id-only insert did not synchronize legacy user_id';
+  end if;
+  if not exists (
+    select 1 from public.studio_characters
+    where id = '30000000-0000-0000-0000-000000000003'
+      and owner_id = '10000000-0000-0000-0000-000000000001'
+      and user_id = '10000000-0000-0000-0000-000000000001'
+  ) then
+    raise exception 'Legacy user_id-only insert did not synchronize owner_id';
+  end if;
+end
+$$;
