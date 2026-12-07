@@ -80,6 +80,49 @@ begin
 end
 $$;
 
+-- The legacy table also has user_id NOT NULL and an RLS policy based on it.
+-- Keep both ownership columns synchronized so legacy inserts (user_id only)
+-- and new owner-scoped inserts (owner_id only) continue to work.
+do $
+begin
+  if exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'studio_characters'
+      and column_name = 'user_id'
+  ) then
+    execute $trigger$
+      create or replace function public.sync_studio_character_ownership()
+      returns trigger
+      language plpgsql
+      set search_path = ''
+      as $body$
+      begin
+        if new.owner_id is null and new.user_id is not null then
+          new.owner_id := new.user_id;
+        elsif new.user_id is null and new.owner_id is not null then
+          new.user_id := new.owner_id;
+        elsif new.owner_id is distinct from new.user_id then
+          raise exception 'studio_characters owner_id and user_id must identify the same user';
+        end if;
+        return new;
+      end;
+      $body$
+    $trigger$;
+
+    execute 'drop trigger if exists studio_characters_sync_owner on public.studio_characters';
+    execute '
+      create trigger studio_characters_sync_owner
+      before insert or update of owner_id, user_id
+      on public.studio_characters
+      for each row
+      execute function public.sync_studio_character_ownership()
+    ';
+  end if;
+end
+$;
+
 create index if not exists studio_characters_owner_updated_idx
   on public.studio_characters(owner_id, updated_at desc);
 
