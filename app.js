@@ -280,6 +280,8 @@ const movieHistoryStyle = document.createElement("style");
     privatePreviewControllers.clear();
     privatePreviewUrls.forEach(url => URL.revokeObjectURL(url));
     privatePreviewUrls.clear();
+    const mediaPreview = document.querySelector(".media-private-preview");
+    if (mediaPreview) { mediaPreview.replaceChildren(); mediaPreview.hidden = true; }
   };
   window.addEventListener("beforeunload", revokePrivatePreviews);
   const fetchPrivateMediaPreview = async assetId => {
