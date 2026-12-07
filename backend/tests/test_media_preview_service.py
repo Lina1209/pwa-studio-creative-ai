@@ -173,11 +173,12 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
             response = preview_media(self._settings(), str(OWNER),
                                      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 
-        self.assertNotIn("content-length", response.headers)
-        async def collect_body():
-            return b"".join([chunk async for chunk in response.body_iterator])
-        with self.assertRaises(RuntimeError):
-            asyncio.run(collect_body())
+            self.assertNotIn("content-length", response.headers)
+            async def collect_body():
+                return b"".join([chunk async for chunk in response.body_iterator])
+            # The streaming generator is lazy, so consume it before restoring the patched limit.
+            with self.assertRaises(RuntimeError):
+                asyncio.run(collect_body())
         clients[3].close.assert_called_once()
         clients[1].close.assert_called_once()
 
