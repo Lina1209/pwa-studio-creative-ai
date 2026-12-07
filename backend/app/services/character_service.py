@@ -13,8 +13,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.image_service import _rest
-
-IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
+from app.services.media_asset_adapter import IMAGE_MIME_TYPES
 
 
 def _now() -> str:
