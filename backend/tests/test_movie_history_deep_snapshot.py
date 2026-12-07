@@ -35,6 +35,18 @@ class MovieHistoryDeepSnapshotTests(unittest.TestCase):
         self.assertIn("updateMovieStageCards()", restore)
         self.assertIn("latest[latest.findIndex(item=>item.id===project.id)]=restoredProject", restore)
 
+    def test_history_restore_refreshes_the_visible_workbench_view(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        start = source.index('const version=makeAction("↶ История версий')
+        end = source.index('const remove=makeAction("🗑 Удалить"', start)
+        restore = source[start:end]
+        self.assertIn('const wasWorkbenchVisible=!!workflowPanel&&!workflowPanel.hidden', restore)
+        self.assertIn('const previousView=workflowPanel?.getAttribute("data-active-stage")||""', restore)
+        self.assertIn('openMovieDetailsStage(live.id)', restore)
+        self.assertIn('openMovieStage(live.id,stageIndex)', restore)
+        self.assertIn('openMovieOverview(live.id)', restore)
+        self.assertIn('Рабочая панель обновлена', restore)
+
     def test_restored_snapshot_retains_character_and_scene_reference_fields(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         start = source.index('const version=makeAction("↶ История версий')
