@@ -71,4 +71,4 @@ jobs:
       - name: Assert ownership, preservation, RLS, and references
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
       - name: Run static migration regression tests
-        run: python -m unittest backend.tests.test_migration_0022_compatibility_contract -v
+        run: python -m unittest discover -s backend/tests -p 'test_migration_0022_compatibility_contract.py' -v
