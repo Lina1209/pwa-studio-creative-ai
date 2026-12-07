@@ -56,6 +56,8 @@ After Storage and metadata insert succeed, finalize the reservation against the 
 
 Rate limiting should be a separate durable rolling-window counter (owner and optionally IP), with an atomic RPC. Do not couple request-rate policy to byte quota. Decide limits by subscription tier only after product pricing and guest policy are confirmed.
 
+The existing migration 0018 RPC, reserve_image_generation_slot, is not a storage-quota primitive: it reserves one of five image-generation attempts per rolling 24 hours, including failed attempts. It does not reserve bytes or asset counts, has no finalize/release lifecycle, and cannot prevent storage quota oversubscription. The guest chat quota RPC is likewise endpoint-request limiting, not media storage accounting. Reuse neither as-is for media uploads.
+
 ### 2. Soft deletion and reference-safe lifecycle
 
 Expose an owner-scoped delete request that marks metadata as `deletion_status = 'pending'`, records request time and an opaque reason/code, and immediately hides the asset from ordinary listing/preview/download. Do not delete the row or Storage object in the request.
