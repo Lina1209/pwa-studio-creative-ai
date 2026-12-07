@@ -1,6 +1,5 @@
--- Test fixture for the 0001 -> 0022 legacy upgrade path.
+-- Seed the legacy character shape created by migration 0001.
 -- Run only in the disposable PostgreSQL database created by the workflow.
-
 insert into auth.users (id, raw_user_meta_data)
 values (
   '10000000-0000-0000-0000-000000000001',
@@ -26,10 +25,4 @@ values (
   'Keep this description',
   '10000000-0000-0000-0000-000000000001/reference/portrait.png',
   '{"voice":"legacy-voice"}'::jsonb
-);
-
--- 0013 normally creates media_assets. This minimal table provides the FK
--- target needed to isolate and test the 0001 -> 0022 compatibility boundary.
-create table public.media_assets (
-  id uuid primary key default gen_random_uuid()
 );
