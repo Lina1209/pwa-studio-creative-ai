@@ -16,7 +16,6 @@ class MediaLibraryServiceTests(unittest.TestCase):
         self.settings = Settings(supabase_url="https://example.supabase.co",
                                  supabase_service_role_key="test-service-key")
 
-    @patch("app.services.media_library_service._signed_url", return_value="https://signed.example/file")
     @patch("app.services.media_library_service._rest", return_value=[
         {"id": ASSET, "file_name": "clip.mp4", "file_type": "video/mp4",
          "storage_path": f"{OWNER}/videos/clip.mp4",
@@ -26,21 +25,22 @@ class MediaLibraryServiceTests(unittest.TestCase):
         {"id": "unsafe", "file_name": "x.svg", "file_type": "image/svg+xml",
          "storage_path": f"{OWNER}/images/x.svg", "metadata": {}},
     ])
-    def test_lists_only_owner_owned_supported_assets(self, rest, signed):
+    def test_lists_only_owner_owned_supported_assets_without_signed_urls(self, rest):
         result = list_media_assets(self.settings, OWNER)
         self.assertEqual([item["id"] for item in result], [ASSET])
         self.assertEqual(result[0]["media_type"], "video")
+        self.assertNotIn("playback_url", result[0])
         self.assertEqual(rest.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
-        signed.assert_called_once()
+        self.assertIn("or", rest.call_args.kwargs["params"])
 
-    @patch("app.services.media_library_service._signed_url", return_value="https://signed.example/file")
     @patch("app.services.media_library_service._rest", return_value=[
         {"id": ASSET, "file_name": "voice.wav", "file_type": "audio/wav",
          "storage_path": f"{OWNER}/speech/voice.wav", "metadata": {}, "created_at": "now"},
     ])
-    def test_audio_filter(self, rest, signed):
+    def test_audio_filter(self, rest):
         result = list_media_assets(self.settings, OWNER, "audio")
         self.assertEqual(result[0]["media_type"], "audio")
+        self.assertNotIn("playback_url", result[0])
         self.assertEqual(rest.call_args.kwargs["params"]["file_type"], "like.audio/*")
 
     @patch("app.services.media_library_service._signed_url", return_value="https://signed.example/file")
