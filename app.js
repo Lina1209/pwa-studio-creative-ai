@@ -280,6 +280,8 @@ const movieHistoryStyle = document.createElement("style");
     privatePreviewControllers.clear();
     privatePreviewUrls.forEach(url => URL.revokeObjectURL(url));
     privatePreviewUrls.clear();
+    const mediaPreview = document.querySelector(".media-private-preview");
+    if (mediaPreview) { mediaPreview.replaceChildren(); mediaPreview.hidden = true; }
   };
   window.addEventListener("beforeunload", revokePrivatePreviews);
   const fetchPrivateMediaPreview = async assetId => {
@@ -3694,6 +3696,69 @@ const movieHistoryStyle = document.createElement("style");
   const mediaUploadQueue = $("#mediaUploadQueue");
   const mediaLibraryItems = $("#mediaLibraryItems");
   const mediaPending = new Map();
+  let mediaPreviewSequence = 0;
+  let mediaPreviewUrl = null;
+  let mediaPreviewPanel = null;
+  const mediaEnsurePreviewPanel = () => {
+    if (mediaPreviewPanel || !mediaLibraryItems) return mediaPreviewPanel;
+    mediaPreviewPanel = document.createElement("section");
+    mediaPreviewPanel.className = "media-private-preview";
+    mediaPreviewPanel.setAttribute("aria-live", "polite");
+    mediaLibraryItems.parentNode.insertBefore(mediaPreviewPanel, mediaLibraryItems);
+    return mediaPreviewPanel;
+  };
+  const mediaClosePreview = () => {
+    mediaPreviewSequence += 1;
+    if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); privatePreviewUrls.delete(mediaPreviewUrl); mediaPreviewUrl = null; }
+    mediaPreviewPanel?.replaceChildren();
+    if (mediaPreviewPanel) mediaPreviewPanel.hidden = true;
+  };
+  const mediaOpenPreview = async item => {
+    const panel = mediaEnsurePreviewPanel();
+    if (!panel) return;
+    const sequence = ++mediaPreviewSequence;
+    const accountVersion = authContextVersion;
+    if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); privatePreviewUrls.delete(mediaPreviewUrl); mediaPreviewUrl = null; }
+    panel.hidden = false;
+    panel.textContent = "Открываем защищённый предпросмотр…";
+    try {
+      const url = await fetchPrivateMediaPreview(item.id);
+      if (sequence !== mediaPreviewSequence || accountVersion !== authContextVersion || !panel.isConnected) { URL.revokeObjectURL(url); privatePreviewUrls.delete(url); return; }
+      mediaPreviewUrl = url;
+      panel.replaceChildren();
+      const heading = document.createElement("div"); heading.className = "media-private-preview-heading";
+      const title = document.createElement("b"); title.textContent = item.file_name || "Предпросмотр";
+      const close = document.createElement("button"); close.type = "button"; close.className = "secondary-button"; close.textContent = "Закрыть";
+      close.addEventListener("click", mediaClosePreview);
+      heading.append(title, close);
+      const mime = String(item.file_type || "").toLowerCase();
+      const kind = mime.split("/")[0];
+      let player;
+      if (kind === "image") { player = document.createElement("img"); player.alt = item.file_name || "Личное изображение"; }
+      else if (kind === "video") { player = document.createElement("video"); player.controls = true; player.playsInline = true; player.preload = "metadata"; }
+      else if (kind === "audio") { player = document.createElement("audio"); player.controls = true; player.preload = "metadata"; }
+      else throw new Error("Этот формат нельзя просмотреть.");
+      player.className = "media-private-preview-player"; player.src = url;
+      if (kind === "audio" || kind === "video") player.load();
+      panel.append(heading, player);
+    } catch (error) { if (sequence === mediaPreviewSequence) panel.textContent = error.message || "Не удалось открыть предпросмотр."; }
+  };
+  const mediaDownloadOne = async (item, button) => {
+    const token = authSession?.access_token; const userId = authSession?.user?.id; const accountVersion = authContextVersion;
+    if (!token || !userId) { mediaSetStatus("Войдите в аккаунт, чтобы скачать файл.", true); return; }
+    button.disabled = true;
+    try {
+      const response = await fetch(getApiBase() + "/api/media/" + encodeURIComponent(item.id) + "/download", { method: "POST", headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      if (!response.ok) { let detail = ""; try { detail = (await response.json()).detail || ""; } catch {} throw new Error(detail || "Не удалось скачать файл (" + response.status + ")."); }
+      const blob = await response.blob();
+      if (accountVersion !== authContextVersion || authSession?.user?.id !== userId) throw new DOMException("Account changed during media download.", "AbortError");
+      const url = URL.createObjectURL(blob); const link = document.createElement("a");
+      link.href = url; link.download = item.file_name || "media-download"; link.hidden = true; document.body.append(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      mediaSetStatus("Файл «" + (item.file_name || "материал") + "» подготовлен для скачивания.");
+    } catch (error) { if (error.name !== "AbortError") mediaSetStatus(error.message || "Не удалось скачать файл.", true); }
+    finally { button.disabled = false; }
+  };
   const MEDIA_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
   const MEDIA_UPLOAD_TYPES = new Set([
     "image/jpeg","image/png","image/webp","image/gif",
@@ -3757,7 +3822,13 @@ const movieHistoryStyle = document.createElement("style");
         const meta = document.createElement("small");
         const date = item.created_at ? new Date(item.created_at).toLocaleString() : "Дата не указана";
         meta.textContent = [item.file_type || "Файл", date, mediaFormatBytes(item.metadata?.file_size_bytes)].join(" · ");
-        details.append(title, meta); card.append(icon, details); mediaLibraryItems.append(card);
+        details.append(title, meta);
+        const actions = document.createElement("div"); actions.className = "media-library-item-actions";
+        const preview = document.createElement("button"); preview.type = "button"; preview.className = "secondary-button"; preview.textContent = "Просмотр";
+        preview.addEventListener("click", () => mediaOpenPreview(item));
+        const download = document.createElement("button"); download.type = "button"; download.className = "secondary-button"; download.textContent = "Скачать";
+        download.addEventListener("click", () => mediaDownloadOne(item, download));
+        actions.append(preview, download); card.append(icon, details, actions); mediaLibraryItems.append(card);
       });
     } catch (error) {
       mediaLibraryItems.textContent = error.message || "Не удалось загрузить медиатеку.";
