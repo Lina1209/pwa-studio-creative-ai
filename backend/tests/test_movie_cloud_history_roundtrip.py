@@ -29,6 +29,7 @@ class MovieCloudHistoryRoundTripTests(unittest.TestCase):
         start = self.source.index("const loadMovieProjectsFromCloud =")
         end = self.source.index("const movieRead =", start)
         loader = self.source[start:end]
+        self.assertIn('.eq("owner_id", userId)', loader)
         self.assertIn("const cloudProject = movieFromCloudRow(row)", loader)
         self.assertIn("merged.set(cloudProject.id, cloudProject)", loader)
         self.assertIn("movieWrite(projects)", loader)
