@@ -69,6 +69,9 @@ class MediaLibraryServiceTests(unittest.TestCase):
         self.assertEqual(result["playback_url"], "https://signed.example/file")
         self.assertEqual(result["expires_in_seconds"], 1800)
         self.assertEqual(rest.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertIn("or", rest.call_args.kwargs["params"])
+        self.assertEqual(rest.call_args.kwargs["params"]["or"],
+                         __import__("app.services.media_service", fromlist=["VISIBLE_ASSET_OR_FILTER"]).VISIBLE_ASSET_OR_FILTER)
 
     @patch("app.services.media_library_service._rest", return_value=[])
     def test_foreign_asset_looks_not_found(self, rest):
