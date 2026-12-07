@@ -56,6 +56,13 @@ class CharacterLibraryMigrationCompatibilityTests(unittest.TestCase):
             r"\bdrop\s+column\b|\btruncate\s+table\b|\bdelete\s+from\s+public\.studio_characters\b",
         )
 
+
+    def test_legacy_and_new_writes_keep_ownership_columns_synchronized(self):
+        self.assertIn("sync_studio_character_ownership", self.normalized)
+        self.assertIn("new.owner_id := new.user_id", self.normalized)
+        self.assertIn("new.user_id := new.owner_id", self.normalized)
+        self.assertIn("before insert or update of owner_id, user_id", self.normalized)
+
     def test_reference_table_keeps_owner_scoped_foreign_keys(self):
         self.assertIn("create table if not exists public.studio_character_references", self.normalized)
         self.assertIn("references public.studio_characters(id) on delete cascade", self.normalized)
