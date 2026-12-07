@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from uuid import UUID
 
@@ -61,7 +62,7 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
 
         upstream = MagicMock()
         upstream.status_code = storage_status
-        upstream.headers = storage_headers or {"content-length": "4"}
+        upstream.headers = storage_headers if storage_headers is not None else {"content-length": "4"}
         upstream.iter_bytes.return_value = iter([b"data"])
         storage_client = MagicMock()
         storage_client.build_request.side_effect = lambda method, url, headers: {
@@ -157,6 +158,45 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
                               "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
         self.assertEqual(caught.exception.status_code, 404)
         clients[1].send.assert_not_called()
+
+    def test_unknown_length_preview_stops_at_streamed_byte_limit(self):
+        from unittest.mock import patch
+        from app.services.media_preview_service import preview_media
+
+        clients = self._mock_clients([
+            {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+             "storage_path": f"{OWNER}/uploads/clip.mp4", "file_type": "video/mp4"}
+        ], storage_headers={})
+        clients[3].iter_bytes.return_value = iter([b"abc", b"d"])
+        with patch("app.services.media_preview_service.MAX_PREVIEW_BYTES", 3), \
+             patch("app.services.media_preview_service.httpx.Client", side_effect=clients[:2]):
+            response = preview_media(self._settings(), str(OWNER),
+                                     "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+
+            self.assertNotIn("content-length", response.headers)
+            async def collect_body():
+                return b"".join([chunk async for chunk in response.body_iterator])
+            # The streaming generator is lazy, so consume it before restoring the patched limit.
+            with self.assertRaises(RuntimeError):
+                asyncio.run(collect_body())
+        clients[3].close.assert_called_once()
+        clients[1].close.assert_called_once()
+
+    def test_invalid_upstream_content_length_fails_closed(self):
+        from unittest.mock import patch
+        from app.services.media_preview_service import preview_media
+
+        clients = self._mock_clients([
+            {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+             "storage_path": f"{OWNER}/uploads/clip.mp4", "file_type": "video/mp4"}
+        ], storage_headers={"content-length": "not-a-number"})
+        with patch("app.services.media_preview_service.httpx.Client", side_effect=clients[:2]):
+            with self.assertRaises(HTTPException) as caught:
+                preview_media(self._settings(), str(OWNER),
+                              "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        self.assertEqual(caught.exception.status_code, 502)
+        clients[3].close.assert_called_once()
+        clients[1].close.assert_called_once()
 
     def test_invalid_range_is_rejected_before_storage_client_is_created(self):
         from unittest.mock import patch

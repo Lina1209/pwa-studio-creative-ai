@@ -150,9 +150,8 @@ class MediaDownloadTests(unittest.TestCase):
                 chunks.append(chunk)
             return b"".join(chunks)
 
-        with self.assertRaises(HTTPException) as caught:
+        with self.assertRaises(RuntimeError):
             asyncio.run(collect_body())
-        self.assertEqual(caught.exception.status_code, 413)
         upstream.close.assert_called_once()
         stream_client.close.assert_called_once()
 

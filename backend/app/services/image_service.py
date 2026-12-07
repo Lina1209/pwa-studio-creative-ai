@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import PurePosixPath
 from hashlib import sha256
 import base64
 import binascii
@@ -16,6 +17,7 @@ from app.schemas import GenerationJobCreateRequest
 from app.services.generation_service import create_generation_job
 from app.services.media_asset_adapter import canonical_media_asset_payload
 from app.services.supabase_rest import service_role_headers
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 from app.services.image_provider import generate_gemini_image
 
 
@@ -161,15 +163,6 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             response = client.post(upload_url, content=image.content, headers=headers)
             response.raise_for_status()
         uploaded = True
-        sign_url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/studio-media/{object_path}"
-        with httpx.Client(timeout=20.0) as client:
-            signed = client.post(sign_url, json={"expiresIn": 3600}, headers=_headers(settings))
-            signed.raise_for_status()
-            signed_data = signed.json()
-        signed_path = signed_data.get("signedURL") or signed_data.get("signedUrl")
-        if not isinstance(signed_path, str) or not signed_path:
-            raise HTTPException(status_code=502, detail="Не удалось создать временную ссылку на изображение.")
-        image_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
         asset_id = str(uuid4())
         asset_payload = canonical_media_asset_payload(
             owner_id=owner_id, asset_id=asset_id, file_name=object_path.rsplit("/", 1)[-1],
@@ -199,13 +192,13 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
               params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
               json_body={"status": "succeeded", "actual_cost_usd": quote["estimated_cost_usd"],
                          "completed_at": completed, "updated_at": completed})
-        return {"asset_id": asset_id, "job_id": job_id, "image_url": image_url,
+        return {"asset_id": asset_id, "job_id": job_id,
                 "mime_type": image.mime_type, "file_size_bytes": len(image.content),
                 "provider": "Google Gemini Nano Banana 2", "model": image.model,
                 "estimated_cost_usd": quote["estimated_cost_usd"],
                 "reference_image_used": bool(reference_bytes),
                 "history_version": history_version,
-                "message": "Изображение создано и сохранено в личной медиатеке. Ссылка действует один час."}
+                "message": "Изображение создано и сохранено в личной медиатеке. Предпросмотр доступен через защищённый API."}
     except Exception as exc:
         if metadata_inserted:
             try:
@@ -233,13 +226,23 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str,
             raise HTTPException(status_code=502, detail="Не удалось загрузить или зарегистрировать изображение.") from exc
         raise HTTPException(status_code=502, detail="Не удалось завершить генерацию изображения.") from exc
 
+def _is_saved_image_path(value: object, owner_id: str) -> bool:
+    if not isinstance(value, str) or not value or "\\" in value:
+        return False
+    path = PurePosixPath(value)
+    return (not path.is_absolute() and len(path.parts) >= 3
+            and path.parts[0] == owner_id and path.parts[1] in {"images", "uploads"}
+            and all(part not in {"", ".", ".."} for part in path.parts))
+
+
 def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> list[dict]:
-    """Return only the caller's image metadata with short-lived private playback URLs."""
+    """Return only the caller's image metadata and asset IDs; previews use the authenticated media API."""
     rows = _rest(settings, "GET", "media_assets", params={
         "owner_id": f"eq.{owner_id}",
-        "file_type": "in.(image/png,image/jpeg,image/webp)",
+        "file_type": "in.(image/png,image/jpeg,image/webp,image/gif)",
         "select": "id,file_name,file_type,storage_path,metadata,created_at",
         "order": "created_at.desc", "limit": str(max(1, min(limit, 60))),
+        "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     favorite_rows = _rest(settings, "GET", "media_asset_favorites", params={
         "owner_id": f"eq.{owner_id}", "select": "asset_id",
@@ -248,25 +251,15 @@ def list_saved_images(settings: Settings, owner_id: str, limit: int = 40) -> lis
     results = []
     for row in rows:
         path = row.get("storage_path")
-        if not isinstance(path, str) or not path.startswith(f"{owner_id}/images/"):
-            continue
-        try:
-            url = f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/studio-media/{path}"
-            with httpx.Client(timeout=15.0) as client:
-                response = client.post(url, json={"expiresIn": 1800}, headers=_headers(settings))
-                response.raise_for_status()
-                signed = response.json()
-            signed_path = signed.get("signedURL") or signed.get("signedUrl")
-            if not isinstance(signed_path, str) or not signed_path:
-                continue
-            image_url = signed_path if signed_path.startswith("http") else settings.supabase_url.rstrip("/") + "/storage/v1" + signed_path
-        except (httpx.HTTPError, ValueError):
+        if not _is_saved_image_path(path, owner_id):
             continue
         metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
         results.append({
-            "id": row["id"], "generation_job_id": metadata.get("generation_job_id"),
-            "image_url": image_url, "mime_type": row.get("file_type"),
-            "file_size_bytes": metadata.get("file_size_bytes"),
+            "id": row["id"], "asset_id": row["id"],
+            "file_name": row.get("file_name") or "",
+            "generation_job_id": metadata.get("generation_job_id"),
+            "mime_type": row.get("file_type"),
+            "file_size_bytes": metadata.get("file_size_bytes", metadata.get("size_bytes")),
             "prompt": metadata.get("prompt", ""),
             "aspect_ratio": metadata.get("aspect_ratio"),
             "image_size": metadata.get("image_size"),
@@ -280,7 +273,7 @@ def set_image_favorite(settings: Settings, owner_id: str, asset_id: str, is_favo
     """Change only the caller's favorite relation; never modify or delete the media asset."""
     owned = _rest(settings, "GET", "media_assets", params={
         "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}",
-        "file_type": "in.(image/png,image/jpeg,image/webp)", "select": "id", "limit": "1",
+        "file_type": "in.(image/png,image/jpeg,image/webp,image/gif)", "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not owned:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
@@ -329,8 +322,8 @@ def add_image_to_collection(settings: Settings, owner_id: str, collection_id: st
     if not collection:
         raise HTTPException(status_code=404, detail="Личная коллекция не найдена.")
     asset = _rest(settings, "GET", "media_assets", params={
-        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
-        "select": "id", "limit": "1",
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp,image/gif)",
+        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
@@ -395,8 +388,8 @@ def create_image_version_group(settings: Settings, owner_id: str, asset_id: str,
     if not clean_title or len(clean_title) > 80:
         raise HTTPException(status_code=422, detail="Название истории должно содержать от 1 до 80 символов.")
     asset = _rest(settings, "GET", "media_assets", params={
-        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
-        "select": "id", "limit": "1",
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp,image/gif)",
+        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")
@@ -420,8 +413,8 @@ def add_image_version(settings: Settings, owner_id: str, group_id: str, asset_id
     if not group:
         raise HTTPException(status_code=404, detail="История изображения не найдена.")
     asset = _rest(settings, "GET", "media_assets", params={
-        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp)",
-        "select": "id", "limit": "1",
+        "id": f"eq.{asset_id}", "owner_id": f"eq.{owner_id}", "file_type": "in.(image/png,image/jpeg,image/webp,image/gif)",
+        "select": "id", "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     }) or []
     if not asset:
         raise HTTPException(status_code=404, detail="Изображение не найдено в вашей личной галерее.")

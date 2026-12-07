@@ -51,5 +51,11 @@ class CanonicalMediaAssetAdapterTests(unittest.TestCase):
                  "storage_path": f"{OWNER}/videos/x.mp4"}, OWNER)
 
 
+    def test_accepts_gif_as_supported_image_reference(self):
+        asset = {"owner_id": OWNER, "file_type": "image/gif",
+                 "storage_path": f"{OWNER}/uploads/animated.gif"}
+        self.assertEqual(validate_owned_image_reference(asset, OWNER), asset["storage_path"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -38,7 +38,7 @@ class CharacterLibraryTests(unittest.TestCase):
     @patch("app.services.character_service._rest", side_effect=[
         [{"id": "char-1"}],
         [{"id": "asset-1", "file_type": "image/png",
-          "storage_path": "00000000-0000-0000-0000-000000000001/images/a.png"}],
+          "storage_path": "00000000-0000-0000-0000-000000000001/uploads/a.png"}],
         [{"id": "ref-1"}],
     ])
     def test_reference_requires_owned_character_and_canonical_asset(self, rest):
@@ -46,12 +46,25 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertTrue(result["attached"])
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["owner_id"], f"eq.{self.owner}")
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["select"], "id,file_type,storage_path")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
         self.assertEqual(rest.call_args_list[2].args[2], "character_media_references")
 
     @patch("app.services.character_service._rest", side_effect=[[{"id": "char-1"}], []])
     def test_foreign_asset_cannot_be_attached(self, rest):
         with self.assertRaises(HTTPException) as raised:
             add_character_reference(self.settings, self.owner, "char-1", "foreign-asset")
+        self.assertEqual(raised.exception.status_code, 404)
+        self.assertEqual(rest.call_count, 2)
+
+    @patch("app.services.character_service._rest", side_effect=[
+        [{"id": "char-1"}],
+        [{"id": "asset-1", "file_type": "image/png",
+          "storage_path": "00000000-0000-0000-0000-000000000001/../other/a.png"}],
+    ])
+    def test_reference_rejects_traversal_storage_paths(self, rest):
+        with self.assertRaises(HTTPException) as raised:
+            add_character_reference(self.settings, self.owner, "char-1", "asset-1")
         self.assertEqual(raised.exception.status_code, 404)
         self.assertEqual(rest.call_count, 2)
 
@@ -66,7 +79,7 @@ class CharacterLibraryTests(unittest.TestCase):
           "is_archived": False, "created_at": "now", "updated_at": "now"}],
         [{"id": "ref-1", "character_id": "char-1", "asset_id": "asset-1", "created_at": "now"}],
         [{"id": "asset-1", "file_type": "image/png",
-          "storage_path": "00000000-0000-0000-0000-000000000001/images/a.png"}],
+          "storage_path": "00000000-0000-0000-0000-000000000001/uploads/a.png"}],
     ])
     def test_list_returns_asset_ids_without_exposing_storage_urls(self, rest):
         result = list_characters(self.settings, self.owner)
@@ -76,11 +89,25 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertNotIn("image_url", reference)
         self.assertNotIn("storage_path", reference)
         self.assertEqual(rest.call_args_list[2].kwargs["params"]["owner_id"], f"eq.{self.owner}")
+        from app.services.media_service import VISIBLE_ASSET_OR_FILTER
+        self.assertEqual(rest.call_args_list[2].kwargs["params"]["or"], VISIBLE_ASSET_OR_FILTER)
 
     @patch("app.services.character_service._rest", return_value=[{"id": "char-1", "name": "Кати"}])
     def test_create_normalizes_name(self, rest):
         result = create_character(self.settings, self.owner, "  Кати  ")
         self.assertEqual(result["name"], "Кати")
+
+
+    @patch("app.services.character_service._rest", side_effect=[
+        [{"id": "char-gif"}],
+        [{"id": "asset-gif", "file_type": "image/gif",
+          "storage_path": "00000000-0000-0000-0000-000000000001/uploads/animated.gif"}],
+        [{"id": "ref-gif"}],
+    ])
+    def test_gif_upload_can_be_attached_as_character_reference(self, rest):
+        result = add_character_reference(self.settings, self.owner, "char-gif", "asset-gif")
+        self.assertTrue(result["attached"])
+        self.assertEqual(result["asset_id"], "asset-gif")
 
 
 if __name__ == "__main__":

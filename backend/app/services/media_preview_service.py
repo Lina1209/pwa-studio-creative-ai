@@ -91,8 +91,13 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
             client.close()
             return Response(status_code=416, headers=response_headers)
         raw_length = upstream.headers.get("content-length")
-        if raw_length:
-            length = int(raw_length)
+        if raw_length is not None:
+            try:
+                length = int(raw_length)
+            except (TypeError, ValueError):
+                upstream.close()
+                client.close()
+                raise HTTPException(status_code=502, detail="Media preview returned invalid metadata.")
             if length < 0 or length > MAX_PREVIEW_BYTES:
                 upstream.close()
                 client.close()
@@ -116,6 +121,7 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
                 if chunk:
                     transferred += len(chunk)
                     if transferred > MAX_PREVIEW_BYTES:
+                        logger.warning("Media preview exceeded byte limit; stream terminated.")
                         raise RuntimeError("Media preview exceeded the byte limit.")
                     yield chunk
         finally:
@@ -129,7 +135,8 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
         "Content-Disposition":"inline",
         "Referrer-Policy":"no-referrer",
     }
-    for key in ("content-length", "content-range"):
-        if key in upstream.headers:
-            response_headers[key.title()] = upstream.headers[key]
+    # Do not forward Content-Length: the upstream value may be absent or inaccurate.
+    # The byte counter below is the authoritative limit for streamed content.
+    if "content-range" in upstream.headers:
+        response_headers["Content-Range"] = upstream.headers["content-range"]
     return StreamingResponse(body(), status_code=upstream.status_code, media_type=mime, headers=response_headers)

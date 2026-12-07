@@ -1381,6 +1381,7 @@ const movieHistoryStyle = document.createElement("style");
         .from("projects")
         .select("id, owner_id, title, description, project_type, status, settings, created_at, updated_at")
         .eq("project_type", "movie")
+        .eq("owner_id", userId)
         .order("updated_at", { ascending: false });
       if (error) throw error;
       if (authSession?.user?.id !== userId) return;
@@ -1471,7 +1472,13 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
   const movieId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "movie-" + Date.now() + "-" + Math.random().toString(36).slice(2,9);
-  const movieSnapshot = project => { const copy={...project}; delete copy.versions; return copy; };
+  // Movie projects are JSON-persisted, so serialize a detached snapshot. A shallow copy
+  // would let later scene/cast/reference edits mutate older history entries by reference.
+  const movieSnapshot = project => {
+    const copy=JSON.parse(JSON.stringify(project));
+    delete copy.versions;
+    return copy;
+  };
   const addMovieVersion = project => {
     const versions=Array.isArray(project.versions)?project.versions:[];
     versions.unshift({savedAt:new Date().toISOString(),data:movieSnapshot(project)});
@@ -2049,9 +2056,27 @@ const movieHistoryStyle = document.createElement("style");
             if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории перед заменой."))return;
             const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
             const restored=versions[selectedIndex].data;
+            if(!restored||typeof restored!=="object"){ $("#movieFeedback").textContent="Не удалось восстановить эту версию: снимок повреждён."; return; }
             addMovieVersion(live); const keepVersions=live.versions;
-            latest[latest.findIndex(item=>item.id===project.id)]={...restored,versions:keepVersions,updatedAt:new Date().toISOString()};
-            if(movieWrite(latest)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Предыдущая версия восстановлена. Текущая версия сохранена в истории.";}
+            const restoredProject={...restored,id:live.id,versions:keepVersions,updatedAt:new Date().toISOString()};
+            latest[latest.findIndex(item=>item.id===project.id)]=restoredProject;
+            const workflowPanel=$("#movieWorkflowPanel");
+            const wasWorkbenchVisible=!!workflowPanel&&!workflowPanel.hidden;
+            const previousView=workflowPanel?.getAttribute("data-active-stage")||"";
+            if(movieWrite(latest)){
+              activeMovieId=live.id; editingMovieId=live.id;
+              overlay.remove();renderMovieProjects();updateMovieStageCards();
+              if(wasWorkbenchVisible){
+                if(previousView==="details")openMovieDetailsStage(live.id);
+                else if(previousView==="overview"||previousView==="complete"||!previousView)openMovieOverview(live.id);
+                else {
+                  const stageIndex=movieStages.findIndex(stage=>stage.key===previousView);
+                  if(stageIndex>=0)openMovieStage(live.id,stageIndex);
+                  else openMovieOverview(live.id);
+                }
+              }
+              $("#movieFeedback").textContent="Предыдущая версия восстановлена вместе со сценами и назначениями персонажей. Рабочая панель обновлена. Текущая версия сохранена в истории.";
+            }
           });
           restore.classList.add("movie-history-restore"); preview.append(restore);
         };
@@ -2837,17 +2862,33 @@ const movieHistoryStyle = document.createElement("style");
         const placeholder = $("#imagePlaceholder");
         const download = $("#imageDownloadLink");
         const badge = $("#imageResultBadge");
-        if (preview) { preview.src = result.image_url; preview.hidden = false; }
-        if (placeholder) placeholder.hidden = true;
-        if (download) { download.href = result.image_url; download.hidden = false; download.download = "mirror-studio-avatar." + (result.mime_type === "image/jpeg" ? "jpg" : result.mime_type === "image/webp" ? "webp" : "png"); }
+        let generatedPreviewUrl = null;
+        let generatedPreviewError = null;
+        try { generatedPreviewUrl = await fetchPrivateMediaPreview(result.asset_id); }
+        catch (error) { generatedPreviewError = error; }
+        if (generatedPreviewUrl && preview) {
+          const previousUrl = preview.src && preview.src.startsWith("blob:") ? preview.src : null;
+          preview.src = generatedPreviewUrl;
+          preview.hidden = false;
+          if (previousUrl) { URL.revokeObjectURL(previousUrl); privatePreviewUrls.delete(previousUrl); }
+        }
+        if (placeholder && generatedPreviewUrl) placeholder.hidden = true;
+        if (generatedPreviewUrl && download) {
+          const previousDownloadUrl = download.href && download.href.startsWith("blob:") ? download.href : null;
+          download.href = generatedPreviewUrl;
+          download.hidden = false;
+          download.download = "pwa-studio-image." + (result.mime_type === "image/jpeg" ? "jpg" : result.mime_type === "image/webp" ? "webp" : result.mime_type === "image/gif" ? "gif" : "png");
+          if (previousDownloadUrl && previousDownloadUrl !== preview?.src) { URL.revokeObjectURL(previousDownloadUrl); privatePreviewUrls.delete(previousDownloadUrl); }
+        }
         if (badge) badge.textContent = "ГОТОВО";
         if (generationResult) generationResult.textContent =
           result.message + " · " + result.model + " · " + Math.round(result.file_size_bytes / 1024) + " КБ · $" + Number(result.estimated_cost_usd).toFixed(3);
-        if (generationFeedback) generationFeedback.textContent = result.history_version?.version_number
+        if (generationFeedback) generationFeedback.textContent = (result.history_version?.version_number
           ? "Готово! Изображение сохранено в медиатеке как версия " + result.history_version.version_number + "."
           : (result.history_version?.attached === false
             ? "Изображение сохранено. Не удалось автоматически добавить его в историю — его можно прикрепить вручную из галереи."
-            : "Готово! Изображение сохранено в личной медиатеке.");
+            : "Готово! Изображение сохранено в личной медиатеке.")) +
+          (generatedPreviewError ? " Предпросмотр сейчас недоступен; откройте личную галерею и обновите её." : "");
         activeImageQuote = null;
         if (imageConsent) imageConsent.checked = false;
         if (imageQuoteBox) imageQuoteBox.textContent = "Генерация завершена. Для следующего изображения рассчитайте новую стоимость.";
@@ -2864,6 +2905,22 @@ const movieHistoryStyle = document.createElement("style");
     const savedImagesStatus = $("#savedImagesStatus");
     let savedImagesCache = [];
     let savedImagesMode = "all";
+    const savedImagePreviewUrls = new Map();
+    const savedImagePreviewPending = new Map();
+    const getSavedImagePreview = asset => {
+      const assetId = String(asset.asset_id || asset.id || "");
+      if (!assetId) return Promise.reject(new Error("У изображения отсутствует идентификатор."));
+      const cached = savedImagePreviewUrls.get(assetId);
+      if (cached && privatePreviewUrls.has(cached)) return Promise.resolve(cached);
+      if (cached) savedImagePreviewUrls.delete(assetId);
+      if (savedImagePreviewPending.has(assetId)) return savedImagePreviewPending.get(assetId);
+      const pending = fetchPrivateMediaPreview(assetId).then(url => {
+        savedImagePreviewUrls.set(assetId, url);
+        return url;
+      }).finally(() => savedImagePreviewPending.delete(assetId));
+      savedImagePreviewPending.set(assetId, pending);
+      return pending;
+    };
     let imageCollections = [];
     let activeCollectionId = null;
     let activeCollectionImages = null;
@@ -3034,6 +3091,7 @@ const movieHistoryStyle = document.createElement("style");
           ? (activeCollectionImages || [])
           : (savedImagesMode === "favorites" ? savedImagesCache.filter(item => item.is_favorite) : savedImagesCache));
       savedImagesGrid.replaceChildren();
+      const galleryAccountVersion = authContextVersion;
       if (!visible.length) {
         savedImagesGrid.textContent = activeVersionGroupId
           ? "В этой истории пока нет доступных версий."
@@ -3049,7 +3107,6 @@ const movieHistoryStyle = document.createElement("style");
         card.className = "saved-image-card";
         card.dataset.assetId = String(asset.id);
         const img = document.createElement("img");
-        img.src = asset.image_url;
         img.alt = (asset.prompt || "Изображение из личной медиатеки").slice(0, 180);
         img.loading = "lazy";
         img.decoding = "async";
@@ -3081,10 +3138,28 @@ const movieHistoryStyle = document.createElement("style");
         });
         const link = document.createElement("a");
         link.className = "secondary-button";
-        link.href = asset.image_url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
+        link.download = asset.file_name || ("pwa-studio-image-" + asset.id);
         link.textContent = "Открыть / скачать";
+        const cachedPreview = savedImagePreviewUrls.get(String(asset.asset_id || asset.id));
+        if (cachedPreview && privatePreviewUrls.has(cachedPreview)) {
+          img.src = cachedPreview;
+          link.href = cachedPreview;
+        } else {
+          getSavedImagePreview(asset).then(url => {
+            if (galleryAccountVersion !== authContextVersion || !card.isConnected) return;
+            img.src = url;
+            link.href = url;
+          }).catch(error => {
+            if (error.name === "AbortError" || !card.isConnected || galleryAccountVersion !== authContextVersion) return;
+            const notice = document.createElement("small");
+            notice.textContent = error.message || "Защищённый предпросмотр недоступен.";
+            details.append(notice);
+            link.removeAttribute("href");
+            link.setAttribute("aria-disabled", "true");
+          });
+        }
         card.append(img, details);
         const useAsReference = document.createElement("button");
         useAsReference.type = "button";
@@ -3202,11 +3277,11 @@ const movieHistoryStyle = document.createElement("style");
         return;
       }
       savedImagesGrid.textContent = "Загружаем ваши изображения…";
-      if (savedImagesStatus) savedImagesStatus.textContent = "Обновляем защищённые ссылки.";
+      if (savedImagesStatus) savedImagesStatus.textContent = "Обновляем личную галерею через защищённый предпросмотр.";
       try {
         savedImagesCache = await apiRequest("/api/media/images");
         renderSavedImages();
-        if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + savedImagesCache.length + ". Защищённые ссылки действуют 30 минут.";
+        if (savedImagesStatus) savedImagesStatus.textContent = "Сохранено изображений: " + savedImagesCache.length + ". Файлы открываются через авторизованный API; временные ссылки Storage браузеру не передаются.";
         await loadImageCollections();
         await loadImageVersionGroups();
       } catch (error) {
@@ -3229,9 +3304,19 @@ const movieHistoryStyle = document.createElement("style");
     const unifiedMediaGrid = $("#unifiedMediaGrid");
     const unifiedMediaStatus = $("#unifiedMediaStatus");
     let unifiedMediaFilter = "all";
+    let unifiedMediaLoadVersion = 0;
+    const unifiedMediaPreviewUrls = new Set();
+    const revokeUnifiedMediaPreviews = () => {
+      unifiedMediaPreviewUrls.forEach(url => {
+        URL.revokeObjectURL(url);
+        privatePreviewUrls.delete(url);
+      });
+      unifiedMediaPreviewUrls.clear();
+    };
     const loadUnifiedMedia = async () => {
       if (!unifiedMediaGrid) return;
-      revokePrivatePreviews();
+      const loadVersion = ++unifiedMediaLoadVersion;
+      revokeUnifiedMediaPreviews();
       if (!authSession?.access_token) {
         unifiedMediaGrid.replaceChildren();
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Войдите в аккаунт, чтобы открыть личные материалы.";
@@ -3241,6 +3326,7 @@ const movieHistoryStyle = document.createElement("style");
       if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Получаем только ваши файлы и обновляем временные ссылки.";
       try {
         const assets = await apiRequest("/api/media/assets?media_type=" + encodeURIComponent(unifiedMediaFilter) + "&limit=100");
+        if (loadVersion !== unifiedMediaLoadVersion || authSession?.access_token == null) return;
         unifiedMediaGrid.replaceChildren();
         if (!assets.length) {
           unifiedMediaGrid.textContent = "В этой категории пока нет сохранённых материалов.";
@@ -3261,15 +3347,16 @@ const movieHistoryStyle = document.createElement("style");
           }
           const previewControllerVersion = authContextVersion;
           fetchPrivateMediaPreview(asset.id).then(url => {
-            if (!card.isConnected || previewControllerVersion !== authContextVersion) {
+            if (!card.isConnected || loadVersion !== unifiedMediaLoadVersion || previewControllerVersion !== authContextVersion) {
               URL.revokeObjectURL(url);
               privatePreviewUrls.delete(url);
               return;
             }
             preview.src = url;
+            unifiedMediaPreviewUrls.add(url);
             if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
           }).catch(error => {
-            if (error.name !== "AbortError" && card.isConnected) {
+            if (error.name !== "AbortError" && card.isConnected && loadVersion === unifiedMediaLoadVersion) {
               const notice = document.createElement("small");
               notice.textContent = error.message || "Предпросмотр недоступен.";
               details.append(notice);
@@ -3295,10 +3382,19 @@ const movieHistoryStyle = document.createElement("style");
             try {
               const oldUrl = preview.src && preview.src.startsWith("blob:") ? preview.src : null;
               const freshUrl = await fetchPrivateMediaPreview(asset.id);
-              if (!card.isConnected) { URL.revokeObjectURL(freshUrl); privatePreviewUrls.delete(freshUrl); return; }
+              if (!card.isConnected || loadVersion !== unifiedMediaLoadVersion || previewControllerVersion !== authContextVersion) {
+                URL.revokeObjectURL(freshUrl);
+                privatePreviewUrls.delete(freshUrl);
+                return;
+              }
               preview.src = freshUrl;
+              unifiedMediaPreviewUrls.add(freshUrl);
               if (preview.tagName === "VIDEO" || preview.tagName === "AUDIO") preview.load();
-              if (oldUrl) { URL.revokeObjectURL(oldUrl); privatePreviewUrls.delete(oldUrl); }
+              if (oldUrl) {
+                URL.revokeObjectURL(oldUrl);
+                privatePreviewUrls.delete(oldUrl);
+                unifiedMediaPreviewUrls.delete(oldUrl);
+              }
               if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Защищённый предпросмотр обновлён.";
             } catch (error) {
               if (unifiedMediaStatus) unifiedMediaStatus.textContent = error.message || "Не удалось обновить ссылку.";
@@ -3312,6 +3408,7 @@ const movieHistoryStyle = document.createElement("style");
         });
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Материалов: " + assets.length + ". Предпросмотр загружается через авторизованный API; временные ссылки Storage браузеру не передаются. Удаление из этого раздела не предусмотрено — оригиналы сохраняются.";
       } catch (error) {
+        if (loadVersion !== unifiedMediaLoadVersion) return;
         unifiedMediaGrid.textContent = error.message || "Не удалось загрузить медиатеку.";
         if (unifiedMediaStatus) unifiedMediaStatus.textContent = "Проверьте подключение и попробуйте ещё раз.";
       }
