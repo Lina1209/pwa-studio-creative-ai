@@ -26,7 +26,8 @@ class MediaLibraryServiceTests(unittest.TestCase):
          "storage_path": f"{OWNER}/images/x.svg", "metadata": {}},
     ])
     def test_lists_only_owner_owned_supported_assets_without_signed_urls(self, rest):
-        result = list_media_assets(self.settings, OWNER)
+        with patch("app.services.media_library_service._signed_url", side_effect=AssertionError("listing must not mint signed URLs")):
+            result = list_media_assets(self.settings, OWNER)
         self.assertEqual([item["id"] for item in result], [ASSET])
         self.assertEqual(result[0]["media_type"], "video")
         self.assertNotIn("playback_url", result[0])
@@ -38,10 +39,22 @@ class MediaLibraryServiceTests(unittest.TestCase):
          "storage_path": f"{OWNER}/speech/voice.wav", "metadata": {}, "created_at": "now"},
     ])
     def test_audio_filter(self, rest):
-        result = list_media_assets(self.settings, OWNER, "audio")
+        with patch("app.services.media_library_service._signed_url", side_effect=AssertionError("listing must not mint signed URLs")):
+            result = list_media_assets(self.settings, OWNER, "audio")
         self.assertEqual(result[0]["media_type"], "audio")
         self.assertNotIn("playback_url", result[0])
         self.assertEqual(rest.call_args.kwargs["params"]["file_type"], "like.audio/*")
+
+    @patch("app.services.media_library_service._rest", return_value=[
+        {"id": ASSET, "file_name": "loop.gif", "file_type": "image/gif",
+         "storage_path": f"{OWNER}/uploads/loop.gif", "metadata": {}, "created_at": "now"},
+    ])
+    def test_image_filter_includes_supported_gif_uploads(self, rest):
+        result = list_media_assets(self.settings, OWNER, "image")
+        self.assertEqual(result[0]["media_type"], "image")
+        self.assertEqual(result[0]["file_type"], "image/gif")
+        self.assertEqual(rest.call_args.kwargs["params"]["file_type"],
+                         "in.(image/png,image/jpeg,image/webp,image/gif)")
 
     @patch("app.services.media_library_service._signed_url", return_value="https://signed.example/file")
     @patch("app.services.media_library_service._rest", return_value=[
