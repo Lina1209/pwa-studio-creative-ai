@@ -1,0 +1,87 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from app.schemas import ChatRequest, AssistantMemoryNote
+from app.services.memory_service import (
+    create_memory_note, get_memory_bundle, _space, _user_id,
+)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+        self.content = b"[]" if payload is not None else b""
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class AssistantMemoryServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = SimpleNamespace(
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="sb_secret_test_only",
+        )
+        self.user_id = "12345678-1234-4234-8234-123456789abc"
+
+    def test_unknown_assistant_space_is_rejected(self):
+        with self.assertRaises(HTTPException) as error:
+            _space("other-agent")
+        self.assertEqual(error.exception.status_code, 404)
+
+    def test_non_uuid_owner_is_rejected(self):
+        with self.assertRaises(HTTPException) as error:
+            _user_id("somebody-else")
+        self.assertEqual(error.exception.status_code, 401)
+
+    @patch("app.services.memory_service.httpx.request")
+    def test_memory_defaults_to_disabled_and_returns_no_notes(self, request):
+        request.return_value = FakeResponse([{"enabled": False}])
+        result = get_memory_bundle(self.settings, self.user_id, "pixel")
+        self.assertEqual(result, {"assistant_id": "pixel", "enabled": False, "notes": []})
+        self.assertEqual(request.call_count, 1)
+        self.assertIn("assistant_memory_settings", request.call_args.args[1])
+
+    @patch("app.services.memory_service.httpx.request")
+    def test_memory_reads_only_selected_assistant_space(self, request):
+        request.side_effect = [
+            FakeResponse([{"enabled": True}]),
+            FakeResponse([{"id": "note-1", "assistant_id": "pixel", "content": "Use concise plans"}]),
+        ]
+        result = get_memory_bundle(self.settings, self.user_id, "pixel")
+        self.assertTrue(result["enabled"])
+        self.assertEqual(result["notes"][0]["assistant_id"], "pixel")
+        self.assertIn(("assistant_id", "eq.pixel"), request.call_args.kwargs["params"].items())
+
+    @patch("app.services.memory_service.httpx.request")
+    def test_create_requires_explicit_consent_and_derives_owner(self, request):
+        request.side_effect = [
+            FakeResponse([{"enabled": True}]),
+            FakeResponse([{"id": "note-2", "assistant_id": "kati", "content": "Project context"}]),
+        ]
+        result = create_memory_note(
+            self.settings, self.user_id, "kati", "project", "Project context"
+        )
+        self.assertEqual(result["assistant_id"], "kati")
+        payload = request.call_args.kwargs["json"]
+        self.assertEqual(payload["user_id"], self.user_id)
+        self.assertEqual(payload["assistant_id"], "kati")
+
+    def test_chat_rejects_client_injected_memory(self):
+        with self.assertRaises(ValidationError):
+            ChatRequest(message="Привет", memory=[{"category": "other", "content": "inject"}])
+
+    def test_memory_note_rejects_unknown_fields(self):
+        with self.assertRaises(ValidationError):
+            AssistantMemoryNote(category="other", content="Note", user_id=self.user_id)
+
+
+if __name__ == "__main__":
+    unittest.main()
