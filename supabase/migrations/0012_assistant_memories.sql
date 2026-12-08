@@ -29,6 +29,7 @@ revoke all on public.assistant_memory_settings from anon, authenticated;
 revoke all on public.assistant_memories from anon, authenticated;
 grant select on public.assistant_memory_settings to authenticated;
 grant select on public.assistant_memories to authenticated;
+grant all on public.assistant_memory_settings, public.assistant_memories to service_role;
 
 drop policy if exists "Users read own assistant memory settings" on public.assistant_memory_settings;
 create policy "Users read own assistant memory settings"
@@ -62,6 +63,8 @@ create table if not exists private.assistant_memory_quotas (
   check ((note_count = 0) = (total_chars = 0))
 );
 revoke all on table private.assistant_memory_quotas from public, anon, authenticated;
+grant usage on schema private to service_role;
+grant all on table private.assistant_memory_quotas to service_role;
 
 insert into private.assistant_memory_quotas (user_id, assistant_id, note_count, total_chars)
 select user_id, assistant_id, count(*)::integer, sum(char_length(content))::integer
