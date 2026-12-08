@@ -45,7 +45,7 @@ Next tasks:
 Done when: cloud projects survive across devices, owner isolation is verified with two accounts, and private media can be uploaded and retrieved only by its owner.
 
 ### 3. Audio Studio
-**Current state:** six-section UI; local microphone recording and audio-file preview only. No server upload or model calls.
+**Current state:** expanded nine-workshop UI (voice library, full voice-recording page, TTS, music library, orchestral collection, background music, SFX, a dedicated nature-sounds page, and mixer concept). Microphone recording supports local preview, timer and pause/resume; no server upload or model calls.
 
 Tasks:
 1. Keep the current interface intact while separating local preview from cloud actions.
@@ -138,3 +138,4 @@ Done when: users can chat safely, moderation is enforced server-side, and admin 
 ## Platform rules and moderation
 
 The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md](./ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md), including policy taxonomy, layered filters, enforcement ladder, temporary/permanent bans, appeals, audit logging, and privacy requirements. These capabilities are planned and must be enforced server-side; frontend-only filters or hidden buttons do not count as security.
+\n\n### Music Studio workspace update (2026-12-09)\n- Reorganized the existing Audio Studio into nine navigable workspaces.\n- Added dedicated voice catalog, personal voice recording, text-to-speech, music library, orchestral collection, background music, sound-effects library, separate nature-sounds page, and mixer concept.\n- Expanded local recording UI with recording timer, pause/resume, sample script, microphone guidance, local preview and explicit privacy messaging.\n- Voice names remembered from earlier planning are marked as candidates to verify, not as connected/live voices.\n- All provider-backed generation, private audio upload, persistent voice profiles, sound playback catalog and mixing/export remain future work.\n
