@@ -139,6 +139,9 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <p>Генерация запускается только после предварительной оценки и вашего подтверждения возможной оплаты. Готовые файлы сохраняются в приватной медиатеке.</p>
           <form id="imageGenerationForm">
             <label for="imageGenerationPrompt">Опишите изображение</label>
+            <label for="imageGenerationCharacter">Сохранённый персонаж (необязательно)</label>
+            <select id="imageGenerationCharacter"><option value="">Без референса персонажа</option></select>
+            <p class="helper-text" id="imageGenerationCharacterHint">Можно использовать приватный референс персонажа из вашей библиотеки, чтобы сохранить узнаваемый образ.</p>
             <textarea id="imageGenerationPrompt" rows="4" minlength="10" maxlength="3000" required placeholder="Например: кинематографичный портрет рыжеволосой героини в фиолетовой куртке, мягкий студийный свет, детализированная иллюстрация..."></textarea>
             <div class="form-row">
               <div><label for="imageGenerationRatio">Формат кадра</label><select id="imageGenerationRatio"><option value="1:1">Квадрат · 1:1</option><option value="3:4">Портрет · 3:4</option><option value="4:3">Альбомный · 4:3</option><option value="9:16">Вертикальный · 9:16</option><option value="16:9">Широкий · 16:9</option></select></div>
