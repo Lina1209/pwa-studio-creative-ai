@@ -10,6 +10,7 @@ on:
       - "supabase/tests/0022_legacy_character_fixture.sql"
       - "supabase/tests/0022_legacy_character_assertions.sql"
       - "supabase/tests/security_write_permission_probe.sql"
+      - "supabase/tests/0026_media_upload_assertions.sql"
       - ".github/workflows/full-migration-chain.yml"
 
 permissions:
@@ -97,8 +98,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 25 ]; then
-            echo "Expected 25 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 26 ]; then
+            echo "Expected 26 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -135,7 +136,9 @@ jobs:
           done
 
       - name: Assert legacy preservation, canonical aliases, RLS and references
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0026_media_upload_assertions.sql
 
       - name: Probe authenticated client write permissions (expected findings)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
