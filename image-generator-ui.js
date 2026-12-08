@@ -9,7 +9,7 @@
   const characterSelect = $("imageGenerationCharacter");
   const characterHint = $("imageGenerationCharacterHint");
   let session = null, previewUrl = null, characterOptions = [], characterLoadToken = 0;
-  const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\\/+$/, "");
+  const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/, "");
   const say = (message, error = false) => { feedback.textContent = message; feedback.dataset.state = error ? "error" : "info"; };
   const authHeaders = () => session?.access_token ? { Authorization: "Bearer " + session.access_token } : {};
   const request = async (path, body) => {
