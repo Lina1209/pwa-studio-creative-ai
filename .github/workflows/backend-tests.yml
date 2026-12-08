@@ -7,6 +7,7 @@ on:
       - "supabase/migrations/**"
       - "app.js"
       - "index.html"
+      - "character-library-ui.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
@@ -42,4 +43,6 @@ jobs:
       - name: Run backend unit tests
         run: python -m unittest discover -s tests -v
       - name: Check frontend JavaScript syntax
-        run: node --check ../app.js
+        run: |
+          node --check ../app.js
+          node --check ../character-library-ui.js
