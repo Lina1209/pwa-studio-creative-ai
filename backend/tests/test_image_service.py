@@ -52,7 +52,8 @@ class ImageServiceTests(unittest.TestCase):
             [{"id": job_id, "owner_id": OWNER, "status": "failed",
               "settings": {"media_asset_id": asset_id, "media_link_pending": True}}],
             [{"id": asset_id, "owner_id": OWNER, "generation_job_id": None, "metadata": {"source": "gemini_image"}}],
-            None, None,
+            [{"id": asset_id, "generation_job_id": None, "metadata": {"source": "gemini_image"}}],
+            [{"id": job_id}],
         ]
         result = recover_image_media_link(self.settings, OWNER, job_id)
         self.assertTrue(result["recovered"])
@@ -64,6 +65,25 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(calls[3].kwargs["body"]["status"], "succeeded")
 
     @patch("app.services.image_service._rest")
+    def test_recovery_uses_completed_upload_ledger_when_job_pointer_was_lost(self, rest):
+        from app.services.image_service import recover_image_media_link
+        job_id = "22222222-2222-4222-8222-222222222222"
+        asset_id = "33333333-3333-4333-8333-333333333333"
+        rest.side_effect = [
+            [{"id": job_id, "owner_id": OWNER, "status": "failed", "settings": {}}],
+            [{"media_asset_id": asset_id, "state": "completed"}],
+            [{"id": asset_id, "owner_id": OWNER, "generation_job_id": None, "metadata": {}}],
+            [{"id": asset_id}],
+            [{"id": job_id}],
+        ]
+        result = recover_image_media_link(self.settings, OWNER, job_id)
+        self.assertTrue(result["recovered"])
+        self.assertEqual(rest.call_args_list[1].kwargs["params"]["idempotency_key"], f"eq.gen-image:{job_id}")
+        self.assertEqual(rest.call_args_list[3].kwargs["params"]["or"],
+                         f"(generation_job_id.is.null,generation_job_id.eq.{job_id})")
+        self.assertEqual(rest.call_args_list[4].kwargs["params"]["settings->>media_asset_id"], "is.null")
+
+    @patch("app.services.image_service._rest")
     def test_recovery_rejects_missing_or_non_pending_job(self, rest):
         from app.services.image_service import recover_image_media_link
         rest.return_value = [{"id": "22222222-2222-4222-8222-222222222222",
@@ -71,7 +91,7 @@ class ImageServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             recover_image_media_link(self.settings, OWNER, "22222222-2222-4222-8222-222222222222")
         self.assertEqual(caught.exception.status_code, 409)
-        rest.assert_called_once()
+        self.assertEqual(rest.call_count, 2)
 
     @patch("app.services.image_service._rest")
     def test_recovery_does_not_steal_asset_linked_to_another_job(self, rest):
