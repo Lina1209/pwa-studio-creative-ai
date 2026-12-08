@@ -86,7 +86,8 @@ class ImageServiceTests(unittest.TestCase):
         failed = [call.kwargs["body"] for call in rest.call_args_list
                   if call.kwargs.get("body", {}).get("status") == "failed"]
         self.assertTrue(failed)
-        self.assertEqual(failed[0]["actual_cost_usd"], 0.067)
+        self.assertNotIn("actual_cost_usd", failed[0])
+        self.assertTrue(failed[0]["settings"]["provider_generation_completed"])
         self.assertEqual(failed[0]["error_code"], "image_storage_error")
 
     @patch("app.services.image_service._rest", return_value=None)
