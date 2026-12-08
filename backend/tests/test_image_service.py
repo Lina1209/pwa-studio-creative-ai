@@ -118,6 +118,23 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(rest.call_args_list[4].kwargs["params"]["settings->>media_asset_id"], "is.null")
 
     @patch("app.services.image_service._rest")
+    def test_recovery_repairs_failed_job_after_success_response_was_lost(self, rest):
+        from app.services.image_service import recover_image_media_link
+        job_id = "22222222-2222-4222-8222-222222222222"
+        asset_id = "33333333-3333-4333-8333-333333333333"
+        rest.side_effect = [
+            [{"id": job_id, "owner_id": OWNER, "status": "failed",
+              "settings": {"media_asset_id": asset_id, "media_link_pending": False}}],
+            [{"id": asset_id, "owner_id": OWNER, "generation_job_id": job_id, "metadata": {}}],
+            [{"id": asset_id, "generation_job_id": job_id}],
+            [{"id": job_id, "status": "succeeded"}],
+        ]
+        result = recover_image_media_link(self.settings, OWNER, job_id)
+        self.assertTrue(result["recovered"])
+        self.assertEqual(rest.call_args_list[3].kwargs["params"]["status"], "in.(failed,processing)")
+        self.assertEqual(rest.call_args_list[3].kwargs["body"]["status"], "succeeded")
+
+    @patch("app.services.image_service._rest")
     def test_recovery_rejects_missing_or_non_pending_job(self, rest):
         from app.services.image_service import recover_image_media_link
         rest.return_value = [{"id": "22222222-2222-4222-8222-222222222222",
