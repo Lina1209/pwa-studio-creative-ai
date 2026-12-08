@@ -10,7 +10,7 @@ create table if not exists public.image_generation_quotes (
   estimated_cost_usd numeric(12,6) not null check (estimated_cost_usd >= 0),
   expires_at timestamptz not null,
   consumed_at timestamptz,
-  generation_job_id uuid references public.generation_jobs(id) on delete set null,
+  generation_job_id uuid references public.generation_jobs(id) on delete restrict,
   created_at timestamptz not null default now(),
   check ((consumed_at is null and generation_job_id is null)
       or (consumed_at is not null and generation_job_id is not null))
@@ -43,6 +43,7 @@ begin
   if p_owner_id is null or p_quote_id is null
      or p_request_fingerprint !~ '^[0-9a-f]{64}$'
      or p_prompt is null or char_length(btrim(p_prompt)) not between 10 and 3000
+     or p_settings is null
      or jsonb_typeof(p_settings) <> 'object' then
     raise exception using errcode = '22023', message = 'invalid_image_quote_request';
   end if;
@@ -81,7 +82,7 @@ begin
   insert into public.image_generation_quota_reservations(owner_id)
   values (p_owner_id);
 
-  v_job_id := gen_random_uuid();
+  v_job_id := pg_catalog.gen_random_uuid();
   insert into public.generation_jobs (
     id, owner_id, kind, provider, model, status, prompt, settings,
     estimated_cost_usd, currency, confirmation_required, confirmed_at
