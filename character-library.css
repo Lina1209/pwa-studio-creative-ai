@@ -54,3 +54,8 @@ body.light .character-description,body.light .character-appearance p{color:#6961
 .image-generator-panel #imageGenerationCharacter{width:100%;margin-top:7px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(8,7,18,.42);color:var(--text);font:inherit;font-size:12px}
 .image-generator-panel #imageGenerationCharacter:disabled{opacity:.65}
 body.light .image-generator-panel #imageGenerationCharacter{background:#f7f5fc;color:#28223c}
+
+#movieCharacterLinks{width:100%;min-height:100px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:rgba(8,7,18,.42);color:var(--text);font:inherit;font-size:12px}
+#movieCharacterLinks option{padding:5px}
+.movie-project-characters{display:block;margin:8px 0;color:#c8b6ff;font-size:11px}
+body.light #movieCharacterLinks{background:#f7f5fc;color:#28223c}
