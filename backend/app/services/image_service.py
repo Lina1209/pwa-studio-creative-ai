@@ -192,7 +192,7 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
             if operation.get("state") == "completed":
                 asset_id = operation.get("media_asset_id")
 
-    pending_link = job_settings.get("media_link_pending") is True
+    pending_link = job_settings.get("media_link_pending") is True and bool(job_settings.get("media_asset_id"))
     if not pending_link and asset_id:
         raise HTTPException(status_code=409, detail="This job has no pending media link to recover.")
     if not asset_id:
