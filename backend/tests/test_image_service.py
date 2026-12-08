@@ -1,0 +1,55 @@
+import unittest
+from unittest.mock import patch
+from uuid import UUID
+from fastapi import HTTPException
+from app.core.config import Settings
+from app.services.image_service import estimate_image, generate_and_store_image
+
+OWNER = "11111111-1111-4111-8111-111111111111"
+PROMPT = "A cinematic portrait of a fictional creative studio mascot."
+
+class ImageServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = Settings(gemini_api_key="server-test", gemini_api_tier="paid",
+            gemini_image_model="gemini-test", supabase_url="https://example.supabase.co",
+            supabase_service_role_key="sb_secret_test")
+
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_estimate_persists_uuid_quote_with_expiry(self, rest):
+        quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
+        UUID(quote["quote_id"])
+        self.assertEqual(quote["estimated_cost_usd"], 0.067)
+        payload = rest.call_args.kwargs["body"]
+        self.assertEqual(payload["owner_id"], OWNER)
+        self.assertEqual(payload["model"], "gemini-test")
+        self.assertIn("expires_at", payload)
+
+    @patch("app.services.image_service.upload_media")
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    def test_provider_runs_only_after_quote_consumed_and_upload_is_canonical(self, consume, generate, upload):
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        from app.services.image_provider import GeneratedImage
+        generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
+        upload.return_value = {"id": "33333333-3333-4333-8333-333333333333",
+                               "file_name": "generated.png", "file_type": "image/png", "metadata": {}}
+        with patch("app.services.image_service._rest", return_value=None):
+            result = generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        consume.assert_called_once()
+        generate.assert_called_once()
+        upload.assert_called_once()
+        self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
+        self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
+
+    @patch("app.services.image_service._consume", side_effect=HTTPException(status_code=409, detail="used"))
+    @patch("app.services.image_service.generate_gemini_image")
+    def test_provider_not_called_when_quote_cannot_be_consumed(self, generate, consume):
+        with self.assertRaises(HTTPException):
+            generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        generate.assert_not_called()
+
+if __name__ == "__main__":
+    unittest.main()
