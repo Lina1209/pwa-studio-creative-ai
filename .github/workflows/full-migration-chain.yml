@@ -11,6 +11,7 @@ on:
       - "supabase/tests/0022_legacy_character_assertions.sql"
       - "supabase/tests/security_write_permission_probe.sql"
       - "supabase/tests/0026_media_upload_assertions.sql"
+      - "supabase/tests/0027_image_generation_quote_assertions.sql"
       - ".github/workflows/full-migration-chain.yml"
 
 permissions:
@@ -139,6 +140,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0026_media_upload_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0027_image_generation_quote_assertions.sql
 
       - name: Probe authenticated client write permissions (expected findings)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
