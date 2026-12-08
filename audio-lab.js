@@ -84,6 +84,8 @@
     preview.hidden = true;
     previewName.textContent = "Пока нет аудиозаписи";
     clearPreview.disabled = true;
+    recordingElapsedBeforePause = 0;
+    if (recordTimer) recordTimer.textContent = "00:00";
     if (fileInput) fileInput.value = "";
     if (fileStatus) fileStatus.textContent = "Файл не выбран.";
   };
@@ -162,7 +164,9 @@
     }
   });
   recordStop?.addEventListener("click", () => {
-    if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+    if (!mediaRecorder || mediaRecorder.state === "inactive") return;
+    if (mediaRecorder.state === "recording") recordingElapsedBeforePause += (Date.now() - recordingStartedAt) / 1000;
+    mediaRecorder.stop();
   });
   $("#audioVoiceCopySample")?.addEventListener("click", async () => {
     const sample = document.querySelector(".voice-sample-text")?.textContent || "";
