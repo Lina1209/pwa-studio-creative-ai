@@ -199,47 +199,134 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <div class="audio-stat-card"><span>🔊</span><div><b>Звуки</b><small>Эффекты и атмосфера</small></div><em>04</em></div>
   </div>
   <div class="audio-lab-workspace">
-    <div class="audio-lab-section-head"><div><div class="eyebrow">SOUND WORKBENCH</div><h2>Творческие инструменты</h2><p>Выберите направление работы со звуком.</p></div><span class="audio-lab-build-badge">7 разделов</span></div>
-    <div class="audio-lab-tabs" role="tablist" aria-label="Разделы звуковой мастерской">
-      <button class="audio-tab active" id="audio-tab-voices" type="button" role="tab" aria-selected="true" aria-controls="audio-panel-voices" data-audio-tab="voices"><span>🎙</span> Каталог голосов</button>
-      <button class="audio-tab" id="audio-tab-my-voice" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-my-voice" data-audio-tab="my-voice"><span>♥</span> Мой голос</button>
+    <div class="audio-lab-section-head"><div><div class="eyebrow">MUSIC & SOUND LIBRARY</div><h2>Пространство музыкальной студии</h2><p>Голоса, музыка, оркестровые темы, фоновые слои и звуковые миры для ваших проектов.</p></div><span class="audio-lab-build-badge">9 мастерских</span></div>
+    <div class="audio-lab-tabs" role="tablist" aria-label="Страницы музыкальной студии">
+      <button class="audio-tab active" id="audio-tab-voices" type="button" role="tab" aria-selected="true" aria-controls="audio-panel-voices" data-audio-tab="voices"><span>🎙</span> Библиотека голосов</button>
+      <button class="audio-tab" id="audio-tab-my-voice" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-my-voice" data-audio-tab="my-voice"><span>♥</span> Запись моего голоса</button>
       <button class="audio-tab" id="audio-tab-speech" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-speech" data-audio-tab="speech"><span>🗣</span> Озвучка текста</button>
-      <button class="audio-tab" id="audio-tab-music" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-music" data-audio-tab="music"><span>♫</span> Музыка</button>
+      <button class="audio-tab" id="audio-tab-music" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-music" data-audio-tab="music"><span>♫</span> Музыкальная библиотека</button>
+      <button class="audio-tab" id="audio-tab-orchestra" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-orchestra" data-audio-tab="orchestra"><span>🎻</span> Оркестр</button>
+      <button class="audio-tab" id="audio-tab-background" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-background" data-audio-tab="background"><span>🌌</span> Фоновая музыка</button>
       <button class="audio-tab" id="audio-tab-effects" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-effects" data-audio-tab="effects"><span>✧</span> Звуковые эффекты</button>
-      <button class="audio-tab" id="audio-tab-mixer" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-mixer" data-audio-tab="mixer"><span>🎚</span> Аудиомонтаж</button>
+      <button class="audio-tab" id="audio-tab-nature" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-nature" data-audio-tab="nature"><span>🌿</span> Звуки природы</button>
+      <button class="audio-tab" id="audio-tab-mixer" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-mixer" data-audio-tab="mixer"><span>🎚</span> Сведение и монтаж</button>
     </div>
+
     <div class="audio-panel active" id="audio-panel-voices" role="tabpanel" aria-labelledby="audio-tab-voices" data-audio-panel="voices">
-      <div class="audio-panel-intro"><div><div class="eyebrow">VOICE LIBRARY</div><h3>Каталог голосов</h3><p>Подберите звучание для рассказчика и каждого персонажа.</p></div><span class="audio-coming">Каталог готовится</span></div>
-      <div class="audio-filter-row"><label>Язык<select disabled><option>Все языки</option><option>Русский</option><option>English</option></select></label><label>Тип голоса<select disabled><option>Все голоса</option><option>Женский</option><option>Мужской</option></select></label><label>Настроение<select disabled><option>Любое настроение</option><option>Спокойный</option><option>Выразительный</option></select></label></div>
-      <div class="audio-empty-state"><span>♫</span><b>Здесь появятся голоса для ваших историй</b><p>Каталог, примеры звучания и выбор голоса станут доступны после подключения аудиопровайдера.</p></div>
-    </div>
-    <div class="audio-panel" id="audio-panel-my-voice" role="tabpanel" aria-labelledby="audio-tab-my-voice" data-audio-panel="my-voice" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">PERSONAL VOICE PROFILE</div><h3>Мой голос</h3><p>Подготовьте образец своего голоса для будущей персональной озвучки.</p></div><span class="audio-coming">Локальная запись</span></div>
-      <div class="my-voice-grid">
-        <div class="audio-card-inner"><div class="audio-card-icon">🎙</div><h4>Записать голос</h4><p>Запишите короткий образец в тихом помещении. Говорите естественно, не торопясь.</p><div class="audio-record-controls"><button class="audio-record-button" id="audioRecordStart" type="button">● Начать запись</button><button class="audio-stop-button" id="audioRecordStop" type="button" disabled>Остановить</button></div><p class="audio-live-status" id="audioRecordStatus" role="status" aria-live="polite">Запись начнётся только после вашего разрешения на доступ к микрофону.</p></div>
-        <div class="audio-card-inner"><div class="audio-card-icon">⇧</div><h4>Загрузить образец</h4><p>Можно выбрать аудиофайл с устройства. Он будет только предварительно прослушан в этом браузере.</p><label class="audio-upload-zone" for="audioVoiceFile"><span>＋</span><b>Выбрать аудиофайл</b><small>WAV, MP3, M4A, OGG и другие поддерживаемые форматы</small></label><input class="audio-file-input" id="audioVoiceFile" type="file" accept="audio/*"><p class="audio-live-status" id="audioFileStatus" role="status" aria-live="polite">Файл не выбран.</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">VOICE LIBRARY</div><h3>Библиотека голосов</h3><p>Единый каталог голосов для Кати, персонажей, рассказчиков, рекламы и обучающих роликов.</p></div><span class="audio-coming">Каталог подключается</span></div>
+      <div class="audio-library-toolbar">
+        <label>Язык<select><option>Все языки</option><option>Русский</option><option>Казахский</option><option>English</option><option>Другие</option></select></label>
+        <label>Тембр<select><option>Любой тембр</option><option>Женский</option><option>Мужской</option><option>Детский художественный*</option></select></label>
+        <label>Подача<select><option>Любая подача</option><option>Тёплая и спокойная</option><option>Уверенная</option><option>Драматичная</option><option>Рекламная</option></select></label>
+        <label>Провайдер<select><option>Все провайдеры</option><option>HeyGen</option><option>ElevenLabs</option><option>Другие после проверки</option></select></label>
       </div>
-      <div class="audio-preview-card"><div><b>Предпрослушивание записи</b><small id="audioPreviewName">Пока нет аудиозаписи</small></div><audio id="audioVoicePreview" controls hidden></audio><button class="audio-clear-button" id="audioClearPreview" type="button" disabled>Очистить</button></div>
-      <div class="audio-privacy-note"><span>🔒</span><p><b>Ваша запись остаётся на этом устройстве.</b> Сейчас доступно только локальное прослушивание. Загрузка на сервер, создание голосовой модели и генерация речи ещё не подключены. Перед созданием модели потребуется отдельное подтверждение прав на использование голоса.</p></div>
+      <div class="audio-library-grid">
+        <article class="audio-library-card"><span class="audio-library-icon">🎙</span><div><b>Евгения</b><small>Русский · женский · уверенная подача</small><em>HeyGen · кандидат для теста</em></div><button type="button" disabled>Прослушать после подключения</button></article>
+        <article class="audio-library-card"><span class="audio-library-icon">✦</span><div><b>Zara / Зара</b><small>Русский · женский · характер уточняется</small><em>Кандидат из прежнего списка · требуется проверка</em></div><button type="button" disabled>Проверить голос</button></article>
+        <article class="audio-library-card"><span class="audio-library-icon">♫</span><div><b>Светлана и другие голоса</b><small>Русские женские и мужские варианты</small><em>Список нужно сверить с актуальным каталогом провайдера</em></div><button type="button" disabled>Открыть каталог</button></article>
+        <article class="audio-library-card"><span class="audio-library-icon">🌍</span><div><b>Мультиязычные голоса</b><small>Русский, казахский, английский и другие языки</small><em>ElevenLabs · модели и тарифы проверяются отдельно</em></div><button type="button" disabled>Сравнить образцы</button></article>
+      </div>
+      <p class="audio-live-status">Это структура каталога, а не список уже подключённых голосов. Перед включением проверим русский/казахский акцент, качество, коммерческие права и стоимость. Голоса реальных людей и клонирование — только с подтверждённым согласием.</p>
     </div>
+
+    <div class="audio-panel" id="audio-panel-my-voice" role="tabpanel" aria-labelledby="audio-tab-my-voice" data-audio-panel="my-voice" hidden>
+      <div class="audio-panel-intro"><div><div class="eyebrow">PERSONAL VOICE RECORDING</div><h3>Студия записи голоса</h3><p>Полноценная рабочая страница: подготовка, запись, контроль, прослушивание и сохранение локального образца.</p></div><span class="audio-coming">Запись на устройстве</span></div>
+      <div class="voice-recording-layout">
+        <section class="audio-card-inner voice-record-main">
+          <div class="voice-record-top"><div><div class="audio-card-icon">🎙</div><h4>Запись с микрофона</h4><p>Разрешите доступ к микрофону, произнесите тестовую фразу и остановите запись.</p></div><div class="voice-record-timer" id="audioRecordTimer">00:00</div></div>
+          <div class="voice-wave-preview" id="audioRecordWave" aria-label="Визуальный индикатор записи"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="audio-record-controls voice-record-actions"><button class="audio-record-button" id="audioRecordStart" type="button">● Начать запись</button><button class="audio-stop-button" id="audioRecordPause" type="button" disabled>Пауза</button><button class="audio-stop-button" id="audioRecordStop" type="button" disabled>Завершить</button></div>
+          <p class="audio-live-status" id="audioRecordStatus" role="status" aria-live="polite">Запись начнётся только после вашего разрешения на доступ к микрофону.</p>
+          <div class="audio-preview-card voice-record-result"><div><b>Предпрослушивание</b><small id="audioPreviewName">Пока нет аудиозаписи</small></div><audio id="audioVoicePreview" controls hidden></audio><button class="audio-clear-button" id="audioClearPreview" type="button" disabled>Очистить</button></div>
+        </section>
+        <aside class="voice-record-side">
+          <section class="audio-card-inner"><div class="audio-card-icon">☑</div><h4>Подготовка к записи</h4><ul class="voice-record-checklist"><li>Выберите тихое помещение.</li><li>Держите микрофон на расстоянии 15–20 см.</li><li>Говорите естественно, без музыки на фоне.</li><li>Запишите 30–60 секунд обычной речи.</li></ul></section>
+          <section class="audio-card-inner"><div class="audio-card-icon">📄</div><h4>Текст для тестовой записи</h4><p class="voice-sample-text">«Здравствуйте! Это мой голос. Я рассказываю историю спокойно и выразительно. Сегодня мы создаём новый творческий проект».</p><button class="audio-clear-button" id="audioVoiceCopySample" type="button">Скопировать текст</button></section>
+          <section class="audio-card-inner"><div class="audio-card-icon">⇧</div><h4>Загрузить аудиофайл</h4><p>Можно выбрать существующий образец для локального прослушивания.</p><label class="audio-upload-zone" for="audioVoiceFile"><span>＋</span><b>Выбрать аудиофайл</b><small>WAV, MP3, M4A, OGG и другие форматы</small></label><input class="audio-file-input" id="audioVoiceFile" type="file" accept="audio/*"><p class="audio-live-status" id="audioFileStatus" role="status">Файл не выбран.</p></section>
+        </aside>
+      </div>
+      <div class="audio-privacy-note"><span>🔒</span><p><b>Приватность и согласие.</b> Запись и выбранный файл остаются на этом устройстве: автоматической отправки нет. Загрузка в закрытую медиатеку, создание голосового профиля и клонирование не включены. Для использования голоса другого человека потребуется подтверждение его разрешения; образец можно будет удалить и отозвать.</p></div>
+    </div>
+
     <div class="audio-panel" id="audio-panel-speech" role="tabpanel" aria-labelledby="audio-tab-speech" data-audio-panel="speech" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплику и параметры будущей озвучки.</p></div><span class="audio-coming">Скоро</span></div>
-      <div class="audio-form-card"><label for="audioSpeechText">Текст для озвучивания</label><textarea id="audioSpeechText" rows="5" maxlength="5000" placeholder="Введите реплику персонажа или текст рассказчика..."></textarea><div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>Текст пока не отправляется на сервер</span></div><div class="audio-form-row"><label>Голос<select disabled><option>Сначала выберите голос</option></select></label><label>Язык<select><option>Русский</option><option>English</option><option>Другой</option></select></label><label>Подача<select><option>Естественная</option><option>Спокойная</option><option>Эмоциональная</option><option>Драматичная</option></select></label></div><button class="audio-disabled-action" type="button" disabled>✦ Создать озвучку · скоро</button><p class="audio-live-status">Для генерации потребуется подключить модель синтеза речи (TTS).</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплики персонажей, дикторский текст, рекламу или короткий социальный ролик.</p></div><span class="audio-coming">Подготовка интерфейса</span></div>
+      <div class="audio-form-card"><label for="audioSpeechText">Текст для озвучивания</label><textarea id="audioSpeechText" rows="6" maxlength="5000" placeholder="Введите реплику персонажа или текст рассказчика..."></textarea><div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>Текст пока не отправляется на сервер</span></div><div class="audio-form-row"><label>Голос<select disabled><option>Сначала выберите голос в библиотеке</option></select></label><label>Язык<select><option>Русский</option><option>Казахский</option><option>English</option></select></label><label>Подача<select><option>Естественная</option><option>Спокойная</option><option>Эмоциональная</option><option>Драматичная</option><option>Рекламная</option></select></label></div><button class="audio-disabled-action" type="button" disabled>✦ Создать озвучку · после подключения TTS</button><p class="audio-live-status">В дальнейшем здесь появятся выбор голоса, скорость, интонация, предпрослушивание и сохранение в медиатеку.</p></div>
     </div>
+
     <div class="audio-panel" id="audio-panel-music" role="tabpanel" aria-labelledby="audio-tab-music" data-audio-panel="music" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">AI MUSIC STUDIO</div><h3>Создание музыки</h3><p>Опишите музыкальное настроение сцены или всего фильма.</p></div><span class="audio-coming">Скоро</span></div>
-      <div class="audio-form-card"><label for="audioMusicPrompt">Как должна звучать ваша музыка?</label><textarea id="audioMusicPrompt" rows="4" placeholder="Например: загадочная кинематографичная тема, мягкое фортепиано, тёплые струнные, ощущение надежды и тайны..."></textarea><div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div><div class="audio-form-row"><label>Длительность<select><option>30 секунд</option><option>1 минута</option><option>2 минуты</option><option>По длительности сцены</option></select></label><label>Звучание<select><option>Кинематографичное</option><option>Оркестровое</option><option>Электронное</option><option>Акустическое</option></select></label></div><button class="audio-disabled-action" type="button" disabled>♫ Создать музыку · скоро</button><p class="audio-live-status">Создание аудио станет доступно после подключения музыкальной модели.</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">MUSIC LIBRARY</div><h3>Музыкальная библиотека</h3><p>Музыкальные направления для фильмов, клипов, рекламы, обучения и личных проектов.</p></div><span class="audio-coming">Каталог готовится</span></div>
+      <div class="audio-category-grid">
+        <article><span>🎬</span><b>Кинематографическая</b><small>Главные темы, напряжение, кульминации, финалы</small></article>
+        <article><span>🎹</span><b>Фортепиано и неоклассика</b><small>Лирика, драма, нежность, воспоминания</small></article>
+        <article><span>🎸</span><b>Современные жанры</b><small>Pop, rock, electronic, ambient, dance</small></article>
+        <article><span>🪕</span><b>Этническая и мировая</b><small>Народные инструменты, культурные мотивы</small></article>
+        <article><span>🔥</span><b>Эпическая и героическая</b><small>Викинги, битвы, приключения, победа</small></article>
+        <article><span>🎷</span><b>Джаз, танго и романтика</b><small>Ритм, страсть, камерные истории</small></article>
+      </div>
+      <div class="audio-form-card audio-music-brief"><label for="audioMusicPrompt">Музыкальная идея или описание композиции</label><textarea id="audioMusicPrompt" rows="4" placeholder="Например: эпическая тема с виолончелями, валторнами и мощным хором; нарастание к финалу..."></textarea><div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div><div class="audio-form-row"><label>Длительность<select><option>30 секунд</option><option>1 минута</option><option>2 минуты</option><option>По длительности сцены</option><option>Полная композиция</option></select></label><label>Формат<select><option>Инструментальная</option><option>С вокалом</option><option>Песня с текстом</option><option>Музыкальная тема</option></select></label></div><button class="audio-disabled-action" type="button" disabled>♫ Создать музыку · после подключения провайдера</button></div>
     </div>
+
+    <div class="audio-panel" id="audio-panel-orchestra" role="tabpanel" aria-labelledby="audio-tab-orchestra" data-audio-panel="orchestra" hidden>
+      <div class="audio-panel-intro"><div><div class="eyebrow">ORCHESTRAL LIBRARY</div><h3>Оркестровая мастерская</h3><p>От камерных струнных до большого симфонического звучания и хора.</p></div><span class="audio-coming">Отдельная коллекция</span></div>
+      <div class="audio-category-grid">
+        <article><span>🎻</span><b>Струнные</b><small>Скрипки, альты, виолончели, контрабасы</small></article>
+        <article><span>🎺</span><b>Медные духовые</b><small>Валторны, трубы, тромбоны, туба</small></article>
+        <article><span>🎼</span><b>Деревянные духовые</b><small>Флейта, гобой, кларнет, фагот</small></article>
+        <article><span>🥁</span><b>Ударные и перкуссия</b><small>Тимпаны, литавры, большие барабаны, тарелки</small></article>
+        <article><span>👥</span><b>Хор и вокальные слои</b><small>Смешанный хор, женские и мужские партии</small></article>
+        <article><span>🎹</span><b>Камерные ансамбли</b><small>Квартеты, соло, дуэты и оркестровые секции</small></article>
+      </div>
+      <p class="audio-live-status">Можно будет собирать тему по секциям, выбирать темп, тональность, динамику и нарастание. Генерация и воспроизведение появятся после подключения музыкального движка.</p>
+    </div>
+
+    <div class="audio-panel" id="audio-panel-background" role="tabpanel" aria-labelledby="audio-tab-background" data-audio-panel="background" hidden>
+      <div class="audio-panel-intro"><div><div class="eyebrow">AMBIENT & BACKGROUND</div><h3>Фоновая музыка</h3><p>Ненавязчивые музыкальные подложки для речи, рекламы, курсов, презентаций и видео.</p></div><span class="audio-coming">Коллекция готовится</span></div>
+      <div class="audio-category-grid">
+        <article><span>☁️</span><b>Мягкий ambient</b><small>Спокойные текстуры, без резких акцентов</small></article>
+        <article><span>🌙</span><b>Медитация и отдых</b><small>Плавные звуковые поля и умиротворение</small></article>
+        <article><span>📚</span><b>Обучение и концентрация</b><small>Нейтральная подложка для уроков и объяснений</small></article>
+        <article><span>📣</span><b>Реклама и презентации</b><small>Короткие позитивные темы, корпоративный стиль</small></article>
+        <article><span>💫</span><b>Лёгкий cinematic</b><small>Мягкие струнные, пульсация и атмосфера</small></article>
+        <article><span>🎧</span><b>Loop / бесшовная петля</b><small>Подложка без заметного начала и конца</small></article>
+      </div>
+      <p class="audio-live-status">Для будущих дорожек предусмотрим громкость, плавное появление/затухание, зацикливание и автоматическое приглушение под речь (ducking).</p>
+    </div>
+
     <div class="audio-panel" id="audio-panel-effects" role="tabpanel" aria-labelledby="audio-tab-effects" data-audio-panel="effects" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">SOUND EFFECTS</div><h3>Звуковые эффекты</h3><p>Добавьте детали, которые делают сцену живой и убедительной.</p></div><span class="audio-coming">Библиотека готовится</span></div>
-      <div class="audio-effects-grid"><div>🌊<b>Природа</b><small>Море, ветер, дождь, лес, птицы</small></div><div>🚪<b>Действия</b><small>Шаги, двери, предметы, транспорт</small></div><div>✨<b>Мистика и магия</b><small>Звоны, шёпот, сияние, порталы</small></div><div>🌆<b>Город и окружение</b><small>Улицы, толпа, машины, помещения</small></div><div>🌩<b>Погода и стихии</b><small>Гром, шторм, огонь, вода</small></div><div>🎬<b>Киноэффекты</b><small>Переходы, удары, акценты, атмосфера</small></div></div>
-      <p class="audio-live-status">Категории подготовлены. Прослушивание и добавление файлов будут доступны после подключения библиотеки эффектов.</p>
+      <div class="audio-panel-intro"><div><div class="eyebrow">SOUND EFFECTS LIBRARY</div><h3>Звуковые эффекты</h3><p>Точные звуковые акценты и атмосфера для сцен, роликов и игр.</p></div><span class="audio-coming">Библиотека готовится</span></div>
+      <div class="audio-category-grid">
+        <article><span>🚪</span><b>Действия и предметы</b><small>Шаги, двери, механизмы, удары, инструменты</small></article>
+        <article><span>✨</span><b>Мистика и магия</b><small>Шёпот, сияние, порталы, волшебные импульсы</small></article>
+        <article><span>🌆</span><b>Город и помещения</b><small>Улицы, транспорт, толпа, офис, кафе, зал</small></article>
+        <article><span>⚡</span><b>Стихии и события</b><small>Огонь, взрывы в художественных сценах, молнии, вода</small></article>
+        <article><span>🎬</span><b>Киноакценты</b><small>Переходы, whoosh, удары, risers, stingers</small></article>
+        <article><span>🚀</span><b>Техника и фантастика</b><small>Роботы, космос, интерфейсы, футуристические сигналы</small></article>
+      </div>
     </div>
+
+    <div class="audio-panel" id="audio-panel-nature" role="tabpanel" aria-labelledby="audio-tab-nature" data-audio-panel="nature" hidden>
+      <div class="audio-panel-intro"><div><div class="eyebrow">NATURE SOUND SANCTUARY</div><h3>Звуки природы</h3><p>Отдельная звуковая страница: природные пространства, погода, вода, лес и животный мир.</p></div><span class="audio-coming">Самостоятельная коллекция</span></div>
+      <div class="nature-sound-hero"><span>🌿</span><div><b>Погрузитесь в атмосферу места</b><small>Собирайте природные звуковые слои для фона, релаксации, фильмов и историй.</small></div></div>
+      <div class="audio-category-grid nature-category-grid">
+        <article><span>🌊</span><b>Море и океан</b><small>Прибой, волны, берег, подводная среда</small></article>
+        <article><span>🌧</span><b>Дождь и гроза</b><small>Ливень, капли по крыше, гром, далёкая гроза</small></article>
+        <article><span>🌲</span><b>Лес и ветер</b><small>Шелест листвы, сосны, ветер, ночной лес</small></article>
+        <article><span>🐦</span><b>Птицы и насекомые</b><small>Пение птиц, цикады, сверчки, утренний хор</small></article>
+        <article><span>🏞</span><b>Реки и водопады</b><small>Ручьи, горные реки, водопады, родники</small></article>
+        <article><span>❄️</span><b>Зима и снег</b><small>Метель, скрип снега, зимний лес, ледяной ветер</small></article>
+        <article><span>🔥</span><b>Огонь и костёр</b><small>Треск дров, тихое пламя, костёр на природе</small></article>
+        <article><span>🌾</span><b>Степь и поля</b><small>Степной ветер, трава, простор, летние поля</small></article>
+        <article><span>🌌</span><b>Ночная природа</b><small>Ночные звуки, далёкие животные, тишина</small></article>
+      </div>
+      <div class="audio-nature-note"><b>Отдельная библиотека, а не подраздел эффектов.</b><span>Здесь будут собственные фильтры по месту, времени суток, погоде, длительности и типу записи. Можно будет смешивать несколько природных слоёв.</span></div>
+    </div>
+
     <div class="audio-panel" id="audio-panel-mixer" role="tabpanel" aria-labelledby="audio-tab-mixer" data-audio-panel="mixer" hidden>
-      <div class="audio-panel-intro"><div><div class="eyebrow">AUDIO MIXER</div><h3>Аудиомонтаж</h3><p>Соберите речь, музыку и эффекты в единую звуковую картину.</p></div><span class="audio-coming">Макет микшера</span></div>
-      <div class="audio-mixer-card"><div class="audio-mixer-head"><b>Дорожки проекта</b><small>Сначала выберите фильм в Миникиностудии</small></div><div class="audio-track"><span>🗣</span><div><b>Диалоги и озвучка</b><small>Реплики персонажей</small></div><em>Пока пусто</em></div><div class="audio-track"><span>♫</span><div><b>Музыка</b><small>Фоновая тема и музыкальные акценты</small></div><em>Пока пусто</em></div><div class="audio-track"><span>🔊</span><div><b>Звуковые эффекты</b><small>Атмосфера и действия</small></div><em>Пока пусто</em></div><div class="audio-timeline"><span>00:00</span><i></i><i></i><i></i><i></i><i></i><span>00:30</span></div><p class="audio-live-status">Это макет будущего микшера. Реальные дорожки, синхронизация и экспорт появятся после подключения аудиодвижка.</p></div>
+      <div class="audio-panel-intro"><div><div class="eyebrow">AUDIO MIXER & TIMELINE</div><h3>Сведение и монтаж</h3><p>Объединяйте голос, диалоги, музыку, оркестр, атмосферу и эффекты по сценам.</p></div><span class="audio-coming">Макет будущего микшера</span></div>
+      <div class="audio-mixer-card"><div class="audio-mixer-head"><b>Дорожки проекта</b><small>В дальнейшем — связь с Миникиностудией и сценами</small></div><div class="audio-track"><span>🗣</span><div><b>Диалоги и озвучка</b><small>Реплики персонажей и диктор</small></div><em>Пока пусто</em></div><div class="audio-track"><span>🎼</span><div><b>Музыка и оркестр</b><small>Главная тема, подложки, музыкальные акценты</small></div><em>Пока пусто</em></div><div class="audio-track"><span>🌿</span><div><b>Природная атмосфера</b><small>Море, ветер, дождь, лес и окружение</small></div><em>Пока пусто</em></div><div class="audio-track"><span>🔊</span><div><b>Звуковые эффекты</b><small>Действия, переходы и акценты</small></div><em>Пока пусто</em></div><div class="audio-timeline"><span>00:00</span><i></i><i></i><i></i><i></i><i></i><span>00:30</span></div><p class="audio-live-status">Планируемые функции: обрезка, громкость, fade in/out, панорама, ducking, синхронизация со сценами и экспорт. Это пока макет, не действующий редактор.</p></div>
     </div>
   </div>
+  <div class="audio-lab-footer-note"><span>✦</span><p><b>Единое музыкальное пространство PWA Studio.</b> Здесь будут связаны библиотека голосов, запись, TTS, музыкальные коллекции, оркестр, фоновые композиции, природные звуки и монтаж. Сейчас запись работает локально; каталоги и генерация пока представлены подготовленной структурой интерфейса.</p></div>
   <div class="audio-lab-footer-note"><span>✦</span><p><b>Звуковая мастерская развивается постепенно.</b> Сейчас можно изучить структуру и локально прослушать собственную запись. Генерация голосов, музыки, эффектов и сведение будут включаться по мере подключения проверенных сервисов.</p></div>
 </section>
       <section class="view" id="view-scenes"><div class="page-heading"><div class="eyebrow">STORYBOARD</div><h1>Сценарий и сцены</h1><p>Собирайте историю по кадрам и управляйте визуальным повествованием.</p></div><div class="empty-workspace panel"><div class="empty-icon">▦</div><h2>Ваша раскадровка</h2><p>Редактор сцен, визуальные подсказки и управление последовательностью появятся здесь.</p></div></section>
