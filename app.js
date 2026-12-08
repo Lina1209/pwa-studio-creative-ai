@@ -1444,18 +1444,18 @@ const movieHistoryStyle = document.createElement("style");
         const data=await response.json().catch(()=>[]);
         if(!response.ok)throw new Error(data.detail||"Ошибка API ("+response.status+").");
         if(authSession?.user?.id!==currentUserId)return;
-        const active=(Array.isArray(data)?data:[]).filter(item=>!item.is_archived);
+        const available=(Array.isArray(data)?data:[]).filter(item=>!item.is_archived||savedCharacterIds.has(item.id));
         characterChoices.replaceChildren();
-        active.forEach(character=>{
+        available.forEach(character=>{
           const label=document.createElement("label"); label.className="movie-character-choice";
           const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.value=character.id; checkbox.checked=savedCharacterIds.has(character.id);
-          const name=document.createElement("span"); name.textContent=character.name;
+          const name=document.createElement("span"); name.textContent=character.name+(character.is_archived?" · архив":"");
           checkbox.addEventListener("change",()=>{if(checkbox.checked)selectedCharacterNames.set(character.id,character.name);else selectedCharacterNames.delete(character.id);});
           if(checkbox.checked)selectedCharacterNames.set(character.id,character.name);
           label.append(checkbox,name); characterChoices.append(label);
         });
-        if(!active.length)characterChoices.textContent="В библиотеке пока нет активных персонажей.";
-        characterHint.textContent=active.length?"Можно выбрать нескольких героев. Изменения сохранятся вместе со сведениями о фильме.":"Сначала добавьте персонажей в разделе «Библиотека персонажей».";
+        if(!available.length)characterChoices.textContent="В библиотеке пока нет активных персонажей.";
+        characterHint.textContent=available.length?"Можно выбрать нескольких героев. Ранее привязанные архивные персонажи останутся доступны для этого проекта.":"Сначала добавьте персонажей в разделе «Библиотека персонажей».";
       }catch(error){
         characterChoices.textContent="Не удалось загрузить библиотеку персонажей.";
         characterHint.textContent=error.message+" Сохранённые связи останутся без изменений.";
