@@ -53,7 +53,7 @@
   let mediaRecorder = null;
   let mediaStream = null;
   let chunks = [];
-  let previewUrl = null;
+  let previewUrl = null;\n  let recordingStartedAt = 0;\n  let recordingElapsedBeforePause = 0;\n  let recordingTimer = null;\n  const recordPause = $("#audioRecordPause");\n  const recordTimer = $("#audioRecordTimer");\n  const recordWave = $("#audioRecordWave");\n  const formatRecordTime = (seconds) => String(Math.floor(seconds / 60)).padStart(2,"0") + ":" + String(Math.floor(seconds % 60)).padStart(2,"0");\n  const updateRecordTimer = () => { const elapsed = recordingElapsedBeforePause + (mediaRecorder?.state === "recording" ? (Date.now() - recordingStartedAt) / 1000 : 0); if (recordTimer) recordTimer.textContent = formatRecordTime(elapsed); };
 
   const showPreview = (blob, name) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
