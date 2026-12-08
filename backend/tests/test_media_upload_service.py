@@ -330,7 +330,7 @@ class MediaUploadTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             upload_media(self.settings, OWNER, io.BytesIO(self.png), "holiday.png", "image/png")
 
-        self.assertEqual(caught.exception.status_code, 502)
+        self.assertEqual(caught.exception.status_code, 503)
         self.assertEqual(client.post.call_count, 2)
         client.delete.assert_not_called()
 

@@ -15,7 +15,7 @@ OWNER = UUID("11111111-1111-4111-8111-111111111111")
 class PrivateMediaPreviewValidationTests(unittest.TestCase):
     def test_accepts_open_and_closed_ranges(self):
         self.assertEqual(_parse_range("bytes=0-99"), (0, 99))
-        self.assertEqual(_parse_range("bytes=100-"), (100, MAX_PREVIEW_BYTES - 1))
+        self.assertEqual(_parse_range("bytes=100-"), (100, None))
         self.assertIsNone(_parse_range(None))
 
     def test_accepts_suffix_and_open_ended_ranges(self):
