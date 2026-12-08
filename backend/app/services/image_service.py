@@ -192,8 +192,9 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
             if operation.get("state") == "completed":
                 asset_id = operation.get("media_asset_id")
 
-    if job_settings.get("media_link_pending") is not True and not asset_id:
-        raise HTTPException(status_code=409, detail="This job has no recoverable media upload.")
+    pending_link = job_settings.get("media_link_pending") is True
+    if not pending_link and asset_id:
+        raise HTTPException(status_code=409, detail="This job has no pending media link to recover.")
     if not asset_id:
         raise HTTPException(status_code=409, detail="The upload ledger has no completed image for this job.")
     try:
@@ -225,10 +226,16 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
     now = datetime.now(timezone.utc).isoformat()
     repaired_settings = {**job_settings, "media_asset_id": str(asset_uuid),
                          "media_link_pending": False}
+    job_filters = {"id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}"}
+    if pending_link:
+        job_filters["settings->>media_link_pending"] = "eq.true"
+        job_filters["settings->>media_asset_id"] = f"eq.{asset_uuid}"
+    else:
+        # Fallback path: the upload ledger found the completed file, but the
+        # initial generation-job pointer PATCH never committed.
+        job_filters["settings->>media_asset_id"] = "is.null"
     job_rows = _rest(settings, "PATCH", "generation_jobs",
-          params={"id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}",
-                  "settings->>media_link_pending": "eq.true",
-                  "settings->>media_asset_id": f"eq.{asset_uuid}"},
+          params=job_filters,
           body={"settings": repaired_settings, "status": "succeeded",
                 "actual_cost_usd": job.get("actual_cost_usd") or job.get("estimated_cost_usd"),
                 "error_code": None, "error_message": None,
