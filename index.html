@@ -9,6 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css?v=20261126-3">
+  <link rel="stylesheet" href="./character-library.css?v=20261208-1">
   <script src="https://cdn.tailwindcss.com"></script>
 <style id="assistant-history-styles">
 .assistant-history-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -43,6 +44,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <button class="nav-item" data-view="editor"><span>▤</span> Видеоредактор</button>
         <button class="nav-item" data-view="prompts"><span>⌘</span> Prompt Studio <i>NEW</i></button>
         <button class="nav-item" data-view="library"><span>▧</span> Медиатека</button>
+        <button class="nav-item" data-view="characters"><span>♙</span> Библиотека персонажей</button>
         <button class="nav-item" data-view="account"><span>♙</span> Личный кабинет</button>
         <button class="nav-item guest-space-nav" data-view="guestspace" id="guestSpaceNav" hidden><span>✧</span> Гостевое пространство</button>
       </nav>
@@ -161,6 +163,22 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
 
       <section class="view" id="view-editor"><div class="page-heading"><div class="eyebrow">EDITING ROOM</div><h1>Видеоредактор</h1><p>Рабочее пространство для монтажа, таймлайна и предпросмотра.</p></div><div class="empty-workspace panel"><div class="empty-icon">▤</div><h2>Монтажная скоро откроется</h2><p>Здесь появятся предпросмотр, дорожки видео и аудио, сцены, переходы и субтитры.</p><label class="movie-title-toggle" for="editorShowVideoTitles"><input type="checkbox" id="editorShowVideoTitles" checked> Показывать титры и надписи при экспорте</label><p class="helper-text">Та же настройка, что и в разделе «Создать видео». Реальный монтаж и экспорт пока не подключены.</p><button class="secondary-button" data-go="create">Подготовить новый проект →</button></div></section>
       <section class="view" id="view-library"><div class="page-heading"><div class="eyebrow">YOUR ASSETS</div><h1>Медиатека</h1><p>Единое пространство для изображений, видео, аудио и готовых проектов.</p></div><div class="empty-workspace panel"><div class="empty-icon">▧</div><h2>Ваша медиатека</h2><p>Загрузка файлов и управление материалами будут подключены вместе с системой хранения.</p></div></section>
+      <section class="view" id="view-characters">
+        <div class="page-heading character-library-heading">
+          <div><div class="eyebrow">CHARACTER LIBRARY · YOUR CREATIVE UNIVERSE</div><h1>Библиотека <span class="gradient-text">персонажей</span></h1><p>Создавайте постоянных героев, храните описание внешности и прикрепляйте приватные изображения-референсы. Персонажи принадлежат только вашему аккаунту.</p></div>
+          <button class="primary-button" id="characterNewButton" type="button">＋ Новый персонаж</button>
+        </div>
+        <div class="character-library-status panel" id="characterLibraryStatus" role="status" aria-live="polite">Проверяем авторизацию…</div>
+        <form class="panel character-form" id="characterForm" hidden>
+          <div class="character-form-head"><div><div class="eyebrow">CHARACTER PROFILE</div><h2 id="characterFormTitle">Новый персонаж</h2></div><button class="character-close" id="characterCancel" type="button" aria-label="Закрыть форму">×</button></div>
+          <label for="characterName">Имя персонажа</label><input id="characterName" maxlength="80" required placeholder="Например: Арина — хранительница звёзд">
+          <label for="characterDescription">Описание и характер</label><textarea id="characterDescription" maxlength="2000" rows="3" placeholder="Роль в истории, характер, привычки, голос и особенности поведения…"></textarea>
+          <label for="characterAppearance">Постоянные детали внешности</label><textarea id="characterAppearance" maxlength="2000" rows="4" placeholder="Цвет и длина волос, глаза, одежда, аксессуары, отличительные черты…"></textarea>
+          <div class="character-form-actions"><span class="helper-text" id="characterFormFeedback">До 2 000 символов в каждом описании.</span><button class="primary-button" id="characterSave" type="submit">Сохранить персонажа</button></div>
+        </form>
+        <div class="character-library-toolbar"><div><h2>Мои персонажи</h2><p>Один образ — для фильмов, сцен, изображений и будущих видео.</p></div><label class="character-archive-toggle"><input id="characterShowArchived" type="checkbox"> Показывать архив</label></div>
+        <div class="character-grid" id="characterGrid"><div class="character-empty panel"><span>✧</span><b>Персонажи появятся здесь</b><small>Создайте первого героя и сохраните его постоянный образ.</small></div></div>
+      </section>
       <section class="view audio-lab-view" id="view-voice">
   <div class="audio-lab-heading">
     <div class="page-heading"><div class="eyebrow">AUDIO LAB · SOUND WORKSPACE</div><h1>Голос и <span class="gradient-text">музыка</span></h1><p>Создавайте озвучку, работайте с собственным голосом и собирайте звуковую атмосферу фильма.</p></div>
@@ -470,5 +488,6 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./app.js?v=20261126-14" defer></script>
   <script src="./audio-lab.js?v=20261126-4" defer></script>
   <script src="./image-generator-ui.js?v=20261208-1" defer></script>
+  <script src="./character-library-ui.js?v=20261208-1" defer></script>
 </body>
 </html>
