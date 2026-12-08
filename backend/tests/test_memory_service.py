@@ -1,4 +1,6 @@
+import ast
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -30,6 +32,27 @@ class AssistantMemoryServiceTests(unittest.TestCase):
             supabase_service_role_key="sb_secret_test_only",
         )
         self.user_id = "12345678-1234-4234-8234-123456789abc"
+
+
+    def test_fastapi_route_path_parameters_are_not_interpolated_at_import(self):
+        main_path = Path(__file__).resolve().parents[1] / "app" / "main.py"
+        tree = ast.parse(main_path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for decorator in node.decorator_list:
+                if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                    continue
+                if decorator.func.attr not in {"get", "post", "put", "patch", "delete"} or not decorator.args:
+                    continue
+                path = decorator.args[0]
+                if isinstance(path, ast.JoinedStr):
+                    expressions = [
+                        ast.unparse(value.value)
+                        for value in path.values
+                        if isinstance(value, ast.FormattedValue)
+                    ]
+                    self.assertEqual(expressions, ["settings.api_prefix"], node.name)
 
     def test_unknown_assistant_space_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
