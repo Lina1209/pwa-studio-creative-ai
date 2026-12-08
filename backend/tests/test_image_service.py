@@ -34,7 +34,13 @@ class ImageServiceTests(unittest.TestCase):
         generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
         upload.return_value = {"id": "33333333-3333-4333-8333-333333333333",
                                "file_name": "generated.png", "file_type": "image/png", "metadata": {}}
-        with patch("app.services.image_service._rest", return_value=None):
+        def rest(settings, method, path, **kwargs):
+            if path == "generation_jobs":
+                return [{"id": "22222222-2222-4222-8222-222222222222"}]
+            if path == "media_assets":
+                return [{"id": "33333333-3333-4333-8333-333333333333"}]
+            return None
+        with patch("app.services.image_service._rest", side_effect=rest):
             result = generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
                 image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         consume.assert_called_once()
@@ -42,6 +48,34 @@ class ImageServiceTests(unittest.TestCase):
         upload.assert_called_once()
         self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
         self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
+
+    @patch("app.services.image_service.upload_media")
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    def test_gemini_rate_limit_is_reported_as_429_and_job_is_marked(self, consume, generate, upload):
+        from app.services.image_provider import ImageProviderError
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        generate.side_effect = ImageProviderError("provider rate limit", status_code=429)
+        with patch("app.services.image_service._rest", return_value=None) as rest:
+            with self.assertRaises(HTTPException) as caught:
+                generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                    image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        self.assertEqual(caught.exception.status_code, 429)
+        upload.assert_not_called()
+        failed = [call.kwargs["body"] for call in rest.call_args_list
+                  if call.kwargs.get("body", {}).get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertEqual(failed[0]["error_code"], "gemini_rate_limited")
+
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_required_job_patch_fails_closed_when_no_row_is_confirmed(self, rest):
+        from app.services.image_service import _patch_job
+        with self.assertRaises(HTTPException) as caught:
+            _patch_job(self.settings, OWNER, "22222222-2222-4222-8222-222222222222",
+                       {"status": "succeeded"}, required=True)
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertEqual(rest.call_args.kwargs["prefer"], "return=representation")
 
     @patch("app.services.image_service._rest")
     def test_recovery_repairs_only_owner_scoped_pending_link(self, rest):
@@ -141,6 +175,8 @@ class ImageServiceTests(unittest.TestCase):
         def fail_only_media_link(settings, method, path, **kwargs):
             if method == "PATCH" and path == "media_assets":
                 raise RuntimeError("metadata link unavailable")
+            if method == "PATCH" and path == "generation_jobs":
+                return [{"id": "22222222-2222-4222-8222-222222222222"}]
             return None
 
         rest.side_effect = fail_only_media_link
