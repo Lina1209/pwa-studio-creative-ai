@@ -25,20 +25,28 @@ create index if not exists assistant_memories_owner_space_updated_idx
 alter table public.assistant_memory_settings enable row level security;
 alter table public.assistant_memories enable row level security;
 
-grant select, insert, update, delete on public.assistant_memory_settings to authenticated;
-grant select, insert, update, delete on public.assistant_memories to authenticated;
+revoke all on public.assistant_memory_settings from anon, authenticated;
+revoke all on public.assistant_memories from anon, authenticated;
+grant select on public.assistant_memory_settings to authenticated;
+grant select on public.assistant_memories to authenticated;
 
-drop policy if exists "Users manage own assistant memory settings" on public.assistant_memory_settings;
-create policy "Users manage own assistant memory settings"
-  on public.assistant_memory_settings for all to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+drop policy if exists "Users read own assistant memory settings" on public.assistant_memory_settings;
+create policy "Users read own assistant memory settings"
+  on public.assistant_memory_settings for select to authenticated
+  using ((select auth.uid()) = user_id);
 
-drop policy if exists "Users manage own assistant memories" on public.assistant_memories;
-create policy "Users manage own assistant memories"
-  on public.assistant_memories for all to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+drop policy if exists "Users read enabled assistant memories" on public.assistant_memories;
+create policy "Users read enabled assistant memories"
+  on public.assistant_memories for select to authenticated
+  using (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1 from public.assistant_memory_settings s
+      where s.user_id = assistant_memories.user_id
+        and s.assistant_id = assistant_memories.assistant_id
+        and s.enabled = true
+    )
+  );
 
 -- Private quota ledger: each user has an independent 30-note / 6,000-char budget
 -- for each assistant, so one assistant cannot consume another assistant's quota.
@@ -74,7 +82,9 @@ declare
 begin
   -- Browser JWT writes must be owner-bound. The server API may use service_role
   -- only after its bearer token has been verified and user_id derived server-side.
-  if auth.role() <> 'service_role' and auth.uid() is distinct from coalesce(new.user_id, old.user_id) then
+  if auth.role() <> 'service_role'
+     and auth.uid() is distinct from coalesce(new.user_id, old.user_id)
+     and not (tg_op = 'DELETE' and auth.uid() is null) then
     raise exception 'Assistant memory owner does not match the authenticated user.'
       using errcode = 'insufficient_privilege';
   end if;
