@@ -157,7 +157,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         ):
             raise HTTPException(status_code=502, detail="Generated image was uploaded, but its library link was not confirmed.")
         now = datetime.now(timezone.utc).isoformat()
-        _patch_job(settings, owner_id, job_id, {"status": "succeeded", "actual_cost_usd": cost,
+        _patch_job(settings, owner_id, job_id, {"status": "succeeded",
                     "settings": {**job_settings, "quote_id": quote_id, "media_asset_id": asset["id"],
                                  "media_link_pending": False},
                     "completed_at": now, "updated_at": now}, required=True)
@@ -178,7 +178,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         error_code = provider_code or ("image_storage_error" if not isinstance(exc, HTTPException)
                                        else "image_generation_rejected")
         _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": error_code,
-                    "actual_cost_usd": cost if provider_completed else None,
+                    "settings": {**job_settings, "quote_id": quote_id,
+                                 "provider_generation_completed": provider_completed},
                     "error_message": "Image generation or media storage failed.",
                     "completed_at": now, "updated_at": now})
         if isinstance(exc, HTTPException): raise
@@ -284,7 +285,6 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
     job_rows = _rest(settings, "PATCH", "generation_jobs",
           params=job_filters,
           body={"settings": repaired_settings, "status": "succeeded",
-                "actual_cost_usd": job.get("actual_cost_usd") or job.get("estimated_cost_usd"),
                 "error_code": None, "error_message": None,
                 "completed_at": now, "updated_at": now},
           prefer="return=representation")
