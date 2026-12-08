@@ -226,7 +226,9 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
                 asset_id = operation.get("media_asset_id")
 
     pending_link = job_settings.get("media_link_pending") is True and bool(job_settings.get("media_asset_id"))
-    if not pending_link and asset_id:
+    repair_status_only = (not pending_link and bool(asset_id)
+                          and job.get("status") in {"failed", "processing"})
+    if not pending_link and asset_id and not repair_status_only:
         raise HTTPException(status_code=409, detail="This job has no pending media link to recover.")
     if not asset_id:
         raise HTTPException(status_code=409, detail="The upload ledger has no completed image for this job.")
@@ -245,6 +247,8 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
     linked_job = asset.get("generation_job_id")
     if linked_job and str(linked_job) != str(job_uuid):
         raise HTTPException(status_code=409, detail="The image is already linked to another generation job.")
+    if repair_status_only and str(linked_job) != str(job_uuid):
+        raise HTTPException(status_code=409, detail="The image link is not confirmed for this generation job.")
 
     metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
     linked_rows = _rest(settings, "PATCH", "media_assets",
@@ -262,6 +266,12 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
     job_filters = {"id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}"}
     if pending_link:
         job_filters["settings->>media_link_pending"] = "eq.true"
+        job_filters["settings->>media_asset_id"] = f"eq.{asset_uuid}"
+    elif repair_status_only:
+        # The success PATCH may have reached Postgres even if its response was
+        # lost; the failure handler can then mark the job failed. Verify the
+        # same asset is linked before repairing only the job state.
+        job_filters["status"] = "in.(failed,processing)"
         job_filters["settings->>media_asset_id"] = f"eq.{asset_uuid}"
     else:
         # Fallback path: the upload ledger found the completed file, but the
