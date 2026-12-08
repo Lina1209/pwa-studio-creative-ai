@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           unset GEMINI_API_KEY GOOGLE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY
-          printf '%s\\n' '.github/workflows/graphify-readonly-audit.yml' >> .graphifyignore
+          printf '%s\n' '.github/workflows/graphify-readonly-audit.yml' >> .graphifyignore
           graphify extract . --code-only --timing 2>&1 | tee graphify-extract.log
           test -s graphify-out/graph.json
           graphify cluster-only . 2>&1 | tee graphify-cluster.log
@@ -112,8 +112,8 @@ jobs:
               "- Treat inferred edges as hypotheses and verify important paths in source/tests.",
               "- Review source coverage warnings, especially JavaScript and SQL files.",
           ]
-          Path("graphify-audit/COVERAGE.md").write_text("\\n".join(report), encoding="utf-8")
-          print("\\n".join(report[:9]))
+          Path("graphify-audit/COVERAGE.md").write_text("\n".join(report), encoding="utf-8")
+          print("\n".join(report[:9]))
           PY
 
       - name: Upload graph and reports
