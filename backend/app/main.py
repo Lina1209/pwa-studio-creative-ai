@@ -234,10 +234,12 @@ def update_assistant_memory_consent(assistant_id: str, payload: MemoryConsentReq
 
 @app.post(f"{settings.api_prefix}/memory/{assistant_id}/notes", status_code=201)
 def add_assistant_memory_note(assistant_id: str, payload: AssistantMemoryNote, user: StudioUser = Depends(get_current_user)):
+    check_content(payload.content)
     return create_memory_note(settings, user.user_id, assistant_id, payload.category, payload.content)
 
 @app.patch(f"{settings.api_prefix}/memory/{assistant_id}/notes/{note_id}")
 def edit_assistant_memory_note(assistant_id: str, note_id: str, payload: AssistantMemoryNote, user: StudioUser = Depends(get_current_user)):
+    check_content(payload.content)
     return update_memory_note(settings, user.user_id, assistant_id, note_id, payload.category, payload.content)
 
 @app.delete(f"{settings.api_prefix}/memory/{assistant_id}/notes/{note_id}")
