@@ -159,3 +159,51 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         if isinstance(exc, ImageProviderError):
             raise HTTPException(status_code=502, detail="Gemini could not generate the image.") from exc
         raise HTTPException(status_code=502, detail="Could not save generated image to private media.") from exc
+
+
+def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
+    """Idempotently repair the metadata link for an already-uploaded private image."""
+    try:
+        owner_uuid, job_uuid = UUID(owner_id), UUID(job_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Generation job not found.") from exc
+
+    jobs = _rest(settings, "GET", "generation_jobs", params={
+        "select": "id,owner_id,status,settings,actual_cost_usd",
+        "id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}", "limit": "1",
+    })
+    if not isinstance(jobs, list) or not jobs:
+        raise HTTPException(status_code=404, detail="Generation job not found.")
+    job = jobs[0]
+    job_settings = job.get("settings") if isinstance(job.get("settings"), dict) else {}
+    asset_id = job_settings.get("media_asset_id")
+    if job_settings.get("media_link_pending") is not True or not asset_id:
+        raise HTTPException(status_code=409, detail="This job has no pending media link to recover.")
+    try:
+        asset_uuid = UUID(str(asset_id))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail="The recovery pointer is invalid.") from exc
+
+    assets = _rest(settings, "GET", "media_assets", params={
+        "select": "id,owner_id,generation_job_id,metadata",
+        "id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_uuid}", "limit": "1",
+    })
+    if not isinstance(assets, list) or not assets:
+        raise HTTPException(status_code=404, detail="The uploaded private image was not found.")
+    asset = assets[0]
+    linked_job = asset.get("generation_job_id")
+    if linked_job and str(linked_job) != str(job_uuid):
+        raise HTTPException(status_code=409, detail="The image is already linked to another generation job.")
+
+    metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
+    _rest(settings, "PATCH", "media_assets",
+          params={"id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_uuid}"},
+          body={"generation_job_id": str(job_uuid), "metadata": metadata})
+    now = datetime.now(timezone.utc).isoformat()
+    repaired_settings = {**job_settings, "media_link_pending": False}
+    _rest(settings, "PATCH", "generation_jobs",
+          params={"id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}"},
+          body={"settings": repaired_settings, "status": "succeeded",
+                "completed_at": now, "updated_at": now})
+    return {"job_id": str(job_uuid), "asset_id": str(asset_uuid), "recovered": True,
+            "message": "Связь с изображением восстановлена. Файл сохранён в приватной медиатеке."}
