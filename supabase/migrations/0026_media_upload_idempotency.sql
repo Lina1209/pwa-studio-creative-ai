@@ -26,7 +26,7 @@ create table if not exists public.media_upload_operations (
 
 -- Prevent a live upload and recovery worker from creating duplicate metadata
 -- rows for the same private object. Fail closed if historical duplicates exist.
-do $
+do $migration$
 declare
   duplicate_paths bigint;
 begin
@@ -40,7 +40,7 @@ begin
   if duplicate_paths > 0 then
     raise exception 'Cannot enforce unique media object paths: % duplicate owner/storage_path pairs exist. Resolve them before applying migration 0026.', duplicate_paths;
   end if;
-end $;
+end $migration$;
 
 create unique index if not exists media_assets_owner_storage_path_unique_idx
   on public.media_assets(owner_id, storage_path);
