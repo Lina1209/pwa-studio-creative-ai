@@ -68,6 +68,27 @@ class ImageServiceTests(unittest.TestCase):
         self.assertTrue(failed)
         self.assertEqual(failed[0]["error_code"], "gemini_rate_limited")
 
+    @patch("app.services.image_service.upload_media", side_effect=RuntimeError("storage down"))
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_provider_cost_is_recorded_when_storage_fails_after_generation(
+        self, rest, consume, generate, upload
+    ):
+        from app.services.image_provider import GeneratedImage
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
+        with self.assertRaises(HTTPException) as caught:
+            generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        self.assertEqual(caught.exception.status_code, 502)
+        failed = [call.kwargs["body"] for call in rest.call_args_list
+                  if call.kwargs.get("body", {}).get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertEqual(failed[0]["actual_cost_usd"], 0.067)
+        self.assertEqual(failed[0]["error_code"], "image_storage_error")
+
     @patch("app.services.image_service._rest", return_value=None)
     def test_required_job_patch_fails_closed_when_no_row_is_confirmed(self, rest):
         from app.services.image_service import _patch_job
