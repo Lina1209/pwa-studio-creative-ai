@@ -1,8 +1,10 @@
 from uuid import uuid4
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
@@ -14,6 +16,10 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
+from app.services.media_service import list_media, get_media
+from app.services.media_upload_service import upload_media
+from app.services.media_download_service import download_media
+from app.services.media_preview_service import preview_media
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -25,12 +31,71 @@ app = FastAPI(
 )
 
 app.add_middleware(
+    UploadBodyLimitMiddleware,
+    upload_path=f"{settings.api_prefix.rstrip('/')}/media/upload",
+)
+
+app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
+
+
+
+@app.post(f"{settings.api_prefix}/media/upload", status_code=201)
+def upload_private_media(
+    file: UploadFile = File(...),
+    project_id: str | None = None,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: StudioUser = Depends(get_current_user),
+):
+    """Upload private media; reuse Idempotency-Key when retrying the same request."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    try:
+        return upload_media(
+            settings, user.user_id, file.file, file.filename or "upload",
+            file.content_type or "", project_id, idempotency_key,
+        )
+    finally:
+        file.file.close()
+
+
+@app.get(f"{settings.api_prefix}/media")
+def media_library(
+    limit: int = 30,
+    offset: int = 0,
+    user: StudioUser = Depends(get_current_user),
+):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    if limit < 1 or limit > 100 or offset < 0 or offset > 10000:
+        raise HTTPException(status_code=422, detail="Invalid media pagination.")
+    return list_media(settings, user.user_id, limit=limit, offset=offset)
+
+
+@app.get(f"{settings.api_prefix}/media/{{asset_id}}/preview")
+def preview_private_media(
+    asset_id: UUID,
+    range_header: str | None = Header(default=None, alias="Range"),
+    user: StudioUser = Depends(get_current_user),
+):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return preview_media(settings, user.user_id, str(asset_id), range_header)
+
+
+@app.post(f"{settings.api_prefix}/media/{{asset_id}}/download")
+def download_private_media(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return download_media(settings, user.user_id, str(asset_id))
+
+
+@app.get(f"{settings.api_prefix}/media/{{asset_id}}")
+def media_asset(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return get_media(settings, user.user_id, str(asset_id))
 
 
 @app.get("/")
