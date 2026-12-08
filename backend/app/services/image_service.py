@@ -130,6 +130,9 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         asset = upload_media(settings, owner_id, io.BytesIO(generated.content),
                              f"generated-{job_id}.{ext}", generated.mime_type,
                              idempotency_key=f"gen-image:{job_id}")
+        # Persist asset ID on the job first so a failed metadata link can be repaired.
+        _patch_job(settings, owner_id, job_id, {"settings": {**job_settings, "quote_id": quote_id,
+                    "media_asset_id": asset["id"], "media_link_pending": True}})
         metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
         _rest(settings, "PATCH", "media_assets",
               params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
@@ -139,6 +142,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                     "reference_image_sha256": ref_hash}})
         now = datetime.now(timezone.utc).isoformat()
         _patch_job(settings, owner_id, job_id, {"status": "succeeded", "actual_cost_usd": cost,
+                    "settings": {**job_settings, "quote_id": quote_id, "media_asset_id": asset["id"],
+                                 "media_link_pending": False},
                     "completed_at": now, "updated_at": now})
         return {"asset_id": asset["id"], "job_id": job_id, "file_name": asset.get("file_name"),
                 "file_type": asset.get("file_type"), "file_size_bytes": len(generated.content),
