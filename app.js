@@ -1439,7 +1439,7 @@ const movieHistoryStyle = document.createElement("style");
         characterChoicesReady=true; return;
       }
       try{
-        const api=(localStorage.getItem(API_URL_KEY)||"https://pwa-studio-creative-ai.onrender.com").trim().replace(/\\/+$/,"");
+        const api=(localStorage.getItem(API_URL_KEY)||"https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/,"");
         const response=await fetch(api+"/api/characters?limit=100",{headers:{Authorization:"Bearer "+authSession.access_token}});
         const data=await response.json().catch(()=>[]);
         if(!response.ok)throw new Error(data.detail||"Ошибка API ("+response.status+").");
@@ -1478,6 +1478,7 @@ const movieHistoryStyle = document.createElement("style");
       if(!name){status.textContent="Укажите название фильма.";inputs.movieName.focus();return false;}
       const latest=movieRead(); const index=latest.findIndex(item=>item.id===projectId); if(index<0){status.textContent="Фильм не найден.";return false;}
       const current=latest[index]; addMovieVersion(current);
+      if(currentUserId&&authSession?.user?.id!==currentUserId){status.textContent="Аккаунт изменился. Обновите проект и повторите попытку.";return false;}
       const selectedBoxes=Array.from(characterChoices.querySelectorAll('input[type="checkbox"]:checked'));
       if(currentUserId&&characterChoices.dataset.loadError!=="true"){
         if(!characterChoicesReady){status.textContent="Подождите, пока загрузится библиотека персонажей.";return false;}
