@@ -53,7 +53,18 @@
   let mediaRecorder = null;
   let mediaStream = null;
   let chunks = [];
-  let previewUrl = null;\n  let recordingStartedAt = 0;\n  let recordingElapsedBeforePause = 0;\n  let recordingTimer = null;\n  const recordPause = $("#audioRecordPause");\n  const recordTimer = $("#audioRecordTimer");\n  const recordWave = $("#audioRecordWave");\n  const formatRecordTime = (seconds) => String(Math.floor(seconds / 60)).padStart(2,"0") + ":" + String(Math.floor(seconds % 60)).padStart(2,"0");\n  const updateRecordTimer = () => { const elapsed = recordingElapsedBeforePause + (mediaRecorder?.state === "recording" ? (Date.now() - recordingStartedAt) / 1000 : 0); if (recordTimer) recordTimer.textContent = formatRecordTime(elapsed); };
+  let previewUrl = null;
+  let recordingStartedAt = 0;
+  let recordingElapsedBeforePause = 0;
+  let recordingTimer = null;
+  const recordPause = $("#audioRecordPause");
+  const recordTimer = $("#audioRecordTimer");
+  const recordWave = $("#audioRecordWave");
+  const formatRecordTime = (seconds) => String(Math.floor(seconds / 60)).padStart(2,"0") + ":" + String(Math.floor(seconds % 60)).padStart(2,"0");
+  const updateRecordTimer = () => {
+    const elapsed = recordingElapsedBeforePause + (mediaRecorder?.state === "recording" ? (Date.now() - recordingStartedAt) / 1000 : 0);
+    if (recordTimer) recordTimer.textContent = formatRecordTime(elapsed);
+  };
 
   const showPreview = (blob, name) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -62,6 +73,7 @@
     preview.hidden = false;
     previewName.textContent = name;
     clearPreview.disabled = false;
+    if (recordTimer) recordTimer.textContent = formatRecordTime(recordingElapsedBeforePause);
   };
   const clearAudio = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -100,6 +112,11 @@
         if (event.data?.size) chunks.push(event.data);
       });
       mediaRecorder.addEventListener("stop", () => {
+        if (recordingTimer) clearInterval(recordingTimer);
+        recordingTimer = null;
+        updateRecordTimer();
+        recordWave?.classList.remove("is-recording");
+        if (recordPause) { recordPause.disabled = true; recordPause.textContent = "Пауза"; }
         const blob = new Blob(chunks, {type:mediaRecorder.mimeType || "audio/webm"});
         if (blob.size) showPreview(blob, "Запись с микрофона · локальный образец");
         recordStatus.textContent = blob.size ? "Запись готова для локального прослушивания. Она не отправлена на сервер." : "Не удалось получить аудиоданные. Попробуйте ещё раз.";
@@ -107,8 +124,15 @@
         mediaStream = null;
         recordStart.disabled = false;
         recordStop.disabled = true;
+        recordingElapsedBeforePause = 0;
       });
       mediaRecorder.start();
+      recordingStartedAt = Date.now();
+      recordingElapsedBeforePause = 0;
+      if (recordTimer) recordTimer.textContent = "00:00";
+      if (recordPause) recordPause.disabled = false;
+      recordWave?.classList.add("is-recording");
+      recordingTimer = setInterval(updateRecordTimer, 250);
       recordStart.disabled = true;
       recordStop.disabled = false;
       recordStatus.textContent = "Идёт запись. Нажмите «Остановить», когда закончите.";
@@ -120,8 +144,34 @@
       mediaStream = null;
     }
   });
+  recordPause?.addEventListener("click", () => {
+    if (!mediaRecorder) return;
+    if (mediaRecorder.state === "recording" && typeof mediaRecorder.pause === "function") {
+      mediaRecorder.pause();
+      recordingElapsedBeforePause += (Date.now() - recordingStartedAt) / 1000;
+      recordPause.textContent = "Продолжить";
+      recordStatus.textContent = "Запись на паузе. Нажмите «Продолжить» или завершите запись.";
+      updateRecordTimer();
+      recordWave?.classList.remove("is-recording");
+    } else if (mediaRecorder.state === "paused" && typeof mediaRecorder.resume === "function") {
+      mediaRecorder.resume();
+      recordingStartedAt = Date.now();
+      recordPause.textContent = "Пауза";
+      recordStatus.textContent = "Запись продолжается…";
+      recordWave?.classList.add("is-recording");
+    }
+  });
   recordStop?.addEventListener("click", () => {
-    if (mediaRecorder?.state === "recording") mediaRecorder.stop();
+    if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+  });
+  $("#audioVoiceCopySample")?.addEventListener("click", async () => {
+    const sample = document.querySelector(".voice-sample-text")?.textContent || "";
+    try {
+      await navigator.clipboard.writeText(sample);
+      recordStatus.textContent = "Тестовый текст скопирован.";
+    } catch {
+      recordStatus.textContent = "Не удалось скопировать текст автоматически. Выделите его вручную.";
+    }
   });
 
   // Audio → Story: local audio preview + browser speech dictation + AI transformation of supplied transcript.
@@ -261,6 +311,7 @@
 
   window.addEventListener("beforeunload", () => {
     mediaStream?.getTracks().forEach((track) => track.stop());
+    if (recordingTimer) clearInterval(recordingTimer);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   });
 })();
