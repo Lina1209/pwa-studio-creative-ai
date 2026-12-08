@@ -42,70 +42,7 @@ declare
 begin
   if p_owner_id is null or p_quote_id is null
      or p_request_fingerprint is null
-     or p_request_fingerprint !~ '^[0-9a-f]{64}
-     or p_prompt is null or char_length(btrim(p_prompt)) not between 10 and 3000
-     or p_settings is null
-     or jsonb_typeof(p_settings) <> 'object' then
-    raise exception using errcode = '22023', message = 'invalid_image_quote_request';
-  end if;
-
-  select q.* into v_quote
-  from public.image_generation_quotes q
-  where q.quote_id = p_quote_id and q.owner_id = p_owner_id
-  for update;
-
-  if not found then
-    raise exception using errcode = 'P0002', message = 'image_quote_not_found';
-  end if;
-  if v_quote.request_fingerprint <> p_request_fingerprint then
-    raise exception using errcode = '22023', message = 'image_quote_fingerprint_mismatch';
-  end if;
-  if v_quote.consumed_at is not null then
-    raise exception using errcode = '23505', message = 'image_quote_already_consumed';
-  end if;
-  if v_quote.expires_at <= v_now then
-    raise exception using errcode = '22023', message = 'image_quote_expired';
-  end if;
-
-  -- Match the existing rolling 24-hour reservation policy and serialize
-  -- concurrent requests for this owner before checking/inserting the slot.
-  perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(p_owner_id::text, 0)
-  );
-  select count(*)::integer into v_recent_count
-  from public.image_generation_quota_reservations r
-  where r.owner_id = p_owner_id
-    and r.reserved_at > v_now - interval '24 hours';
-  if v_recent_count >= 5 then
-    raise exception using errcode = '54000', message = 'image_generation_daily_limit';
-  end if;
-
-  insert into public.image_generation_quota_reservations(owner_id)
-  values (p_owner_id);
-
-  v_job_id := pg_catalog.gen_random_uuid();
-  insert into public.generation_jobs (
-    id, owner_id, kind, provider, model, status, prompt, settings,
-    estimated_cost_usd, currency, confirmation_required, confirmed_at
-  ) values (
-    v_job_id, p_owner_id, 'image', 'gemini', v_quote.model, 'processing',
-    btrim(p_prompt), p_settings || jsonb_build_object('quote_id', p_quote_id::text),
-    v_quote.estimated_cost_usd, 'USD', true, v_now
-  );
-
-  update public.image_generation_quotes
-  set consumed_at = v_now, generation_job_id = v_job_id
-  where quote_id = p_quote_id and owner_id = p_owner_id;
-
-  return query select v_job_id, v_quote.estimated_cost_usd;
-end;
-$$;
-
-revoke all on function public.consume_image_generation_quote(uuid, uuid, text, text, jsonb)
-  from public, anon, authenticated;
-grant execute on function public.consume_image_generation_quote(uuid, uuid, text, text, jsonb)
-  to service_role;
-
+     or p_request_fingerprint !~ '^[0-9a-f]{64}$'
      or p_prompt is null or char_length(btrim(p_prompt)) not between 10 and 3000
      or p_settings is null
      or jsonb_typeof(p_settings) <> 'object' then
