@@ -8,7 +8,9 @@ MAX_IMAGE_BYTES = 18 * 1024 * 1024
 ALLOWED_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 class ImageProviderError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
 
 @dataclass(frozen=True)
 class GeneratedImage:
@@ -63,7 +65,10 @@ def generate_gemini_image(settings: Settings, prompt: str, *, aspect_ratio: str,
             response.raise_for_status()
             payload = response.json()
     except httpx.HTTPStatusError as exc:
-        raise ImageProviderError(f"Gemini request failed ({exc.response.status_code}).") from exc
+        # Preserve a safe status category for the API layer without leaking
+        # provider response bodies, request IDs, or credentials.
+        raise ImageProviderError("Gemini provider rejected or could not process the request.",
+                                 status_code=exc.response.status_code) from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise ImageProviderError("Gemini is temporarily unavailable.") from exc
     data, mime = _extract(payload)
