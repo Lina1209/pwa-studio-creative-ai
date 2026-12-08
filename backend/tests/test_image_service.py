@@ -70,7 +70,7 @@ class ImageServiceTests(unittest.TestCase):
         job_id = "22222222-2222-4222-8222-222222222222"
         asset_id = "33333333-3333-4333-8333-333333333333"
         rest.side_effect = [
-            [{"id": job_id, "owner_id": OWNER, "status": "failed", "settings": {}}],
+            [{"id": job_id, "owner_id": OWNER, "status": "failed", "settings": {"media_link_pending": True}}],
             [{"media_asset_id": asset_id, "state": "completed"}],
             [{"id": asset_id, "owner_id": OWNER, "generation_job_id": None, "metadata": {}}],
             [{"id": asset_id}],
