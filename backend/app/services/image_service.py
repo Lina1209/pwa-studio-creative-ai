@@ -13,20 +13,20 @@ from app.services.image_provider import generate_gemini_image, ImageProviderErro
 IMAGE_PRICES_USD = {"1K": 0.067, "2K": 0.101}
 REFERENCE_MIMES = {"image/png", "image/jpeg", "image/webp"}
 
-def _headers(settings, content_type=None):
-    h = service_role_headers(settings.supabase_service_role_key or "", prefer=None)
+def _headers(settings, content_type=None, prefer=None):
+    h = service_role_headers(settings.supabase_service_role_key or "", prefer=prefer)
     h["Accept"] = "application/json"
     if content_type: h["Content-Type"] = content_type
     return h
 
-def _rest(settings, method, path, *, params=None, body=None, timeout=25):
+def _rest(settings, method, path, *, params=None, body=None, timeout=25, prefer=None):
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Private media storage is not configured.")
     try:
         with httpx.Client(timeout=timeout) as client:
             r = client.request(method, f"{settings.supabase_url.rstrip('/')}/rest/v1/{path}",
                                params=params, json=body,
-                               headers=_headers(settings, "application/json" if body is not None else None))
+                               headers=_headers(settings, "application/json" if body is not None else None, prefer=prefer))
             r.raise_for_status()
             return r.json() if r.content else None
     except httpx.HTTPStatusError:
@@ -169,7 +169,7 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
         raise HTTPException(status_code=404, detail="Generation job not found.") from exc
 
     jobs = _rest(settings, "GET", "generation_jobs", params={
-        "select": "id,owner_id,status,settings,actual_cost_usd",
+        "select": "id,owner_id,status,settings,actual_cost_usd,estimated_cost_usd",
         "id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}", "limit": "1",
     })
     if not isinstance(jobs, list) or not jobs:
@@ -177,8 +177,25 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
     job = jobs[0]
     job_settings = job.get("settings") if isinstance(job.get("settings"), dict) else {}
     asset_id = job_settings.get("media_asset_id")
-    if job_settings.get("media_link_pending") is not True or not asset_id:
-        raise HTTPException(status_code=409, detail="This job has no pending media link to recover.")
+
+    # The upload ledger is the durable fallback if the first job-pointer PATCH
+    # failed after Storage + media_assets were already committed.
+    if not asset_id:
+        operations = _rest(settings, "GET", "media_upload_operations", params={
+            "select": "media_asset_id,state",
+            "owner_id": f"eq.{owner_uuid}",
+            "idempotency_key": f"eq.gen-image:{job_uuid}",
+            "limit": "1",
+        })
+        if isinstance(operations, list) and operations:
+            operation = operations[0]
+            if operation.get("state") == "completed":
+                asset_id = operation.get("media_asset_id")
+
+    if job_settings.get("media_link_pending") is not True and not asset_id:
+        raise HTTPException(status_code=409, detail="This job has no recoverable media upload.")
+    if not asset_id:
+        raise HTTPException(status_code=409, detail="The upload ledger has no completed image for this job.")
     try:
         asset_uuid = UUID(str(asset_id))
     except (TypeError, ValueError) as exc:
@@ -196,14 +213,28 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
         raise HTTPException(status_code=409, detail="The image is already linked to another generation job.")
 
     metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
-    _rest(settings, "PATCH", "media_assets",
-          params={"id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_uuid}"},
-          body={"generation_job_id": str(job_uuid), "metadata": metadata})
+    linked_rows = _rest(settings, "PATCH", "media_assets",
+          params={"id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_uuid}",
+                  "or": f"(generation_job_id.is.null,generation_job_id.eq.{job_uuid})"},
+          body={"generation_job_id": str(job_uuid),
+                "metadata": {**metadata, "source": metadata.get("source", "gemini_image")},
+          }, prefer="return=representation")
+    if not isinstance(linked_rows, list) or not linked_rows:
+        raise HTTPException(status_code=409, detail="The image link changed concurrently; retry recovery.")
+
     now = datetime.now(timezone.utc).isoformat()
-    repaired_settings = {**job_settings, "media_link_pending": False}
-    _rest(settings, "PATCH", "generation_jobs",
-          params={"id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}"},
+    repaired_settings = {**job_settings, "media_asset_id": str(asset_uuid),
+                         "media_link_pending": False}
+    job_rows = _rest(settings, "PATCH", "generation_jobs",
+          params={"id": f"eq.{job_uuid}", "owner_id": f"eq.{owner_uuid}",
+                  "settings->>media_link_pending": "eq.true",
+                  "settings->>media_asset_id": f"eq.{asset_uuid}"},
           body={"settings": repaired_settings, "status": "succeeded",
-                "completed_at": now, "updated_at": now})
+                "actual_cost_usd": job.get("actual_cost_usd") or job.get("estimated_cost_usd"),
+                "error_code": None, "error_message": None,
+                "completed_at": now, "updated_at": now},
+          prefer="return=representation")
+    if not isinstance(job_rows, list) or not job_rows:
+        raise HTTPException(status_code=409, detail="The image is linked, but the job changed concurrently; retry recovery.")
     return {"job_id": str(job_uuid), "asset_id": str(asset_uuid), "recovered": True,
             "message": "Связь с изображением восстановлена. Файл сохранён в приватной медиатеке."}
