@@ -26,6 +26,7 @@
 body.light .assistant-history-open,body.light .assistant-history-rename{color:#373149}
 </style>
 <style>.guest-import-label{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}.guest-import-label input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:100px}</style>
+<style>.image-generator-panel{margin-top:20px}.image-generator-panel h2{margin:8px 0}.image-generator-panel p{line-height:1.6}.image-generator-panel [data-state="error"]{color:#ff9b9b}.image-generator-panel img[hidden]{display:none!important}</style>
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -130,6 +131,22 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <section class="view" id="view-create">
         <div class="page-heading"><div class="eyebrow">VIDEO WORKFLOW</div><h1>Создать <span class="gradient-text">видео</span></h1><p>Настройте будущий ролик. Сейчас мы подготовим рабочую форму и структуру процесса.</p></div>
         <div class="panel form-panel"><label for="topic">Тема или идея видео</label><textarea id="topic" rows="4" placeholder="Расскажите, о чём должно быть видео, какое настроение и впечатление оно должно передавать..."></textarea><div class="form-row"><div><label for="ratio">Формат кадра</label><select id="ratio"><option value="9:16">Вертикальный · 9:16</option><option value="16:9">Широкий · 16:9</option><option value="1:1">Квадрат · 1:1</option></select></div><div><label for="lang">Язык</label><select id="lang"><option value="ru">Русский</option><option value="en">English</option><option value="zh">中文</option></select></div><div><label for="style">Стиль видео</label><select id="style"><option>Кинематографичный</option><option>Документальный</option><option>Обучающий</option><option>Рекламный</option><option>Атмосферный</option></select></div></div><label class="movie-title-toggle" for="showVideoTitles"><input type="checkbox" id="showVideoTitles" checked> Показывать титры и надписи в видео</label><p class="helper-text">Настройка сохранится в этом браузере и будет применяться при подключении генерации и экспорта.</p><button class="primary-button" id="prepareIdea">✦ Подготовить идею</button><p class="helper-text" id="createFeedback">Генерация сценария и рендеринг подключаются на следующем этапе.</p></div>
+        <div class="panel form-panel image-generator-panel">
+          <div class="eyebrow">IMAGE CREATION · GEMINI</div>
+          <h2>Создать изображение</h2>
+          <p>Генерация запускается только после предварительной оценки и вашего подтверждения возможной оплаты. Готовые файлы сохраняются в приватной медиатеке.</p>
+          <form id="imageGenerationForm">
+            <label for="imageGenerationPrompt">Опишите изображение</label>
+            <textarea id="imageGenerationPrompt" rows="4" minlength="10" maxlength="3000" required placeholder="Например: кинематографичный портрет рыжеволосой героини в фиолетовой куртке, мягкий студийный свет, детализированная иллюстрация..."></textarea>
+            <div class="form-row">
+              <div><label for="imageGenerationRatio">Формат кадра</label><select id="imageGenerationRatio"><option value="1:1">Квадрат · 1:1</option><option value="3:4">Портрет · 3:4</option><option value="4:3">Альбомный · 4:3</option><option value="9:16">Вертикальный · 9:16</option><option value="16:9">Широкий · 16:9</option></select></div>
+              <div><label for="imageGenerationSize">Размер</label><select id="imageGenerationSize"><option value="1K">Стандартный · 1K</option><option value="2K">Высокое качество · 2K</option></select></div>
+            </div>
+            <button class="primary-button" id="imageGenerationSubmit" type="submit" disabled>Оценить и создать изображение</button>
+            <p id="imageGenerationFeedback" class="helper-text" role="status" aria-live="polite">Проверяем подключение аккаунта…</p>
+          </form>
+          <img id="imageGenerationPreview" alt="Созданное изображение" hidden style="display:block;max-width:100%;max-height:520px;object-fit:contain;border-radius:14px;margin-top:16px">
+        </div>
       </section>
 
       <section class="view" id="view-prompts">
@@ -452,5 +469,6 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./supabase-config.js"></script>
   <script src="./app.js?v=20261126-14" defer></script>
   <script src="./audio-lab.js?v=20261126-4" defer></script>
+  <script src="./image-generator-ui.js?v=20261208-1" defer></script>
 </body>
 </html>
