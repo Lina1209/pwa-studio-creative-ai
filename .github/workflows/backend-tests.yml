@@ -9,6 +9,7 @@ on:
       - "index.html"
       - "character-library-ui.js"
       - "image-generator-ui.js"
+      - "movie-character-link-ui.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
@@ -50,3 +51,4 @@ jobs:
           node --check ../app.js
           node --check ../character-library-ui.js
           node --check ../image-generator-ui.js
+          node --check ../movie-character-link-ui.js
