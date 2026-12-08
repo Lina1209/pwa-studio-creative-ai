@@ -110,6 +110,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
               <div class="movie-field"><label for="movieSeriesNumber">Номер серии (если это продолжение)</label><input id="movieSeriesNumber" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Например: 2"></div>
               <div class="movie-field"><label for="movieVersionLabel">Название версии (необязательно)</label><input id="movieVersionLabel" maxlength="60" placeholder="Например: Альтернативный сценарий"></div>
               <div class="movie-field movie-field-wide"><label for="movieIdea">О чём ваша история?</label><textarea id="movieIdea" rows="4" placeholder="Опишите идею, героев, место действия и настроение фильма..."></textarea></div>
+              <div class="movie-field movie-field-wide"><label for="movieCharacterLinks">Персонажи из моей библиотеки</label><select id="movieCharacterLinks" multiple size="4" disabled aria-describedby="movieCharacterLinksHint"><option>Загрузка библиотеки персонажей…</option></select><p class="helper-text" id="movieCharacterLinksHint">Можно выбрать несколько героев. Их личные ID будут связаны с проектом; сами приватные референсы останутся в вашей библиотеке.</p></div>
               <div class="movie-field"><label for="movieGenre">Жанр</label><select id="movieGenre"><option>Приключения</option><option>Фэнтези</option><option>Фантастика</option><option>Драма</option><option>Комедия</option><option>Детектив</option><option>Мультфильм</option><option>Документальный</option><option>Обучающий фильм</option><option>Музыкальный клип</option></select></div>
               <div class="movie-field"><label for="movieDuration">Продолжительность</label><select id="movieDuration"><option value="1">До 1 минуты</option><option value="3">Около 3 минут</option><option value="5" selected>Около 5 минут</option><option value="10">Около 10 минут</option><option value="15">Около 15 минут</option><option value="30">30 минут и более</option></select></div>
               <div class="movie-field"><label for="movieFrame">Формат кадра</label><select id="movieFrame"><option value="16:9">Кино · 16:9</option><option value="9:16">Вертикальный · 9:16</option><option value="1:1">Квадрат · 1:1</option></select></div>
@@ -492,5 +493,6 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./audio-lab.js?v=20261126-4" defer></script>
   <script src="./image-generator-ui.js?v=20261208-1" defer></script>
   <script src="./character-library-ui.js?v=20261208-1" defer></script>
+  <script src="./movie-character-link-ui.js?v=20261208-1" defer></script>
 </body>
 </html>
