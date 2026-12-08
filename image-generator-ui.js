@@ -41,7 +41,7 @@
       const active = (Array.isArray(characters) ? characters : []).filter(item => !item.is_archived);
       for (const character of active) {
         const refs = await get("/api/characters/" + encodeURIComponent(character.id) + "/references");
-        const images = (Array.isArray(refs) ? refs : []).filter(ref => /^image\\/(png|jpeg|webp)$/i.test(ref.file_type || ""));
+        const images = (Array.isArray(refs) ? refs : []).filter(ref => /^image\/(png|jpeg|webp)$/i.test(ref.file_type || ""));
         if (images.length) characterOptions.push({ character, reference: images[0] });
       }
       if (token !== characterLoadToken) return;
