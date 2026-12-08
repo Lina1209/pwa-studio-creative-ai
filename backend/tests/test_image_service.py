@@ -85,7 +85,7 @@ class ImageServiceTests(unittest.TestCase):
                    if call.args[3].get("media_link_pending") is True]
         self.assertTrue(pending)
         self.assertEqual(pending[0]["media_asset_id"], asset_id)
-        self.assertFalse(any(call.args[0] == "delete" for call in rest.call_args_list))
+        self.assertFalse(any(len(call.args) > 1 and call.args[1] == "DELETE" for call in rest.call_args_list))
 
 if __name__ == "__main__":
     unittest.main()
