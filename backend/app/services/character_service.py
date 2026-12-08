@@ -34,8 +34,8 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
         status = exc.response.status_code
         if status == 409 or (status == 400 and "23505" in exc.response.text):
             raise HTTPException(status_code=409, detail="This character reference already exists.") from exc
-        if status == 404:
-            return []
+        # PostgREST returns an empty array for a missing row. A real 404 usually
+        # means the endpoint/table/schema is unavailable and must not look like an empty library.
         raise HTTPException(status_code=502, detail="Character storage rejected the request.") from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Character storage is temporarily unavailable.") from exc
@@ -161,9 +161,22 @@ def add_character_reference(settings: Settings, owner_id: str, character_id: str
     })
     if existing:
         return {"character_id": cid, "asset_id": aid, "already_linked": True}
-    rows = _request(settings, "POST", "character_media_references", payload={
-        "owner_id": uid, "character_id": cid, "asset_id": aid,
-    })
+    try:
+        rows = _request(settings, "POST", "character_media_references", payload={
+            "owner_id": uid, "character_id": cid, "asset_id": aid,
+        })
+    except HTTPException as exc:
+        # The unique constraint is the final guard against concurrent duplicate requests.
+        # Re-read after a conflict so the API remains idempotent under a race.
+        if exc.status_code != 409:
+            raise
+        existing = _request(settings, "GET", "character_media_references", params={
+            "select": "id", "owner_id": f"eq.{uid}", "character_id": f"eq.{cid}",
+            "asset_id": f"eq.{aid}", "limit": "1",
+        })
+        if existing:
+            return {"character_id": cid, "asset_id": aid, "already_linked": True}
+        raise
     if not rows:
         raise HTTPException(status_code=502, detail="Could not attach the private image to this character.")
     return {"character_id": cid, "asset_id": aid, "already_linked": False}
