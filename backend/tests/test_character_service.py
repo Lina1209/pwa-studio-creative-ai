@@ -110,6 +110,19 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(request.call_count, 3)
 
     @patch("app.services.character_service._request")
+    def test_concurrent_duplicate_reference_is_idempotent(self, request):
+        request.side_effect = [
+            [{"id": CHARACTER}],
+            [{"id": ASSET, "file_type": "image/png"}],
+            [],
+            HTTPException(status_code=409, detail="Duplicate."),
+            [{"id": "winner-reference"}],
+        ]
+        result = add_character_reference(self.settings, OWNER, CHARACTER, ASSET)
+        self.assertTrue(result["already_linked"])
+        self.assertEqual(request.call_count, 5)
+
+    @patch("app.services.character_service._request")
     def test_reference_listing_never_returns_storage_paths(self, request):
         request.side_effect = [
             [{"id": CHARACTER}],
