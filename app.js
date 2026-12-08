@@ -1750,7 +1750,8 @@ const movieHistoryStyle = document.createElement("style");
       const linkedCharacters=project.characterLinks;
       if(linkedCharacters&&authSession?.user?.id===linkedCharacters.ownerId&&Array.isArray(linkedCharacters.characterIds)&&linkedCharacters.characterIds.length){
         const heroes=document.createElement("small"); heroes.className="movie-project-characters";
-        heroes.textContent="♙ Персонажей из библиотеки: "+linkedCharacters.characterIds.length;
+        const names=Array.isArray(linkedCharacters.characterNames)?linkedCharacters.characterNames.filter(Boolean):[];
+        heroes.textContent=names.length?"♙ Герои: "+names.join(", "):"♙ Персонажей из библиотеки: "+linkedCharacters.characterIds.length;
         panel.append(heroes);
       }
       const progress=document.createElement("small"); progress.className="movie-project-progress"; progress.textContent=movieProgress(project);
