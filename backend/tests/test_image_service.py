@@ -231,6 +231,11 @@ class ImageServiceTests(unittest.TestCase):
                    if body.get("settings", {}).get("media_link_pending") is True]
         self.assertTrue(pending)
         self.assertEqual(pending[0]["media_asset_id"], asset_id)
+        failed = [body for body in job_patches if body.get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertEqual(failed[-1]["settings"]["media_asset_id"], asset_id)
+        self.assertTrue(failed[-1]["settings"]["media_link_pending"])
+        self.assertTrue(failed[-1]["settings"]["provider_generation_completed"])
         self.assertFalse(any(len(call.args) > 1 and call.args[1] == "DELETE"
                              for call in rest.call_args_list))
 
