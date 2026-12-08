@@ -39,8 +39,10 @@
   }else{note("Авторизация недоступна.");hint.textContent="Проверьте подключение Supabase Auth.";}
   form.addEventListener("submit",()=>{
     const ids=Array.from(choices.querySelectorAll('input[type="checkbox"]:checked')).map(input=>input.value);
+    const characterNames=Array.from(choices.querySelectorAll('input[type="checkbox"]:checked'))
+      .map(input=>input.parentElement?.querySelector("span")?.textContent?.trim()||"Персонаж");
     window.PWAMovieCharacterSelection=session?.user?.id&&ids.length
-      ?{ownerId:session.user.id,characterIds:ids}
+      ?{ownerId:session.user.id,characterIds:ids,characterNames}
       :null;
   },true);
   form.addEventListener("reset",()=>{window.PWAMovieCharacterSelection=null;});
