@@ -59,3 +59,10 @@ body.light .image-generator-panel #imageGenerationCharacter{background:#f7f5fc;c
 #movieCharacterLinks option{padding:5px}
 .movie-project-characters{display:block;margin:8px 0;color:#c8b6ff;font-size:11px}
 body.light #movieCharacterLinks{background:#f7f5fc;color:#28223c}
+
+.movie-character-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px}
+.movie-character-choices>small{color:var(--muted);font-size:11px}
+.movie-character-choice{display:flex;align-items:center;gap:8px;min-width:145px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:rgba(8,7,18,.28);color:var(--text);font-size:11px;cursor:pointer}
+.movie-character-choice:has(input:checked){border-color:#a78cff;background:#8e79cf20}
+.movie-character-choice input{accent-color:#a78cff}
+body.light .movie-character-choice{background:#f7f5fc;color:#28223c}
