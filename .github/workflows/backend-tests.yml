@@ -21,6 +21,7 @@ on:
       - "index.html"
       - "character-library-ui.js"
       - "image-generator-ui.js"
+      - "movie-character-link-ui.js"
       - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 
