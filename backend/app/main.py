@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -21,6 +21,7 @@ from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
 from app.services.media_preview_service import preview_media
 from app.services.image_service import estimate_image, generate_and_store_image, recover_image_media_link
+from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -99,6 +100,55 @@ def media_asset(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     return get_media(settings, user.user_id, str(asset_id))
 
 
+
+
+@app.get(f"{settings.api_prefix}/characters")
+def character_library(limit: int = 50, offset: int = 0, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    if limit < 1 or limit > 100 or offset < 0 or offset > 10000:
+        raise HTTPException(status_code=422, detail="Invalid character pagination.")
+    return list_characters(settings, user.user_id, limit=limit, offset=offset)
+
+
+@app.post(f"{settings.api_prefix}/characters", status_code=201)
+def create_character_request(payload: CharacterCreateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return create_character(settings, user.user_id, name=payload.name,
+                            description=payload.description, appearance_notes=payload.appearance_notes)
+
+
+@app.patch(f"{settings.api_prefix}/characters/{{character_id}}")
+def update_character_request(character_id: UUID, payload: CharacterUpdateRequest,
+                              user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    changes = payload.model_dump(exclude_unset=True)
+    return update_character(settings, user.user_id, str(character_id), changes)
+
+
+@app.delete(f"{settings.api_prefix}/characters/{{character_id}}")
+def delete_character_request(character_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return delete_character(settings, user.user_id, str(character_id))
+
+
+@app.get(f"{settings.api_prefix}/characters/{{character_id}}/references")
+def character_references(character_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return list_character_references(settings, user.user_id, str(character_id))
+
+
+@app.post(f"{settings.api_prefix}/characters/{{character_id}}/references/{{asset_id}}", status_code=201)
+def attach_character_reference(character_id: UUID, asset_id: UUID,
+                                user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return add_character_reference(settings, user.user_id, str(character_id), str(asset_id))
+
+
+@app.delete(f"{settings.api_prefix}/characters/{{character_id}}/references/{{asset_id}}")
+def detach_character_reference(character_id: UUID, asset_id: UUID,
+                                user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return remove_character_reference(settings, user.user_id, str(character_id), str(asset_id))
 
 
 @app.post(f"{settings.api_prefix}/generation/image/{{job_id}}/recover")
