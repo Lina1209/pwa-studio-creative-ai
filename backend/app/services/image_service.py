@@ -132,9 +132,11 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                     "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime}
     consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
     job_id = str(consumed["generation_job_id"])
+    provider_completed = False
     try:
         generated = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
                                           reference_image=ref, reference_image_mime=ref_mime)
+        provider_completed = True
         ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(generated.mime_type)
         if not ext: raise HTTPException(status_code=502, detail="Gemini returned an unsupported image format.")
         asset = upload_media(settings, owner_id, io.BytesIO(generated.content),
@@ -176,6 +178,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         error_code = provider_code or ("image_storage_error" if not isinstance(exc, HTTPException)
                                        else "image_generation_rejected")
         _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": error_code,
+                    "actual_cost_usd": cost if provider_completed else None,
                     "error_message": "Image generation or media storage failed.",
                     "completed_at": now, "updated_at": now})
         if isinstance(exc, HTTPException): raise
