@@ -5,7 +5,7 @@
   const status = byId("characterLibraryStatus");
   const form = byId("characterForm");
   const saveButton = byId("characterSave");
-  const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\\/+$/, "");
+  const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/, "");
   const config = window.PWA_SUPABASE_CONFIG || {};
   const client = window.supabase && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey)
