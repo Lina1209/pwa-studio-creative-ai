@@ -1,0 +1,147 @@
+name: Full Supabase migration chain
+
+on:
+  push:
+    branches:
+      - test/full-migration-chain-2026-12-07
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/0022_legacy_character_fixture.sql"
+      - "supabase/tests/0022_legacy_character_assertions.sql"
+      - "supabase/tests/security_write_permission_probe.sql"
+      - ".github/workflows/full-migration-chain.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  full-migration-chain:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pwa_full_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_full_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: pwa_full_migration_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Bootstrap minimal Supabase auth and storage objects
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          CREATE SCHEMA auth;
+          CREATE SCHEMA storage;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
+          );
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql
+          STABLE
+          AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+          GRANT USAGE ON SCHEMA auth TO authenticated;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+          CREATE TABLE storage.buckets (
+            id text PRIMARY KEY,
+            name text NOT NULL,
+            public boolean NOT NULL DEFAULT false,
+            file_size_limit bigint,
+            allowed_mime_types text[]
+          );
+          CREATE TABLE storage.objects (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            bucket_id text NOT NULL,
+            name text NOT NULL
+          );
+          ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+          CREATE FUNCTION storage.foldername(object_name text)
+          RETURNS text[]
+          LANGUAGE sql
+          IMMUTABLE
+          AS $$
+            SELECT CASE
+              WHEN array_length(string_to_array(object_name, '/'), 1) > 1
+              THEN (string_to_array(object_name, '/'))[1:array_length(string_to_array(object_name, '/'), 1) - 1]
+              ELSE ARRAY[]::text[]
+            END
+          $$;
+          SQL
+
+      - name: Apply every migration in lexical order and seed legacy fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          migrations=(supabase/migrations/*.sql)
+          if [ "${#migrations[@]}" -ne 25 ]; then
+            echo "Expected 25 ordered migration files; found ${#migrations[@]}"
+            printf '%s\n' "${migrations[@]}"
+            exit 1
+          fi
+          for migration in "${migrations[@]}"; do
+            echo "::group::Applying ${migration}"
+            psql -v ON_ERROR_STOP=1 -f "${migration}"
+            echo "::endgroup::"
+
+            if [[ "${migration}" == *"/0001_initial_schema.sql" ]]; then
+              psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_fixture.sql
+            fi
+
+            if [[ "${migration}" == *"/0013_generation_jobs_and_assets.sql" ]]; then
+              psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.media_assets (
+            id, owner_id, kind, bucket_id, object_path, mime_type, file_size_bytes
+          ) VALUES (
+            '40000000-0000-0000-0000-000000000001',
+            '10000000-0000-0000-0000-000000000001',
+            'image',
+            'studio-media',
+            '10000000-0000-0000-0000-000000000001/reference/portrait.png',
+            'image/png',
+            1234
+          );
+          SQL
+            fi
+
+            if [[ "${migration}" == *"/0022_character_library.sql" ]]; then
+              echo "::group::Re-applying idempotent migration 0022"
+              psql -v ON_ERROR_STOP=1 -f "${migration}"
+              echo "::endgroup::"
+            fi
+          done
+
+      - name: Assert legacy preservation, canonical aliases, RLS and references
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
+
+      - name: Probe authenticated client write permissions (expected findings)
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
+
+      - name: Report final schema and migration inventory
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "SELECT count(*) AS migration_files FROM pg_class WHERE relkind IN ('r','p') AND relnamespace = 'public'::regnamespace;"
+          printf 'Applied files:\n'
+          printf '%s\n' supabase/migrations/*.sql
