@@ -210,6 +210,7 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
     job = jobs[0]
     job_settings = job.get("settings") if isinstance(job.get("settings"), dict) else {}
     asset_id = job_settings.get("media_asset_id")
+    job_pointer_present = bool(asset_id)
 
     # The upload ledger is the durable fallback if the first job-pointer PATCH
     # failed after Storage + media_assets were already committed.
@@ -226,7 +227,7 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
                 asset_id = operation.get("media_asset_id")
 
     pending_link = job_settings.get("media_link_pending") is True and bool(job_settings.get("media_asset_id"))
-    repair_status_only = (not pending_link and bool(asset_id)
+    repair_status_only = (job_pointer_present and not pending_link and bool(asset_id)
                           and job.get("status") in {"failed", "processing"})
     if not pending_link and asset_id and not repair_status_only:
         raise HTTPException(status_code=409, detail="This job has no pending media link to recover.")
