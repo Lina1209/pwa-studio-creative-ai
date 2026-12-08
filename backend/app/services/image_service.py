@@ -98,12 +98,22 @@ def _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings):
         raise HTTPException(status_code=503, detail="Quote service returned an invalid job.")
     return rows[0]
 
-def _patch_job(settings, owner_id, job_id, values):
+def _patch_job(settings, owner_id, job_id, values, *, required=False):
+    """Patch a job and verify PostgREST returned the owner-scoped row."""
     try:
-        _rest(settings, "PATCH", "generation_jobs",
-              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"}, body=values)
-    except Exception:
-        pass
+        rows = _rest(settings, "PATCH", "generation_jobs",
+                     params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+                     body=values, prefer="return=representation")
+    except Exception as exc:
+        if required:
+            raise HTTPException(status_code=502, detail="Could not persist image generation status.") from exc
+        return False
+    updated = isinstance(rows, list) and any(
+        isinstance(row, dict) and str(row.get("id")) == str(job_id) for row in rows
+    )
+    if required and not updated:
+        raise HTTPException(status_code=502, detail="Image generation status was not confirmed by storage.")
+    return updated
 
 def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, aspect_ratio: str,
                              image_size: str, quote_id: str, reference_image_base64=None,
@@ -132,19 +142,23 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                              idempotency_key=f"gen-image:{job_id}")
         # Persist asset ID on the job first so a failed metadata link can be repaired.
         _patch_job(settings, owner_id, job_id, {"settings": {**job_settings, "quote_id": quote_id,
-                    "media_asset_id": asset["id"], "media_link_pending": True}})
+                    "media_asset_id": asset["id"], "media_link_pending": True}}, required=True)
         metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
-        _rest(settings, "PATCH", "media_assets",
+        linked_rows = _rest(settings, "PATCH", "media_assets",
               params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
               body={"generation_job_id": job_id, "metadata": {**metadata, "source": "gemini_image",
                     "model": generated.model, "prompt": prompt.strip(), "aspect_ratio": aspect_ratio,
                     "image_size": image_size, "estimated_cost_usd": cost,
-                    "reference_image_sha256": ref_hash}})
+                    "reference_image_sha256": ref_hash}}, prefer="return=representation")
+        if not isinstance(linked_rows, list) or not any(
+            isinstance(row, dict) and str(row.get("id")) == str(asset["id"]) for row in linked_rows
+        ):
+            raise HTTPException(status_code=502, detail="Generated image was uploaded, but its library link was not confirmed.")
         now = datetime.now(timezone.utc).isoformat()
         _patch_job(settings, owner_id, job_id, {"status": "succeeded", "actual_cost_usd": cost,
                     "settings": {**job_settings, "quote_id": quote_id, "media_asset_id": asset["id"],
                                  "media_link_pending": False},
-                    "completed_at": now, "updated_at": now})
+                    "completed_at": now, "updated_at": now}, required=True)
         return {"asset_id": asset["id"], "job_id": job_id, "file_name": asset.get("file_name"),
                 "file_type": asset.get("file_type"), "file_size_bytes": len(generated.content),
                 "provider": "Google Gemini", "model": generated.model, "estimated_cost_usd": cost,
@@ -152,12 +166,31 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                 "message": "Image generated and saved to your private media library."}
     except Exception as exc:
         now = datetime.now(timezone.utc).isoformat()
-        _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": "image_generation_failed",
+        provider_code = None
+        if isinstance(exc, ImageProviderError):
+            provider_status = exc.status_code
+            provider_code = ("gemini_rate_limited" if provider_status == 429 else
+                             "gemini_auth_error" if provider_status in (401, 403) else
+                             "gemini_unavailable" if provider_status in (408, 425, 500, 502, 503, 504) else
+                             "gemini_provider_error")
+        error_code = provider_code or ("image_storage_error" if not isinstance(exc, HTTPException)
+                                       else "image_generation_rejected")
+        _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": error_code,
                     "error_message": "Image generation or media storage failed.",
                     "completed_at": now, "updated_at": now})
         if isinstance(exc, HTTPException): raise
         if isinstance(exc, ImageProviderError):
-            raise HTTPException(status_code=502, detail="Gemini could not generate the image.") from exc
+            provider_status = exc.status_code
+            api_status = (429 if provider_status == 429 else
+                          503 if provider_status in (401, 403, 408, 425, 500, 502, 503, 504) else 502)
+            detail = ("Gemini is rate limiting requests. Please wait and retry with a new estimate."
+                      if api_status == 429 else
+                      "Gemini credentials or provider access need attention."
+                      if provider_status in (401, 403) else
+                      "Gemini is temporarily unavailable. Please try again later."
+                      if api_status == 503 else
+                      "Gemini could not process this image request.")
+            raise HTTPException(status_code=api_status, detail=detail) from exc
         raise HTTPException(status_code=502, detail="Could not save generated image to private media.") from exc
 
 
