@@ -106,3 +106,16 @@ class ProfileUpdateRequest(BaseModel):
     bio: str | None = Field(default=None, max_length=500)
     visibility: str | None = Field(default=None, pattern=r"^(public|private)$")
     show_in_directory: bool | None = None
+
+
+class ImageEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    aspect_ratio: Literal["1:1", "3:4", "4:3", "9:16", "16:9"] = "1:1"
+    image_size: Literal["1K", "2K"] = "1K"
+    reference_image_base64: str | None = Field(default=None, max_length=7_000_000)
+    reference_image_mime: Literal["image/png", "image/jpeg", "image/webp"] | None = None
+
+
+class ImageGenerateRequest(ImageEstimateRequest):
+    quote_id: str = Field(min_length=36, max_length=36)
+    confirm_provider_charge: bool = False
