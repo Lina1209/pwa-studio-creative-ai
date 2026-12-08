@@ -112,8 +112,6 @@ def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Dep
 @app.post(f"{settings.api_prefix}/generation/image", status_code=201)
 def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
-    if user.is_anonymous:
-        raise HTTPException(status_code=403, detail="Для платной генерации изображений войдите в зарегистрированный аккаунт.")
     check_content(payload.prompt)
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
