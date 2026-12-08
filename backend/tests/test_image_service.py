@@ -43,6 +43,50 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
         self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
 
+    @patch("app.services.image_service._rest")
+    def test_recovery_repairs_only_owner_scoped_pending_link(self, rest):
+        from app.services.image_service import recover_image_media_link
+        job_id = "22222222-2222-4222-8222-222222222222"
+        asset_id = "33333333-3333-4333-8333-333333333333"
+        rest.side_effect = [
+            [{"id": job_id, "owner_id": OWNER, "status": "failed",
+              "settings": {"media_asset_id": asset_id, "media_link_pending": True}}],
+            [{"id": asset_id, "owner_id": OWNER, "generation_job_id": None, "metadata": {"source": "gemini_image"}}],
+            None, None,
+        ]
+        result = recover_image_media_link(self.settings, OWNER, job_id)
+        self.assertTrue(result["recovered"])
+        calls = rest.call_args_list
+        self.assertEqual(calls[0].kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(calls[1].kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(calls[2].kwargs["body"]["generation_job_id"], job_id)
+        self.assertFalse(calls[3].kwargs["body"]["settings"]["media_link_pending"])
+        self.assertEqual(calls[3].kwargs["body"]["status"], "succeeded")
+
+    @patch("app.services.image_service._rest")
+    def test_recovery_rejects_missing_or_non_pending_job(self, rest):
+        from app.services.image_service import recover_image_media_link
+        rest.return_value = [{"id": "22222222-2222-4222-8222-222222222222",
+                              "settings": {"media_link_pending": False}}]
+        with self.assertRaises(HTTPException) as caught:
+            recover_image_media_link(self.settings, OWNER, "22222222-2222-4222-8222-222222222222")
+        self.assertEqual(caught.exception.status_code, 409)
+        rest.assert_called_once()
+
+    @patch("app.services.image_service._rest")
+    def test_recovery_does_not_steal_asset_linked_to_another_job(self, rest):
+        from app.services.image_service import recover_image_media_link
+        job_id = "22222222-2222-4222-8222-222222222222"
+        asset_id = "33333333-3333-4333-8333-333333333333"
+        rest.side_effect = [
+            [{"id": job_id, "settings": {"media_asset_id": asset_id, "media_link_pending": True}}],
+            [{"id": asset_id, "generation_job_id": "44444444-4444-4444-8444-444444444444", "metadata": {}}],
+        ]
+        with self.assertRaises(HTTPException) as caught:
+            recover_image_media_link(self.settings, OWNER, job_id)
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(rest.call_count, 2)
+
     @patch("app.services.image_service._consume", side_effect=HTTPException(status_code=409, detail="used"))
     @patch("app.services.image_service.generate_gemini_image")
     def test_provider_not_called_when_quote_cannot_be_consumed(self, generate, consume):
