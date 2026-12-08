@@ -20,7 +20,7 @@ from app.services.media_service import list_media, get_media
 from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
 from app.services.media_preview_service import preview_media
-from app.services.image_service import estimate_image, generate_and_store_image
+from app.services.image_service import estimate_image, generate_and_store_image, recover_image_media_link
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -99,6 +99,12 @@ def media_asset(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     return get_media(settings, user.user_id, str(asset_id))
 
 
+
+
+@app.post(f"{settings.api_prefix}/generation/image/{{job_id}}/recover")
+def recover_image_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return recover_image_media_link(settings, user.user_id, str(job_id))
 
 
 @app.post(f"{settings.api_prefix}/generation/image/estimate")
