@@ -61,7 +61,7 @@
     const response = await fetch(apiBase() + "/api/media/" + encodeURIComponent(item.reference.asset_id) + "/preview", { headers: authHeaders() });
     if (!response.ok) throw new Error("Не удалось прочитать приватный референс выбранного персонажа.");
     const blob = await response.blob();
-    const mime = (blob.type || item.reference.file_type || "").toLowerCase();
+    const mime = (item.reference.file_type || blob.type || "").toLowerCase();
     if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new Error("Референс должен быть PNG, JPEG или WebP.");
     if (blob.size > 5 * 1024 * 1024) throw new Error("Референс выбранного персонажа больше 5 МиБ.");
     const dataUrl = await new Promise((resolve, reject) => {
