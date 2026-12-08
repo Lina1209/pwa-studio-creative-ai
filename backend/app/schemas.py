@@ -26,6 +26,8 @@ class AssistantMemoryNote(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     message: str = Field(min_length=1, max_length=12000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
