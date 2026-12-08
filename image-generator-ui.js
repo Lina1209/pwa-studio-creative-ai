@@ -86,7 +86,7 @@
       previewUrl = URL.createObjectURL(blob);
       preview.src = previewUrl;
       preview.hidden = false;
-      say("Готово! Изображение сохранено в приватной медиатеке. Задание: " + result.generation_job_id);
+      say("Готово! Изображение сохранено в приватной медиатеке. Задание: " + result.job_id);
     } catch (error) {
       say(error.message || "Не удалось выполнить генерацию.", true);
     } finally {
