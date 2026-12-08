@@ -1690,6 +1690,12 @@ const movieHistoryStyle = document.createElement("style");
       heading.append(title,details); const chevron=document.createElement("span"); chevron.className="movie-project-chevron"; chevron.textContent="⌄"; toggle.append(number,heading,chevron);
       const panel=document.createElement("div"); panel.className="movie-project-details"; panel.hidden=true;
       const idea=document.createElement("p"); idea.textContent=movieCardDescription(project);
+      const linkedCharacters=project.characterLinks;
+      if(linkedCharacters&&authSession?.user?.id===linkedCharacters.ownerId&&Array.isArray(linkedCharacters.characterIds)&&linkedCharacters.characterIds.length){
+        const heroes=document.createElement("small"); heroes.className="movie-project-characters";
+        heroes.textContent="♙ Персонажей из библиотеки: "+linkedCharacters.characterIds.length;
+        panel.append(heroes);
+      }
       const progress=document.createElement("small"); progress.className="movie-project-progress"; progress.textContent=movieProgress(project);
       const date=document.createElement("span"); date.className="movie-project-date"; date.textContent="Изменён: "+movieDate(project.updatedAt||project.createdAt);
       const actions=document.createElement("div"); actions.className="movie-project-actions";
@@ -1819,11 +1825,11 @@ const movieHistoryStyle = document.createElement("style");
     if(existingIndex>=0){
       savedProject=projects[existingIndex]; addMovieVersion(savedProject);
       const ideaChanged=(savedProject.idea||"")!==$("#movieIdea").value.trim();
-      Object.assign(savedProject,{name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,updatedAt:now});
+      Object.assign(savedProject,{name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,characterLinks:window.PWAMovieCharacterSelection||savedProject.characterLinks||null,updatedAt:now});
       if(ideaChanged){savedProject.completedSteps=[];savedProject.workflowStep=0;}
       projects[existingIndex]=savedProject;
     }else{
-      savedProject={id:movieId(),name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,createdAt:now,updatedAt:now,...(!authSession?.user?{guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString()}:{}),workflowStep:0,completedSteps:[],story:"",storyboard:"",characters:"",voices:"",edit:"",versions:[]};
+      savedProject={id:movieId(),name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,characterLinks:window.PWAMovieCharacterSelection||null,createdAt:now,updatedAt:now,...(!authSession?.user?{guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString()}:{}),workflowStep:0,completedSteps:[],story:"",storyboard:"",characters:"",voices:"",edit:"",versions:[]};
       projects.unshift(savedProject);
     }
     if(!movieWrite(projects))return;
