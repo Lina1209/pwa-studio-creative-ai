@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -20,6 +20,7 @@ from app.services.media_service import list_media, get_media
 from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
 from app.services.media_preview_service import preview_media
+from app.services.image_service import estimate_image, generate_and_store_image
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -96,6 +97,32 @@ def download_private_media(asset_id: UUID, user: StudioUser = Depends(get_curren
 def media_asset(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "media")
     return get_media(settings, user.user_id, str(asset_id))
+
+
+
+
+@app.post(f"{settings.api_prefix}/generation/image/estimate")
+def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.prompt)
+    return estimate_image(settings, user.user_id, payload.prompt, payload.aspect_ratio, payload.image_size,
+                          payload.reference_image_base64, payload.reference_image_mime)
+
+
+@app.post(f"{settings.api_prefix}/generation/image", status_code=201)
+def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if user.is_anonymous:
+        raise HTTPException(status_code=403, detail="Для платной генерации изображений войдите в зарегистрированный аккаунт.")
+    check_content(payload.prompt)
+    if not payload.confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    return generate_and_store_image(
+        settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
+        image_size=payload.image_size, quote_id=payload.quote_id,
+        reference_image_base64=payload.reference_image_base64,
+        reference_image_mime=payload.reference_image_mime,
+    )
 
 
 @app.get("/")
