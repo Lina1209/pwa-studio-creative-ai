@@ -237,7 +237,8 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
     pending_link = job_settings.get("media_link_pending") is True and bool(job_settings.get("media_asset_id"))
     repair_status_only = (job_pointer_present and not pending_link and bool(asset_id)
                           and job.get("status") in {"failed", "processing"})
-    if not pending_link and asset_id and not repair_status_only:
+    ledger_recovery = (not job_pointer_present and bool(asset_id))
+    if not pending_link and asset_id and not repair_status_only and not ledger_recovery:
         raise HTTPException(status_code=409, detail="This job has no pending media link to recover.")
     if not asset_id:
         raise HTTPException(status_code=409, detail="The upload ledger has no completed image for this job.")
