@@ -69,7 +69,9 @@ def generate_gemini_image(settings: Settings, prompt: str, *, aspect_ratio: str,
         # provider response bodies, request IDs, or credentials.
         raise ImageProviderError("Gemini provider rejected or could not process the request.",
                                  status_code=exc.response.status_code) from exc
-    except (httpx.HTTPError, ValueError) as exc:
-        raise ImageProviderError("Gemini is temporarily unavailable.") from exc
+    except httpx.HTTPError as exc:
+        raise ImageProviderError("Gemini is temporarily unavailable.", status_code=503) from exc
+    except ValueError as exc:
+        raise ImageProviderError("Gemini returned an invalid response.", status_code=502) from exc
     data, mime = _extract(payload)
     return GeneratedImage(data, mime, model)
