@@ -5,7 +5,8 @@ on:
     paths:
       - "backend/**"
       - "supabase/migrations/**"
-      - "app.js"\n      - "audio-lab.js"
+      - "app.js"
+      - "audio-lab.js"
       - "index.html"
       - "character-library-ui.js"
       - "image-generator-ui.js"
@@ -18,6 +19,7 @@ on:
     paths:
       - "backend/**"
       - "app.js"
+      - "audio-lab.js"
       - "index.html"
       - "character-library-ui.js"
       - "image-generator-ui.js"
@@ -49,7 +51,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Check frontend JavaScript syntax
         run: |
-          node --check ../app.js\n          node --check ../audio-lab.js
+          node --check ../app.js
+          node --check ../audio-lab.js
           node --check ../character-library-ui.js
           node --check ../image-generator-ui.js
           node --check ../movie-character-link-ui.js
