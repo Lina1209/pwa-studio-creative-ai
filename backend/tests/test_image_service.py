@@ -51,7 +51,6 @@ class ImageServiceTests(unittest.TestCase):
                 image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         generate.assert_not_called()
 
-
     @patch("app.services.image_service.generate_gemini_image")
     def test_malformed_quote_id_is_rejected_before_provider_call(self, generate):
         with self.assertRaises(HTTPException) as caught:
@@ -60,13 +59,12 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 422)
         generate.assert_not_called()
 
-    @patch("app.services.image_service._patch_job")
     @patch("app.services.image_service.upload_media")
     @patch("app.services.image_service.generate_gemini_image")
     @patch("app.services.image_service._consume")
     @patch("app.services.image_service._rest")
     def test_media_link_failure_keeps_uploaded_asset_and_recovery_pointer(
-        self, rest, consume, generate, upload, patch_job
+        self, rest, consume, generate, upload
     ):
         consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
                                 "estimated_cost_usd": 0.067}
@@ -75,17 +73,27 @@ class ImageServiceTests(unittest.TestCase):
         asset_id = "33333333-3333-4333-8333-333333333333"
         upload.return_value = {"id": asset_id, "file_name": "generated.png",
                                "file_type": "image/png", "metadata": {}}
-        rest.side_effect = RuntimeError("metadata link unavailable")
+
+        def fail_only_media_link(settings, method, path, **kwargs):
+            if method == "PATCH" and path == "media_assets":
+                raise RuntimeError("metadata link unavailable")
+            return None
+
+        rest.side_effect = fail_only_media_link
         with self.assertRaises(HTTPException) as caught:
             generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
                 image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         self.assertEqual(caught.exception.status_code, 502)
         upload.assert_called_once()
-        pending = [call.args[3] for call in patch_job.call_args_list
-                   if call.args[3].get("media_link_pending") is True]
+        job_patches = [call.kwargs.get("body", {}) for call in rest.call_args_list
+                       if len(call.args) > 2 and call.args[1] == "PATCH"
+                       and call.args[2] == "generation_jobs"]
+        pending = [body["settings"] for body in job_patches
+                   if body.get("settings", {}).get("media_link_pending") is True]
         self.assertTrue(pending)
         self.assertEqual(pending[0]["media_asset_id"], asset_id)
-        self.assertFalse(any(len(call.args) > 1 and call.args[1] == "DELETE" for call in rest.call_args_list))
+        self.assertFalse(any(len(call.args) > 1 and call.args[1] == "DELETE"
+                             for call in rest.call_args_list))
 
 if __name__ == "__main__":
     unittest.main()
