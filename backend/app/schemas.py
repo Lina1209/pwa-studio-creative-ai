@@ -31,6 +31,7 @@ class PromptResponse(BaseModel):
     provider: str
     model: str
 
+
 class ReportCreateRequest(BaseModel):
     category: str = Field(pattern=r"^(harassment|impersonation|spam|copyright|unsafe_content|privacy|other)$")
     description: str = Field(min_length=10, max_length=4000)
@@ -54,6 +55,7 @@ class ReportListItem(BaseModel):
     status: str
     moderator_note: str | None = None
     created_at: str
+
 
 class ReportReviewRequest(BaseModel):
     status: str = Field(pattern=r"^(reviewing|resolved|rejected)$")
@@ -89,8 +91,10 @@ class NotificationResponse(BaseModel):
     read_at: str | None = None
     created_at: str
 
+
 class DirectMessageCreateRequest(BaseModel):
     body: str = Field(min_length=1, max_length=8000)
+
 
 class DirectMessageEditRequest(BaseModel):
     body: str = Field(min_length=1, max_length=8000)
@@ -106,6 +110,19 @@ class ProfileUpdateRequest(BaseModel):
     bio: str | None = Field(default=None, max_length=500)
     visibility: str | None = Field(default=None, pattern=r"^(public|private)$")
     show_in_directory: bool | None = None
+
+
+class CharacterCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=2000)
+    appearance_notes: str = Field(default="", max_length=2000)
+
+
+class CharacterUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=2000)
+    appearance_notes: str | None = Field(default=None, max_length=2000)
+    is_archived: bool | None = None
 
 
 class ImageEstimateRequest(BaseModel):
