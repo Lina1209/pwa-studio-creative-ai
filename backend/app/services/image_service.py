@@ -1,0 +1,156 @@
+from __future__ import annotations
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import base64, binascii, io, json
+from uuid import UUID, uuid4
+import httpx
+from fastapi import HTTPException
+from app.core.config import Settings
+from app.services.supabase_rest import service_role_headers
+from app.services.media_upload_service import upload_media
+from app.services.image_provider import generate_gemini_image, ImageProviderError
+
+IMAGE_PRICES_USD = {"1K": 0.067, "2K": 0.101}
+REFERENCE_MIMES = {"image/png", "image/jpeg", "image/webp"}
+
+def _headers(settings, content_type=None):
+    h = service_role_headers(settings.supabase_service_role_key or "", prefer=None)
+    h["Accept"] = "application/json"
+    if content_type: h["Content-Type"] = content_type
+    return h
+
+def _rest(settings, method, path, *, params=None, body=None, timeout=25):
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Private media storage is not configured.")
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            r = client.request(method, f"{settings.supabase_url.rstrip('/')}/rest/v1/{path}",
+                               params=params, json=body,
+                               headers=_headers(settings, "application/json" if body is not None else None))
+            r.raise_for_status()
+            return r.json() if r.content else None
+    except httpx.HTTPStatusError:
+        raise
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Supabase is temporarily unavailable.") from exc
+
+def _reference(value, mime):
+    if value is None and mime is None: return None, None, None
+    if not value or mime not in REFERENCE_MIMES:
+        raise HTTPException(status_code=422, detail="Reference image must be PNG, JPEG or WebP.")
+    try: data = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid reference image data.") from exc
+    if not data or len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Reference image exceeds 5 MiB.")
+    return data, mime, sha256(data).hexdigest()
+
+def _fingerprint(prompt, ratio, size, model, ref_hash, cost):
+    basis = {"prompt": prompt.strip(), "aspect_ratio": ratio, "image_size": size,
+             "model": model, "reference_sha256": ref_hash, "estimated_cost_usd": cost}
+    return sha256(json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio: str, image_size: str,
+                   reference_image_base64=None, reference_image_mime=None):
+    prompt = prompt.strip() if isinstance(prompt, str) else ""
+    if not 10 <= len(prompt) <= 3000:
+        raise HTTPException(status_code=422, detail="Prompt must contain 10–3000 characters.")
+    if aspect_ratio not in {"1:1", "3:4", "4:3", "9:16", "16:9"} or image_size not in IMAGE_PRICES_USD:
+        raise HTTPException(status_code=422, detail="Unsupported image ratio or size.")
+    ref, ref_mime, ref_hash = _reference(reference_image_base64, reference_image_mime)
+    cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if ref else 0), 5)
+    quote_id = str(uuid4())
+    fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost)
+    try:
+        _rest(settings, "POST", "image_generation_quotes", body={
+            "quote_id": quote_id, "owner_id": owner_id, "request_fingerprint": fingerprint,
+            "model": settings.gemini_image_model, "aspect_ratio": aspect_ratio, "image_size": image_size,
+            "estimated_cost_usd": cost,
+            "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+        })
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=503, detail="Could not save the image quote.") from exc
+    return {"quote_id": quote_id, "provider": "Google Gemini", "model": settings.gemini_image_model,
+            "currency": "USD", "estimated_cost_usd": cost, "image_size": image_size,
+            "aspect_ratio": aspect_ratio, "provider_configured": bool(settings.gemini_api_key),
+            "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
+            "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
+            "can_generate": bool(settings.gemini_api_key and settings.gemini_api_tier.strip().lower() == "paid"
+                                  and settings.supabase_url and settings.supabase_service_role_key),
+            "reference_image_attached": bool(ref), "expires_in_seconds": 600}
+
+def _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings):
+    try:
+        rows = _rest(settings, "POST", "rpc/consume_image_generation_quote", body={
+            "p_owner_id": owner_id, "p_quote_id": quote_id, "p_request_fingerprint": fingerprint,
+            "p_prompt": prompt.strip(), "p_settings": job_settings,
+        })
+    except httpx.HTTPStatusError as exc:
+        msg = exc.response.text.lower()
+        if "image_generation_daily_limit" in msg:
+            raise HTTPException(status_code=429, detail="Image generation limit: five attempts per 24 hours.") from exc
+        if "image_quote_not_found" in msg:
+            raise HTTPException(status_code=404, detail="Image quote not found.") from exc
+        if any(x in msg for x in ("already_consumed", "fingerprint_mismatch", "expired")):
+            raise HTTPException(status_code=409, detail="Quote expired or already used. Request a new estimate.") from exc
+        raise HTTPException(status_code=503, detail="Could not securely consume the image quote.") from exc
+    if not isinstance(rows, list) or not rows or not rows[0].get("generation_job_id"):
+        raise HTTPException(status_code=503, detail="Quote service returned an invalid job.")
+    return rows[0]
+
+def _patch_job(settings, owner_id, job_id, values):
+    try:
+        _rest(settings, "PATCH", "generation_jobs",
+              params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"}, body=values)
+    except Exception:
+        pass
+
+def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, aspect_ratio: str,
+                             image_size: str, quote_id: str, reference_image_base64=None,
+                             reference_image_mime=None):
+    try: UUID(quote_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid quote ID.") from exc
+    ref, ref_mime, ref_hash = _reference(reference_image_base64, reference_image_mime)
+    if image_size not in IMAGE_PRICES_USD:
+        raise HTTPException(status_code=422, detail="Unsupported image size.")
+    if not settings.gemini_api_key or settings.gemini_api_tier.strip().lower() != "paid":
+        raise HTTPException(status_code=503, detail="Gemini paid API tier is not verified on the server.")
+    cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if ref else 0), 5)
+    fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost)
+    job_settings = {"provider": "gemini", "aspect_ratio": aspect_ratio, "image_size": image_size,
+                    "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime}
+    consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
+    job_id = str(consumed["generation_job_id"])
+    try:
+        generated = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
+                                          reference_image=ref, reference_image_mime=ref_mime)
+        ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(generated.mime_type)
+        if not ext: raise HTTPException(status_code=502, detail="Gemini returned an unsupported image format.")
+        asset = upload_media(settings, owner_id, io.BytesIO(generated.content),
+                             f"generated-{job_id}.{ext}", generated.mime_type,
+                             idempotency_key=f"gen-image:{job_id}")
+        metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
+        _rest(settings, "PATCH", "media_assets",
+              params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
+              body={"generation_job_id": job_id, "metadata": {**metadata, "source": "gemini_image",
+                    "model": generated.model, "prompt": prompt.strip(), "aspect_ratio": aspect_ratio,
+                    "image_size": image_size, "estimated_cost_usd": cost,
+                    "reference_image_sha256": ref_hash}})
+        now = datetime.now(timezone.utc).isoformat()
+        _patch_job(settings, owner_id, job_id, {"status": "succeeded", "actual_cost_usd": cost,
+                    "completed_at": now, "updated_at": now})
+        return {"asset_id": asset["id"], "job_id": job_id, "file_name": asset.get("file_name"),
+                "file_type": asset.get("file_type"), "file_size_bytes": len(generated.content),
+                "provider": "Google Gemini", "model": generated.model, "estimated_cost_usd": cost,
+                "reference_image_used": bool(ref),
+                "message": "Image generated and saved to your private media library."}
+    except Exception as exc:
+        now = datetime.now(timezone.utc).isoformat()
+        _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": "image_generation_failed",
+                    "error_message": "Image generation or media storage failed.",
+                    "completed_at": now, "updated_at": now})
+        if isinstance(exc, HTTPException): raise
+        if isinstance(exc, ImageProviderError):
+            raise HTTPException(status_code=502, detail="Gemini could not generate the image.") from exc
+        raise HTTPException(status_code=502, detail="Could not save generated image to private media.") from exc
