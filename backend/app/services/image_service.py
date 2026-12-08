@@ -133,6 +133,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
     consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
     job_id = str(consumed["generation_job_id"])
     provider_completed = False
+    asset = None
     try:
         generated = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
                                           reference_image=ref, reference_image_mime=ref_mime)
@@ -177,9 +178,12 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                              "gemini_provider_error")
         error_code = provider_code or ("image_storage_error" if not isinstance(exc, HTTPException)
                                        else "image_generation_rejected")
+        failure_settings = {**job_settings, "quote_id": quote_id,
+                            "provider_generation_completed": provider_completed}
+        if isinstance(asset, dict) and asset.get("id"):
+            failure_settings.update({"media_asset_id": asset["id"], "media_link_pending": True})
         _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": error_code,
-                    "settings": {**job_settings, "quote_id": quote_id,
-                                 "provider_generation_completed": provider_completed},
+                    "settings": failure_settings,
                     "error_message": "Image generation or media storage failed.",
                     "completed_at": now, "updated_at": now})
         if isinstance(exc, HTTPException): raise
