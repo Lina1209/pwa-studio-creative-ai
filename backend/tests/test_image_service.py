@@ -51,5 +51,14 @@ class ImageServiceTests(unittest.TestCase):
                 image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         generate.assert_not_called()
 
+
+    @patch("app.services.image_service.generate_gemini_image")
+    def test_malformed_quote_id_is_rejected_before_provider_call(self, generate):
+        with self.assertRaises(HTTPException) as caught:
+            generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="not-a-uuid")
+        self.assertEqual(caught.exception.status_code, 422)
+        generate.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
