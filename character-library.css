@@ -66,3 +66,12 @@ body.light #movieCharacterLinks{background:#f7f5fc;color:#28223c}
 .movie-character-choice:has(input:checked){border-color:#a78cff;background:#8e79cf20}
 .movie-character-choice input{accent-color:#a78cff}
 body.light .movie-character-choice{background:#f7f5fc;color:#28223c}
+
+/* Character links inside Mini Cinema */
+.movie-character-choices{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.movie-character-choice{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:#8e79cf10;color:var(--text);font-size:11px;cursor:pointer}
+.movie-character-choice input{width:15px;height:15px;margin:0;accent-color:#9b7bff;flex:0 0 auto}
+.movie-character-choice span{overflow-wrap:anywhere}
+.movie-details-characters{grid-column:1/-1}
+.movie-project-characters{display:block;margin-top:7px;color:#c9b9ff;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+body.light .movie-character-choice{background:#f5f1ff;color:#30264a}
