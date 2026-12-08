@@ -1,41 +1,86 @@
 (() => {
-  const $ = (id) => document.getElementById(id);
+  const $ = id => document.getElementById(id);
   const form = $("imageGenerationForm");
   if (!form) return;
-
   const feedback = $("imageGenerationFeedback");
   const submit = $("imageGenerationSubmit");
   const preview = $("imageGenerationPreview");
   const prompt = $("imageGenerationPrompt");
-  let session = null;
-  let quote = null;
-  let previewUrl = null;
-  const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/, "");
-  const say = (message, error = false) => {
-    feedback.textContent = message;
-    feedback.dataset.state = error ? "error" : "info";
-  };
+  const characterSelect = $("imageGenerationCharacter");
+  const characterHint = $("imageGenerationCharacterHint");
+  let session = null, previewUrl = null, characterOptions = [], characterLoadToken = 0;
+  const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\\/+$/, "");
+  const say = (message, error = false) => { feedback.textContent = message; feedback.dataset.state = error ? "error" : "info"; };
+  const authHeaders = () => session?.access_token ? { Authorization: "Bearer " + session.access_token } : {};
   const request = async (path, body) => {
     if (!session?.access_token) throw new Error("Войдите в аккаунт, чтобы создавать изображения.");
     const response = await fetch(apiBase() + path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify(body)
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
   };
+  const get = async path => {
+    if (!session?.access_token) throw new Error("Войдите в аккаунт.");
+    const response = await fetch(apiBase() + path, { headers: authHeaders() });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
+    return data;
+  };
+  const loadCharacters = async () => {
+    const token = ++characterLoadToken;
+    characterOptions = [];
+    characterSelect.replaceChildren(new Option("Без референса персонажа", ""));
+    characterSelect.disabled = true;
+    if (!session?.access_token) { characterHint.textContent = "Войдите в аккаунт, чтобы использовать сохранённых персонажей."; return; }
+    try {
+      const characters = await get("/api/characters?limit=100");
+      const active = (Array.isArray(characters) ? characters : []).filter(item => !item.is_archived);
+      for (const character of active) {
+        const refs = await get("/api/characters/" + encodeURIComponent(character.id) + "/references");
+        const images = (Array.isArray(refs) ? refs : []).filter(ref => /^image\\/(png|jpeg|webp)$/i.test(ref.file_type || ""));
+        if (images.length) characterOptions.push({ character, reference: images[0] });
+      }
+      if (token !== characterLoadToken) return;
+      for (const item of characterOptions) {
+        const option = new Option(item.character.name + " · " + (item.reference.file_name || "референс"), item.character.id);
+        characterSelect.add(option);
+      }
+      characterSelect.disabled = false;
+      characterHint.textContent = characterOptions.length
+        ? "Используется первый прикреплённый референс выбранного персонажа. Файл останется приватным."
+        : "Пока нет персонажей с изображениями-референсами. Добавьте изображение в Библиотеке персонажей.";
+    } catch (error) {
+      if (token === characterLoadToken) characterHint.textContent = "Не удалось загрузить персонажей: " + error.message;
+    }
+  };
+  const readReference = async item => {
+    const response = await fetch(apiBase() + "/api/media/" + encodeURIComponent(item.reference.asset_id) + "/preview", { headers: authHeaders() });
+    if (!response.ok) throw new Error("Не удалось прочитать приватный референс выбранного персонажа.");
+    const blob = await response.blob();
+    const mime = (blob.type || item.reference.file_type || "").toLowerCase();
+    if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new Error("Референс должен быть PNG, JPEG или WebP.");
+    if (blob.size > 5 * 1024 * 1024) throw new Error("Референс выбранного персонажа больше 5 МиБ.");
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Не удалось прочитать изображение-референс."));
+      reader.readAsDataURL(blob);
+    });
+    return { reference_image_base64: dataUrl.split(",")[1], reference_image_mime: mime };
+  };
   const updateSession = next => {
     session = next || null;
     submit.disabled = !session;
     if (!session) say("Войдите в аккаунт. Генерация доступна только авторизованным пользователям.");
     else say("Опишите изображение и получите предварительную оценку стоимости.");
+    loadCharacters();
   };
   const cfg = window.PWA_SUPABASE_CONFIG || {};
-  const client = window.supabase && cfg.url && cfg.publishableKey
-    ? window.supabase.createClient(cfg.url, cfg.publishableKey)
-    : null;
+  const client = window.supabase && cfg.url && cfg.publishableKey ? window.supabase.createClient(cfg.url, cfg.publishableKey) : null;
   if (client) {
     client.auth.getSession().then(({ data }) => updateSession(data?.session));
     client.auth.onAuthStateChange((_event, next) => updateSession(next));
@@ -43,43 +88,37 @@
     updateSession(null);
     say("Не удалось подключить авторизацию Supabase.", true);
   }
-
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const text = prompt.value.trim();
     if (text.length < 10) return say("Добавьте описание минимум из 10 символов.", true);
     submit.disabled = true;
-    quote = null;
     try {
-      say("Считаем предварительную стоимость…");
-      const estimate = await request("/api/generation/image/estimate", {
+      const selected = characterOptions.find(item => item.character.id === characterSelect.value);
+      const reference = selected ? await readReference(selected) : {};
+      say(selected ? "Подготавливаем приватный референс персонажа и оцениваем стоимость…" : "Считаем предварительную стоимость…");
+      const payload = {
         prompt: text,
         aspect_ratio: $("imageGenerationRatio").value,
-        image_size: $("imageGenerationSize").value
-      });
-      quote = estimate;
+        image_size: $("imageGenerationSize").value,
+        ...reference
+      };
+      const estimate = await request("/api/generation/image/estimate", payload);
       const price = Number(estimate.estimated_cost_usd || 0).toFixed(3);
       if (!estimate.can_generate) {
         say("Оценка: примерно $" + price + ". Генерация пока недоступна: серверный тариф Gemini не подтверждён или ключ не настроен. Никакого списания не было.");
         return;
       }
-      const confirmed = window.confirm("Предварительная стоимость: около $" + price + ". Запустить генерацию? Возможна оплата провайдеру Gemini.");
-      if (!confirmed) {
+      const who = selected ? " с референсом персонажа «" + selected.character.name + "»" : "";
+      if (!window.confirm("Предварительная стоимость: около $" + price + who + ". Запустить генерацию? Возможна оплата провайдеру Gemini.")) {
         say("Оценка сохранена на 10 минут. Генерация не запускалась и оплата не производилась.");
         return;
       }
       say("Генерируем изображение и сохраняем его в вашу приватную медиатеку…");
       const result = await request("/api/generation/image", {
-        prompt: text,
-        aspect_ratio: $("imageGenerationRatio").value,
-        image_size: $("imageGenerationSize").value,
-        quote_id: estimate.quote_id,
-        confirm_provider_charge: true
+        ...payload, quote_id: estimate.quote_id, confirm_provider_charge: true
       });
-      const base = apiBase();
-      const imageResponse = await fetch(base + "/api/media/" + encodeURIComponent(result.asset_id) + "/preview", {
-        headers: { Authorization: "Bearer " + session.access_token }
-      });
+      const imageResponse = await fetch(apiBase() + "/api/media/" + encodeURIComponent(result.asset_id) + "/preview", { headers: authHeaders() });
       if (!imageResponse.ok) throw new Error("Изображение сохранено, но предпросмотр пока недоступен. Откройте медиатеку.");
       const blob = await imageResponse.blob();
       if (previewUrl) URL.revokeObjectURL(previewUrl);
