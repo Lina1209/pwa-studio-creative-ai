@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 import logging
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
