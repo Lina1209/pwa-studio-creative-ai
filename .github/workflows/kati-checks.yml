@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/kati-memory-port-main-2026-12-09
 
 jobs:
   validate:
@@ -54,6 +55,9 @@ jobs:
               "память Pixel и финансового аудитора": all(name in html for name in ['data-memory-space="pixel"', 'data-memory-space="finance_auditor"']),
               "отдельный маршрут Pixel": '/assistants/{{assistant_id}}/chat' in backend,
               "управление согласием памяти": '/memory/{{assistant_id}}/consent' in backend,
+              "голосовой ввод Кати": 'id="assistantMicButton"' in html and 'SpeechRecognitionApi' in js,
+              "озвучка ответа Кати": 'speakKatiReply(result.reply)' in js,
+              "явное включение микрофона": 'recognition.start()' in js and 'addEventListener("click", startKatiVoiceInput)' in js,
           }
           for name, ok in required.items():
               print(("OK" if ok else "ОШИБКА") + ": " + name)

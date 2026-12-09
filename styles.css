@@ -310,3 +310,11 @@ body.light .kati-stage{background:radial-gradient(ellipse at 50% 80%,#9b7bff24,t
 @keyframes kati-think{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-8px) rotate(1.5deg)}}
 @keyframes kati-answer{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-7px) scale(1.025)}}
 body.light .kati-state-label{background:#eee9ff;color:#6952a7;border-color:#cfc0ff}
+
+
+/* Kati browser voice controls */
+.chat-form .chat-mic-button{width:42px;flex:0 0 42px;border:1px solid #a58aff55;border-radius:10px;background:#8b6cf21a;color:#d8ccff;font-size:16px}
+.chat-form .chat-mic-button:hover:not(:disabled){background:#8b6cf238}
+.chat-form .chat-mic-button:disabled{opacity:.45;cursor:not-allowed}
+.chat-form .chat-mic-button.is-listening{background:#8a334b;border-color:#ff8ba4;color:#fff;animation:katiMicPulse 1.2s ease-in-out infinite}
+@keyframes katiMicPulse{50%{box-shadow:0 0 0 5px #ff8ba433}}
