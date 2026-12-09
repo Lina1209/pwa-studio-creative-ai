@@ -3,6 +3,10 @@ name: Mem0 worker RPC contract
 on:
   pull_request:
     paths:
+      - "backend/app/services/mem0_adapter.py"
+      - "backend/app/services/mem0_worker.py"
+      - "backend/tests/test_mem0_adapter.py"
+      - "backend/tests/test_mem0_worker.py"
       - "supabase/migrations/20261209000200_mem0_sync_outbox.sql"
       - "supabase/migrations/20261209000300_mem0_consent_fencing.sql"
       - "supabase/migrations/20261209000400_mem0_worker_rpc.sql"
