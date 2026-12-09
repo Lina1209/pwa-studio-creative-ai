@@ -110,7 +110,7 @@
       refreshAuthUI(data?.session || null);
       setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); if (typeof loadPixelConversations === "function") loadPixelConversations(); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); if (typeof loadPixelConversations === "function") loadPixelConversations(); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -1309,7 +1309,8 @@ const movieHistoryStyle = document.createElement("style");
     try{await apiRequest("/api/assistants/pixel/conversations/"+encodeURIComponent(id),{method:"DELETE"});pixelConversationId=null;pixelChatHistory=[];await loadPixelConversations();$("#pixelChatStatus").textContent="Диалог Pixel удалён.";}
     catch(error){$("#pixelChatStatus").textContent="Не удалось удалить диалог: "+error.message;button.disabled=false;}
   });
-  setTimeout(()=>{loadPixelConversations();},0);  setTimeout(()=>{loadAssistantMemory();},0);
+  setTimeout(()=>{loadPixelConversations();},0);
+  setTimeout(()=>{loadAssistantMemory();},0);
 
   setTimeout(() => renderAssistantHistory(), 0);
 
