@@ -22,7 +22,7 @@ CREATE TABLE public.assistant_memories (
   content text NOT NULL
 );
 
-\\i supabase/migrations/20261209000200_mem0_sync_outbox.sql
+\i supabase/migrations/20261209000200_mem0_sync_outbox.sql
 
 DO $assertions$
 DECLARE
