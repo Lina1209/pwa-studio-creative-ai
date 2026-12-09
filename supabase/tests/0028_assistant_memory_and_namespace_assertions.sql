@@ -36,7 +36,15 @@ begin
   if visible_notes <> 30 then
     raise exception 'Expected 30 opted-in Kati notes, got %', visible_notes;
   end if;
-  if has_table_privilege(current_user, 'private.assistant_memory_quotas', 'select') then
+  if exists (
+    select 1
+    from pg_catalog.pg_class as quota_table
+    join pg_catalog.pg_namespace as quota_schema
+      on quota_schema.oid = quota_table.relnamespace
+    where quota_schema.nspname = 'private'
+      and quota_table.relname = 'assistant_memory_quotas'
+      and has_table_privilege(current_user, quota_table.oid, 'SELECT')
+  ) then
     raise exception 'Authenticated role must not read private memory quota ledger';
   end if;
 end;
