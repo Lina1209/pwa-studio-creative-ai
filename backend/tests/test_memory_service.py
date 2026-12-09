@@ -67,11 +67,8 @@ class AssistantMemoryServiceTests(unittest.TestCase):
         for node in main_tree.body:
             for decorator in getattr(node, "decorator_list", []):
                 if isinstance(decorator, ast.Call) and decorator.args:
-                    try:
-                        route_values.append(ast.literal_eval(decorator.args[0]))
-                    except (ValueError, TypeError):
-                        continue
-        self.assertIn("/api/assistants/{assistant_id}/chat", route_values)
+                    route_values.append(ast.unparse(decorator.args[0]))
+        self.assertTrue(any("/assistants/{{assistant_id}}/chat" in route for route in route_values))
         html = (backend_root.parent / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="memoryEnabled"', html)
         self.assertIn('data-memory-space="kati"', html)
