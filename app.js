@@ -1153,7 +1153,7 @@ const movieHistoryStyle = document.createElement("style");
   const resetMemoryEditor = () => {
     editingMemoryNoteId=null;
     if($("#memoryForm"))$("#memoryForm").reset();
-    if($("#memorySave"))$("#memorySave").textContent="Сохранить заметку";
+    if($("#memorySave")){$("#memorySave").textContent="Сохранить заметку";$("#memorySave").disabled=!$("#memoryEnabled")?.checked;}
     if($("#memoryCancelEdit"))$("#memoryCancelEdit").hidden=true;
   };
   const renderMemoryNotes = () => {
@@ -1168,7 +1168,7 @@ const movieHistoryStyle = document.createElement("style");
       const edit=memoryNode("button","secondary-button","Изменить");edit.type="button";
       edit.addEventListener("click",()=>{
         editingMemoryNoteId=note.id;$("#memoryCategory").value=note.category;$("#memoryContent").value=note.content;
-        $("#memorySave").textContent="Сохранить изменения";$("#memoryCancelEdit").hidden=false;$("#memoryContent").focus();
+        $("#memorySave").textContent="Сохранить изменения";$("#memorySave").disabled=false;$("#memoryCancelEdit").hidden=false;$("#memoryContent").focus();
       });
       const remove=memoryNode("button","secondary-button","Удалить");remove.type="button";
       remove.addEventListener("click",async()=>{
@@ -1190,7 +1190,7 @@ const movieHistoryStyle = document.createElement("style");
       const bundle=await apiRequest("/api/memory/"+selectedMemorySpace);
       if(version!==memoryRequestVersion||!authSession?.user)return;
       loadedMemoryNotes=Array.isArray(bundle.notes)?bundle.notes:[];
-      enabled.checked=!!bundle.enabled;enabled.disabled=false;save.disabled=!bundle.enabled;clear.disabled=!loadedMemoryNotes.length;
+      enabled.checked=!!bundle.enabled;enabled.disabled=false;save.disabled=!bundle.enabled&&!editingMemoryNoteId;clear.disabled=!loadedMemoryNotes.length;
       renderMemoryNotes();memoryStatus(bundle.enabled
         ?"Память включена. Заметок: "+loadedMemoryNotes.length+" из 30 · до 6000 символов."
         :"Память выключена. Заметки не используются, пока вы не дадите согласие.");
