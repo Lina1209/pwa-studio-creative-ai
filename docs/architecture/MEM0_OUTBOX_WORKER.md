@@ -10,6 +10,8 @@ The worker in `backend/app/services/mem0_worker.py` is a private job component, 
 - Re-checks consent and generation before each Mem0 HTTP request.
 - Uses a separate Mem0 `user_id` namespace for each consent generation.
 - Uses exact `source_note_id` reconciliation to make interrupted add/map operations recoverable.
+- Namespace rebuilds reconcile orphaned PWA-tagged records by exact memory ID, while leaving untagged records untouched.
+- Renews the queue lease before every remote Mem0 request; default batch size is one space to bound work.
 - Stores mappings by owner, assistant, source note, and consent generation.
 - Deletes only exact memory IDs or an exact old-generation namespace.
 - Settles claims with lease tokens; retry/backoff and dead-letter handling remain in the database RPC.
@@ -23,7 +25,7 @@ from app.core.config import get_settings
 from app.services.mem0_worker import Mem0OutboxWorker
 
 worker = Mem0OutboxWorker(get_settings())
-result = worker.process_batch(limit=10, lease_seconds=120)
+result = worker.process_batch(limit=1, lease_seconds=600)
 ```
 
 Do not run this until the migration chain is approved/applied, Mem0 OSS is deployed privately with authentication and HTTPS, and the operator explicitly enables `MEM0_ENABLED`. Keep the Mem0 server inaccessible from the public internet.
