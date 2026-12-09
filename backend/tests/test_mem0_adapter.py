@@ -151,7 +151,7 @@ class Mem0AdapterTests(unittest.TestCase):
         self.assertEqual(
             request.call_args.kwargs["params"],
             {
-                "user_id": "pwa:" + self.owner + ":finance_auditor",
+                "user_id": "pwa:" + self.owner + ":finance_auditor:v0",
                 "agent_id": "finance_auditor",
             },
         )
