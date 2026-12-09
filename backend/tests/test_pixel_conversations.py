@@ -5,7 +5,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.schemas import PixelChatRequest
+from app.schemas import ChatResponse, PixelChatRequest
 from app.services.assistant_conversation_service import (
     list_conversations, list_messages, append_exchange,
 )
@@ -82,6 +82,12 @@ class PixelConversationTests(unittest.TestCase):
     def test_pixel_chat_request_accepts_persisted_conversation_id(self):
         payload = PixelChatRequest(message="continue", conversation_id=self.conversation_id)
         self.assertEqual(payload.conversation_id, self.conversation_id)
+
+    def test_chat_response_exposes_pixel_history_save_state(self):
+        response = ChatResponse(reply="answer", provider="deepseek", model="test",
+                                conversation_id=self.conversation_id, history_saved=False)
+        self.assertEqual(response.model_dump()["conversation_id"], self.conversation_id)
+        self.assertFalse(response.model_dump()["history_saved"])
 
 
 if __name__ == "__main__":
