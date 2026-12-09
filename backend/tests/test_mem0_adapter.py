@@ -77,6 +77,31 @@ class Mem0AdapterTests(unittest.TestCase):
         ))
 
     @patch("app.services.mem0_adapter.httpx.request")
+    def test_update_uses_single_memory_endpoint_and_validated_id(self, request):
+        request.return_value = FakeResponse()
+        memory_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        Mem0OssAdapter(self.settings).update_memory(
+            self.owner, "kati", memory_id, "Updated note", {"source_note_id": "note-1"}
+        )
+        self.assertEqual(request.call_args.args[:2], (
+            "PUT", "http://mem0.internal:8888/memories/" + memory_id
+        ))
+        self.assertEqual(request.call_args.kwargs["json"], {
+            "text": "Updated note", "metadata": {"source_note_id": "note-1"}
+        })
+        with self.assertRaises(HTTPException):
+            Mem0OssAdapter(self.settings).delete_memory(self.owner, "kati", "not-a-uuid")
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_delete_targets_one_validated_memory_id(self, request):
+        request.return_value = FakeResponse()
+        memory_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        Mem0OssAdapter(self.settings).delete_memory(self.owner, "pixel", memory_id)
+        self.assertEqual(request.call_args.args[:2], (
+            "DELETE", "http://mem0.internal:8888/memories/" + memory_id
+        ))
+
+    @patch("app.services.mem0_adapter.httpx.request")
     def test_delete_targets_only_one_assistant_namespace(self, request):
         request.return_value = FakeResponse()
         Mem0OssAdapter(self.settings).delete_namespace(self.owner, "finance_auditor")
