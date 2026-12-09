@@ -79,7 +79,7 @@ class Mem0WorkerTests(unittest.TestCase):
         self.assertEqual(result["completed"], 1)
         self.assertEqual(result["outcomes"], {"synced": 1})
         self.assertEqual(self.adapter.calls[0], ("upsert", OWNER, "kati", NOTE, 2))
-        map_call = request.call_args_list[5]
+        map_call = request.call_args_list[7]
         self.assertTrue(map_call.args[1].endswith("/rpc/mem0_set_memory_map"))
         self.assertEqual(map_call.kwargs["json"]["p_consent_version"], 2)
         self.assertEqual(map_call.kwargs["json"]["p_mem0_memory_id"], MEMORY)
@@ -110,6 +110,7 @@ class Mem0WorkerTests(unittest.TestCase):
                 "claim_token": CLAIM,
             }]),
             FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(True),  # lease heartbeat
             FakeResponse([{"enabled": True, "consent_version": 2}]),
             FakeResponse(0),  # clear only generation 0 mapping
             FakeResponse(True),
@@ -118,7 +119,7 @@ class Mem0WorkerTests(unittest.TestCase):
         self.assertEqual(result["completed"], 1)
         self.assertEqual(result["outcomes"], {"old_generation_deleted": 1})
         self.assertEqual(self.adapter.calls, [("delete_namespace", OWNER, "kati", 0)])
-        clear_call = request.call_args_list[3]
+        clear_call = request.call_args_list[4]
         self.assertEqual(clear_call.kwargs["json"]["p_consent_version"], 0)
 
     @patch("app.services.mem0_worker.httpx.request")
