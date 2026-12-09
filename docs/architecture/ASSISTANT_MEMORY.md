@@ -19,7 +19,7 @@ All routes require a verified Supabase bearer session. The owner is always taken
 - `DELETE /api/memory/{assistant_id}/notes/{note_id}` — delete one owned note.
 - `DELETE /api/memory/{assistant_id}` — delete all notes in only that assistant's namespace.
 
-The chat request rejects client-supplied `memory` data. Kati's chat route loads only Kati notes from the server when Kati memory is enabled. Pixel and finance-auditor notes are never included in Kati's context. `POST /api/assistants/pixel/chat` loads only Pixel notes when Pixel memory is enabled. The same isolated route supports `finance_auditor`; its notes never enter Kati or Pixel context. The Pixel UI keeps the current conversation in page memory only; it is not yet persisted as a separate cloud conversation history.
+The chat request rejects client-supplied `memory` data. Kati's chat route loads only Kati notes from the server when Kati memory is enabled. Pixel and finance-auditor notes are never included in Kati's context. `POST /api/assistants/pixel/chat` loads only Pixel notes when Pixel memory is enabled. The same isolated route supports `finance_auditor`; its notes never enter Kati or Pixel context. Pixel now has a separate owner-scoped cloud conversation history. Its conversation list, messages, rename and delete routes are isolated by `assistant_id='pixel'`; the chat route reloads prior turns from the server and ignores client-supplied history when a Pixel conversation ID is supplied. The browser cannot directly read or write Pixel/finance conversation rows: the RLS policy for browser access is limited to Kati, while Pixel history uses verified backend authentication and server-only service-role access. Existing conversations default to `kati`, preserving Kati history.
 
 ## Security boundaries
 
@@ -35,3 +35,15 @@ The chat request rejects client-supplied `memory` data. Kati's chat route loads 
 ## Release gate
 
 Migration `0012_assistant_memories.sql` is repository-only. Do not apply it to the live Supabase project until a disposable migration-chain test, production schema preflight, RLS probes and explicit release approval have passed. No Render deployment or provider calls are part of this change.
+
+
+## Pixel persistent conversation history
+
+Migration `20261209000100_assistant_conversation_spaces.sql` adds an assistant namespace to existing conversations, defaulting all historical rows to `kati`. It restricts direct authenticated browser table access to Kati conversations only. Pixel conversations are managed through authenticated backend routes:
+
+- `GET/POST /api/assistants/pixel/conversations`
+- `GET /api/assistants/pixel/conversations/{id}/messages`
+- `PATCH/DELETE /api/assistants/pixel/conversations/{id}`
+- `POST /api/assistants/pixel/chat` accepts an optional `conversation_id`; history is loaded server-side and exchanges are persisted after a successful model response.
+
+Conversation IDs are checked against both the verified owner ID and the Pixel namespace before reading, updating or deleting. No live migration has been applied.
