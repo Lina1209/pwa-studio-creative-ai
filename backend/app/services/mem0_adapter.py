@@ -16,15 +16,18 @@ TIMEOUT_SECONDS = 5.0
 MAX_RESULTS = 8
 
 
-def _namespace(user_id: str, assistant_id: str) -> tuple[str, str]:
+def _namespace(user_id: str, assistant_id: str, consent_version: int = 0) -> tuple[str, str]:
     try:
         owner = str(UUID(user_id))
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=401, detail="A verified account identity is required.") from exc
     if assistant_id not in ASSISTANT_SPACES:
         raise HTTPException(status_code=404, detail="Unknown assistant memory space.")
-    # The unique user_id is the hard tenant boundary, not a client-provided filter.
-    return f"pwa:{owner}:{assistant_id}", assistant_id
+    if isinstance(consent_version, bool) or not isinstance(consent_version, int) or consent_version < 0:
+        raise HTTPException(status_code=422, detail="Invalid memory consent generation.")
+    # Each consent generation has a physically separate remote namespace. A delayed
+    # deletion from an old opt-out can therefore never erase a later re-enabled space.
+    return f"pwa:{owner}:{assistant_id}:v{consent_version}", assistant_id
 
 
 class Mem0OssAdapter:
@@ -59,8 +62,8 @@ class Mem0OssAdapter:
             # Do not expose remote response bodies, keys, or internal URLs to clients.
             raise HTTPException(status_code=503, detail="Mem0 memory service is temporarily unavailable.") from exc
 
-    def add_note(self, user_id: str, assistant_id: str, note_id: str, content: str, category: str) -> dict | None:
-        namespace, agent = _namespace(user_id, assistant_id)
+    def add_note(self, user_id: str, assistant_id: str, note_id: str, content: str, category: str, *, consent_version: int = 0) -> dict | None:
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return None
         return self._request("POST", "/memories", payload={
@@ -71,8 +74,8 @@ class Mem0OssAdapter:
             "infer": False,
         })
 
-    def search(self, user_id: str, assistant_id: str, query: str, *, limit: int = MAX_RESULTS) -> list[dict]:
-        namespace, agent = _namespace(user_id, assistant_id)
+    def search(self, user_id: str, assistant_id: str, query: str, *, limit: int = MAX_RESULTS, consent_version: int = 0) -> list[dict]:
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return []
         result = self._request("POST", "/search", payload={
@@ -107,8 +110,8 @@ class Mem0OssAdapter:
             return None
         return self._request("DELETE", f"/memories/{memory_uuid}")
 
-    def delete_namespace(self, user_id: str, assistant_id: str) -> dict | None:
-        namespace, agent = _namespace(user_id, assistant_id)
+    def delete_namespace(self, user_id: str, assistant_id: str, *, consent_version: int = 0) -> dict | None:
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return None
         # The OSS API supports deleting by user_id; this user_id is unique per assistant.
