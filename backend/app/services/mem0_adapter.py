@@ -41,7 +41,7 @@ class Mem0OssAdapter:
     def ready(self) -> bool:
         return self.enabled and bool(self.base_url and self.api_key)
 
-    def _request(self, method: str, path: str, *, payload=None):
+    def _request(self, method: str, path: str, *, payload=None, params=None):
         if not self.ready:
             return None
         try:
@@ -50,6 +50,7 @@ class Mem0OssAdapter:
                 f"{self.base_url}{path}",
                 headers={"X-API-Key": self.api_key, "Content-Type": "application/json"},
                 json=payload,
+                params=params,
                 timeout=TIMEOUT_SECONDS,
             )
             response.raise_for_status()
@@ -88,4 +89,4 @@ class Mem0OssAdapter:
         if not self.ready:
             return None
         # The OSS API supports deleting by user_id; this user_id is unique per assistant.
-        return self._request("DELETE", "/memories", payload={"user_id": namespace, "agent_id": agent})
+        return self._request("DELETE", "/memories", params={"user_id": namespace, "agent_id": agent})
