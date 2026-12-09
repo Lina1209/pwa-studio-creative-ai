@@ -49,7 +49,7 @@ returns setof private.mem0_sync_outbox
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $mem0_worker$
 begin
   if p_limit < 1 or p_limit > 50 or p_lease_seconds < 10 or p_lease_seconds > 600 then
     raise exception 'Invalid Mem0 queue claim bounds.' using errcode = '22023';
@@ -84,14 +84,14 @@ begin
    where q.id = c.id
   returning q.*;
 end;
-$;
+$mem0_worker$;
 
 create or replace function private.complete_mem0_sync_event(p_event_id bigint, p_claim_token uuid)
 returns boolean
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $mem0_worker$
 declare changed integer;
 begin
   update private.mem0_sync_outbox
@@ -101,14 +101,14 @@ begin
   get diagnostics changed = row_count;
   return changed = 1;
 end;
-$;
+$mem0_worker$;
 
 create or replace function private.fail_mem0_sync_event(p_event_id bigint, p_claim_token uuid, p_error_code text)
 returns text
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $mem0_worker$
 declare current_attempts integer; next_status text;
 begin
   select attempts into current_attempts
@@ -132,7 +132,7 @@ begin
    where id = p_event_id;
   return next_status;
 end;
-$;
+$mem0_worker$;
 
 revoke all on function private.claim_mem0_sync_events(integer, integer) from public, anon, authenticated;
 revoke all on function private.complete_mem0_sync_event(bigint, uuid) from public, anon, authenticated;
