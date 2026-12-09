@@ -66,7 +66,7 @@ def get_memory_bundle(settings: Settings, user_id: str, assistant_id: str) -> di
         "user_id": f"eq.{uid}", "assistant_id": f"eq.{space}",
         "order": "updated_at.desc", "limit": "30",
     })
-    return {"assistant_id": space, "enabled": True, "notes": notes}
+    return {"assistant_id": space, "enabled": enabled, "notes": notes}
 
 
 def set_memory_consent(settings: Settings, user_id: str, assistant_id: str, enabled: bool) -> dict:
