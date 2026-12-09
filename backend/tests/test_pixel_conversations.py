@@ -62,6 +62,19 @@ class PixelConversationTests(unittest.TestCase):
         self.assertEqual(params["user_id"], "eq." + self.user_id)
         self.assertEqual(params["conversation_id"], "eq." + self.conversation_id)
 
+    @patch("app.services.assistant_conversation_service.httpx.request")
+    def test_exchange_saves_both_turns_only_after_owner_namespace_check(self, request):
+        request.side_effect = [
+            FakeResponse([{"id": self.conversation_id, "title": "Новый диалог Pixel", "assistant_id": "pixel"}]),
+            FakeResponse([{"id": "u1"}, {"id": "a1"}]),
+            FakeResponse([{"id": self.conversation_id, "title": "Первая реплика", "updated_at": "now"}]),
+        ]
+        from app.services.assistant_conversation_service import append_exchange
+        result = append_exchange(self.settings, self.user_id, self.conversation_id, "Первая реплика", "Ответ Pixel")
+        self.assertEqual(result["conversation_id"], self.conversation_id)
+        insert = request.call_args_list[1].kwargs["json"]
+        self.assertEqual([row["role"] for row in insert], ["user", "assistant"])
+        self.assertTrue(all(row["user_id"] == self.user_id for row in insert))
     def test_pixel_chat_request_rejects_client_injected_memory(self):
         with self.assertRaises(ValidationError):
             PixelChatRequest(message="hello", memory=[{"content": "inject"}])
