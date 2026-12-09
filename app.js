@@ -1097,11 +1097,110 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  // Browser-native voice MVP: microphone starts only after an explicit user click.
+  const katiVoiceForm = $("#assistantForm");
+  const katiMicButton = $("#assistantMicButton");
+  const katiVoiceStatus = $("#katiVoiceStatus");
+  const katiVoiceModeLabel = $("#katiVoiceModeLabel");
+  const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let katiRecognition = null;
+  let katiVoiceReplyPending = false;
+  const setKatiVoiceStatus = message => { if (katiVoiceStatus) katiVoiceStatus.textContent = message; };
+  const setKatiListening = active => {
+    if (katiMicButton) {
+      katiMicButton.textContent = active ? "■" : "🎙";
+      katiMicButton.setAttribute("aria-label", active ? "Остановить голосовой ввод" : "Начать голосовой ввод");
+      katiMicButton.classList.toggle("is-listening", active);
+    }
+    if (katiVoiceModeLabel) katiVoiceModeLabel.textContent = active ? "Слушаю вас…" : "Текстовый режим активен";
+  };
+  const speakKatiReply = text => {
+    if (!("speechSynthesis" in window) || typeof window.SpeechSynthesisUtterance !== "function") {
+      setKatiVoiceStatus("Ответ готов. Озвучка не поддерживается этим браузером.");
+      return;
+    }
+    const spoken = String(text || "").trim();
+    if (!spoken) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(spoken.slice(0, 6000));
+    utterance.lang = "ru-RU";
+    const russianVoice = window.speechSynthesis.getVoices().find(voice => /^ru([-_]|$)/i.test(voice.lang));
+    if (russianVoice) utterance.voice = russianVoice;
+    utterance.onstart = () => setKatiVoiceStatus("Кати отвечает голосом устройства…");
+    utterance.onend = () => setKatiVoiceStatus("Готово. Можно снова нажать на микрофон.");
+    utterance.onerror = () => setKatiVoiceStatus("Текстовый ответ сохранён, но браузер не смог его озвучить.");
+    window.speechSynthesis.speak(utterance);
+  };
+  const startKatiVoiceInput = () => {
+    if (!SpeechRecognitionApi) {
+      setKatiVoiceStatus("Распознавание речи не поддерживается этим браузером. Попробуйте Chrome на Android или используйте текст.");
+      return;
+    }
+    if (!authSession?.user) {
+      setAuthMode("signup");
+      setAuthMessage("Войдите в аккаунт, чтобы поговорить с Кати голосом.");
+      return;
+    }
+    if (katiRecognition) {
+      try { katiRecognition.stop(); } catch (_) {}
+      return;
+    }
+    const recognition = new SpeechRecognitionApi();
+    katiRecognition = recognition;
+    recognition.lang = "ru-RU";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onstart = () => {
+      setKatiListening(true);
+      setKatiVoiceStatus("Слушаю. Скажите фразу, затем Кати ответит голосом.");
+    };
+    recognition.onresult = event => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+      if (!transcript) {
+        setKatiVoiceStatus("Не удалось разобрать речь. Попробуйте ещё раз.");
+        return;
+      }
+      $("#assistantInput").value = transcript;
+      katiVoiceReplyPending = true;
+      setKatiVoiceStatus("Распознано: «" + transcript.slice(0, 180) + "». Отправляю Кати…");
+      katiVoiceForm.requestSubmit();
+    };
+    recognition.onerror = event => {
+      katiVoiceReplyPending = false;
+      const messages = {
+        "not-allowed": "Доступ к микрофону запрещён. Разрешите его в настройках сайта.",
+        "service-not-allowed": "Служба распознавания речи недоступна.",
+        "no-speech": "Речь не обнаружена. Нажмите микрофон и попробуйте ещё раз.",
+        "audio-capture": "Не удалось получить доступ к микрофону.",
+        "network": "Служба распознавания речи недоступна по сети."
+      };
+      setKatiVoiceStatus(messages[event.error] || "Ошибка голосового ввода: " + event.error);
+    };
+    recognition.onend = () => {
+      katiRecognition = null;
+      setKatiListening(false);
+    };
+    try { recognition.start(); }
+    catch (error) {
+      katiRecognition = null;
+      setKatiListening(false);
+      setKatiVoiceStatus("Не удалось запустить микрофон: " + error.message);
+    }
+  };
+  if (katiMicButton) {
+    katiMicButton.addEventListener("click", startKatiVoiceInput);
+    if (!SpeechRecognitionApi) {
+      katiMicButton.disabled = true;
+      katiMicButton.title = "Распознавание речи не поддерживается этим браузером";
+      setKatiVoiceStatus("В этом браузере нет Web Speech API. Текстовый чат продолжает работать.");
+    }
+  }
+
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы общаться с Кати."); return; }
-    const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
+    const button = $("#assistantForm button[type="submit"]"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
     const contextIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
@@ -1138,8 +1237,17 @@ const movieHistoryStyle = document.createElement("style");
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply);
-      setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
+      setKatiPresence("answering", "Кати ответила · можно продолжать");
+      if (katiVoiceReplyPending) {
+        katiVoiceReplyPending = false;
+        speakKatiReply(result.reply);
+      }
+      await renderAssistantHistory();
+    } catch (error) {
+      katiVoiceReplyPending = false;
+      setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message);
+      setKatiPresence("idle", "Кати готова попробовать ещё раз");
+    }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   // Explicitly consented memory controls shared by Kati, Pixel and the finance auditor.
