@@ -26,6 +26,10 @@ class ConsentChanged(RuntimeError):
     """Stop a remote operation when consent no longer matches its event."""
 
 
+class LeaseLost(RuntimeError):
+    """The queue claim expired or was reclaimed by another worker."""
+
+
 class Mem0OutboxWorker:
     def __init__(self, settings: Settings, adapter: Mem0OssAdapter | None = None):
         self.settings = settings
@@ -68,7 +72,18 @@ class Mem0OutboxWorker:
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise Mem0WorkerError("consent_state_invalid") from exc
 
-    def _guard(self, user_id: str, assistant_id: str, version: int, *, require_enabled: bool):
+    def _renew_lease(self, event_id: int, claim_token: str):
+        renewed = self._rpc("mem0_renew_sync_event", {
+            "p_event_id": event_id,
+            "p_claim_token": claim_token,
+            "p_lease_seconds": 600,
+        })
+        if renewed is not True:
+            raise LeaseLost("claim_lease_lost")
+
+    def _guard(self, user_id: str, assistant_id: str, version: int, *, require_enabled: bool,
+               event_id: int, claim_token: str):
+        self._renew_lease(event_id, claim_token)
         enabled, current_version = self._consent(user_id, assistant_id)
         if current_version != version or (require_enabled and not enabled):
             raise ConsentChanged("consent_generation_changed")
@@ -128,7 +143,8 @@ class Mem0OutboxWorker:
             raise Mem0WorkerError("invalid_event_generation")
         return value
 
-    def _upsert_one(self, user_id: str, assistant_id: str, note: dict, version: int):
+    def _upsert_one(self, user_id: str, assistant_id: str, note: dict, version: int,
+                    event_id: int, claim_token: str):
         note_id = self._uuid(note.get("id"))
         category = note.get("category")
         content = note.get("content")
@@ -136,7 +152,8 @@ class Mem0OutboxWorker:
             raise Mem0WorkerError("canonical_note_invalid")
 
         def guard():
-            self._guard(user_id, assistant_id, version, require_enabled=True)
+            self._guard(user_id, assistant_id, version, require_enabled=True,
+                        event_id=event_id, claim_token=claim_token)
 
         result = self.adapter.upsert_note_idempotent(
             user_id,
@@ -153,7 +170,8 @@ class Mem0OutboxWorker:
         guard()
         self._map_set(user_id, assistant_id, note_id, memory_id, version)
 
-    def _upsert_note_event(self, user_id: str, assistant_id: str, note_id: str, version: int):
+    def _upsert_note_event(self, user_id: str, assistant_id: str, note_id: str, version: int,
+                           event_id: int, claim_token: str):
         enabled, current_version = self._consent(user_id, assistant_id)
         if not enabled or current_version != version:
             return "stale_skipped"
@@ -166,10 +184,11 @@ class Mem0OutboxWorker:
         })
         if not notes:
             return "canonical_note_missing"
-        self._upsert_one(user_id, assistant_id, notes[0], version)
+        self._upsert_one(user_id, assistant_id, notes[0], version, event_id, claim_token)
         return "synced"
 
-    def _sync_namespace(self, user_id: str, assistant_id: str, version: int):
+    def _sync_namespace(self, user_id: str, assistant_id: str, version: int,
+                        event_id: int, claim_token: str):
         enabled, current_version = self._consent(user_id, assistant_id)
         if not enabled or current_version != version:
             return "stale_skipped"
@@ -181,16 +200,18 @@ class Mem0OutboxWorker:
             "limit": "1000",
         })
         for note in notes:
-            self._upsert_one(user_id, assistant_id, note, version)
+            self._upsert_one(user_id, assistant_id, note, version, event_id, claim_token)
         return "namespace_synced"
 
-    def _delete_note(self, user_id: str, assistant_id: str, note_id: str, version: int):
+    def _delete_note(self, user_id: str, assistant_id: str, note_id: str, version: int,
+                     event_id: int, claim_token: str):
         enabled, current_version = self._consent(user_id, assistant_id)
         if not enabled or current_version != version:
             return "stale_skipped"
 
         def guard():
-            self._guard(user_id, assistant_id, version, require_enabled=True)
+            self._guard(user_id, assistant_id, version, require_enabled=True,
+                        event_id=event_id, claim_token=claim_token)
 
         mapped = self._map_get(user_id, assistant_id, note_id, version)
         memory_ids = {
@@ -213,7 +234,8 @@ class Mem0OutboxWorker:
         self._map_delete(user_id, assistant_id, note_id, version)
         return "note_deleted"
 
-    def _delete_namespace(self, user_id: str, assistant_id: str, payload: dict):
+    def _delete_namespace(self, user_id: str, assistant_id: str, payload: dict,
+                          event_id: int, claim_token: str):
         event_version = self._version(payload, "consent_version")
         target_version = self._version(payload, "target_consent_version")
         if target_version + 1 != event_version:
@@ -223,6 +245,7 @@ class Mem0OutboxWorker:
             raise Mem0WorkerError("future_namespace_delete_generation")
 
         def guard():
+            self._renew_lease(event_id, claim_token)
             _, latest_version = self._consent(user_id, assistant_id)
             # A delayed old opt-out may delete only its own old generation namespace.
             if latest_version < event_version:
@@ -235,7 +258,7 @@ class Mem0OutboxWorker:
         self._map_clear_generation(user_id, assistant_id, target_version)
         return "old_generation_deleted"
 
-    def _process_event(self, event: dict) -> str:
+    def _process_event(self, event: dict, event_id: int, claim_token: str) -> str:
         user_id = self._uuid(event.get("user_id"))
         assistant_id = event.get("assistant_id")
         if assistant_id not in ASSISTANT_SPACES:
@@ -244,17 +267,17 @@ class Mem0OutboxWorker:
         payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
 
         if event_type == "delete_namespace":
-            return self._delete_namespace(user_id, assistant_id, payload)
+            return self._delete_namespace(user_id, assistant_id, payload, event_id, claim_token)
 
         version = self._version(payload)
         if event_type == "sync_namespace":
-            return self._sync_namespace(user_id, assistant_id, version)
+            return self._sync_namespace(user_id, assistant_id, version, event_id, claim_token)
 
         note_id = self._uuid(event.get("source_note_id"))
         if event_type == "upsert_note":
-            return self._upsert_note_event(user_id, assistant_id, note_id, version)
+            return self._upsert_note_event(user_id, assistant_id, note_id, version, event_id, claim_token)
         if event_type == "delete_note":
-            return self._delete_note(user_id, assistant_id, note_id, version)
+            return self._delete_note(user_id, assistant_id, note_id, version, event_id, claim_token)
         raise Mem0WorkerError("unknown_event_type")
 
     def _settle_complete(self, event_id: int, claim_token: str) -> bool:
@@ -271,7 +294,7 @@ class Mem0OutboxWorker:
             "p_error_code": code[:64],
         })
 
-    def process_batch(self, *, limit: int = 10, lease_seconds: int = 120) -> dict:
+    def process_batch(self, *, limit: int = 1, lease_seconds: int = 600) -> dict:
         if not self.adapter.ready:
             return {"claimed": 0, "completed": 0, "retried": 0, "disabled": True}
         if not 1 <= limit <= 50 or not 10 <= lease_seconds <= 600:
@@ -294,7 +317,7 @@ class Mem0OutboxWorker:
                 event_id = int(event["id"])
                 claim_token = str(UUID(str(event["claim_token"])))
                 try:
-                    outcome = self._process_event(event)
+                    outcome = self._process_event(event, event_id, claim_token)
                 except ConsentChanged:
                     outcome = "stale_skipped"
                 if self._settle_complete(event_id, claim_token):
@@ -302,6 +325,8 @@ class Mem0OutboxWorker:
                     outcomes[outcome] = outcomes.get(outcome, 0) + 1
                 else:
                     stale_claims += 1
+            except LeaseLost:
+                stale_claims += 1
             except Exception as exc:
                 try:
                     event_id = int(event["id"])
