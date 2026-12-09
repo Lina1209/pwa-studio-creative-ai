@@ -52,6 +52,8 @@ class ChatResponse(BaseModel):
     reply: str
     provider: str
     model: str
+    conversation_id: str | None = None
+    history_saved: bool | None = None
 
 
 class PromptRequest(BaseModel):
