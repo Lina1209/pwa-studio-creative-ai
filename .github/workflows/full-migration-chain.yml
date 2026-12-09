@@ -65,7 +65,7 @@ jobs:
           RETURNS text
           LANGUAGE sql
           STABLE
-          AS $ SELECT nullif(current_setting('request.jwt.claim.role', true), '') $;
+          AS 'SELECT nullif(current_setting(''request.jwt.claim.role'', true), '''')';
           CREATE FUNCTION auth.uid()
           RETURNS uuid
           LANGUAGE sql
