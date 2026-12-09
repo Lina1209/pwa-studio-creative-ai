@@ -13,6 +13,9 @@ DECLARE
   cleared integer;
   claimed jsonb[];
   same_space integer;
+  claimed_event_id bigint;
+  claimed_token uuid;
+  renewed boolean;
 BEGIN
   SELECT enabled, consent_version INTO state_enabled, state_version
     FROM public.mem0_get_consent_state(u, 'kati');
@@ -54,6 +57,17 @@ BEGIN
     RAISE EXCEPTION 'worker claimed multiple concurrent events for one assistant space';
   END IF;
 
+  claimed_event_id := (claimed[1]->>'id')::bigint;
+  claimed_token := (claimed[1]->>'claim_token')::uuid;
+  SELECT public.mem0_renew_sync_event(claimed_event_id, claimed_token, 180) INTO renewed;
+  IF renewed IS NOT TRUE THEN RAISE EXCEPTION 'valid worker lease could not be renewed'; END IF;
+  SELECT public.mem0_renew_sync_event(claimed_event_id, gen_random_uuid(), 180) INTO renewed;
+  IF renewed IS NOT FALSE THEN RAISE EXCEPTION 'stale worker token unexpectedly renewed lease'; END IF;
+
+  IF has_function_privilege('authenticated',
+       'public.mem0_renew_sync_event(bigint,uuid,integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'authenticated role can execute Mem0 lease renewal RPC';
+  END IF;
   IF has_function_privilege('authenticated',
        'public.mem0_claim_sync_events(integer,integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'authenticated role can execute public Mem0 worker RPC';
