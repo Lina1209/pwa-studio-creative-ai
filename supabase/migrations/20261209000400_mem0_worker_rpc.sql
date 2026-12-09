@@ -83,6 +83,27 @@ as $mem0_rpc$
   select to_jsonb(q) from private.claim_mem0_sync_events(p_limit, p_lease_seconds) q;
 $mem0_rpc$;
 
+create or replace function public.mem0_renew_sync_event(
+  p_event_id bigint, p_claim_token uuid, p_lease_seconds integer default 120
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $mem0_rpc$
+declare changed integer;
+begin
+  if p_lease_seconds < 10 or p_lease_seconds > 600 then
+    raise exception 'Invalid Mem0 lease duration.' using errcode = '22023';
+  end if;
+  update private.mem0_sync_outbox
+     set locked_until = now() + make_interval(secs => p_lease_seconds)
+   where id = p_event_id and status = 'processing' and claim_token = p_claim_token;
+  get diagnostics changed = row_count;
+  return changed = 1;
+end;
+$mem0_rpc$;
+
 create or replace function public.mem0_complete_sync_event(p_event_id bigint, p_claim_token uuid)
 returns boolean
 language sql
@@ -178,6 +199,7 @@ $$;
 
 revoke all on function public.mem0_claim_sync_events(integer, integer) from public, anon, authenticated;
 revoke all on function public.mem0_complete_sync_event(bigint, uuid) from public, anon, authenticated;
+revoke all on function public.mem0_renew_sync_event(bigint, uuid, integer) from public, anon, authenticated;
 revoke all on function public.mem0_fail_sync_event(bigint, uuid, text) from public, anon, authenticated;
 revoke all on function public.mem0_get_consent_state(uuid, text) from public, anon, authenticated;
 revoke all on function public.mem0_set_memory_map(uuid, text, uuid, uuid, bigint) from public, anon, authenticated;
@@ -187,6 +209,7 @@ revoke all on function public.mem0_clear_generation_map(uuid, text, bigint) from
 
 grant execute on function public.mem0_claim_sync_events(integer, integer) to service_role;
 grant execute on function public.mem0_complete_sync_event(bigint, uuid) to service_role;
+grant execute on function public.mem0_renew_sync_event(bigint, uuid, integer) to service_role;
 grant execute on function public.mem0_fail_sync_event(bigint, uuid, text) to service_role;
 grant execute on function public.mem0_get_consent_state(uuid, text) to service_role;
 grant execute on function public.mem0_set_memory_map(uuid, text, uuid, uuid, bigint) to service_role;
