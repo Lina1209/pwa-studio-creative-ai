@@ -7,6 +7,7 @@ DECLARE
   n uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   current_version bigint;
   old_delete_version bigint;
+  old_delete_target_version bigint;
   old_upsert_version bigint;
 BEGIN
   SELECT mem0_consent_version INTO current_version
@@ -31,11 +32,16 @@ BEGIN
   SELECT mem0_consent_version INTO current_version
     FROM public.assistant_memory_settings WHERE user_id=u AND assistant_id='kati';
   IF current_version <> 1 THEN RAISE EXCEPTION 'opt-out did not advance consent generation'; END IF;
-  SELECT (payload->>'consent_version')::bigint INTO old_delete_version
+  SELECT (payload->>'consent_version')::bigint,
+         (payload->>'target_consent_version')::bigint
+    INTO old_delete_version, old_delete_target_version
     FROM private.mem0_sync_outbox
    WHERE user_id=u AND assistant_id='kati' AND event_type='delete_namespace'
    ORDER BY id DESC LIMIT 1;
   IF old_delete_version <> 1 THEN RAISE EXCEPTION 'namespace delete lacks opt-out generation'; END IF;
+  IF old_delete_target_version <> 0 THEN
+    RAISE EXCEPTION 'namespace delete must target the previous remote generation';
+  END IF;
 
   UPDATE public.assistant_memory_settings SET enabled=true
    WHERE user_id=u AND assistant_id='kati';
