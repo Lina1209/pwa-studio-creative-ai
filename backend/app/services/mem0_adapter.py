@@ -97,6 +97,7 @@ class Mem0OssAdapter:
     def upsert_note_idempotent(
         self, user_id: str, assistant_id: str, note_id: str,
         content: str, category: str, *, consent_version: int = 0,
+        before_request: Callable[[], None] | None = None,
     ) -> dict | None:
         """Reconcile by exact source_note_id before adding, closing the add/map crash window.
 
