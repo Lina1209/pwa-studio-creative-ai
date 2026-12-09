@@ -60,6 +60,19 @@ class Mem0AdapterTests(unittest.TestCase):
         )
 
     @patch("app.services.mem0_adapter.httpx.request")
+    def test_finance_auditor_uses_its_own_namespace_for_add_and_search(self, request):
+        request.return_value = FakeResponse()
+        adapter = Mem0OssAdapter(self.settings)
+        adapter.add_note(self.owner, "finance_auditor", "note-fin-1", "Remember monthly close workflow", "workflow")
+        add_payload = request.call_args.kwargs["json"]
+        self.assertEqual(add_payload["user_id"], "pwa:" + self.owner + ":finance_auditor")
+        self.assertEqual(add_payload["agent_id"], "finance_auditor")
+        adapter.search(self.owner, "finance_auditor", "monthly close")
+        search_payload = request.call_args.kwargs["json"]
+        self.assertEqual(search_payload["user_id"], "pwa:" + self.owner + ":finance_auditor")
+        self.assertEqual(search_payload["agent_id"], "finance_auditor")
+
+    @patch("app.services.mem0_adapter.httpx.request")
     def test_search_clamps_limit_and_keeps_assistant_scope(self, request):
         request.return_value = FakeResponse()
         self.assertEqual(
