@@ -1,5 +1,5 @@
 -- Run after 0029_mem0_sync_outbox_assertions.sql in the same disposable PostgreSQL DB.
-\\i supabase/migrations/20261209000300_mem0_consent_fencing.sql
+\i supabase/migrations/20261209000300_mem0_consent_fencing.sql
 
 DO $consent_fencing$
 DECLARE
