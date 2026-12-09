@@ -96,7 +96,7 @@ class Mem0AdapterTests(unittest.TestCase):
         self.assertEqual(add_payload["agent_id"], "finance_auditor")
         adapter.search(self.owner, "finance_auditor", "monthly close")
         search_payload = request.call_args.kwargs["json"]
-        self.assertEqual(search_payload["user_id"], "pwa:" + self.owner + ":finance_auditor")
+        self.assertEqual(search_payload["user_id"], "pwa:" + self.owner + ":finance_auditor:v0")
         self.assertEqual(search_payload["agent_id"], "finance_auditor")
 
     @patch("app.services.mem0_adapter.httpx.request")
