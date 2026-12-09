@@ -6,6 +6,7 @@ of truth; callers must authorize the user and assistant space before every call.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from uuid import UUID
 
 import httpx
@@ -44,10 +45,12 @@ class Mem0OssAdapter:
     def ready(self) -> bool:
         return self.enabled and bool(self.base_url and self.api_key)
 
-    def _request(self, method: str, path: str, *, payload=None, params=None):
+    def _request(self, method: str, path: str, *, payload=None, params=None, before_request: Callable[[], None] | None = None):
         if not self.ready:
             return None
         try:
+            if before_request is not None:
+                before_request()
             response = httpx.request(
                 method,
                 f"{self.base_url}{path}",
@@ -62,7 +65,7 @@ class Mem0OssAdapter:
             # Do not expose remote response bodies, keys, or internal URLs to clients.
             raise HTTPException(status_code=503, detail="Mem0 memory service is temporarily unavailable.") from exc
 
-    def add_note(self, user_id: str, assistant_id: str, note_id: str, content: str, category: str, *, consent_version: int = 0) -> dict | None:
+    def add_note(self, user_id: str, assistant_id: str, note_id: str, content: str, category: str, *, consent_version: int = 0, before_request: Callable[[], None] | None = None) -> dict | None:
         namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return None
@@ -72,9 +75,9 @@ class Mem0OssAdapter:
             "agent_id": agent,
             "metadata": {"source": "pwa_studio_manual_note", "source_note_id": str(note_id), "category": category, "consent_version": consent_version},
             "infer": False,
-        })
+        }, before_request=before_request)
 
-    def list_memories(self, user_id: str, assistant_id: str, *, consent_version: int = 0) -> list[dict]:
+    def list_memories(self, user_id: str, assistant_id: str, *, consent_version: int = 0, before_request: Callable[[], None] | None = None) -> list[dict]:
         """List one exact owner/assistant/generation namespace for reconciliation."""
         namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
@@ -82,7 +85,7 @@ class Mem0OssAdapter:
         result = self._request("GET", "/memories", params={
             "user_id": namespace,
             "agent_id": agent,
-        })
+        }, before_request=before_request)
         if isinstance(result, list):
             rows = result
         elif isinstance(result, dict):
@@ -94,6 +97,7 @@ class Mem0OssAdapter:
     def upsert_note_idempotent(
         self, user_id: str, assistant_id: str, note_id: str,
         content: str, category: str, *, consent_version: int = 0,
+        before_request: Callable[[], None] | None = None,
     ) -> dict | None:
         """Reconcile by exact source_note_id before adding, closing the add/map crash window.
 
@@ -105,7 +109,8 @@ class Mem0OssAdapter:
             return None
         matches = [
             row for row in self.list_memories(
-                user_id, assistant_id, consent_version=consent_version
+                user_id, assistant_id, consent_version=consent_version,
+                before_request=before_request,
             )
             if isinstance(row.get("metadata"), dict)
             and row["metadata"].get("source_note_id") == str(note_id)
@@ -123,17 +128,19 @@ class Mem0OssAdapter:
             if not isinstance(memory_id, str):
                 raise HTTPException(status_code=502, detail="Mem0 returned an invalid memory identifier.")
             updated = self.update_memory(
-                user_id, assistant_id, memory_id, content, metadata
+                user_id, assistant_id, memory_id, content, metadata,
+                before_request=before_request,
             )
             # Repair duplicates created by earlier interrupted or legacy attempts.
             for duplicate in matches[1:]:
                 duplicate_id = duplicate.get("id")
                 if isinstance(duplicate_id, str):
-                    self.delete_memory(user_id, assistant_id, duplicate_id)
+                    self.delete_memory(user_id, assistant_id, duplicate_id, before_request=before_request)
             return updated if isinstance(updated, dict) else {"id": memory_id}
         result = self.add_note(
             user_id, assistant_id, note_id, content, category,
             consent_version=consent_version,
+            before_request=before_request,
         )
         if not isinstance(result, dict):
             return None
@@ -155,7 +162,7 @@ class Mem0OssAdapter:
         rows = result.get("results", []) if isinstance(result, dict) else []
         return [row for row in rows if isinstance(row, dict)]
 
-    def update_memory(self, user_id: str, assistant_id: str, memory_id: str, text: str, metadata: dict | None = None) -> dict | None:
+    def update_memory(self, user_id: str, assistant_id: str, memory_id: str, text: str, metadata: dict | None = None, *, before_request: Callable[[], None] | None = None) -> dict | None:
         _namespace(user_id, assistant_id)
         try:
             memory_uuid = str(UUID(memory_id))
@@ -166,9 +173,9 @@ class Mem0OssAdapter:
         payload = {"text": text}
         if metadata is not None:
             payload["metadata"] = metadata
-        return self._request("PUT", f"/memories/{memory_uuid}", payload=payload)
+        return self._request("PUT", f"/memories/{memory_uuid}", payload=payload, before_request=before_request)
 
-    def delete_memory(self, user_id: str, assistant_id: str, memory_id: str) -> dict | None:
+    def delete_memory(self, user_id: str, assistant_id: str, memory_id: str, *, before_request: Callable[[], None] | None = None) -> dict | None:
         _namespace(user_id, assistant_id)
         try:
             memory_uuid = str(UUID(memory_id))
@@ -176,11 +183,11 @@ class Mem0OssAdapter:
             raise HTTPException(status_code=404, detail="Memory item not found.") from exc
         if not self.ready:
             return None
-        return self._request("DELETE", f"/memories/{memory_uuid}")
+        return self._request("DELETE", f"/memories/{memory_uuid}", before_request=before_request)
 
-    def delete_namespace(self, user_id: str, assistant_id: str, *, consent_version: int = 0) -> dict | None:
+    def delete_namespace(self, user_id: str, assistant_id: str, *, consent_version: int = 0, before_request: Callable[[], None] | None = None) -> dict | None:
         namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return None
         # The OSS API supports deleting by user_id; this user_id is unique per assistant.
-        return self._request("DELETE", "/memories", params={"user_id": namespace, "agent_id": agent})
+        return self._request("DELETE", "/memories", params={"user_id": namespace, "agent_id": agent}, before_request=before_request)
