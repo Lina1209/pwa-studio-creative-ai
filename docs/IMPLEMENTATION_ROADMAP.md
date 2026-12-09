@@ -19,13 +19,6 @@ This document is the working source of truth for the next implementation stages.
 - Mini Movie Studio has a local-first cloud sync implementation in `app.js`. Migration `0005_cloud_projects_and_storage.sql` was applied to live Supabase; `public.projects` and the private `studio-media` bucket were verified. A test movie row was independently confirmed in Supabase and remained visible after browser refresh. Cross-device persistence, conflict behavior, and deletion synchronization still require verification.
 - Audio Studio has a navigable UI and local microphone/file preview only. It does not yet upload media or call speech/music generation services.
 
-## Кати — статус на 2026-11-29
-
-- В основной ветке уже есть текстовый чат Кати для авторизованных пользователей, с историей диалогов в Supabase.
-- В отдельной ветке `feature/kati-russian-live-assistant` подготовлены единая русскоязычная личность Кати, экран с персонажем, анимация состояний «думает / ответила» и подписи ответов от имени Кати.
-- Голосовой ввод/озвучивание и гостевой вход не считаются включёнными в этой версии. Для гостевого входа требуется отдельная настройка Supabase и проверка ограничителя запросов.
-- Сайт и backend нельзя считать обновлёнными до прохождения проверок и публикации соответствующих изменений.
-
 ## Workstreams and acceptance criteria
 
 ### 1. AI Companion persistent history
@@ -43,6 +36,11 @@ Next tasks:
 4. Add media metadata records and signed URL previews; never make user media public by default.
 
 Done when: cloud projects survive across devices, owner isolation is verified with two accounts, and private media can be uploaded and retrieved only by its owner.
+
+### Local audio and video playback (browser-only)
+**Current state:** a first local playback workspace is added to the Video Editor in the active feature branch. It supports selecting one audio file and one video file, native playback controls, playback-rate selection, clear/reset, and local object-URL cleanup. The files are not uploaded and no external provider is called. Browser/codec support varies by device. The unified generation form now also prepares owner-scoped jobs for image, video, speech, music, and sound-effect requests; it still does not execute provider calls.
+
+Remaining work: test MP3/WAV and MP4/WebM on Android and desktop; add playlist/library integration only after private media upload and metadata are verified. This is playback, not a timeline editor or media conversion/export feature.
 
 ### 3. Audio Studio
 **Current state:** six-section UI; local microphone recording and audio-file preview only. No server upload or model calls.
