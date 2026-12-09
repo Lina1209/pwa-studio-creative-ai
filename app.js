@@ -1200,7 +1200,7 @@ const movieHistoryStyle = document.createElement("style");
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
     if (!authSession?.user) { setAuthMode("signup"); setAuthMessage("Войдите или зарегистрируйтесь, чтобы общаться с Кати."); return; }
-    const button = $("#assistantForm button[type="submit"]"); button.disabled = true; input.disabled = true; input.value = "";
+    const button = $("#assistantForm button[type='submit']"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
     const contextIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
