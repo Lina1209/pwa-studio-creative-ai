@@ -16,15 +16,18 @@ TIMEOUT_SECONDS = 5.0
 MAX_RESULTS = 8
 
 
-def _namespace(user_id: str, assistant_id: str) -> tuple[str, str]:
+def _namespace(user_id: str, assistant_id: str, consent_version: int = 0) -> tuple[str, str]:
     try:
         owner = str(UUID(user_id))
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=401, detail="A verified account identity is required.") from exc
     if assistant_id not in ASSISTANT_SPACES:
         raise HTTPException(status_code=404, detail="Unknown assistant memory space.")
-    # The unique user_id is the hard tenant boundary, not a client-provided filter.
-    return f"pwa:{owner}:{assistant_id}", assistant_id
+    if isinstance(consent_version, bool) or not isinstance(consent_version, int) or consent_version < 0:
+        raise HTTPException(status_code=422, detail="Invalid memory consent generation.")
+    # Each consent generation has a physically separate remote namespace. A delayed
+    # deletion from an old opt-out can therefore never erase a later re-enabled space.
+    return f"pwa:{owner}:{assistant_id}:v{consent_version}", assistant_id
 
 
 class Mem0OssAdapter:
@@ -59,20 +62,88 @@ class Mem0OssAdapter:
             # Do not expose remote response bodies, keys, or internal URLs to clients.
             raise HTTPException(status_code=503, detail="Mem0 memory service is temporarily unavailable.") from exc
 
-    def add_note(self, user_id: str, assistant_id: str, note_id: str, content: str, category: str) -> dict | None:
-        namespace, agent = _namespace(user_id, assistant_id)
+    def add_note(self, user_id: str, assistant_id: str, note_id: str, content: str, category: str, *, consent_version: int = 0) -> dict | None:
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return None
         return self._request("POST", "/memories", payload={
             "messages": [{"role": "user", "content": content}],
             "user_id": namespace,
             "agent_id": agent,
-            "metadata": {"source": "pwa_studio_manual_note", "source_note_id": str(note_id), "category": category},
+            "metadata": {"source": "pwa_studio_manual_note", "source_note_id": str(note_id), "category": category, "consent_version": consent_version},
             "infer": False,
         })
 
-    def search(self, user_id: str, assistant_id: str, query: str, *, limit: int = MAX_RESULTS) -> list[dict]:
-        namespace, agent = _namespace(user_id, assistant_id)
+    def list_memories(self, user_id: str, assistant_id: str, *, consent_version: int = 0) -> list[dict]:
+        """List one exact owner/assistant/generation namespace for reconciliation."""
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
+        if not self.ready:
+            return []
+        result = self._request("GET", "/memories", params={
+            "user_id": namespace,
+            "agent_id": agent,
+        })
+        if isinstance(result, list):
+            rows = result
+        elif isinstance(result, dict):
+            rows = result.get("results", result.get("memories", []))
+        else:
+            rows = []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def upsert_note_idempotent(
+        self, user_id: str, assistant_id: str, note_id: str,
+        content: str, category: str, *, consent_version: int = 0,
+    ) -> dict | None:
+        """Reconcile by exact source_note_id before adding, closing the add/map crash window.
+
+        The caller must serialize processing per (owner, assistant, note_id).
+        Mem0 OSS add is additive, so blind retries with infer=False can duplicate notes.
+        """
+        namespace, _ = _namespace(user_id, assistant_id, consent_version)
+        if not self.ready:
+            return None
+        matches = [
+            row for row in self.list_memories(
+                user_id, assistant_id, consent_version=consent_version
+            )
+            if isinstance(row.get("metadata"), dict)
+            and row["metadata"].get("source_note_id") == str(note_id)
+        ]
+        metadata = {
+            "source": "pwa_studio_manual_note",
+            "source_note_id": str(note_id),
+            "category": category,
+            "consent_version": consent_version,
+        }
+        if matches:
+            matches.sort(key=lambda row: str(row.get("id", "")))
+            keeper = matches[0]
+            memory_id = keeper.get("id")
+            if not isinstance(memory_id, str):
+                raise HTTPException(status_code=502, detail="Mem0 returned an invalid memory identifier.")
+            updated = self.update_memory(
+                user_id, assistant_id, memory_id, content, metadata
+            )
+            # Repair duplicates created by earlier interrupted or legacy attempts.
+            for duplicate in matches[1:]:
+                duplicate_id = duplicate.get("id")
+                if isinstance(duplicate_id, str):
+                    self.delete_memory(user_id, assistant_id, duplicate_id)
+            return updated if isinstance(updated, dict) else {"id": memory_id}
+        result = self.add_note(
+            user_id, assistant_id, note_id, content, category,
+            consent_version=consent_version,
+        )
+        if not isinstance(result, dict):
+            return None
+        rows = result.get("results")
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+            return rows[0]
+        return result
+
+    def search(self, user_id: str, assistant_id: str, query: str, *, limit: int = MAX_RESULTS, consent_version: int = 0) -> list[dict]:
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return []
         result = self._request("POST", "/search", payload={
@@ -107,8 +178,8 @@ class Mem0OssAdapter:
             return None
         return self._request("DELETE", f"/memories/{memory_uuid}")
 
-    def delete_namespace(self, user_id: str, assistant_id: str) -> dict | None:
-        namespace, agent = _namespace(user_id, assistant_id)
+    def delete_namespace(self, user_id: str, assistant_id: str, *, consent_version: int = 0) -> dict | None:
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return None
         # The OSS API supports deleting by user_id; this user_id is unique per assistant.

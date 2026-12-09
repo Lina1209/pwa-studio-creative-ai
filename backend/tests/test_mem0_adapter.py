@@ -9,13 +9,15 @@ from app.services.mem0_adapter import Mem0OssAdapter, _namespace
 
 
 class FakeResponse:
-    content = b'{"results": []}'
+    def __init__(self, payload=None):
+        self.payload = payload if payload is not None else {"results": []}
+        self.content = b"{}" if self.payload is not None else b""
 
     def raise_for_status(self):
         return None
 
     def json(self):
-        return {"results": []}
+        return self.payload
 
 
 class Mem0AdapterTests(unittest.TestCase):
@@ -34,6 +36,33 @@ class Mem0AdapterTests(unittest.TestCase):
         self.assertEqual((ka, pa), ("kati", "pixel"))
         self.assertEqual(len({kati, pixel, other}), 3)
 
+    def test_consent_generations_use_distinct_remote_namespaces(self):
+        first, _ = _namespace(self.owner, "kati", 0)
+        after_opt_out, _ = _namespace(self.owner, "kati", 1)
+        after_reconsent, _ = _namespace(self.owner, "kati", 2)
+        self.assertEqual(first, "pwa:" + self.owner + ":kati:v0")
+        self.assertEqual(after_opt_out, "pwa:" + self.owner + ":kati:v1")
+        self.assertEqual(after_reconsent, "pwa:" + self.owner + ":kati:v2")
+        self.assertEqual(len({first, after_opt_out, after_reconsent}), 3)
+        with self.assertRaises(HTTPException):
+            _namespace(self.owner, "kati", -1)
+        with self.assertRaises(HTTPException):
+            _namespace(self.owner, "kati", True)
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_old_generation_namespace_delete_cannot_target_new_generation(self, request):
+        request.return_value = FakeResponse()
+        adapter = Mem0OssAdapter(self.settings)
+        adapter.delete_namespace(self.owner, "kati", consent_version=1)
+        self.assertEqual(request.call_args.kwargs["params"], {
+            "user_id": "pwa:" + self.owner + ":kati:v1",
+            "agent_id": "kati",
+        })
+        self.assertNotEqual(
+            request.call_args.kwargs["params"]["user_id"],
+            "pwa:" + self.owner + ":kati:v2",
+        )
+
     def test_invalid_owner_and_assistant_are_rejected(self):
         with self.assertRaises(HTTPException):
             _namespace("not-a-uuid", "kati")
@@ -51,7 +80,7 @@ class Mem0AdapterTests(unittest.TestCase):
             request.call_args.args[:2],
             ("POST", "http://mem0.internal:8888/memories"),
         )
-        self.assertEqual(payload["user_id"], "pwa:" + self.owner + ":kati")
+        self.assertEqual(payload["user_id"], "pwa:" + self.owner + ":kati:v0")
         self.assertEqual(payload["agent_id"], "kati")
         self.assertFalse(payload["infer"])
         self.assertEqual(payload["metadata"]["source_note_id"], "note-123")
@@ -65,12 +94,61 @@ class Mem0AdapterTests(unittest.TestCase):
         adapter = Mem0OssAdapter(self.settings)
         adapter.add_note(self.owner, "finance_auditor", "note-fin-1", "Remember monthly close workflow", "workflow")
         add_payload = request.call_args.kwargs["json"]
-        self.assertEqual(add_payload["user_id"], "pwa:" + self.owner + ":finance_auditor")
+        self.assertEqual(add_payload["user_id"], "pwa:" + self.owner + ":finance_auditor:v0")
         self.assertEqual(add_payload["agent_id"], "finance_auditor")
         adapter.search(self.owner, "finance_auditor", "monthly close")
         search_payload = request.call_args.kwargs["json"]
-        self.assertEqual(search_payload["user_id"], "pwa:" + self.owner + ":finance_auditor")
+        self.assertEqual(search_payload["user_id"], "pwa:" + self.owner + ":finance_auditor:v0")
         self.assertEqual(search_payload["agent_id"], "finance_auditor")
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_idempotent_upsert_updates_exact_source_match_instead_of_adding(self, request):
+        memory_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        request.side_effect = [
+            FakeResponse({"results": [{
+                "id": memory_id,
+                "memory": "Old version",
+                "metadata": {"source_note_id": "note-42", "consent_version": 3},
+            }]}),
+            FakeResponse({"id": memory_id, "memory": "New version"}),
+        ]
+        result = Mem0OssAdapter(self.settings).upsert_note_idempotent(
+            self.owner, "kati", "note-42", "New version", "project",
+            consent_version=3,
+        )
+        self.assertEqual(result["id"], memory_id)
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args_list[0].args[:2], (
+            "GET", "http://mem0.internal:8888/memories"
+        ))
+        self.assertEqual(request.call_args_list[1].args[:2], (
+            "PUT", "http://mem0.internal:8888/memories/" + memory_id
+        ))
+        self.assertEqual(request.call_args_list[1].kwargs["json"]["metadata"]["consent_version"], 3)
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_idempotent_upsert_reconciles_duplicates_by_exact_id(self, request):
+        first = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        second = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        request.side_effect = [
+            FakeResponse({"results": [
+                {"id": second, "metadata": {"source_note_id": "note-7"}},
+                {"id": first, "metadata": {"source_note_id": "note-7"}},
+            ]}),
+            FakeResponse({"id": first}),
+            FakeResponse({}),
+        ]
+        Mem0OssAdapter(self.settings).upsert_note_idempotent(
+            self.owner, "pixel", "note-7", "Reconciled note", "workflow",
+            consent_version=2,
+        )
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(request.call_args_list[1].args[:2], (
+            "PUT", "http://mem0.internal:8888/memories/" + first
+        ))
+        self.assertEqual(request.call_args_list[2].args[:2], (
+            "DELETE", "http://mem0.internal:8888/memories/" + second
+        ))
 
     @patch("app.services.mem0_adapter.httpx.request")
     def test_search_clamps_limit_and_keeps_assistant_scope(self, request):
@@ -82,7 +160,7 @@ class Mem0AdapterTests(unittest.TestCase):
             [],
         )
         payload = request.call_args.kwargs["json"]
-        self.assertEqual(payload["user_id"], "pwa:" + self.owner + ":pixel")
+        self.assertEqual(payload["user_id"], "pwa:" + self.owner + ":pixel:v0")
         self.assertEqual(payload["agent_id"], "pixel")
         self.assertEqual(payload["limit"], 8)
         self.assertEqual(request.call_args.args[:2], (
@@ -124,7 +202,7 @@ class Mem0AdapterTests(unittest.TestCase):
         self.assertEqual(
             request.call_args.kwargs["params"],
             {
-                "user_id": "pwa:" + self.owner + ":finance_auditor",
+                "user_id": "pwa:" + self.owner + ":finance_auditor:v0",
                 "agent_id": "finance_auditor",
             },
         )
