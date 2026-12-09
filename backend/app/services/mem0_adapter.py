@@ -84,6 +84,29 @@ class Mem0OssAdapter:
         rows = result.get("results", []) if isinstance(result, dict) else []
         return [row for row in rows if isinstance(row, dict)]
 
+    def update_memory(self, user_id: str, assistant_id: str, memory_id: str, text: str, metadata: dict | None = None) -> dict | None:
+        _namespace(user_id, assistant_id)
+        try:
+            memory_uuid = str(UUID(memory_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise HTTPException(status_code=404, detail="Memory item not found.") from exc
+        if not self.ready:
+            return None
+        payload = {"text": text}
+        if metadata is not None:
+            payload["metadata"] = metadata
+        return self._request("PUT", f"/memories/{memory_uuid}", payload=payload)
+
+    def delete_memory(self, user_id: str, assistant_id: str, memory_id: str) -> dict | None:
+        _namespace(user_id, assistant_id)
+        try:
+            memory_uuid = str(UUID(memory_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise HTTPException(status_code=404, detail="Memory item not found.") from exc
+        if not self.ready:
+            return None
+        return self._request("DELETE", f"/memories/{memory_uuid}")
+
     def delete_namespace(self, user_id: str, assistant_id: str) -> dict | None:
         namespace, agent = _namespace(user_id, assistant_id)
         if not self.ready:
