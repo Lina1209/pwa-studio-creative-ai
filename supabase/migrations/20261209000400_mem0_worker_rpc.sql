@@ -79,9 +79,9 @@ returns setof jsonb
 language sql
 security definer
 set search_path = pg_catalog, private
-as $
+as $mem0_rpc$
   select to_jsonb(q) from private.claim_mem0_sync_events(p_limit, p_lease_seconds) q;
-$;
+$mem0_rpc$;
 
 create or replace function public.mem0_complete_sync_event(p_event_id bigint, p_claim_token uuid)
 returns boolean
