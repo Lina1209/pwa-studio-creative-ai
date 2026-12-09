@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (AssistantMemoryNote, MemoryConsentRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (AssistantMemoryNote, MemoryConsentRequest, ChatRequest, PixelChatRequest, ConversationTitleRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -16,6 +16,7 @@ from app.services.messaging_service import list_conversations, send_message, lis
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.context_service import build_chat_messages
 from app.services.memory_service import (get_memory_bundle, set_memory_consent, create_memory_note, update_memory_note, delete_memory_note, delete_all_memory, list_enabled_memory_notes)
+from app.services.assistant_conversation_service import (list_conversations as list_pixel_conversations, create_conversation as create_pixel_conversation, list_messages as list_pixel_messages, append_exchange as append_pixel_exchange, rename_conversation as rename_pixel_conversation, delete_conversation as delete_pixel_conversation)
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -290,13 +291,39 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
         raise HTTPException(status_code=502, detail="The AI provider could not complete the request.") from exc
 
 
+@app.get(f"{settings.api_prefix}/assistants/pixel/conversations")
+def pixel_conversations(user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return list_pixel_conversations(settings, user.user_id)
+
+@app.post(f"{settings.api_prefix}/assistants/pixel/conversations", status_code=201)
+def create_pixel_conversation_route(user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return create_pixel_conversation(settings, user.user_id)
+
+@app.get(f"{settings.api_prefix}/assistants/pixel/conversations/{{conversation_id}}/messages")
+def pixel_conversation_messages(conversation_id: str, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return list_pixel_messages(settings, user.user_id, conversation_id)
+
+@app.patch(f"{settings.api_prefix}/assistants/pixel/conversations/{{conversation_id}}")
+def update_pixel_conversation(conversation_id: str, payload: ConversationTitleRequest,
+                              user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return rename_pixel_conversation(settings, user.user_id, conversation_id, payload.title)
+
+@app.delete(f"{settings.api_prefix}/assistants/pixel/conversations/{{conversation_id}}")
+def remove_pixel_conversation(conversation_id: str, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    return delete_pixel_conversation(settings, user.user_id, conversation_id)
+
 @app.post(f"{settings.api_prefix}/assistants/{{assistant_id}}/chat", response_model=ChatResponse)
 def assistant_chat(
     assistant_id: str,
-    payload: ChatRequest,
+    payload: PixelChatRequest | ChatRequest,
     user: StudioUser = Depends(get_current_user),
 ):
-    """Dedicated isolated chat route for Pixel and the finance auditor."""
+    """Dedicated isolated chat route; Pixel supports persistent conversations."""
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     assistant_prompts = {
         "pixel": (
@@ -330,14 +357,27 @@ def assistant_chat(
         except HTTPException as memory_error:
             logger.warning("%s memory unavailable; continuing without saved notes: %s", assistant_id, memory_error.status_code)
             memory = []
-        messages = build_chat_messages(
-            system, memory, [turn.model_dump() for turn in payload.history], payload.message
-        )
+        conversation_id = None
+        history = [turn.model_dump() for turn in payload.history]
+        if assistant_id == "pixel":
+            if isinstance(payload, PixelChatRequest) and payload.conversation_id:
+                conversation_id = payload.conversation_id
+                stored = list_pixel_messages(settings, user.user_id, conversation_id)
+                history = [{"role": row["role"], "content": row["content"]} for row in stored[-12:]]
+            elif isinstance(payload, PixelChatRequest):
+                history = []
+        messages = build_chat_messages(system, memory, history, payload.message)
         result = ask_ai(settings, messages)
+        if assistant_id == "pixel":
+            if not conversation_id:
+                created = create_pixel_conversation(settings, user.user_id)
+                conversation_id = created["id"]
+            append_pixel_exchange(settings, user.user_id, conversation_id, payload.message, result.text)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(),
                         endpoint=f"assistant_chat:{assistant_id}",
                         provider=settings.ai_provider, result=result)
-        return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model)
+        return ChatResponse(reply=result.text, provider=settings.ai_provider,
+                            model=result.actual_model, conversation_id=conversation_id)
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
