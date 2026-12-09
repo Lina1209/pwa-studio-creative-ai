@@ -3,9 +3,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import HTTPException
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
-from app.schemas import ChatResponse, PixelChatRequest
+from app.schemas import ChatRequest, ChatResponse, PixelChatRequest
 from app.services.assistant_conversation_service import (
     list_conversations, list_messages, append_exchange,
 )
@@ -82,6 +82,19 @@ class PixelConversationTests(unittest.TestCase):
     def test_pixel_chat_request_accepts_persisted_conversation_id(self):
         payload = PixelChatRequest(message="continue", conversation_id=self.conversation_id)
         self.assertEqual(payload.conversation_id, self.conversation_id)
+
+    def test_assistant_chat_union_preserves_pixel_conversation_id(self):
+        payload = TypeAdapter(PixelChatRequest | ChatRequest).validate_python({
+            "message": "continue", "conversation_id": self.conversation_id,
+        })
+        self.assertIsInstance(payload, PixelChatRequest)
+        self.assertEqual(payload.conversation_id, self.conversation_id)
+
+    def test_legacy_chat_payload_remains_compatible(self):
+        payload = TypeAdapter(PixelChatRequest | ChatRequest).validate_python({
+            "message": "hello", "history": [{"role": "user", "content": "previous"}],
+        })
+        self.assertEqual(payload.history[0].content, "previous")
 
     def test_chat_response_exposes_pixel_history_save_state(self):
         response = ChatResponse(reply="answer", provider="deepseek", model="test",
