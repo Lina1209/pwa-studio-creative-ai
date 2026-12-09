@@ -108,7 +108,7 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); }, 0);
+      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); if (typeof loadPixelConversations === "function") loadPixelConversations(); }, 0);
     });
     supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); }, 0); });
   }
@@ -1235,13 +1235,44 @@ const movieHistoryStyle = document.createElement("style");
     catch(error){memoryStatus("Не удалось очистить память: "+error.message);button.disabled=false;}
   });
 
-  // Pixel has a separate authenticated chat endpoint and a separate short-lived UI history.
+  // Pixel conversations are persisted server-side and isolated from Kati history.
   let pixelChatHistory=[];
+  let pixelConversationId=null;
+  let pixelConversationRows=[];
   const pixelAppendMessage=(role,content)=>{
     const list=$("#pixelChatMessages");if(!list)return;
     const bubble=memoryNode("div","pixel-chat-bubble"+(role==="user"?" user":""),(role==="user"?"Вы: ":"Pixel: ")+content);
     list.append(bubble);list.scrollTop=list.scrollHeight;
   };
+  const pixelRenderMessages=rows=>{
+    pixelChatHistory=(rows||[]).slice(-12).map(row=>({role:row.role,content:row.content}));
+    const list=$("#pixelChatMessages");if(!list)return;list.replaceChildren();
+    (rows||[]).forEach(row=>pixelAppendMessage(row.role,row.content));
+  };
+  const loadPixelConversationMessages=async id=>{
+    if(!id){pixelConversationId=null;pixelChatHistory=[];$("#pixelChatMessages")?.replaceChildren();$("#pixelDeleteChat")?.setAttribute("disabled","");return;}
+    const requestUserId=authSession?.user?.id,requestVersion=authContextVersion;
+    try{const rows=await apiRequest("/api/assistants/pixel/conversations/"+encodeURIComponent(id)+"/messages");
+      if(authSession?.user?.id!==requestUserId||authContextVersion!==requestVersion)return;
+      pixelConversationId=id;pixelRenderMessages(rows);$("#pixelDeleteChat")?.removeAttribute("disabled");
+      $("#pixelChatStatus").textContent="История Pixel загружена из защищённого хранилища.";
+    }catch(error){$("#pixelChatStatus").textContent="Не удалось загрузить историю Pixel: "+error.message;}
+  };
+  const loadPixelConversations=async()=>{
+    const select=$("#pixelConversationSelect");if(!select)return;
+    if(!authSession?.user){select.replaceChildren(new Option("Войдите, чтобы открыть историю",""));pixelConversationId=null;pixelChatHistory=[];$("#pixelChatMessages")?.replaceChildren();$("#pixelDeleteChat")?.setAttribute("disabled","");return;}
+    const requestUserId=authSession.user.id,requestVersion=authContextVersion;
+    try{pixelConversationRows=await apiRequest("/api/assistants/pixel/conversations");
+      if(authSession?.user?.id!==requestUserId||authContextVersion!==requestVersion)return;
+      select.replaceChildren();
+      if(!pixelConversationRows.length)select.add(new Option("Нет сохранённых диалогов",""));
+      pixelConversationRows.forEach(row=>select.add(new Option(row.title,row.id)));
+      const nextId=pixelConversationRows.some(row=>row.id===pixelConversationId)?pixelConversationId:(pixelConversationRows[0]?.id||null);
+      select.value=nextId||"";await loadPixelConversationMessages(nextId);
+      if(!nextId)$("#pixelChatStatus").textContent="Напишите сообщение — начнётся новый сохранённый диалог Pixel.";
+    }catch(error){select.replaceChildren(new Option("История временно недоступна",""));$("#pixelChatStatus").textContent="Не удалось загрузить список диалогов Pixel: "+error.message;}
+  };
+  $("#pixelConversationSelect")?.addEventListener("change",event=>loadPixelConversationMessages(event.currentTarget.value||null));
   $("#pixelChatForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
     if(!authSession?.user){setAuthMode("login");authGate.hidden=false;$("#pixelChatStatus").textContent="Сначала войдите в аккаунт.";return;}
@@ -1251,16 +1282,34 @@ const movieHistoryStyle = document.createElement("style");
     const current=()=>authSession?.user?.id===requestUserId&&authContextVersion===requestVersion;
     button.disabled=true;input.disabled=true;input.value="";pixelAppendMessage("user",message);
     try{
-      const result=await apiRequest("/api/assistants/pixel/chat",{method:"POST",body:JSON.stringify({message,history:pixelChatHistory.slice(-12)})});
+      const result=await apiRequest("/api/assistants/pixel/chat",{method:"POST",body:JSON.stringify({message,conversation_id:pixelConversationId})});
       if(!current())return;
+      pixelConversationId=result.conversation_id||pixelConversationId;
       pixelChatHistory=[...pixelChatHistory.slice(-11),{role:"user",content:message},{role:"assistant",content:result.reply}].slice(-12);
       pixelAppendMessage("assistant",result.reply);
-      $("#pixelChatStatus").textContent="Ответ получен · "+result.provider+" / "+result.model+". История этого окна хранится только до перезагрузки страницы.";
+      await loadPixelConversations();
+      if(pixelConversationId)$("#pixelConversationSelect").value=pixelConversationId;
+      $("#pixelChatStatus").textContent="Ответ получен · "+result.provider+" / "+result.model+". Диалог сохранён в вашем аккаунте.";
     }catch(error){if(current())$("#pixelChatStatus").textContent="Pixel не смог ответить: "+error.message;}
     finally{button.disabled=false;input.disabled=false;input.focus();}
   });
-  $("#pixelNewChat")?.addEventListener("click",()=>{pixelChatHistory=[];if($("#pixelChatMessages"))$("#pixelChatMessages").replaceChildren();$("#pixelChatStatus").textContent="Новый диалог Pixel. История предыдущего окна очищена.";});
-  setTimeout(()=>{loadAssistantMemory();},0);
+  $("#pixelNewChat")?.addEventListener("click",async()=>{
+    if(!authSession?.user){setAuthMode("login");authGate.hidden=false;return;}
+    const button=$("#pixelNewChat");button.disabled=true;
+    try{const row=await apiRequest("/api/assistants/pixel/conversations",{method:"POST"});
+      pixelConversationId=row.id;pixelChatHistory=[];$("#pixelChatMessages")?.replaceChildren();
+      await loadPixelConversations();$("#pixelConversationSelect").value=row.id;
+      $("#pixelChatStatus").textContent="Создан новый диалог Pixel.";
+    }catch(error){$("#pixelChatStatus").textContent="Не удалось создать диалог: "+error.message;}
+    finally{button.disabled=false;}
+  });
+  $("#pixelDeleteChat")?.addEventListener("click",async()=>{
+    if(!pixelConversationId||!confirm("Удалить выбранный диалог Pixel вместе с его сообщениями?"))return;
+    const id=pixelConversationId,button=$("#pixelDeleteChat");button.disabled=true;
+    try{await apiRequest("/api/assistants/pixel/conversations/"+encodeURIComponent(id),{method:"DELETE"});pixelConversationId=null;pixelChatHistory=[];await loadPixelConversations();$("#pixelChatStatus").textContent="Диалог Pixel удалён.";}
+    catch(error){$("#pixelChatStatus").textContent="Не удалось удалить диалог: "+error.message;button.disabled=false;}
+  });
+  setTimeout(()=>{loadPixelConversations();},0);  setTimeout(()=>{loadAssistantMemory();},0);
 
   setTimeout(() => renderAssistantHistory(), 0);
 
