@@ -54,6 +54,31 @@ class AssistantMemoryServiceTests(unittest.TestCase):
                     ]
                     self.assertEqual(expressions, ["settings.api_prefix"], node.name)
 
+
+    def test_pixel_and_finance_auditor_have_distinct_memory_namespaces(self):
+        self.assertEqual(_space("pixel"), "pixel")
+        self.assertEqual(_space("finance_auditor"), "finance_auditor")
+        self.assertNotEqual(_space("pixel"), _space("finance_auditor"))
+
+    def test_pixel_route_and_three_space_memory_controls_exist(self):
+        backend_root = Path(__file__).resolve().parents[1]
+        main_tree = ast.parse((backend_root / "app" / "main.py").read_text(encoding="utf-8"))
+        route_values = []
+        for node in main_tree.body:
+            for decorator in getattr(node, "decorator_list", []):
+                if isinstance(decorator, ast.Call) and decorator.args:
+                    try:
+                        route_values.append(ast.literal_eval(decorator.args[0]))
+                    except (ValueError, TypeError):
+                        continue
+        self.assertIn("/api/assistants/{assistant_id}/chat", route_values)
+        html = (backend_root.parent / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="memoryEnabled"', html)
+        self.assertIn('data-memory-space="kati"', html)
+        self.assertIn('data-memory-space="pixel"', html)
+        self.assertIn('data-memory-space="finance_auditor"', html)
+        self.assertIn('id="pixelChatForm"', html)
+
     def test_unknown_assistant_space_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
             _space("other-agent")
