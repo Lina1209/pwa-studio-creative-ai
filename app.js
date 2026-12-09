@@ -1289,7 +1289,7 @@ const movieHistoryStyle = document.createElement("style");
       pixelAppendMessage("assistant",result.reply);
       await loadPixelConversations();
       if(pixelConversationId)$("#pixelConversationSelect").value=pixelConversationId;
-      $("#pixelChatStatus").textContent="Ответ получен · "+result.provider+" / "+result.model+". Диалог сохранён в вашем аккаунте.";
+            $("#pixelChatStatus").textContent="Ответ получен · "+result.provider+" / "+result.model+". "+(result.history_saved===true?"Диалог сохранён в вашем аккаунте.":result.history_saved===false?"Ответ получен, но история временно не сохранилась.":"");
     }catch(error){if(current())$("#pixelChatStatus").textContent="Pixel не смог ответить: "+error.message;}
     finally{button.disabled=false;input.disabled=false;input.focus();}
   });
