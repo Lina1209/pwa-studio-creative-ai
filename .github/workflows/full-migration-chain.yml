@@ -158,3 +158,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "SELECT count(*) AS migration_files FROM pg_class WHERE relkind IN ('r','p') AND relnamespace = 'public'::regnamespace;"
           printf 'Applied files:\n'
           printf '%s\n' supabase/migrations/*.sql
+
+# Refresh the pull-request merge ref after the auth.role() bootstrap fix.
