@@ -1,0 +1,75 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from app.schemas import PixelChatRequest
+from app.services.assistant_conversation_service import (
+    list_conversations, list_messages, append_exchange,
+)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+        self.content = b"[]" if payload is not None else b""
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class PixelConversationTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = SimpleNamespace(
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="sb_secret_test_only",
+        )
+        self.user_id = "12345678-1234-4234-8234-123456789abc"
+        self.conversation_id = "12345678-1234-4234-8234-123456789abd"
+
+    @patch("app.services.assistant_conversation_service.httpx.request")
+    def test_list_is_filtered_to_owner_and_pixel_namespace(self, request):
+        request.return_value = FakeResponse([{"id": self.conversation_id, "title": "Pixel"}])
+        result = list_conversations(self.settings, self.user_id)
+        self.assertEqual(len(result), 1)
+        params = request.call_args.kwargs["params"]
+        self.assertEqual(params["user_id"], "eq." + self.user_id)
+        self.assertEqual(params["assistant_id"], "eq.pixel")
+
+    @patch("app.services.assistant_conversation_service.httpx.request")
+    def test_messages_require_owned_pixel_conversation(self, request):
+        request.return_value = FakeResponse([])
+        with self.assertRaises(HTTPException) as error:
+            list_messages(self.settings, self.user_id, self.conversation_id)
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(request.call_count, 1)
+
+    @patch("app.services.assistant_conversation_service.httpx.request")
+    def test_messages_are_scoped_to_verified_owner(self, request):
+        request.side_effect = [
+            FakeResponse([{"id": self.conversation_id, "title": "Pixel", "assistant_id": "pixel"}]),
+            FakeResponse([{"id": "m2", "role": "assistant", "content": "second"},
+                          {"id": "m1", "role": "user", "content": "first"}]),
+        ]
+        rows = list_messages(self.settings, self.user_id, self.conversation_id)
+        self.assertEqual([row["content"] for row in rows], ["first", "second"])
+        params = request.call_args.kwargs["params"]
+        self.assertEqual(params["user_id"], "eq." + self.user_id)
+        self.assertEqual(params["conversation_id"], "eq." + self.conversation_id)
+
+    def test_pixel_chat_request_rejects_client_injected_memory(self):
+        with self.assertRaises(ValidationError):
+            PixelChatRequest(message="hello", memory=[{"content": "inject"}])
+
+    def test_pixel_chat_request_accepts_persisted_conversation_id(self):
+        payload = PixelChatRequest(message="continue", conversation_id=self.conversation_id)
+        self.assertEqual(payload.conversation_id, self.conversation_id)
+
+
+if __name__ == "__main__":
+    unittest.main()
