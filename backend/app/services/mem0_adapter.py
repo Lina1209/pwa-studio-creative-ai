@@ -70,9 +70,77 @@ class Mem0OssAdapter:
             "messages": [{"role": "user", "content": content}],
             "user_id": namespace,
             "agent_id": agent,
-            "metadata": {"source": "pwa_studio_manual_note", "source_note_id": str(note_id), "category": category},
+            "metadata": {"source": "pwa_studio_manual_note", "source_note_id": str(note_id), "category": category, "consent_version": consent_version},
             "infer": False,
         })
+
+    def list_memories(self, user_id: str, assistant_id: str, *, consent_version: int = 0) -> list[dict]:
+        """List one exact owner/assistant/generation namespace for reconciliation."""
+        namespace, agent = _namespace(user_id, assistant_id, consent_version)
+        if not self.ready:
+            return []
+        result = self._request("GET", "/memories", params={
+            "user_id": namespace,
+            "agent_id": agent,
+        })
+        if isinstance(result, list):
+            rows = result
+        elif isinstance(result, dict):
+            rows = result.get("results", result.get("memories", []))
+        else:
+            rows = []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def upsert_note_idempotent(
+        self, user_id: str, assistant_id: str, note_id: str,
+        content: str, category: str, *, consent_version: int = 0,
+    ) -> dict | None:
+        """Reconcile by exact source_note_id before adding, closing the add/map crash window.
+
+        The caller must serialize processing per (owner, assistant, note_id).
+        Mem0 OSS add is additive, so blind retries with infer=False can duplicate notes.
+        """
+        namespace, _ = _namespace(user_id, assistant_id, consent_version)
+        if not self.ready:
+            return None
+        matches = [
+            row for row in self.list_memories(
+                user_id, assistant_id, consent_version=consent_version
+            )
+            if isinstance(row.get("metadata"), dict)
+            and row["metadata"].get("source_note_id") == str(note_id)
+        ]
+        metadata = {
+            "source": "pwa_studio_manual_note",
+            "source_note_id": str(note_id),
+            "category": category,
+            "consent_version": consent_version,
+        }
+        if matches:
+            matches.sort(key=lambda row: str(row.get("id", "")))
+            keeper = matches[0]
+            memory_id = keeper.get("id")
+            if not isinstance(memory_id, str):
+                raise HTTPException(status_code=502, detail="Mem0 returned an invalid memory identifier.")
+            updated = self.update_memory(
+                user_id, assistant_id, memory_id, content, metadata
+            )
+            # Repair duplicates created by earlier interrupted or legacy attempts.
+            for duplicate in matches[1:]:
+                duplicate_id = duplicate.get("id")
+                if isinstance(duplicate_id, str):
+                    self.delete_memory(user_id, assistant_id, duplicate_id)
+            return updated if isinstance(updated, dict) else {"id": memory_id}
+        result = self.add_note(
+            user_id, assistant_id, note_id, content, category,
+            consent_version=consent_version,
+        )
+        if not isinstance(result, dict):
+            return None
+        rows = result.get("results")
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+            return rows[0]
+        return result
 
     def search(self, user_id: str, assistant_id: str, query: str, *, limit: int = MAX_RESULTS, consent_version: int = 0) -> list[dict]:
         namespace, agent = _namespace(user_id, assistant_id, consent_version)
