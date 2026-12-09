@@ -90,12 +90,24 @@ class AssistantMemoryServiceTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 401)
 
     @patch("app.services.memory_service.httpx.request")
-    def test_memory_defaults_to_disabled_and_returns_no_notes(self, request):
-        request.return_value = FakeResponse([{"enabled": False}])
+    def test_disabled_memory_remains_manageable_but_not_retrievable_for_chat(self, request):
+        request.side_effect = [
+            FakeResponse([{"enabled": False}]),
+            FakeResponse([{"id": "note-1", "category": "preference", "content": "Use concise plans"}]),
+        ]
         result = get_memory_bundle(self.settings, self.user_id, "pixel")
-        self.assertEqual(result, {"assistant_id": "pixel", "enabled": False, "notes": []})
-        self.assertEqual(request.call_count, 1)
-        self.assertIn("assistant_memory_settings", request.call_args.args[1])
+        self.assertFalse(result["enabled"])
+        self.assertEqual(result["notes"][0]["content"], "Use concise plans")
+        self.assertEqual(request.call_count, 2)
+
+    @patch("app.services.memory_service.httpx.request")
+    def test_disabled_memory_is_not_included_in_chat_context(self, request):
+        from app.services.memory_service import list_enabled_memory_notes
+        request.side_effect = [
+            FakeResponse([{"enabled": False}]),
+            FakeResponse([{"id": "note-1", "category": "preference", "content": "Do not load this"}]),
+        ]
+        self.assertEqual(list_enabled_memory_notes(self.settings, self.user_id, "pixel"), [])
 
     @patch("app.services.memory_service.httpx.request")
     def test_memory_reads_only_selected_assistant_space(self, request):
