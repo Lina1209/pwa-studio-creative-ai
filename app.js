@@ -1248,7 +1248,10 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message);
       setKatiPresence("idle", "Кати готова попробовать ещё раз");
     }
-    finally { button.disabled = false; input.disabled = false; input.focus(); }
+    finally {
+      if (katiVoiceReplyPending) katiVoiceReplyPending = false;
+      button.disabled = false; input.disabled = false; input.focus();
+    }
   });
   // Explicitly consented memory controls shared by Kati, Pixel and the finance auditor.
   let selectedMemorySpace = "kati";
