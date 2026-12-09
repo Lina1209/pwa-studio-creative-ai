@@ -42,7 +42,7 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
 
 
 def _owned_character(settings: Settings, owner_id: str, character_id: str) -> dict:
-    rows = _request(settings, "GET", "characters", params={
+    rows = _request(settings, "GET", "studio_characters", params={
         "select": "id,owner_id,name,description,appearance_notes,is_archived,created_at,updated_at",
         "id": f"eq.{character_id}", "owner_id": f"eq.{owner_id}", "limit": "1",
     })
@@ -53,7 +53,7 @@ def _owned_character(settings: Settings, owner_id: str, character_id: str) -> di
 
 def list_characters(settings: Settings, owner_id: str, *, limit: int = 50, offset: int = 0) -> list[dict]:
     uid = _uuid(owner_id, "account")
-    rows = _request(settings, "GET", "characters", params={
+    rows = _request(settings, "GET", "studio_characters", params={
         "select": "id,name,description,appearance_notes,is_archived,created_at,updated_at",
         "owner_id": f"eq.{uid}", "order": "updated_at.desc", "limit": str(limit), "offset": str(offset),
     })
@@ -70,7 +70,7 @@ def create_character(settings: Settings, owner_id: str, *, name: str, descriptio
         raise HTTPException(status_code=422, detail="Character name must contain 1–80 characters.")
     if len(clean_description) > 2000 or len(clean_appearance) > 2000:
         raise HTTPException(status_code=422, detail="Character descriptions must be no longer than 2000 characters.")
-    rows = _request(settings, "POST", "characters", payload={
+    rows = _request(settings, "POST", "studio_characters", payload={
         "owner_id": uid, "name": clean_name, "description": clean_description,
         "appearance_notes": clean_appearance, "updated_at": datetime.now(timezone.utc).isoformat(),
     })
@@ -99,7 +99,7 @@ def update_character(settings: Settings, owner_id: str, character_id: str, chang
             raise HTTPException(status_code=422, detail="is_archived must be true or false.")
         payload["is_archived"] = changes["is_archived"]
     payload["updated_at"] = datetime.now(timezone.utc).isoformat()
-    rows = _request(settings, "PATCH", "characters", params={
+    rows = _request(settings, "PATCH", "studio_characters", params={
         "id": f"eq.{cid}", "owner_id": f"eq.{uid}",
         "select": "id,name,description,appearance_notes,is_archived,created_at,updated_at",
     }, payload=payload)
@@ -111,7 +111,7 @@ def update_character(settings: Settings, owner_id: str, character_id: str, chang
 def delete_character(settings: Settings, owner_id: str, character_id: str) -> dict:
     uid = _uuid(owner_id, "account")
     cid = _uuid(character_id, "character")
-    rows = _request(settings, "DELETE", "characters", params={
+    rows = _request(settings, "DELETE", "studio_characters", params={
         "id": f"eq.{cid}", "owner_id": f"eq.{uid}", "select": "id",
     })
     if not rows:
@@ -123,7 +123,7 @@ def list_character_references(settings: Settings, owner_id: str, character_id: s
     uid = _uuid(owner_id, "account")
     cid = _uuid(character_id, "character")
     _owned_character(settings, uid, cid)
-    refs = _request(settings, "GET", "character_media_references", params={
+    refs = _request(settings, "GET", "studio_character_references", params={
         "select": "asset_id,created_at", "owner_id": f"eq.{uid}",
         "character_id": f"eq.{cid}", "order": "created_at.asc", "limit": "50",
     })
@@ -155,14 +155,14 @@ def add_character_reference(settings: Settings, owner_id: str, character_id: str
         raise HTTPException(status_code=404, detail="Private image asset not found.")
     if not str(assets[0].get("file_type", "")).lower().startswith("image/"):
         raise HTTPException(status_code=415, detail="Character references must be image files.")
-    existing = _request(settings, "GET", "character_media_references", params={
+    existing = _request(settings, "GET", "studio_character_references", params={
         "select": "id", "owner_id": f"eq.{uid}", "character_id": f"eq.{cid}",
         "asset_id": f"eq.{aid}", "limit": "1",
     })
     if existing:
         return {"character_id": cid, "asset_id": aid, "already_linked": True}
     try:
-        rows = _request(settings, "POST", "character_media_references", payload={
+        rows = _request(settings, "POST", "studio_character_references", payload={
             "owner_id": uid, "character_id": cid, "asset_id": aid,
         })
     except HTTPException as exc:
@@ -170,7 +170,7 @@ def add_character_reference(settings: Settings, owner_id: str, character_id: str
         # Re-read after a conflict so the API remains idempotent under a race.
         if exc.status_code != 409:
             raise
-        existing = _request(settings, "GET", "character_media_references", params={
+        existing = _request(settings, "GET", "studio_character_references", params={
             "select": "id", "owner_id": f"eq.{uid}", "character_id": f"eq.{cid}",
             "asset_id": f"eq.{aid}", "limit": "1",
         })
@@ -187,7 +187,7 @@ def remove_character_reference(settings: Settings, owner_id: str, character_id: 
     cid = _uuid(character_id, "character")
     aid = _uuid(asset_id, "media asset")
     _owned_character(settings, uid, cid)
-    rows = _request(settings, "DELETE", "character_media_references", params={
+    rows = _request(settings, "DELETE", "studio_character_references", params={
         "owner_id": f"eq.{uid}", "character_id": f"eq.{cid}",
         "asset_id": f"eq.{aid}", "select": "asset_id",
     })
