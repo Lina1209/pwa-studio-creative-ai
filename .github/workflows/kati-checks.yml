@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/kati-memory-port-main-2026-12-09
 
 jobs:
   validate:
