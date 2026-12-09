@@ -73,8 +73,12 @@ $$;
 revoke all on function private.enqueue_mem0_note_change() from public, anon, authenticated;
 
 drop trigger if exists assistant_memories_enqueue_mem0 on public.assistant_memories;
+drop trigger if exists assistant_memories_enqueue_mem0_update on public.assistant_memories;
 create trigger assistant_memories_enqueue_mem0
-  after insert or update of content, category or delete on public.assistant_memories
+  after insert or delete on public.assistant_memories
+  for each row execute function private.enqueue_mem0_note_change();
+create trigger assistant_memories_enqueue_mem0_update
+  after update of content, category on public.assistant_memories
   for each row execute function private.enqueue_mem0_note_change();
 
 create or replace function private.enqueue_mem0_consent_change()
