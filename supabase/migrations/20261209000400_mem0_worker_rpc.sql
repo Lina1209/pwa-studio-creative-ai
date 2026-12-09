@@ -32,12 +32,25 @@ begin
 
   return query
   with candidates as (
-    select distinct on (q.user_id, q.assistant_id) q.id
+    select q.id
       from private.mem0_sync_outbox q
      where q.attempts < 8
        and (
          (q.status in ('pending','retry') and q.available_at <= now())
          or (q.status = 'processing' and q.locked_until < now())
+       )
+       and q.id = (
+         select first_event.id
+           from private.mem0_sync_outbox first_event
+          where first_event.user_id = q.user_id
+            and first_event.assistant_id = q.assistant_id
+            and first_event.attempts < 8
+            and (
+              (first_event.status in ('pending','retry') and first_event.available_at <= now())
+              or (first_event.status = 'processing' and first_event.locked_until < now())
+            )
+          order by first_event.available_at, first_event.id
+          limit 1
        )
        and not exists (
          select 1 from private.mem0_sync_outbox active
@@ -46,7 +59,7 @@ begin
             and active.status = 'processing'
             and active.locked_until >= now()
        )
-     order by q.user_id, q.assistant_id, q.available_at, q.id
+     order by q.available_at, q.id
      limit p_limit
      for update of q skip locked
   )
@@ -62,13 +75,13 @@ end;
 $mem0_worker$;
 
 create or replace function public.mem0_claim_sync_events(p_limit integer default 10, p_lease_seconds integer default 60)
-returns setof private.mem0_sync_outbox
+returns setof jsonb
 language sql
 security definer
 set search_path = pg_catalog, private
-as $$
-  select * from private.claim_mem0_sync_events(p_limit, p_lease_seconds);
-$$;
+as $
+  select to_jsonb(q) from private.claim_mem0_sync_events(p_limit, p_lease_seconds) q;
+$;
 
 create or replace function public.mem0_complete_sync_event(p_event_id bigint, p_claim_token uuid)
 returns boolean
