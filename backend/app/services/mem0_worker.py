@@ -199,8 +199,34 @@ class Mem0OutboxWorker:
             "order": "id.asc",
             "limit": "1000",
         })
+        canonical_ids = {self._uuid(note.get("id")) for note in notes}
         for note in notes:
             self._upsert_one(user_id, assistant_id, note, version, event_id, claim_token)
+
+        # Reconcile remote records left behind by interrupted or earlier syncs.
+        def guard():
+            self._guard(user_id, assistant_id, version, require_enabled=True,
+                        event_id=event_id, claim_token=claim_token)
+
+        remote_rows = self.adapter.list_memories(
+            user_id, assistant_id, consent_version=version, before_request=guard
+        )
+        for row in remote_rows:
+            metadata = row.get("metadata")
+            if not isinstance(metadata, dict):
+                continue
+            source_note_id = metadata.get("source_note_id")
+            if not isinstance(source_note_id, str) or source_note_id in canonical_ids:
+                continue
+            try:
+                orphan_note_id = self._uuid(source_note_id)
+                memory_id = self._uuid(row.get("id"))
+            except Mem0WorkerError:
+                continue
+            self.adapter.delete_memory(
+                user_id, assistant_id, memory_id, before_request=guard
+            )
+            self._map_delete(user_id, assistant_id, orphan_note_id, version)
         return "namespace_synced"
 
     def _delete_note(self, user_id: str, assistant_id: str, note_id: str, version: int,
