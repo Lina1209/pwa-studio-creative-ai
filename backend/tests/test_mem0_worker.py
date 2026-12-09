@@ -86,6 +86,32 @@ class Mem0WorkerTests(unittest.TestCase):
         self.assertEqual(map_call.kwargs["json"]["p_consent_version"], 2)
         self.assertEqual(map_call.kwargs["json"]["p_mem0_memory_id"], MEMORY)
 
+
+    @patch("app.services.mem0_worker.httpx.request")
+    def test_namespace_rebuild_reads_canonical_notes_and_reconciles_remote_scope(self, request):
+        request.side_effect = [
+            FakeResponse([{
+                "id": 104, "user_id": OWNER, "assistant_id": "pixel",
+                "event_type": "sync_namespace",
+                "payload": {"consent_version": 2}, "claim_token": CLAIM,
+            }]),
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse([{"id": NOTE, "category": "workflow", "content": "Canonical workflow"}]),
+            FakeResponse(True),  # heartbeat before Mem0 upsert
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(True),  # heartbeat before mapping
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(None),  # generation-scoped map
+            FakeResponse(True),  # heartbeat before final remote list
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(True),  # complete
+        ]
+        result = self.worker.process_batch()
+        self.assertEqual(result["completed"], 1)
+        self.assertEqual(result["outcomes"], {"namespace_synced": 1})
+        self.assertEqual(self.adapter.calls[0], ("upsert", OWNER, "pixel", NOTE, 2))
+        self.assertEqual(self.adapter.calls[1], ("list",))
+
     @patch("app.services.mem0_worker.httpx.request")
     def test_stale_upsert_is_skipped_without_calling_mem0(self, request):
         request.side_effect = [
