@@ -1,10 +1,11 @@
 -- Disposable PostgreSQL assertions for isolated assistant memory and conversation spaces.
 begin;
-set local role service_role;
-select set_config('request.jwt.claim.role', 'service_role', true);
+-- Seed auth.users as the database owner before switching to the restricted API role.
 insert into auth.users (id, raw_user_meta_data)
 values ('10000000-0000-0000-0000-000000000002', '{}'::jsonb)
 on conflict (id) do nothing;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 insert into public.assistant_memory_settings (user_id, assistant_id, enabled)
 values ('10000000-0000-0000-0000-000000000002', 'kati', false)
 on conflict (user_id, assistant_id) do update set enabled = false;
