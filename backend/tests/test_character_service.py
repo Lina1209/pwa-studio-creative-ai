@@ -32,6 +32,7 @@ class CharacterLibraryTests(unittest.TestCase):
         request.return_value = [{"id": CHARACTER, "name": "Lina"}]
         result = list_characters(self.settings, OWNER)
         self.assertEqual(result[0]["name"], "Lina")
+        self.assertEqual(request.call_args.args[2], "studio_characters")
         self.assertEqual(request.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
 
     @patch("app.services.character_service._request")
@@ -40,6 +41,7 @@ class CharacterLibraryTests(unittest.TestCase):
         result = create_character(self.settings, OWNER, name=" Mira ", description=" hero ")
         self.assertEqual(result["id"], CHARACTER)
         payload = request.call_args.kwargs["payload"]
+        self.assertEqual(request.call_args.args[2], "studio_characters")
         self.assertEqual(payload["owner_id"], OWNER)
         self.assertEqual(payload["name"], "Mira")
         self.assertEqual(payload["description"], "hero")
@@ -107,6 +109,7 @@ class CharacterLibraryTests(unittest.TestCase):
         ]
         result = add_character_reference(self.settings, OWNER, CHARACTER, ASSET)
         self.assertTrue(result["already_linked"])
+        self.assertEqual(request.call_args.args[2], "studio_character_references")
         self.assertEqual(request.call_count, 3)
 
     @patch("app.services.character_service._request")
