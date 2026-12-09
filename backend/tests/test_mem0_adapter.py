@@ -9,13 +9,15 @@ from app.services.mem0_adapter import Mem0OssAdapter, _namespace
 
 
 class FakeResponse:
-    content = b'{"results": []}'
+    def __init__(self, payload=None):
+        self.payload = payload if payload is not None else {"results": []}
+        self.content = b"{}" if self.payload is not None else b""
 
     def raise_for_status(self):
         return None
 
     def json(self):
-        return {"results": []}
+        return self.payload
 
 
 class Mem0AdapterTests(unittest.TestCase):
@@ -98,6 +100,55 @@ class Mem0AdapterTests(unittest.TestCase):
         search_payload = request.call_args.kwargs["json"]
         self.assertEqual(search_payload["user_id"], "pwa:" + self.owner + ":finance_auditor:v0")
         self.assertEqual(search_payload["agent_id"], "finance_auditor")
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_idempotent_upsert_updates_exact_source_match_instead_of_adding(self, request):
+        memory_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        request.side_effect = [
+            FakeResponse({"results": [{
+                "id": memory_id,
+                "memory": "Old version",
+                "metadata": {"source_note_id": "note-42", "consent_version": 3},
+            }]}),
+            FakeResponse({"id": memory_id, "memory": "New version"}),
+        ]
+        result = Mem0OssAdapter(self.settings).upsert_note_idempotent(
+            self.owner, "kati", "note-42", "New version", "project",
+            consent_version=3,
+        )
+        self.assertEqual(result["id"], memory_id)
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args_list[0].args[:2], (
+            "GET", "http://mem0.internal:8888/memories"
+        ))
+        self.assertEqual(request.call_args_list[1].args[:2], (
+            "PUT", "http://mem0.internal:8888/memories/" + memory_id
+        ))
+        self.assertEqual(request.call_args_list[1].kwargs["json"]["metadata"]["consent_version"], 3)
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_idempotent_upsert_reconciles_duplicates_by_exact_id(self, request):
+        first = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        second = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        request.side_effect = [
+            FakeResponse({"results": [
+                {"id": second, "metadata": {"source_note_id": "note-7"}},
+                {"id": first, "metadata": {"source_note_id": "note-7"}},
+            ]}),
+            FakeResponse({"id": first}),
+            FakeResponse({}),
+        ]
+        Mem0OssAdapter(self.settings).upsert_note_idempotent(
+            self.owner, "pixel", "note-7", "Reconciled note", "workflow",
+            consent_version=2,
+        )
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(request.call_args_list[1].args[:2], (
+            "PUT", "http://mem0.internal:8888/memories/" + first
+        ))
+        self.assertEqual(request.call_args_list[2].args[:2], (
+            "DELETE", "http://mem0.internal:8888/memories/" + second
+        ))
 
     @patch("app.services.mem0_adapter.httpx.request")
     def test_search_clamps_limit_and_keeps_assistant_scope(self, request):
