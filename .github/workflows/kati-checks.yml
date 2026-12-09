@@ -51,6 +51,9 @@ jobs:
               "состояние ожидания": 'Кати обдумывает ответ' in js,
               "имя в сообщениях": '"Кати: "' in js,
               "русская личность на сервере": 'Тебя зовут Кати' in backend,
+              "память Pixel и финансового аудитора": all(name in html for name in ['data-memory-space="pixel"', 'data-memory-space="finance_auditor"']),
+              "отдельный маршрут Pixel": '/assistants/{assistant_id}/chat' in backend,
+              "управление согласием памяти": '/memory/{assistant_id}/consent' in backend,
           }
           for name, ok in required.items():
               print(("OK" if ok else "ОШИБКА") + ": " + name)
