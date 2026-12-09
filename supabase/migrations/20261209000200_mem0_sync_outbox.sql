@@ -8,7 +8,7 @@ create table if not exists private.mem0_memory_map (
   mem0_memory_id uuid not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (user_id, assistant_id, source_note_id, mem0_memory_id)
+  unique (user_id, assistant_id, source_note_id)
 );
 create index if not exists mem0_memory_map_owner_space_note_idx
   on private.mem0_memory_map(user_id, assistant_id, source_note_id);
@@ -108,6 +108,10 @@ $$;
 revoke all on function private.enqueue_mem0_consent_change() from public, anon, authenticated;
 
 drop trigger if exists assistant_memory_settings_enqueue_mem0 on public.assistant_memory_settings;
+drop trigger if exists assistant_memory_settings_enqueue_mem0_update on public.assistant_memory_settings;
 create trigger assistant_memory_settings_enqueue_mem0
-  after insert or update of enabled on public.assistant_memory_settings
+  after insert on public.assistant_memory_settings
+  for each row execute function private.enqueue_mem0_consent_change();
+create trigger assistant_memory_settings_enqueue_mem0_update
+  after update of enabled on public.assistant_memory_settings
   for each row execute function private.enqueue_mem0_consent_change();
