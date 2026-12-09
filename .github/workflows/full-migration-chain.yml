@@ -12,6 +12,7 @@ on:
       - "supabase/tests/security_write_permission_probe.sql"
       - "supabase/tests/0026_media_upload_assertions.sql"
       - "supabase/tests/0027_image_generation_quote_assertions.sql"
+      - "supabase/tests/0028_assistant_memory_and_namespace_assertions.sql"
       - ".github/workflows/full-migration-chain.yml"
 
 permissions:
@@ -60,6 +61,11 @@ jobs:
             id uuid PRIMARY KEY,
             raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
           );
+          CREATE FUNCTION auth.role()
+          RETURNS text
+          LANGUAGE sql
+          STABLE
+          AS $ SELECT nullif(current_setting('request.jwt.claim.role', true), '') $;
           CREATE FUNCTION auth.uid()
           RETURNS uuid
           LANGUAGE sql
@@ -67,6 +73,7 @@ jobs:
           AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
           GRANT USAGE ON SCHEMA auth TO authenticated;
           GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+          GRANT EXECUTE ON FUNCTION auth.role() TO authenticated, service_role;
           CREATE TABLE storage.buckets (
             id text PRIMARY KEY,
             name text NOT NULL,
@@ -99,8 +106,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 27 ]; then
-            echo "Expected 27 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 29 ]; then
+            echo "Expected 29 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -141,6 +148,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0026_media_upload_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0027_image_generation_quote_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0028_assistant_memory_and_namespace_assertions.sql
 
       - name: Probe authenticated client write permissions (expected findings)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
