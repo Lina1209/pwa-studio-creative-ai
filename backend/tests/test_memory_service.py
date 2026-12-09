@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from app.schemas import ChatRequest, AssistantMemoryNote
 from app.services.memory_service import (
-    create_memory_note, get_memory_bundle, _space, _user_id,
+    create_memory_note, get_memory_bundle, update_memory_note, _space, _user_id,
 )
 
 
@@ -105,6 +105,18 @@ class AssistantMemoryServiceTests(unittest.TestCase):
             FakeResponse([{"id": "note-1", "category": "preference", "content": "Do not load this"}]),
         ]
         self.assertEqual(list_enabled_memory_notes(self.settings, self.user_id, "pixel"), [])
+
+
+    @patch("app.services.memory_service.httpx.request")
+    def test_owner_can_edit_saved_note_after_opt_out(self, request):
+        request.return_value = FakeResponse([{"id": "12345678-1234-4234-8234-123456789abc", "content": "Updated"}])
+        result = update_memory_note(
+            self.settings, self.user_id, "pixel",
+            "12345678-1234-4234-8234-123456789abc", "preference", "Updated"
+        )
+        self.assertEqual(result["content"], "Updated")
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(request.call_args.args[0], "PATCH")
 
     @patch("app.services.memory_service.httpx.request")
     def test_memory_reads_only_selected_assistant_space(self, request):
