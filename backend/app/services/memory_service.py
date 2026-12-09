@@ -90,7 +90,6 @@ def create_memory_note(settings: Settings, user_id: str, assistant_id: str, cate
 
 def update_memory_note(settings: Settings, user_id: str, assistant_id: str, note_id: str, category: str, content: str) -> dict:
     uid, space = _user_id(user_id), _space(assistant_id)
-    _require_enabled(settings, uid, space)
     try:
         note_uuid = str(UUID(note_id))
     except (ValueError, TypeError) as exc:
