@@ -59,8 +59,8 @@ def get_memory_bundle(settings: Settings, user_id: str, assistant_id: str) -> di
         "assistant_id": f"eq.{space}", "limit": "1",
     })
     enabled = bool(settings_rows and settings_rows[0].get("enabled") is True)
-    if not enabled:
-        return {"assistant_id": space, "enabled": False, "notes": []}
+    # The management API can still display and delete saved notes while consent is off.
+    # Chat retrieval is separately gated in list_enabled_memory_notes below.
     notes = _request(settings, "GET", "assistant_memories", params={
         "select": "id,assistant_id,category,content,created_at,updated_at",
         "user_id": f"eq.{uid}", "assistant_id": f"eq.{space}",
@@ -138,4 +138,4 @@ def _require_enabled(settings: Settings, user_id: str, assistant_id: str) -> Non
 
 def list_enabled_memory_notes(settings: Settings, user_id: str, assistant_id: str) -> list[dict[str, str]]:
     bundle = get_memory_bundle(settings, user_id, assistant_id)
-    return [{"category": row["category"], "content": row["content"]} for row in bundle["notes"]]
+    if not bundle["enabled"]:\n        return []\n    return [{"category": row["category"], "content": row["content"]} for row in bundle["notes"]]
