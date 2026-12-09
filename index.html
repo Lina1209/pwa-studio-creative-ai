@@ -171,7 +171,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <section class="panel assistant-memory-panel" aria-labelledby="pixelWorkspaceTitle">
           <div class="eyebrow">TECHNICAL WORKSPACE</div><h2 id="pixelWorkspaceTitle">Pixel · технический помощник</h2>
           <p class="helper-text">Отдельный рабочий маршрут Pixel. Он использует только память Pixel, если вы включили её выше.</p>
-          <div class="memory-note-actions"><button type="button" id="pixelNewChat" class="secondary-button">＋ Новый диалог Pixel</button></div><div id="pixelChatMessages" class="pixel-chat-messages" aria-live="polite"></div>
+          <div class="memory-note-actions"><select id="pixelConversationSelect" aria-label="История диалогов Pixel"><option value="">Загрузка диалогов…</option></select><button type="button" id="pixelNewChat" class="secondary-button">＋ Новый диалог</button><button type="button" id="pixelDeleteChat" class="secondary-button" disabled>Удалить диалог</button></div><div id="pixelChatMessages" class="pixel-chat-messages" aria-live="polite"></div>
           <form id="pixelChatForm" class="pixel-chat-form"><input id="pixelChatInput" maxlength="12000" placeholder="Спросите Pixel о проекте, коде или проверках…" aria-label="Сообщение Pixel"><button class="primary-button" type="submit">Отправить</button></form>
           <div id="pixelChatStatus" class="memory-status" role="status" aria-live="polite">Pixel не выполняет production-действия без отдельного подтверждения.</div>
         </section>
