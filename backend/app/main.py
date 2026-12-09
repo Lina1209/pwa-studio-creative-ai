@@ -368,16 +368,27 @@ def assistant_chat(
                 history = []
         messages = build_chat_messages(system, memory, history, payload.message)
         result = ask_ai(settings, messages)
+        history_saved = None
         if assistant_id == "pixel":
-            if not conversation_id:
-                created = create_pixel_conversation(settings, user.user_id)
-                conversation_id = created["id"]
-            append_pixel_exchange(settings, user.user_id, conversation_id, payload.message, result.text)
-        record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(),
-                        endpoint=f"assistant_chat:{assistant_id}",
-                        provider=settings.ai_provider, result=result)
+            history_saved = False
+            try:
+                if not conversation_id:
+                    created = create_pixel_conversation(settings, user.user_id)
+                    conversation_id = created["id"]
+                append_pixel_exchange(settings, user.user_id, conversation_id, payload.message, result.text)
+                history_saved = True
+            except Exception:
+                # Never discard a paid/generated answer because optional history storage failed.
+                logger.exception("Pixel reply generated but conversation history was not saved")
+        try:
+            record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(),
+                            endpoint=f"assistant_chat:{assistant_id}",
+                            provider=settings.ai_provider, result=result)
+        except Exception:
+            logger.exception("Could not record assistant AI usage after successful generation")
         return ChatResponse(reply=result.text, provider=settings.ai_provider,
-                            model=result.actual_model, conversation_id=conversation_id)
+                            model=result.actual_model, conversation_id=conversation_id,
+                            history_saved=history_saved)
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
