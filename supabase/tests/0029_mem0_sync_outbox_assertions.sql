@@ -59,7 +59,7 @@ BEGIN
     WHERE user_id=u AND assistant_id='kati';
   SELECT count(*) INTO c FROM private.mem0_sync_outbox
     WHERE user_id=u AND assistant_id='kati' AND event_type='sync_namespace';
-  IF c <> 1 THEN RAISE EXCEPTION 'consent on did not enqueue namespace rebuild'; END IF;
+  IF c <> 2 THEN RAISE EXCEPTION 'consent on did not enqueue namespace rebuild (expected initial opt-in plus re-enable)'; END IF;
 
   IF EXISTS (
     SELECT 1 FROM private.mem0_sync_outbox
