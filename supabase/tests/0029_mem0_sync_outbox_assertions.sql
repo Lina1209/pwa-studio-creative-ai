@@ -1,59 +1,69 @@
 -- Minimal disposable PostgreSQL contract test for the Mem0 outbox migration.
-do $ begin\n  if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;\n  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;\n  if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin; end if;\nend $;\ncreate schema if not exists private;
-create table public.assistant_memory_settings (
-  user_id uuid not null,
-  assistant_id text not null,
-  enabled boolean not null default false,
-  primary key(user_id, assistant_id)
-);
-create table public.assistant_memories (
-  id uuid primary key,
-  user_id uuid not null,
-  assistant_id text not null,
-  category text not null,
-  content text not null
-);
-\i supabase/migrations/20261209000200_mem0_sync_outbox.sql
+DO $bootstrap$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END
+$bootstrap$;
 
-do $$
-declare
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE TABLE public.assistant_memory_settings (
+  user_id uuid NOT NULL,
+  assistant_id text NOT NULL,
+  enabled boolean NOT NULL DEFAULT false,
+  PRIMARY KEY(user_id, assistant_id)
+);
+CREATE TABLE public.assistant_memories (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL,
+  assistant_id text NOT NULL,
+  category text NOT NULL,
+  content text NOT NULL
+);
+
+\\i supabase/migrations/20261209000200_mem0_sync_outbox.sql
+
+DO $assertions$
+DECLARE
   u uuid := '12345678-1234-4234-8234-123456789abc';
   n uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   c integer;
-begin
-  insert into public.assistant_memory_settings(user_id, assistant_id, enabled)
-  values (u, 'kati', true);
+BEGIN
+  INSERT INTO public.assistant_memory_settings(user_id, assistant_id, enabled)
+  VALUES (u, 'kati', true);
 
-  insert into public.assistant_memories(id,user_id,assistant_id,category,content)
-  values (n,u,'kati','project','Kati project context');
-  select count(*) into c from private.mem0_sync_outbox
-    where user_id=u and assistant_id='kati' and event_type='upsert_note' and source_note_id=n;
-  if c <> 1 then raise exception 'note insert did not enqueue one upsert'; end if;
+  INSERT INTO public.assistant_memories(id,user_id,assistant_id,category,content)
+  VALUES (n,u,'kati','project','Kati project context');
+  SELECT count(*) INTO c FROM private.mem0_sync_outbox
+    WHERE user_id=u AND assistant_id='kati' AND event_type='upsert_note' AND source_note_id=n;
+  IF c <> 1 THEN RAISE EXCEPTION 'note insert did not enqueue one upsert'; END IF;
 
-  update public.assistant_memories set content='Updated Kati context' where id=n;
-  select count(*) into c from private.mem0_sync_outbox
-    where user_id=u and assistant_id='kati' and event_type='upsert_note' and source_note_id=n;
-  if c <> 2 then raise exception 'note update did not enqueue a second upsert'; end if;
+  UPDATE public.assistant_memories SET content='Updated Kati context' WHERE id=n;
+  SELECT count(*) INTO c FROM private.mem0_sync_outbox
+    WHERE user_id=u AND assistant_id='kati' AND event_type='upsert_note' AND source_note_id=n;
+  IF c <> 2 THEN RAISE EXCEPTION 'note update did not enqueue a second upsert'; END IF;
 
-  delete from public.assistant_memories where id=n;
-  select count(*) into c from private.mem0_sync_outbox
-    where user_id=u and assistant_id='kati' and event_type='delete_note' and source_note_id=n;
-  if c <> 1 then raise exception 'note delete did not enqueue targeted delete'; end if;
+  DELETE FROM public.assistant_memories WHERE id=n;
+  SELECT count(*) INTO c FROM private.mem0_sync_outbox
+    WHERE user_id=u AND assistant_id='kati' AND event_type='delete_note' AND source_note_id=n;
+  IF c <> 1 THEN RAISE EXCEPTION 'note delete did not enqueue targeted delete'; END IF;
 
-  update public.assistant_memory_settings set enabled=false
-    where user_id=u and assistant_id='kati';
-  select count(*) into c from private.mem0_sync_outbox
-    where user_id=u and assistant_id='kati' and event_type='delete_namespace';
-  if c <> 1 then raise exception 'consent off did not enqueue namespace deletion'; end if;
+  UPDATE public.assistant_memory_settings SET enabled=false
+    WHERE user_id=u AND assistant_id='kati';
+  SELECT count(*) INTO c FROM private.mem0_sync_outbox
+    WHERE user_id=u AND assistant_id='kati' AND event_type='delete_namespace';
+  IF c <> 1 THEN RAISE EXCEPTION 'consent off did not enqueue namespace deletion'; END IF;
 
-  update public.assistant_memory_settings set enabled=true
-    where user_id=u and assistant_id='kati';
-  select count(*) into c from private.mem0_sync_outbox
-    where user_id=u and assistant_id='kati' and event_type='sync_namespace';
-  if c <> 1 then raise exception 'consent on did not enqueue namespace rebuild'; end if;
+  UPDATE public.assistant_memory_settings SET enabled=true
+    WHERE user_id=u AND assistant_id='kati';
+  SELECT count(*) INTO c FROM private.mem0_sync_outbox
+    WHERE user_id=u AND assistant_id='kati' AND event_type='sync_namespace';
+  IF c <> 1 THEN RAISE EXCEPTION 'consent on did not enqueue namespace rebuild'; END IF;
 
-  if exists (
-    select 1 from private.mem0_sync_outbox
-    where assistant_id <> 'kati' and user_id=u
-  ) then raise exception 'outbox event crossed assistant namespace'; end if;
-end $$;
+  IF EXISTS (
+    SELECT 1 FROM private.mem0_sync_outbox
+    WHERE assistant_id <> 'kati' AND user_id=u
+  ) THEN RAISE EXCEPTION 'outbox event crossed assistant namespace'; END IF;
+END
+$assertions$;
