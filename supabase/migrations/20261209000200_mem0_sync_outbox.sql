@@ -35,6 +35,112 @@ create index if not exists mem0_sync_outbox_pending_idx
 revoke all on private.mem0_sync_outbox from public, anon, authenticated;
 grant all on private.mem0_sync_outbox to service_role;
 
+-- Worker leasing RPCs: only service_role may claim or settle queue events.
+alter table private.mem0_sync_outbox
+  add column if not exists claim_token uuid,
+  add column if not exists locked_until timestamptz;
+
+create index if not exists mem0_sync_outbox_lease_idx
+  on private.mem0_sync_outbox(status, locked_until, available_at, id)
+  where status = 'processing';
+
+create or replace function private.claim_mem0_sync_events(p_limit integer default 10, p_lease_seconds integer default 60)
+returns setof private.mem0_sync_outbox
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+begin
+  if p_limit < 1 or p_limit > 50 or p_lease_seconds < 10 or p_lease_seconds > 600 then
+    raise exception 'Invalid Mem0 queue claim bounds.' using errcode = '22023';
+  end if;
+
+  -- Exhausted jobs become terminal before the next claim pass.
+  update private.mem0_sync_outbox
+     set status = 'dead', claim_token = null, locked_until = null,
+         last_error_code = coalesce(last_error_code, 'retry_limit')
+   where attempts >= 8
+     and (status in ('pending','retry') or (status = 'processing' and locked_until < now()));
+
+  return query
+  with candidates as (
+    select id
+      from private.mem0_sync_outbox
+     where attempts < 8
+       and (
+         (status in ('pending','retry') and available_at <= now())
+         or (status = 'processing' and locked_until < now())
+       )
+     order by available_at, id
+     for update skip locked
+     limit p_limit
+  )
+  update private.mem0_sync_outbox q
+     set status = 'processing',
+         attempts = q.attempts + 1,
+         claim_token = gen_random_uuid(),
+         locked_until = now() + make_interval(secs => p_lease_seconds)
+    from candidates c
+   where q.id = c.id
+  returning q.*;
+end;
+$;
+
+create or replace function private.complete_mem0_sync_event(p_event_id bigint, p_claim_token uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare changed integer;
+begin
+  update private.mem0_sync_outbox
+     set status = 'done', processed_at = now(), claim_token = null, locked_until = null,
+         last_error_code = null
+   where id = p_event_id and status = 'processing' and claim_token = p_claim_token;
+  get diagnostics changed = row_count;
+  return changed = 1;
+end;
+$;
+
+create or replace function private.fail_mem0_sync_event(p_event_id bigint, p_claim_token uuid, p_error_code text)
+returns text
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare current_attempts integer; next_status text;
+begin
+  select attempts into current_attempts
+    from private.mem0_sync_outbox
+   where id = p_event_id and status = 'processing' and claim_token = p_claim_token
+   for update;
+  if current_attempts is null then
+    return 'stale_claim';
+  end if;
+
+  next_status := case when current_attempts >= 8 then 'dead' else 'retry' end;
+  update private.mem0_sync_outbox
+     set status = next_status,
+         available_at = case
+           when next_status = 'retry' then now() + make_interval(secs => least(3600, 5 * power(2, current_attempts - 1)::integer))
+           else available_at
+         end,
+         claim_token = null,
+         locked_until = null,
+         last_error_code = left(coalesce(nullif(p_error_code, ''), 'worker_error'), 64)
+   where id = p_event_id;
+  return next_status;
+end;
+$;
+
+revoke all on function private.claim_mem0_sync_events(integer, integer) from public, anon, authenticated;
+revoke all on function private.complete_mem0_sync_event(bigint, uuid) from public, anon, authenticated;
+revoke all on function private.fail_mem0_sync_event(bigint, uuid, text) from public, anon, authenticated;
+grant execute on function private.claim_mem0_sync_events(integer, integer) to service_role;
+grant execute on function private.complete_mem0_sync_event(bigint, uuid) to service_role;
+grant execute on function private.fail_mem0_sync_event(bigint, uuid, text) to service_role;
+
 create or replace function private.enqueue_mem0_note_change()
 returns trigger
 language plpgsql
