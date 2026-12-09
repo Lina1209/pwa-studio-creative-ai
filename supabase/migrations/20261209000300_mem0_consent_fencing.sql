@@ -78,7 +78,10 @@ begin
     if new.enabled is false then
       insert into private.mem0_sync_outbox(user_id, assistant_id, event_type, payload)
       values (new.user_id, new.assistant_id, 'delete_namespace',
-              jsonb_build_object('consent_version', new.mem0_consent_version));
+              jsonb_build_object(
+                'consent_version', new.mem0_consent_version,
+                'target_consent_version', old.mem0_consent_version
+              ));
     elsif new.enabled is true then
       insert into private.mem0_sync_outbox(user_id, assistant_id, event_type, payload)
       values (new.user_id, new.assistant_id, 'sync_namespace',
