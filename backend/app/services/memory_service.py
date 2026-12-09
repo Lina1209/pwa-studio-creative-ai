@@ -138,4 +138,6 @@ def _require_enabled(settings: Settings, user_id: str, assistant_id: str) -> Non
 
 def list_enabled_memory_notes(settings: Settings, user_id: str, assistant_id: str) -> list[dict[str, str]]:
     bundle = get_memory_bundle(settings, user_id, assistant_id)
-    if not bundle["enabled"]:\n        return []\n    return [{"category": row["category"], "content": row["content"]} for row in bundle["notes"]]
+    if not bundle["enabled"]:
+        return []
+    return [{"category": row["category"], "content": row["content"]} for row in bundle["notes"]]
