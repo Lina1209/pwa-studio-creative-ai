@@ -70,7 +70,9 @@ class Mem0WorkerTests(unittest.TestCase):
             }]),
             FakeResponse([{"enabled": True, "consent_version": 2}]),
             FakeResponse([{"id": NOTE, "category": "project", "content": "Canonical project note"}]),
+            FakeResponse(True),  # lease heartbeat before Mem0 request
             FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(True),  # lease heartbeat before mapping write
             FakeResponse([{"enabled": True, "consent_version": 2}]),
             FakeResponse(None),  # map upsert RPC
             FakeResponse(True),  # complete RPC
