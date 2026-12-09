@@ -67,3 +67,60 @@ BEGIN
   ) THEN RAISE EXCEPTION 'outbox event crossed assistant namespace'; END IF;
 END
 $assertions$;
+
+-- Lease/ack/retry contract: stale workers cannot settle a reclaimed event.
+DO $worker_assertions$
+DECLARE
+  claimed private.mem0_sync_outbox%rowtype;
+  settled boolean;
+  failed_status text;
+BEGIN
+  SELECT * INTO claimed
+    FROM private.claim_mem0_sync_events(1, 30)
+   LIMIT 1;
+  IF claimed.id IS NULL OR claimed.status <> 'processing'
+     OR claimed.attempts <> 1 OR claimed.claim_token IS NULL
+     OR claimed.locked_until IS NULL THEN
+    RAISE EXCEPTION 'worker claim did not establish a lease';
+  END IF;
+
+  SELECT private.complete_mem0_sync_event(claimed.id, gen_random_uuid()) INTO settled;
+  IF settled IS NOT FALSE THEN
+    RAISE EXCEPTION 'stale claim token unexpectedly completed event';
+  END IF;
+
+  SELECT private.complete_mem0_sync_event(claimed.id, claimed.claim_token) INTO settled;
+  IF settled IS NOT TRUE THEN
+    RAISE EXCEPTION 'valid claim token could not complete event';
+  END IF;
+
+  SELECT * INTO claimed
+    FROM private.claim_mem0_sync_events(1, 30)
+   LIMIT 1;
+  IF claimed.id IS NULL THEN
+    RAISE EXCEPTION 'worker could not claim second event';
+  END IF;
+  SELECT private.fail_mem0_sync_event(claimed.id, claimed.claim_token, 'temporary_provider_error')
+    INTO failed_status;
+  IF failed_status <> 'retry' THEN
+    RAISE EXCEPTION 'first worker failure should schedule retry';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM private.mem0_sync_outbox
+     WHERE id=claimed.id AND status='retry'
+       AND available_at > now() AND claim_token IS NULL AND locked_until IS NULL
+       AND last_error_code='temporary_provider_error'
+  ) THEN
+    RAISE EXCEPTION 'retry state/backoff was not persisted';
+  END IF;
+
+  IF has_function_privilege('authenticated',
+       'private.claim_mem0_sync_events(integer,integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'authenticated role can claim private Mem0 events';
+  END IF;
+  IF NOT has_function_privilege('service_role',
+       'private.claim_mem0_sync_events(integer,integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'service_role cannot claim Mem0 events';
+  END IF;
+END
+$worker_assertions$;
