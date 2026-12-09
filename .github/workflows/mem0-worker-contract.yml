@@ -1,0 +1,43 @@
+name: Mem0 worker RPC contract
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261209000200_mem0_sync_outbox.sql"
+      - "supabase/migrations/20261209000300_mem0_consent_fencing.sql"
+      - "supabase/migrations/20261209000400_mem0_worker_rpc.sql"
+      - "supabase/tests/0029_mem0_sync_outbox_assertions.sql"
+      - "supabase/tests/0030_mem0_consent_fencing_assertions.sql"
+      - "supabase/tests/0031_mem0_worker_rpc_assertions.sql"
+      - ".github/workflows/mem0-worker-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pwa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pwa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply outbox, consent, and worker RPC contracts
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d pwa_test -f supabase/tests/0029_mem0_sync_outbox_assertions.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d pwa_test -f supabase/tests/0030_mem0_consent_fencing_assertions.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d pwa_test -f supabase/tests/0031_mem0_worker_rpc_assertions.sql
