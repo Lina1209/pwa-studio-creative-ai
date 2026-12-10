@@ -1,0 +1,70 @@
+import unittest
+from unittest.mock import MagicMock, patch
+
+from fastapi import HTTPException
+
+from app.core.config import Settings
+from app.services.media_metadata_service import update_media_metadata
+
+OWNER = "11111111-1111-4111-8111-111111111111"
+ASSET = "22222222-2222-4222-8222-222222222222"
+
+
+class MediaMetadataServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = Settings(supabase_url="https://example.supabase.co",
+                                 supabase_service_role_key="sb_secret_test")
+
+    @patch("app.services.media_metadata_service.httpx.Client")
+    @patch("app.services.media_metadata_service.get_media")
+    def test_updates_only_owner_scoped_asset_and_preserves_existing_metadata(self, get_media, client_factory):
+        get_media.return_value = {"id": ASSET, "file_name": "voice.webm",
+                                  "metadata": {"size_bytes": 1200, "source": "recording"}}
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = [{"id": ASSET, "file_name": "My voice.webm",
+                                       "file_type": "audio/webm", "created_at": "2026-12-10",
+                                       "metadata": {"size_bytes": 1200, "source": "recording",
+                                                    "tags": ["voice"], "is_favorite": True}}]
+        response.raise_for_status.return_value = None
+        client.patch.return_value = response
+        client_factory.return_value = client
+
+        result = update_media_metadata(self.settings, OWNER, ASSET, {
+            "file_name": " My voice.webm ", "tags": ["voice", "personal", "voice"],
+            "is_favorite": True, "collection": "My voices",
+        })
+
+        self.assertEqual(result["file_name"], "My voice.webm")
+        body = client.patch.call_args.kwargs["json"]
+        self.assertEqual(body["metadata"]["source"], "recording")
+        self.assertEqual(body["metadata"]["size_bytes"], 1200)
+        self.assertEqual(body["metadata"]["tags"], ["voice", "personal"])
+        self.assertEqual(client.patch.call_args.kwargs["params"],
+                         {"id": f"eq.{ASSET}", "owner_id": f"eq.{OWNER}"})
+        self.assertEqual(client.patch.call_args.kwargs["headers"]["Prefer"], "return=representation")
+
+    @patch("app.services.media_metadata_service.get_media")
+    def test_rejects_invalid_tags(self, get_media):
+        get_media.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
+        with self.assertRaises(HTTPException) as caught:
+            update_media_metadata(self.settings, OWNER, ASSET, {"tags": [""]})
+        self.assertEqual(caught.exception.status_code, 422)
+
+    @patch("app.services.media_metadata_service.get_media")
+    def test_rejects_unknown_category(self, get_media):
+        get_media.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
+        with self.assertRaises(HTTPException) as caught:
+            update_media_metadata(self.settings, OWNER, ASSET, {"category": "secret"})
+        self.assertEqual(caught.exception.status_code, 422)
+
+    def test_rejects_invalid_asset_id(self):
+        with self.assertRaises(HTTPException) as caught:
+            update_media_metadata(self.settings, OWNER, "not-a-uuid", {})
+        self.assertEqual(caught.exception.status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
