@@ -17,6 +17,7 @@ from app.services.notification_service import list_notifications, mark_notificat
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.media_service import list_media, get_media
+from app.services.media_metadata_service import update_media_metadata
 from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
 from app.services.media_preview_service import preview_media
@@ -92,6 +93,12 @@ def preview_private_media(
 def download_private_media(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "media")
     return download_media(settings, user.user_id, str(asset_id))
+
+
+@app.patch(f"{settings.api_prefix}/media/{{asset_id}}")
+def update_media_asset(asset_id: UUID, payload: dict, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return update_media_metadata(settings, user.user_id, str(asset_id), payload)
 
 
 @app.get(f"{settings.api_prefix}/media/{{asset_id}}")
