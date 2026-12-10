@@ -7,6 +7,7 @@ declare
   v_quote uuid := '93000000-0000-0000-0000-000000000004';
   v_reservation uuid := '93000000-0000-0000-0000-000000000005';
   v_refund_count integer;
+  v_other_quote uuid := '93000000-0000-0000-0000-000000000007';
 begin
   insert into auth.users(id) values (v_user), (v_actor), (v_other_actor)
   on conflict (id) do nothing;
@@ -42,6 +43,24 @@ begin
       v_quote,v_actor,'Different reason','ci-refund-idem-001'
     );
     raise exception 'test_expected_refund_reason_conflict';
+  exception when others then
+    if sqlerrm <> 'credit_refund_conflict' then raise; end if;
+  end;
+
+
+  insert into public.credit_reservations(
+    user_id,quote_id,idempotency_key,amount_credits,price_version,
+    operation_type,operation_snapshot,status,finalized_at
+  ) values (
+    v_user,v_other_quote,'93000000-0000-0000-0000-000000000008',9,'ci-price-v1',
+    'image','{"model":"ci-test-other"}'::jsonb,'settled',pg_catalog.now()
+  );
+
+  begin
+    perform * from public.refund_studio_credit_reservation(
+      v_other_quote,v_actor,'Provider failed','ci-refund-idem-001'
+    );
+    raise exception 'test_expected_refund_key_reuse_conflict';
   exception when others then
     if sqlerrm <> 'credit_refund_conflict' then raise; end if;
   end;
