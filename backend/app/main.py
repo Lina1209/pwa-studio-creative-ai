@@ -12,6 +12,7 @@ from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
+from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
 from app.services.moderation_service import create_user_report, list_user_reports, review_user_report, create_suspension, list_suspensions, revoke_suspension, ensure_user_not_suspended
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
@@ -170,6 +171,7 @@ def recover_image_request(job_id: UUID, user: StudioUser = Depends(get_current_u
 @app.post(f"{settings.api_prefix}/generation/image/estimate")
 def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "gemini")
     check_content(payload.prompt)
     return estimate_image(settings, user.user_id, payload.prompt, payload.aspect_ratio, payload.image_size,
                           payload.reference_image_base64, payload.reference_image_mime)
@@ -218,6 +220,16 @@ def health():
 @app.get(f"{settings.api_prefix}/auth/me")
 def auth_me(user: StudioUser = Depends(get_current_user)):
     return {"id": user.user_id, "email": user.email, "role": user.role}
+
+
+@app.get(f"{settings.api_prefix}/admin/financial-controls")
+def admin_financial_controls(user: StudioUser = Depends(require_admin)):
+    return get_controls(settings)
+
+
+@app.patch(f"{settings.api_prefix}/admin/financial-controls")
+def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_admin)):
+    return update_controls(settings, user.user_id, payload)
 
 
 @app.get(f"{settings.api_prefix}/admin/me")
@@ -381,6 +393,7 @@ def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
@@ -418,6 +431,7 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
 @app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse)
 def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
     check_content(payload.idea)
     system = (
         "You are an expert prompt engineer for creative AI tools. "
