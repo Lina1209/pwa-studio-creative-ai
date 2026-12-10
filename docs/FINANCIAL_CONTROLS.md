@@ -69,3 +69,20 @@ Migration `0030_immutable_credit_ledger.sql` adds:
 - Owner-independent user endpoints `GET /api/credits/balance` and `GET /api/credits/ledger`, each scoped to the authenticated user on the server.
 
 The backend service contains grant/reserve/finalize methods, but no public grant or payment endpoint exists. No credits are automatically issued, no subscription amounts are enabled, and no generation route is yet allowed to debit this ledger. This is infrastructure only: before a paid pilot, add a verified price quote service, expiry processing, refund/compensation workflow, concurrency and migration-chain tests, and wire one generation flow end-to-end. Payments remain out of scope.
+
+
+## Credit expiry and owner compensation — migration 0031
+
+- `POST /api/admin/credits/expire` accepts an optional `batch_size` from 1 to 500 (default 100). It expires only unreserved portions of expired lots. Reserved credits are preserved. If a reservation is later released after the lot's expiry, a subsequent expiry batch can expire that newly available remainder.
+- Expiry writes a negative `expire` entry to the append-only ledger. The idempotency key includes the lot ID and the prior remainder, so later partial expiry passes are independently auditable.
+- `POST /api/admin/credits/refunds` accepts `quote_id`, `reason`, and `idempotency_key`. It is owner/admin protected and refunds only a reservation whose status is `settled`. The refund is a new non-expiring compensation lot and a positive `refund` ledger entry; original spend entries are never edited or deleted.
+- A reservation can be refunded only once. Repeating the same request with the same key returns the existing refund; a different key or different reservation conflicts.
+- These endpoints call service-role-only RPCs. No public grant, expiry, or refund RPC access is granted.
+
+Example owner refund request:
+
+```json
+{"quote_id":"<settled-quote-uuid>","reason":"Generation failed after charge","idempotency_key":"refund:<support-case-id>"}
+```
+
+**Operational boundary:** expiry is currently an owner-triggered bounded batch, not an automatic scheduled job. The refund is a credit compensation only; it does not issue a payment-provider refund. Neither endpoint is a payment processor. Before enabling paid generation, add a trusted quote lifecycle and connect wallet reserve/finalize with the provider spend reservation, including timeout recovery and concurrency tests. Migration 0031 is committed to the draft PR only and has not been applied to Supabase.
