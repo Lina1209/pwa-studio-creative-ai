@@ -50,6 +50,7 @@ begin
  if found then
    if v_existing.owner_id <> p_owner_id or v_existing.provider <> p_provider
       or v_existing.amount_usd <> p_amount_usd then raise exception 'spend_reservation_conflict'; end if;
+   if v_existing.status = 'released' then raise exception 'spend_reservation_released'; end if;
    return next v_existing; return;
  end if;
  select * into v_budget from public.studio_provider_budgets where provider=p_provider for update;
