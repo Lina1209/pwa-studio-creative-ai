@@ -183,7 +183,7 @@ jobs:
           fi
 
           psql -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $body$
           DECLARE v_lot public.credit_lots%rowtype; v_res_count integer; v_ledger_count integer;
           BEGIN
             SELECT * INTO v_lot FROM public.credit_lots
@@ -198,7 +198,7 @@ jobs:
               RAISE EXCEPTION 'concurrent_credit_reservation_invariant_failed';
             END IF;
           END
-          $;
+          $body$;
           SQL
           echo "PASS: one reservation won; balance and immutable ledger remained consistent."
 
