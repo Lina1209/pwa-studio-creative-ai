@@ -34,7 +34,7 @@ No payment gateway, subscription automation, customer credit debit integration, 
 ## Activation
 
 1. Review and merge the PR.
-2. Apply migrations 0028 and 0029 to the primary PWA Studio Supabase project only.
+2. Apply reviewed migrations 0028–0032 to the primary PWA Studio Supabase project only, in order.
 3. Deploy the backend.
 4. Verify the owner-only endpoints and test a deliberately low Gemini budget in a controlled environment.
 5. Inspect reservations and audit events before enabling public paid generation.
@@ -58,18 +58,26 @@ The owner-only endpoint `GET /api/admin/provider-spend` exposes a paginated view
 Each row includes the provider, quote ID, owner ID, reserved amount, state, creation/settlement timestamps, actual settled cost, and a short internal note. This endpoint is read-only: it cannot release or alter an uncertain reservation. An uncertain entry remains counted against the provider budget until an explicitly authorized reconciliation workflow is implemented. Access is protected by the backend owner/admin dependency; the service-role credential never reaches the client.
 
 
-## Credit wallet foundation (not yet connected to paid generation)
+## Credit wallet and Gemini image integration — migrations 0030–0032
 
 Migration `0030_immutable_credit_ledger.sql` adds:
 - Separate credit lots for monthly free, subscription, purchased, bonus, and administrative adjustments.
-- An append-only ledger. Corrections must be represented by compensating entries; direct edits/deletes are blocked.
+- An append-only ledger. Corrections are represented by compensating entries; direct edits/deletes are blocked.
 - FIFO reservation across lots by earliest expiry, with atomic database locking and per-lot allocation.
-- Idempotent reservation by quote and idempotency key. Repeating the same request returns the existing reservation; conflicting parameters fail.
-- Explicit finalization as either `settled` or `released`. A settled reservation reduces the originating lots; a released reservation restores availability. Repeated finalization is safe and conflicting finalization is rejected.
-- Owner-independent user endpoints `GET /api/credits/balance` and `GET /api/credits/ledger`, each scoped to the authenticated user on the server.
+- Idempotent reservation by quote and idempotency key. Exact replays are safe; conflicting parameters fail.
+- Explicit finalization as either `settled` or `released`. Repeated finalization is safe and conflicting finalization is rejected.
+- User-scoped `GET /api/credits/balance` and `GET /api/credits/ledger` endpoints.
 
-The backend service contains grant/reserve/finalize methods, but no public grant or payment endpoint exists. No credits are automatically issued, no subscription amounts are enabled, and no generation route is yet allowed to debit this ledger. This is infrastructure only: before a paid pilot, add a verified price quote service, expiry processing, refund/compensation workflow, concurrency and migration-chain tests, and wire one generation flow end-to-end. Payments remain out of scope.
+Migration `0031_credit_expiry_and_refunds.sql` adds bounded expiry and owner/admin credit compensation. Migration `0032_credit_idempotency_hardening.sql` tightens exact-replay and conflict checks for grants and reservations.
 
+The Gemini image-generation flow is now connected end-to-end to the wallet in this PR branch:
+- Initial internal conversion: 1 credit = USD $0.01 (`usd-cent-v1`); estimated provider cost is rounded up to whole credits.
+- The estimate endpoint returns the credit estimate and the authenticated user's available balance. The UI displays available/reserved credits and blocks generation when the balance is insufficient.
+- Before contacting Gemini, the backend reserves user credits and provider USD budget, then consumes the quote. Failures before the provider call release the credit reservation.
+- Confirmed provider completion settles credits even if subsequent storage/linking fails. An ambiguous provider outcome leaves the reservation held for owner reconciliation.
+- Current Gemini estimates are 7 credits for 1K and 11 credits for 2K, subject to server-side pricing updates.
+
+No public grant or payment endpoint exists. No credits are automatically issued; subscription billing, payment processing, and commercial retail pricing remain out of scope. The initial conversion is cost-equivalent, not an approved selling price.
 
 ## Credit expiry and owner compensation — migration 0031
 
