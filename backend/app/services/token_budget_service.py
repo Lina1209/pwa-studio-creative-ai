@@ -58,8 +58,12 @@ def settle_text_request(settings: Settings, reservation, result=None, failed: bo
         finish_provider_spend(settings, reservation["quote_id"], "uncertain",
                               note="deepseek_usage_tokens_missing_reconciliation_required")
         return
-    actual = ((Decimal(result.input_tokens) * reservation["input_rate"]) +
-              (Decimal(result.output_tokens) * reservation["output_rate"])) / USD_PER_MILLION
+    token_cost = ((Decimal(result.input_tokens) * reservation["input_rate"]) +
+                   (Decimal(result.output_tokens) * reservation["output_rate"])) / USD_PER_MILLION
+    # LiteLLM's reported cost is an additional signal, never a reason to lower
+    # the conservative official-rate calculation.
+    reported_cost = Decimal(str(result.cost_usd)) if result.cost_usd is not None else Decimal("0")
+    actual = max(token_cost, reported_cost)
     actual = actual.quantize(Decimal("0.000001"), rounding=ROUND_UP)
     finish_provider_spend(settings, reservation["quote_id"], "settled",
                           actual_cost_usd=float(actual),
