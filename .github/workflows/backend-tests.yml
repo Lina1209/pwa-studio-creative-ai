@@ -61,3 +61,19 @@ jobs:
           node --check ../character-library-ui.js
           node --check ../image-generator-ui.js
           node --check ../movie-character-link-ui.js
+
+  image-wallet-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Playwright
+        run: npm install --no-save @playwright/test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run isolated browser tests
+        run: npx playwright test tests/frontend/image-generator-wallet.spec.js
