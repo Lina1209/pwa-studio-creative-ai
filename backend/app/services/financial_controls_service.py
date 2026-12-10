@@ -34,6 +34,8 @@ def get_controls(settings: Settings):
 def require_paid_operation(settings: Settings, provider: str):
     row = get_controls(settings)
     provider = provider.strip().lower()
+    if provider == "ollama":
+        return  # Local model; no external provider spend.
     if row.get("paid_generation_enabled") is not True or row["provider_enabled"].get(provider, False) is not True:
         raise HTTPException(status_code=503, detail="Платные AI-операции временно приостановлены владельцем студии.")
 
