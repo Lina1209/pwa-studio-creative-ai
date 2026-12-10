@@ -31,7 +31,7 @@ def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payl
     if "file_name" in payload:
         name = payload["file_name"]
         if (not isinstance(name, str) or not name.strip() or len(name.strip()) > 120
-                or "/" in name or "\\\\" in name or any(ord(char) < 32 for char in name)):
+                or "/" in name or chr(92) in name or any(ord(char) < 32 for char in name)):
             raise HTTPException(status_code=422, detail="File name must contain 1–120 safe characters.")
         file_name = name.strip()
     else:
