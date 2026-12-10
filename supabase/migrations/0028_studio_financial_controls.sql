@@ -30,7 +30,7 @@ create or replace function public.set_studio_financial_controls(
   p_provider_enabled jsonb default null
 )
 returns setof public.studio_financial_controls
-language plpgsql security definer set search_path = ''
+language plpgsql security invoker set search_path = ''
 as $$
 declare
   v_old public.studio_financial_controls%rowtype;
