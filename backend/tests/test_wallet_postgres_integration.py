@@ -155,6 +155,26 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                 return httpx.Response(404, json={"message": "unexpected_table"}, request=request)
         return httpx.Response(200, json=jsonable_encoder([dict(row) for row in rows]), request=request)
 
+    def _reconciliation_get(self, url, *, headers=None, params=None, timeout=None, **kwargs):
+        request = httpx.Request("GET", str(url))
+        params = params or {}
+        if str(url).rstrip("/").endswith("/credit_reservations"):
+            cutoff = params.get("created_at", "lte.").removeprefix("lte.")
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    select quote_id, user_id, amount_credits, status, operation_type, created_at
+                    from public.credit_reservations
+                    where status = %s and created_at <= %s::timestamptz
+                    order by created_at asc limit %s
+                    """,
+                    ("reserved", cutoff, int(params.get("limit", 50))),
+                ).fetchall()
+            return httpx.Response(200, json=jsonable_encoder([dict(row) for row in rows]), request=request)
+        if str(url).rstrip("/").endswith("/studio_spend_reservations"):
+            return httpx.Response(200, json=[], request=request)
+        return httpx.Response(404, json={"message": "unexpected_reconciliation_table"}, request=request)
+
     def test_wallet_api_and_fake_gemini_use_real_postgres_ledger(self):
         from app.core.config import Settings
         from app.main import app, get_current_user
@@ -299,6 +319,33 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     self.assertIsNotNone(held)
                     self.assertEqual(held["status"], "reserved")
                     self.assertEqual(held["amount_credits"], 7)
+                    with self._connect() as conn:
+                        conn.execute(
+                            "update public.credit_reservations set created_at = now() - interval '1 hour' where quote_id = %s::uuid",
+                            (uncertain_quote,),
+                        )
+                    app.dependency_overrides[get_current_user] = lambda: StudioUser(
+                        user_id=OWNER_ID, email="owner@example.invalid", role="admin"
+                    )
+                    from app.services import financial_reconciliation_service
+                    with patch(
+                        "app.services.financial_reconciliation_service.httpx.get",
+                        side_effect=self._reconciliation_get,
+                    ):
+                        reconciliation = client.get("/api/admin/financial-reconciliation?stale_after_minutes=5")
+                    self.assertEqual(reconciliation.status_code, 200, reconciliation.text)
+                    self.assertTrue(reconciliation.json()["read_only"])
+                    candidates = reconciliation.json()["items"]
+                    candidate = next((row for row in candidates if row["quote_id"] == uncertain_quote), None)
+                    self.assertIsNotNone(candidate, reconciliation.text)
+                    self.assertEqual(candidate["credit_status"], "reserved")
+                    self.assertEqual(candidate["review_reason"], "missing_provider_reservation")
+                    with self._connect() as conn:
+                        still_held = conn.execute(
+                            "select status from public.credit_reservations where quote_id = %s::uuid",
+                            (uncertain_quote,),
+                        ).fetchone()
+                    self.assertEqual(still_held["status"], "reserved")
 
                     # Restore creator identity before cross-account isolation checks.
                     app.dependency_overrides[get_current_user] = lambda: StudioUser(
