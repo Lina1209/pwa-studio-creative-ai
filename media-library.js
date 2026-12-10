@@ -158,7 +158,7 @@
   };
   const uploadBlob = async (blob,name,category="voice") => {
     const mime = String(blob.type || "audio/webm").split(";")[0];
-    const file = new File([blob],name || ("voice-recording-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm"),{type:mime});
+    const file = new File([blob],name || ("voice-recording-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm"),{type:mime,lastModified:0});
     const item = await uploadFile(file,{category});
     return item;
   };
