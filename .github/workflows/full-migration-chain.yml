@@ -202,6 +202,58 @@ jobs:
           SQL
           echo "PASS: one reservation won; balance and immutable ledger remained consistent."
 
+          # Two different settled reservations deliberately compete for one refund key.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.credit_reservations(
+            user_id, quote_id, idempotency_key, amount_credits, price_version,
+            operation_type, operation_snapshot, status, finalized_at
+          ) VALUES
+            ('94000000-0000-0000-0000-000000000001',
+             '94000000-0000-0000-0000-000000000031',
+             '94000000-0000-0000-0000-000000000041', 5, 'ci-v1',
+             'image', '{}'::jsonb, 'settled', now()),
+            ('94000000-0000-0000-0000-000000000001',
+             '94000000-0000-0000-0000-000000000032',
+             '94000000-0000-0000-0000-000000000042', 6, 'ci-v1',
+             'image', '{}'::jsonb, 'settled', now());
+          SQL
+
+          set +e
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.refund_studio_credit_reservation('94000000-0000-0000-0000-000000000031','94000000-0000-0000-0000-000000000002','Concurrent test refund','ci-refund-race-key-001');" >/tmp/refund-a.log 2>&1 &
+          refund_a=$!
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.refund_studio_credit_reservation('94000000-0000-0000-0000-000000000032','94000000-0000-0000-0000-000000000002','Concurrent test refund','ci-refund-race-key-001');" >/tmp/refund-b.log 2>&1 &
+          refund_b=$!
+          wait "$refund_a"; refund_rc_a=$?
+          wait "$refund_b"; refund_rc_b=$?
+          set -e
+
+          if { [ "$refund_rc_a" -eq 0 ] && [ "$refund_rc_b" -eq 0 ]; } || { [ "$refund_rc_a" -ne 0 ] && [ "$refund_rc_b" -ne 0 ]; }; then
+            echo "Expected exactly one competing refund to succeed."
+            cat /tmp/refund-a.log /tmp/refund-b.log
+            exit 1
+          fi
+          if ! grep -q "credit_refund_conflict" /tmp/refund-a.log /tmp/refund-b.log; then
+            echo "The losing refund must return the explicit idempotency conflict."
+            cat /tmp/refund-a.log /tmp/refund-b.log
+            exit 1
+          fi
+
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $body$
+          DECLARE v_refunds integer; v_ledger integer;
+          BEGIN
+            SELECT count(*) INTO v_refunds FROM public.credit_refunds
+              WHERE idempotency_key='ci-refund-race-key-001';
+            SELECT count(*) INTO v_ledger FROM public.credit_ledger
+              WHERE idempotency_key='refund:ci-refund-race-key-001';
+            IF v_refunds <> 1 OR v_ledger <> 1 THEN
+              RAISE EXCEPTION 'concurrent_refund_idempotency_invariant_failed';
+            END IF;
+          END
+          $body$;
+          SQL
+          echo "PASS: competing refunds serialized; only one compensation and ledger entry exist."
+
       - name: Probe authenticated client write permissions (expected findings)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
 
