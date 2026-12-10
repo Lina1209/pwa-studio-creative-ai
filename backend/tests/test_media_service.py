@@ -62,6 +62,22 @@ class MediaLibraryQueryTests(unittest.TestCase):
         archive_params = client.get.call_args.kwargs["params"]
         self.assertIn("metadata->>is_archived.eq.true", archive_params["and"])
 
+    @patch("app.services.media_service.httpx.Client")
+    def test_video_content_category_filter_is_scoped_to_video_assets(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = []
+        response.raise_for_status.return_value = None
+        client.get.return_value = response
+        client_factory.return_value = client
+
+        list_media(self.settings, OWNER, media_filter="video:mini_film")
+        params = client.get.call_args.kwargs["params"]
+        self.assertIn("file_type.like.video/*", params["and"])
+        self.assertIn("metadata->>category.eq.mini_film", params["and"])
+
     def test_rejects_unknown_filter_and_sort(self):
         with self.assertRaises(HTTPException) as bad_filter:
             list_media(self.settings, OWNER, media_filter="unknown")
