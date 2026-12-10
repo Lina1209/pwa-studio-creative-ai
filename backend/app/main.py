@@ -71,12 +71,15 @@ def upload_private_media(
 def media_library(
     limit: int = 30,
     offset: int = 0,
+    q: str | None = None,
+    filter: str = "all",
+    sort: str = "newest",
     user: StudioUser = Depends(get_current_user),
 ):
     ensure_user_not_suspended(settings, user.user_id, "media")
     if limit < 1 or limit > 100 or offset < 0 or offset > 10000:
         raise HTTPException(status_code=422, detail="Invalid media pagination.")
-    return list_media(settings, user.user_id, limit=limit, offset=offset)
+    return list_media(settings, user.user_id, limit=limit, offset=offset, query=q, media_filter=filter, sort=sort)
 
 
 @app.get(f"{settings.api_prefix}/media/{{asset_id}}/preview")
