@@ -98,7 +98,9 @@
     state.busy = true;
     if (!append) { state.offset=0; state.items=[]; state.hasMore=false; grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>'; }
     try {
-      const response = await request("/api/media?limit="+state.limit+"&offset="+state.offset);
+      const params = new URLSearchParams({limit:String(state.limit),offset:String(state.offset),filter:state.filter,sort:state.sort});
+      if(state.query)params.set("q",state.query);
+      const response = await request("/api/media?"+params.toString());
       const data = await response.json();
       const items = Array.isArray(data.items) ? data.items : [];
       state.items = append ? [...state.items,...items] : items;
@@ -146,7 +148,9 @@
         Object.assign(item,await updated.json());
       } catch {}
     }
+    const alreadyLoaded=state.items.some(row=>row.id===item.id);
     state.items=state.items.filter(row=>row.id!==item.id);
+    if(!alreadyLoaded)state.offset+=1;
     state.items.unshift(item);
     updateStats(); render();
     say("Файл «"+file.name+"» сохранён в медиатеке.");
@@ -204,12 +208,17 @@
       catch(error){say("Не удалось загрузить «"+files[i].name+"»: "+error.message,true);break;}
     }
   });
-  $("#mediaSearch").addEventListener("input",event=>{state.query=event.target.value.trim().toLowerCase();render();});
-  $("#mediaSort").addEventListener("change",event=>{state.sort=event.target.value;render();});
+  let searchTimer=null;
+  $("#mediaSearch").addEventListener("input",event=>{
+    state.query=event.target.value.trim();
+    clearTimeout(searchTimer);
+    searchTimer=setTimeout(()=>load(false),300);
+  });
+  $("#mediaSort").addEventListener("change",event=>{state.sort=event.target.value;load(false);});
   root.querySelectorAll("[data-media-filter]").forEach(button=>button.addEventListener("click",()=>{
     state.filter=button.dataset.mediaFilter;
     root.querySelectorAll("[data-media-filter]").forEach(item=>{const active=item===button;item.classList.toggle("active",active);item.setAttribute("aria-pressed",String(active));});
-    render();
+    load(false);
   }));
   root.querySelectorAll("[data-media-view]").forEach(button=>button.addEventListener("click",()=>{
     state.view=button.dataset.mediaView;
