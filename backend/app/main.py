@@ -16,6 +16,7 @@ from app.services.messaging_service import list_conversations, send_message, lis
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
 from app.services.context_service import build_chat_messages
 from app.services.memory_service import (get_memory_bundle, set_memory_consent, create_memory_note, update_memory_note, delete_memory_note, delete_all_memory, list_enabled_memory_notes)
+from app.services.assistant_memory_retrieval import retrieve_assistant_memory_context
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -272,7 +273,7 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     )
     try:
         try:
-            memory = list_enabled_memory_notes(settings, user.user_id, "kati")
+            memory = retrieve_assistant_memory_context(settings, user.user_id, "kati", payload.message)
         except HTTPException as memory_error:
             # Chat remains available if the optional memory store is unavailable.
             logger.warning("Kati memory unavailable; continuing without saved notes: %s", memory_error.status_code)
@@ -326,7 +327,7 @@ def assistant_chat(
         check_content(turn.content)
     try:
         try:
-            memory = list_enabled_memory_notes(settings, user.user_id, assistant_id)
+            memory = retrieve_assistant_memory_context(settings, user.user_id, assistant_id, payload.message)
         except HTTPException as memory_error:
             logger.warning("%s memory unavailable; continuing without saved notes: %s", assistant_id, memory_error.status_code)
             memory = []

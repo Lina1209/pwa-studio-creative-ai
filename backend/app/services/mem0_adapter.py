@@ -149,7 +149,11 @@ class Mem0OssAdapter:
             return rows[0]
         return result
 
-    def search(self, user_id: str, assistant_id: str, query: str, *, limit: int = MAX_RESULTS, consent_version: int = 0) -> list[dict]:
+    def search(
+        self, user_id: str, assistant_id: str, query: str, *,
+        limit: int = MAX_RESULTS, consent_version: int = 0,
+        before_request: Callable[[], None] | None = None,
+    ) -> list[dict]:
         namespace, agent = _namespace(user_id, assistant_id, consent_version)
         if not self.ready:
             return []
@@ -158,7 +162,7 @@ class Mem0OssAdapter:
             "user_id": namespace,
             "agent_id": agent,
             "limit": max(1, min(int(limit), MAX_RESULTS)),
-        }) or {}
+        }, before_request=before_request) or {}
         rows = result.get("results", []) if isinstance(result, dict) else []
         return [row for row in rows if isinstance(row, dict)]
 
