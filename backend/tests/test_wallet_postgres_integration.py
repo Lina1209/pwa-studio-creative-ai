@@ -279,6 +279,10 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     conflict_payload = {**refund_payload, "reason": "Different audit reason"}
                     conflict = client.post("/api/admin/credits/refunds", json=conflict_payload)
                     self.assertEqual(conflict.status_code, 409, conflict.text)
+                    # The admin actor is separate from the refunded account.
+                    app.dependency_overrides[get_current_user] = lambda: StudioUser(
+                        user_id=USER_A, email="user-a@example.invalid", role="creator"
+                    )
                     balance_refunded = client.get("/api/credits/balance")
                     self.assertEqual(balance_refunded.status_code, 200, balance_refunded.text)
                     self.assertEqual(balance_refunded.json()["available_credits"], 20)
