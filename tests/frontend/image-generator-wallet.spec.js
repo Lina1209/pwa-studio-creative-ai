@@ -2,7 +2,9 @@ const { test, expect } = require("@playwright/test");
 const path = require("node:path");
 
 async function openImageStudio(page, expectedBalance = 10) {
-  await page.setContent(`
+  await page.route("https://wallet.test/**", route => route.fulfill({
+    contentType: "text/html",
+    body: `
     <form id="imageGenerationForm">
       <textarea id="imageGenerationPrompt">A cinematic mountain landscape at sunrise</textarea>
       <select id="imageGenerationCharacter"></select>
@@ -14,8 +16,10 @@ async function openImageStudio(page, expectedBalance = 10) {
     <div id="imageGenerationFeedback"></div>
     <div id="imageCreditWallet"></div>
     <img id="imageGenerationPreview" hidden />
-  `);
-  await page.evaluate(() => {
+  `
+  }));
+  await page.goto("https://wallet.test/");
+  await page.setContent(`
     localStorage.setItem("pwa-studio-api-url", "https://api.test.invalid");
     window.PWA_SUPABASE_CONFIG = { url: "https://supabase.test.invalid", publishableKey: "test-public-key" };
     window.supabase = {
