@@ -10,7 +10,7 @@ from app.services.supabase_rest import service_role_headers
 from app.services.media_upload_service import upload_media
 from app.services.image_provider import generate_gemini_image, ImageProviderError
 from app.services.provider_budget_service import reserve_provider_spend, finish_provider_spend
-from app.services.credit_service import reserve_credits, finish_credit_reservation
+from app.services.credit_service import reserve_credits, finish_credit_reservation, get_credit_balance
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +74,8 @@ def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio:
     cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if ref else 0), 5)
     quote_id = str(uuid4())
     credits = _image_credit_price(cost)
+    balance = get_credit_balance(settings, owner_id)
+    credits_sufficient = balance["available_credits"] >= credits
     fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost, credits)
     try:
         _rest(settings, "POST", "image_generation_quotes", body={
@@ -92,8 +94,11 @@ def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio:
             "aspect_ratio": aspect_ratio, "provider_configured": bool(settings.gemini_api_key),
             "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
             "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
+            "available_credits": balance["available_credits"],
+            "credits_sufficient": credits_sufficient,
             "can_generate": bool(settings.gemini_api_key and settings.gemini_api_tier.strip().lower() == "paid"
-                                  and settings.supabase_url and settings.supabase_service_role_key),
+                                  and settings.supabase_url and settings.supabase_service_role_key
+                                  and credits_sufficient),
             "reference_image_attached": bool(ref), "expires_in_seconds": 600}
 
 def _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings):
