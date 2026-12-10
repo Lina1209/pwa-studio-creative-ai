@@ -1,0 +1,263 @@
+"""End-to-end wallet API test against the isolated PostgreSQL migration database.
+
+The test routes FastAPI wallet operations through the real credit service and SQL
+RPC functions. Only Supabase PostgREST transport, image quote/job persistence,
+provider-spend accounting, media upload, and Gemini itself are stubbed. No
+external provider or Supabase request can be made by this test.
+"""
+from __future__ import annotations
+
+import os
+import unittest
+from unittest.mock import patch
+from uuid import UUID
+
+import httpx
+from fastapi.testclient import TestClient
+
+
+DATABASE_URL = os.getenv("WALLET_TEST_DATABASE_URL")
+USER_A = "95000000-0000-0000-0000-000000000001"
+USER_B = "95000000-0000-0000-0000-000000000002"
+QUOTE_A = "95000000-0000-0000-0000-000000000011"
+QUOTE_B = "95000000-0000-0000-0000-000000000012"
+JOB_ID = "95000000-0000-0000-0000-000000000021"
+ASSET_ID = "95000000-0000-0000-0000-000000000031"
+PROMPT = "A cinematic landscape for an isolated wallet integration test."
+
+
+@unittest.skipUnless(DATABASE_URL, "requires isolated WALLET_TEST_DATABASE_URL")
+class WalletPostgresApiIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        cls.psycopg = psycopg
+        cls.dict_row = dict_row
+        cls._seed_database()
+
+    @classmethod
+    def _connect(cls):
+        return cls.psycopg.connect(DATABASE_URL, row_factory=cls.dict_row)
+
+    @classmethod
+    def _seed_database(cls):
+        with cls._connect() as conn:
+            conn.execute(
+                "insert into auth.users(id) values (%s), (%s) on conflict (id) do nothing",
+                (USER_A, USER_B),
+            )
+            conn.execute(
+                """
+                select * from public.grant_studio_credits(
+                    %s::uuid, 'admin_adjustment', 20, null,
+                    'ci-wallet-integration-user-a', %s::uuid,
+                    'ci-wallet-integration-grant-a'
+                )
+                """,
+                (USER_A, USER_A),
+            )
+
+    def _db_rpc(self, function_name: str, payload: dict):
+        calls = {
+            "reserve_studio_credits": (
+                """
+                select * from public.reserve_studio_credits(
+                    %s::uuid, %s::uuid, %s::uuid, %s::bigint,
+                    %s::text, %s::text, %s::jsonb
+                )
+                """,
+                (
+                    payload["p_user_id"], payload["p_quote_id"],
+                    payload["p_idempotency_key"], payload["p_amount_credits"],
+                    payload["p_price_version"], payload["p_operation_type"],
+                    __import__("json").dumps(payload["p_operation_snapshot"]),
+                ),
+            ),
+            "finish_studio_credit_reservation": (
+                """
+                select * from public.finish_studio_credit_reservation(
+                    %s::uuid, %s::text, %s::text
+                )
+                """,
+                (payload["p_quote_id"], payload["p_status"], payload.get("p_reason")),
+            ),
+        }
+        if function_name not in calls:
+            raise AssertionError("Unexpected credit RPC: " + function_name)
+        sql, params = calls[function_name]
+        with self._connect() as conn:
+            conn.execute("set local role service_role")
+            row = conn.execute(sql, params).fetchone()
+            return [dict(row)] if row else []
+
+    def _rest_post(self, url, *, headers=None, json=None, timeout=None, **kwargs):
+        request = httpx.Request("POST", str(url))
+        function_name = str(url).rstrip("/").split("/")[-1]
+        try:
+            rows = self._db_rpc(function_name, json or {})
+            return httpx.Response(200, json=rows, request=request)
+        except Exception as exc:
+            message = getattr(getattr(exc, "diag", None), "message_primary", None) or str(exc)
+            return httpx.Response(400, json={"message": message}, request=request)
+
+    def _rest_get(self, url, *, headers=None, params=None, timeout=None, **kwargs):
+        request = httpx.Request("GET", str(url))
+        params = params or {}
+        user_filter = params.get("user_id", "")
+        if not user_filter.startswith("eq."):
+            return httpx.Response(400, json={"message": "missing_user_scope"}, request=request)
+        user_id = user_filter[3:]
+        with self._connect() as conn:
+            conn.execute("set local role service_role")
+            if str(url).rstrip("/").endswith("/credit_lots"):
+                rows = conn.execute(
+                    """
+                    select lot_type, granted_credits, remaining_credits,
+                           reserved_credits, expires_at, created_at
+                    from public.credit_lots
+                    where user_id = %s::uuid and remaining_credits > 0
+                      and (expires_at is null or expires_at > now())
+                    order by expires_at asc nulls last, created_at asc
+                    """,
+                    (user_id,),
+                ).fetchall()
+            elif str(url).rstrip("/").endswith("/credit_ledger"):
+                limit = min(max(int(params.get("limit", "50")), 1), 100)
+                offset = max(int(params.get("offset", "0")), 0)
+                rows = conn.execute(
+                    """
+                    select id, entry_type, amount_credits, description, metadata,
+                           created_at, reservation_id
+                    from public.credit_ledger
+                    where user_id = %s::uuid
+                    order by created_at desc, id desc
+                    limit %s offset %s
+                    """,
+                    (user_id, limit, offset),
+                ).fetchall()
+            else:
+                return httpx.Response(404, json={"message": "unexpected_table"}, request=request)
+        return httpx.Response(200, json=[dict(row) for row in rows], request=request)
+
+    def test_wallet_api_and_fake_gemini_use_real_postgres_ledger(self):
+        from app.core.config import Settings
+        from app.main import app, get_current_user
+        from app.services.auth import StudioUser
+        from app.services import image_service
+
+        settings = Settings(
+            app_env="test",
+            gemini_api_key="fake-test-only",
+            gemini_api_tier="paid",
+            gemini_image_model="gemini-integration-test",
+            supabase_url="http://supabase.test.invalid",
+            supabase_service_role_key="fake-service-role-test-only",
+        )
+
+        def fake_image_rest(_settings, method, path, **kwargs):
+            if method == "POST" and path == "image_generation_quotes":
+                return []
+            if method == "POST" and path == "rpc/consume_image_generation_quote":
+                return [{"generation_job_id": JOB_ID, "estimated_cost_usd": 0.067}]
+            if method == "PATCH" and path == "generation_jobs":
+                return [{"id": JOB_ID}]
+            if method == "PATCH" and path == "media_assets":
+                return [{"id": ASSET_ID}]
+            raise AssertionError(f"Unexpected image persistence call: {method} {path}")
+
+        from app.services.image_provider import GeneratedImage
+
+        app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=USER_A, email="user-a@example.invalid", role="creator"
+        )
+        try:
+            with (
+                patch("app.main.settings", settings),
+                patch("app.main.ensure_user_not_suspended"),
+                patch("app.main.require_paid_operation"),
+                patch("app.services.credit_service.httpx.post", side_effect=self._rest_post),
+                patch("app.services.credit_service.httpx.get", side_effect=self._rest_get),
+                patch.object(image_service, "_rest", side_effect=fake_image_rest),
+                patch.object(image_service, "reserve_provider_spend"),
+                patch.object(image_service, "finish_provider_spend"),
+                patch.object(image_service, "generate_gemini_image",
+                             return_value=GeneratedImage(b"fake-png-bytes", "image/png", "fake-gemini")),
+                patch.object(image_service, "upload_media", return_value={
+                    "id": ASSET_ID, "file_name": "integration.png",
+                    "file_type": "image/png", "metadata": {},
+                }) as provider_stub,
+            ):
+                with TestClient(app) as client:
+                    estimate = client.post(
+                        "/api/generation/image/estimate",
+                        json={"prompt": PROMPT, "aspect_ratio": "1:1", "image_size": "1K"},
+                    )
+                    self.assertEqual(estimate.status_code, 200, estimate.text)
+                    self.assertEqual(estimate.json()["estimated_credits"], 7)
+                    self.assertTrue(estimate.json()["credits_sufficient"])
+                    quote_id = estimate.json()["quote_id"]
+                    UUID(quote_id)
+
+                    generated = client.post(
+                        "/api/generation/image",
+                        json={
+                            "prompt": PROMPT, "aspect_ratio": "1:1", "image_size": "1K",
+                            "quote_id": quote_id, "confirm_provider_charge": True,
+                        },
+                    )
+                    self.assertEqual(generated.status_code, 201, generated.text)
+                    self.assertEqual(generated.json()["credits_charged"], 7)
+                    self.assertEqual(generated.json()["asset_id"], ASSET_ID)
+                    provider_stub.assert_called_once()
+
+                    balance_a = client.get("/api/credits/balance")
+                    self.assertEqual(balance_a.status_code, 200, balance_a.text)
+                    self.assertEqual(balance_a.json()["available_credits"], 13)
+                    self.assertEqual(balance_a.json()["reserved_credits"], 0)
+
+                    ledger_a = client.get("/api/credits/ledger")
+                    self.assertEqual(ledger_a.status_code, 200, ledger_a.text)
+                    self.assertEqual(
+                        {row["entry_type"] for row in ledger_a.json()},
+                        {"grant", "reserve", "spend"},
+                    )
+
+                    # Change only the authenticated principal. The request cannot
+                    # supply another user's ID, and the second user has no balance.
+                    app.dependency_overrides[get_current_user] = lambda: StudioUser(
+                        user_id=USER_B, email="user-b@example.invalid", role="creator"
+                    )
+                    balance_b = client.get("/api/credits/balance")
+                    self.assertEqual(balance_b.status_code, 200, balance_b.text)
+                    self.assertEqual(balance_b.json()["available_credits"], 0)
+                    self.assertEqual(balance_b.json()["reserved_credits"], 0)
+
+                    estimate_b = client.post(
+                        "/api/generation/image/estimate",
+                        json={"prompt": PROMPT, "aspect_ratio": "1:1", "image_size": "1K"},
+                    )
+                    self.assertEqual(estimate_b.status_code, 200, estimate_b.text)
+                    self.assertFalse(estimate_b.json()["credits_sufficient"])
+                    quote_b = estimate_b.json()["quote_id"]
+
+                    denied = client.post(
+                        "/api/generation/image",
+                        json={
+                            "prompt": PROMPT, "aspect_ratio": "1:1", "image_size": "1K",
+                            "quote_id": quote_b, "confirm_provider_charge": True,
+                        },
+                    )
+                    self.assertEqual(denied.status_code, 402, denied.text)
+                    provider_stub.assert_called_once()
+
+                    ledger_b = client.get("/api/credits/ledger")
+                    self.assertEqual(ledger_b.status_code, 200, ledger_b.text)
+                    self.assertEqual(ledger_b.json(), [])
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+
+
+if __name__ == "__main__":
+    unittest.main()
