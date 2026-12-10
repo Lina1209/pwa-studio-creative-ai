@@ -72,3 +72,43 @@ def update_provider_budget(settings: Settings, provider: str, actor_id: str, dai
     if not isinstance(rows,list) or not rows:
         raise HTTPException(status_code=503,detail="Изменение бюджета не подтверждено.")
     return rows[0]
+
+
+def list_provider_spend_reservations(
+    settings: Settings, *, provider: str | None = None, status: str | None = None,
+    limit: int = 50, offset: int = 0,
+):
+    """Read-only owner journal for provider spend reservations and settlements."""
+    allowed_providers = {"deepseek", "openai", "anthropic", "gemini"}
+    allowed_statuses = {"reserved", "settled", "uncertain", "released"}
+    if provider is not None and provider not in allowed_providers:
+        raise HTTPException(status_code=422, detail="Неизвестный AI-провайдер.")
+    if status is not None and status not in allowed_statuses:
+        raise HTTPException(status_code=422, detail="Неизвестный статус финансового резерва.")
+    if type(limit) is not int or limit < 1 or limit > 100 or type(offset) is not int or offset < 0 or offset > 100000:
+        raise HTTPException(status_code=422, detail="Некорректные параметры пагинации.")
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Финансовая защита не настроена.")
+    params = {
+        "select": "id,provider,quote_id,owner_id,amount_usd,status,created_at,settled_at,actual_cost_usd,note",
+        "order": "created_at.desc",
+        "limit": str(limit),
+        "offset": str(offset),
+    }
+    if provider is not None:
+        params["provider"] = f"eq.{provider}"
+    if status is not None:
+        params["status"] = f"eq.{status}"
+    try:
+        response = httpx.get(
+            f"{settings.supabase_url.rstrip('/')}/rest/v1/studio_spend_reservations",
+            headers=service_role_headers(settings.supabase_service_role_key),
+            params=params, timeout=8.0,
+        )
+        response.raise_for_status()
+        rows = response.json()
+        if not isinstance(rows, list):
+            raise ValueError("invalid_spend_response")
+        return rows
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Не удалось прочитать журнал расходов AI-провайдеров.") from exc
