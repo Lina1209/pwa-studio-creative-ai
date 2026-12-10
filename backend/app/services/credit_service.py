@@ -30,6 +30,12 @@ def _rpc(settings: Settings, name: str, payload: dict):
             raise HTTPException(status_code=409, detail="Ключ операции уже использован с другими параметрами.") from exc
         if "credit_reservation_released" in body or "credit_reservation_already_finalized" in body:
             raise HTTPException(status_code=409, detail="Резерв кредитов уже завершён. Создайте новую оценку.") from exc
+        if "credit_refund_conflict" in body:
+            raise HTTPException(status_code=409, detail="Ключ возврата уже использован с другими параметрами.") from exc
+        if "credit_refund_requires_settled" in body:
+            raise HTTPException(status_code=409, detail="Возврат возможен только после подтверждённого списания.") from exc
+        if "credit_reservation_not_found" in body:
+            raise HTTPException(status_code=404, detail="Операция с таким номером не найдена.") from exc
         raise HTTPException(status_code=503, detail="Не удалось подтвердить операцию с кредитами.") from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="Кошелёк кредитов недоступен; операция остановлена.") from exc
@@ -113,3 +119,21 @@ def list_credit_ledger(settings: Settings, user_id: str, *, limit: int = 50, off
         return rows
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="Не удалось прочитать историю кредитов.") from exc
+
+
+def expire_credit_lots(settings: Settings, *, batch_size: int = 100):
+    if type(batch_size) is not int or batch_size < 1 or batch_size > 500:
+        raise HTTPException(status_code=422, detail="Размер пакета должен быть от 1 до 500.")
+    return _rpc(settings, "expire_studio_credit_lots", {"p_batch_size": batch_size})
+
+
+def refund_credit_reservation(settings: Settings, *, quote_id: str, actor_user_id: str,
+                              reason: str, idempotency_key: str):
+    if not reason or len(reason.strip()) < 3 or len(reason) > 500:
+        raise HTTPException(status_code=422, detail="Укажите причину возврата от 3 до 500 символов.")
+    if not idempotency_key or len(idempotency_key) < 8 or len(idempotency_key) > 200:
+        raise HTTPException(status_code=422, detail="Некорректный ключ идемпотентности.")
+    return _rpc(settings, "refund_studio_credit_reservation", {
+        "p_quote_id": quote_id, "p_actor_user_id": actor_user_id,
+        "p_reason": reason.strip(), "p_idempotency_key": idempotency_key,
+    })
