@@ -81,8 +81,7 @@ def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio:
         _rest(settings, "POST", "image_generation_quotes", body={
             "quote_id": quote_id, "owner_id": owner_id, "request_fingerprint": fingerprint,
             "model": settings.gemini_image_model, "aspect_ratio": aspect_ratio, "image_size": image_size,
-            "estimated_cost_usd": cost, "estimated_credits": credits,
-            "credit_price_version": CREDIT_PRICE_VERSION,
+            "estimated_cost_usd": cost,
             "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
         })
     except httpx.HTTPStatusError as exc:
@@ -157,7 +156,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
 
     # Reserve user credits first. If either budget reservation or quote consumption
     # fails, release the credit hold before any provider request can begin.
-    credit_reservation = reserve_credits(
+    reserve_credits(
         settings, user_id=owner_id, quote_id=quote_id, idempotency_key=quote_id,
         amount_credits=credits, price_version=CREDIT_PRICE_VERSION,
         operation_type="image_generation",
