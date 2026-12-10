@@ -42,7 +42,7 @@ The endpoint fails closed if either database query is unavailable. It returns on
 ## Activation
 
 1. Review and merge the PR.
-2. Apply reviewed migrations 0028–0032 to the primary PWA Studio Supabase project only, in order.
+2. Apply reviewed migrations 0028–0033 to the primary PWA Studio Supabase project only, in order.
 3. Deploy the backend.
 4. Verify the owner-only endpoints and test a deliberately low Gemini budget in a controlled environment.
 5. Inspect reservations and audit events before enabling public paid generation.
@@ -76,7 +76,7 @@ Migration `0030_immutable_credit_ledger.sql` adds:
 - Explicit finalization as either `settled` or `released`. Repeated finalization is safe and conflicting finalization is rejected.
 - User-scoped `GET /api/credits/balance` and `GET /api/credits/ledger` endpoints.
 
-Migration `0031_credit_expiry_and_refunds.sql` adds bounded expiry and owner/admin credit compensation. Migration `0032_credit_idempotency_hardening.sql` tightens exact-replay and conflict checks for grants and reservations.
+Migration `0031_credit_expiry_and_refunds.sql` adds bounded expiry and owner/admin credit compensation. Migration `0032_credit_idempotency_hardening.sql` tightens exact-replay and conflict checks for grants and reservations. Migration `0033_credit_refund_idempotency.sql` binds refund retries to the same actor and normalized reason and serializes competing uses of one refund key.
 
 The Gemini image-generation flow is now connected end-to-end to the wallet in this PR branch:
 - Initial internal conversion: 1 credit = USD $0.01 (`usd-cent-v1`); estimated provider cost is rounded up to whole credits.
