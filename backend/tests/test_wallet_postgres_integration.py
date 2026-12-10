@@ -20,6 +20,7 @@ from fastapi.encoders import jsonable_encoder
 DATABASE_URL = os.getenv("WALLET_TEST_DATABASE_URL")
 USER_A = "95000000-0000-0000-0000-000000000001"
 USER_B = "95000000-0000-0000-0000-000000000002"
+OWNER_ID = "95000000-0000-0000-0000-000000000003"
 QUOTE_A = "95000000-0000-0000-0000-000000000011"
 QUOTE_B = "95000000-0000-0000-0000-000000000012"
 JOB_ID = "95000000-0000-0000-0000-000000000021"
@@ -47,7 +48,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
         with cls._connect() as conn:
             conn.execute(
                 "insert into auth.users(id) values (%s), (%s) on conflict (id) do nothing",
-                (USER_A, USER_B),
+                (USER_A, USER_B, OWNER_ID),
             )
             conn.execute(
                 """
@@ -82,6 +83,16 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             """
             params = (
                 payload["p_quote_id"], payload["p_status"], payload.get("p_reason")
+            )
+        elif function_name == "refund_studio_credit_reservation":
+            sql = """
+                select * from public.refund_studio_credit_reservation(
+                    %s::uuid, %s::uuid, %s::text, %s::text
+                )
+            """
+            params = (
+                payload["p_quote_id"], payload["p_actor_user_id"],
+                payload["p_reason"], payload["p_idempotency_key"],
             )
         else:
             raise AssertionError("Unexpected credit RPC: " + function_name)
@@ -157,6 +168,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             gemini_image_model="gemini-integration-test",
             supabase_url="http://supabase.test.invalid",
             supabase_service_role_key="fake-service-role-test-only",
+            owner_user_id=OWNER_ID,
         )
 
         def fake_image_rest(_settings, method, path, **kwargs):
@@ -226,6 +238,37 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     self.assertEqual(
                         {row["entry_type"] for row in ledger_a.json()},
                         {"grant", "reserve", "spend"},
+                    )
+
+                    # Refund only after the settled generation. The RPC executes
+                    # against the real migrated PostgreSQL function and tables.
+                    app.dependency_overrides[get_current_user] = lambda: StudioUser(
+                        user_id=OWNER_ID, email="owner@example.invalid", role="admin"
+                    )
+                    refund_payload = {
+                        "quote_id": quote_id,
+                        "reason": "CI integration refund verification",
+                        "idempotency_key": "ci-refund-wallet-integration-001",
+                    }
+                    refund = client.post("/api/admin/credits/refunds", json=refund_payload)
+                    self.assertEqual(refund.status_code, 200, refund.text)
+                    refund_id = refund.json()["id"]
+                    retry = client.post("/api/admin/credits/refunds", json=refund_payload)
+                    self.assertEqual(retry.status_code, 200, retry.text)
+                    self.assertEqual(retry.json()["id"], refund_id)
+                    conflict_payload = {**refund_payload, "reason": "Different audit reason"}
+                    conflict = client.post("/api/admin/credits/refunds", json=conflict_payload)
+                    self.assertEqual(conflict.status_code, 409, conflict.text)
+                    balance_refunded = client.get("/api/credits/balance")
+                    self.assertEqual(balance_refunded.status_code, 200, balance_refunded.text)
+                    self.assertEqual(balance_refunded.json()["available_credits"], 20)
+                    refund_ledger = client.get("/api/credits/ledger")
+                    self.assertEqual(refund_ledger.status_code, 200, refund_ledger.text)
+                    self.assertEqual(sum(row["entry_type"] == "refund" for row in refund_ledger.json()), 1)
+
+                    # Restore creator identity before cross-account isolation checks.
+                    app.dependency_overrides[get_current_user] = lambda: StudioUser(
+                        user_id=USER_A, email="user-a@example.invalid", role="creator"
                     )
 
                     # Change only the authenticated principal. The request cannot
