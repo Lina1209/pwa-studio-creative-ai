@@ -54,6 +54,8 @@
   let mediaStream = null;
   let chunks = [];
   let previewUrl = null;
+  let currentAudioBlob = null;
+  let currentAudioName = "";
   let recordingStartedAt = 0;
   let recordingElapsedBeforePause = 0;
   let recordingTimer = null;
@@ -67,12 +69,16 @@
   };
 
   const showPreview = (blob, name) => {
+    currentAudioBlob = blob;
+    currentAudioName = name || "voice-recording.webm";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = URL.createObjectURL(blob);
     preview.src = previewUrl;
     preview.hidden = false;
     previewName.textContent = name;
     clearPreview.disabled = false;
+    const saveButton = $("#audioSaveToLibrary");
+    if (saveButton) saveButton.hidden = false;
     if (recordTimer) recordTimer.textContent = formatRecordTime(recordingElapsedBeforePause);
   };
   const clearAudio = () => {
@@ -82,6 +88,10 @@
     preview.removeAttribute("src");
     preview.load();
     preview.hidden = true;
+    currentAudioBlob = null;
+    currentAudioName = "";
+    const saveButton = $("#audioSaveToLibrary");
+    if (saveButton) saveButton.hidden = true;
     previewName.textContent = "Пока нет аудиозаписи";
     clearPreview.disabled = true;
     recordingElapsedBeforePause = 0;
@@ -90,6 +100,25 @@
     if (fileStatus) fileStatus.textContent = "Файл не выбран.";
   };
   clearPreview?.addEventListener("click", clearAudio);
+  $("#audioSaveToLibrary")?.addEventListener("click", async () => {
+    const button = $("#audioSaveToLibrary");
+    if (!currentAudioBlob) return;
+    if (!window.PWAStudioMediaLibrary?.uploadBlob) {
+      recordStatus.textContent = "Медиатека ещё загружается. Попробуйте через несколько секунд.";
+      return;
+    }
+    button.disabled = true;
+    recordStatus.textContent = "Сохраняем аудио в вашу приватную медиатеку…";
+    try {
+      const asset = await window.PWAStudioMediaLibrary.uploadBlob(currentAudioBlob, currentAudioName || "voice-recording.webm", "voice");
+      recordStatus.textContent = "✓ «" + (asset.file_name || currentAudioName) + "» сохранён в медиатеке.";
+      button.hidden = true;
+    } catch (error) {
+      recordStatus.textContent = "Не удалось сохранить запись: " + (error.message || "ошибка загрузки");
+    } finally {
+      button.disabled = false;
+    }
+  });
   fileInput?.addEventListener("change", () => {
     const file = fileInput.files?.[0];
     if (!file) return;
