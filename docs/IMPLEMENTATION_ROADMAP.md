@@ -139,3 +139,28 @@ Done when: users can chat safely, moderation is enforced server-side, and admin 
 
 The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md](./ARCHITECTURE_SECURITY_AND_PRODUCT_PLAN.md), including policy taxonomy, layered filters, enforcement ladder, temporary/permanent bans, appeals, audit logging, and privacy requirements. These capabilities are planned and must be enforced server-side; frontend-only filters or hidden buttons do not count as security.
 \n\n### Music Studio workspace update (2026-12-09)\n- Reorganized the existing Audio Studio into nine navigable workspaces.\n- Added dedicated voice catalog, personal voice recording, text-to-speech, music library, orchestral collection, background music, sound-effects library, separate nature-sounds page, and mixer concept.\n- Expanded local recording UI with recording timer, pause/resume, sample script, microphone guidance, local preview and explicit privacy messaging.\n- Voice names remembered from earlier planning are marked as candidates to verify, not as connected/live voices.\n- All provider-backed generation, private audio upload, persistent voice profiles, sound playback catalog and mixing/export remain future work.\n
+
+## 16. Media Library launch
+**Current state:** private owner-scoped upload/list/preview/download API and canonical media schema are in the studio integration stack. The new UI adds authenticated catalog, filters, search, grid/list, preview, metadata, tags, collections, favorites, archive and explicit save from local audio recording/import.
+
+Tasks:
+1. Run the full migration chain in disposable PostgreSQL and review the legacy-row preflight for migration 0024.
+2. Verify the private upload/list/preview/download and metadata PATCH contract against isolated Supabase staging.
+3. Test image/audio/video preview and download with owner A vs owner B.
+4. Test Android Chrome microphone recording → local preview → explicit save → catalog → reopen.
+5. Verify retry idempotency, pagination, archive, favorites and metadata persistence.
+
+Done when: a user can record or upload media, save it privately, find it again, preview/download it, edit metadata and reuse the same canonical asset in studio projects without leaking storage paths.
+
+## 17. Video Library, channels and Character Studio
+**Current state:** product architecture is documented in `docs/product/VIDEO_LIBRARY_CHANNELS_CHARACTER_STUDIO_ARCHITECTURE.md`. Existing Create Video, Mini Cinema and basic Character Library pages remain foundations; video rendering, persistent channel publishing, 2D/3D character generation and professional timeline are not yet complete.
+
+Tasks:
+1. Build the video catalog on the canonical media API with categories, filters, preview, version lineage and project/scene links.
+2. Persist video briefs, projects and scenes; connect existing character profiles and media assets.
+3. Add channel profiles, descriptions, audiences, brand settings and publication packages (manual export first).
+4. Implement non-destructive timeline/assembly and export jobs.
+5. Add 2D reference sheets/turnarounds/poses and 3D model/texture/rig workflows only through verified provider adapters.
+
+Done when: the user can trace a video from brief through scenes, characters, assets, editing and export to a channel package, with no duplicate files and clear provider/rights status.
+
