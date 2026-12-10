@@ -30,15 +30,16 @@ def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payl
 
     if "file_name" in payload:
         name = payload["file_name"]
-        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
-            raise HTTPException(status_code=422, detail="File name must contain 1–120 characters.")
+        if (not isinstance(name, str) or not name.strip() or len(name.strip()) > 120
+                or "/" in name or "\\\\" in name or any(ord(char) < 32 for char in name)):
+            raise HTTPException(status_code=422, detail="File name must contain 1–120 safe characters.")
         file_name = name.strip()
     else:
         file_name = current.get("file_name") or "media"
 
     if "category" in payload:
         category = payload["category"]
-        if category not in _ALLOWED_CATEGORIES:
+        if not isinstance(category, str) or category not in _ALLOWED_CATEGORIES:
             raise HTTPException(status_code=422, detail="Unsupported media category.")
         metadata["category"] = category
 
