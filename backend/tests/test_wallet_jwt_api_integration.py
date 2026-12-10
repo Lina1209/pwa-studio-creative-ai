@@ -125,6 +125,24 @@ class WalletJwtApiIntegrationTests(unittest.TestCase):
             missing = client.get("/api/auth/me")
             self.assertEqual(missing.status_code, 401)
 
+    def test_non_owner_cannot_invoke_refund_api(self):
+        from app.services import credit_service
+
+        token = self._token()
+        with patch("app.services.credit_service.httpx.post") as rpc_post:
+            with self._client() as client:
+                response = client.post(
+                    "/api/admin/credits/refunds",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={
+                        "quote_id": "96000000-0000-0000-0000-000000000099",
+                        "reason": "Test refund authorization boundary",
+                        "idempotency_key": "jwt-non-owner-refund-001",
+                    },
+                )
+                self.assertEqual(response.status_code, 403, response.text)
+                rpc_post.assert_not_called()
+
     def test_database_timeout_blocks_image_estimate_before_quote_or_provider(self):
         from app.services import image_service
 
