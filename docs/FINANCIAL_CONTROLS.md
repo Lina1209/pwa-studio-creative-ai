@@ -38,3 +38,14 @@ No payment gateway, subscriptions, customer credit debits, or revenue dashboard 
 3. Deploy the backend.
 4. Verify the owner-only endpoints and test a deliberately low Gemini budget in a controlled environment.
 5. Inspect reservations and audit events before enabling public paid generation.
+
+
+## Token-based text requests — DeepSeek Flash
+
+Text chat and prompt-generation requests now reserve a maximum estimated cost **before** contacting DeepSeek. Input size is estimated with LiteLLM's model tokenizer; output is hard-capped at 2,048 tokens in the provider request. The reserve uses DeepSeek's official **peak, cache-miss** rates for `deepseek-flash`: USD 0.30 per million input tokens and USD 1.20 per million output tokens. This intentionally avoids relying on cache discounts or off-peak prices when protecting the budget.
+
+Official price source: https://api-docs.deepseek.com/quick_start/pricing/ (rates are subject to provider change and must be reviewed when model/pricing changes).
+
+After a successful response, the reservation is settled using actual input/output token counts at those conservative rates. If usage is missing or the provider outcome is ambiguous, the reservation remains counted as uncertain for manual reconciliation. Automatic retries are disabled for these requests to avoid hidden duplicate charges.
+
+**Fail-closed boundary:** only the explicitly priced `deepseek-flash` model is currently enabled for token-reserved text calls. Other hosted text providers/models are paused by this guard until their exact model/version pricing is reviewed and added. Local Ollama remains outside provider spend budgets. This is intentional; do not add estimated or invented prices for unverified models.
