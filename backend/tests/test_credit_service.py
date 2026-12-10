@@ -51,6 +51,37 @@ class CreditServiceTests(unittest.TestCase):
         self.assertEqual(payload["p_amount_credits"], 35)
         self.assertEqual(payload["p_operation_snapshot"]["model"], "test-model")
 
+    @patch("app.services.credit_service._rpc")
+    def test_expiry_calls_bounded_database_batch(self, rpc):
+        rpc.return_value = {"processed_lots": 2, "expired_credits": 75}
+        result = credits.expire_credit_lots(self.settings, batch_size=25)
+        self.assertEqual(result["expired_credits"], 75)
+        self.assertEqual(rpc.call_args.args[1], "expire_studio_credit_lots")
+        self.assertEqual(rpc.call_args.args[2], {"p_batch_size": 25})
+
+    def test_expiry_rejects_unbounded_batch(self):
+        with self.assertRaises(HTTPException):
+            credits.expire_credit_lots(self.settings, batch_size=501)
+
+    @patch("app.services.credit_service._rpc")
+    def test_refund_passes_actor_reason_and_idempotency(self, rpc):
+        rpc.return_value = {"credits": 30}
+        result = credits.refund_credit_reservation(
+            self.settings, quote_id="quote-1", actor_user_id="owner-1",
+            reason="Provider failure", idempotency_key="refund-key-001")
+        self.assertEqual(result["credits"], 30)
+        payload = rpc.call_args.args[2]
+        self.assertEqual(payload["p_actor_user_id"], "owner-1")
+        self.assertEqual(payload["p_idempotency_key"], "refund-key-001")
+
+    def test_refund_requires_reason_and_idempotency_key(self):
+        with self.assertRaises(HTTPException):
+            credits.refund_credit_reservation(self.settings, quote_id="q",
+                actor_user_id="owner", reason=" ", idempotency_key="refund-key-001")
+        with self.assertRaises(HTTPException):
+            credits.refund_credit_reservation(self.settings, quote_id="q",
+                actor_user_id="owner", reason="valid reason", idempotency_key="x")
+
     def test_reservation_rejects_non_integer_amount(self):
         with self.assertRaises(HTTPException):
             credits.reserve_credits(self.settings, user_id="u", quote_id="q",
