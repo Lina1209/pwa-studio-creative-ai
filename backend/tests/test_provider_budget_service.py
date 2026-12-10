@@ -24,6 +24,25 @@ class ProviderBudgetServiceTests(unittest.TestCase):
         self.assertEqual(rpc.call_args.args[1],"update_studio_provider_budget")
         self.assertEqual(rpc.call_args.args[2]["p_actor_user_id"],"owner-id")
 
+    @patch("app.services.provider_budget_service.httpx.get")
+    def test_spend_journal_filters_and_paginates(self, get):
+        get.return_value.json.return_value=[{"status":"uncertain","provider":"gemini"}]
+        get.return_value.raise_for_status.return_value=None
+        rows=budgets.list_provider_spend_reservations(
+            self.settings, provider="gemini", status="uncertain", limit=20, offset=40)
+        self.assertEqual(rows[0]["status"],"uncertain")
+        params=get.call_args.kwargs["params"]
+        self.assertEqual(params["provider"],"eq.gemini")
+        self.assertEqual(params["status"],"eq.uncertain")
+        self.assertEqual(params["limit"],"20")
+        self.assertEqual(params["offset"],"40")
+
+    def test_spend_journal_rejects_invalid_filter_and_pagination(self):
+        with self.assertRaises(HTTPException):
+            budgets.list_provider_spend_reservations(self.settings, provider="unknown")
+        with self.assertRaises(HTTPException):
+            budgets.list_provider_spend_reservations(self.settings, limit=500)
+
     def test_rejects_monthly_limit_below_daily(self):
         with self.assertRaises(HTTPException):
             budgets.update_provider_budget(self.settings,"gemini","owner-id","10","5",True)
