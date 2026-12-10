@@ -17,6 +17,8 @@ class ImageServiceTests(unittest.TestCase):
         self.finish_patch = patch("app.services.image_service.finish_provider_spend").start()
         self.credit_reserve_patch = patch("app.services.image_service.reserve_credits").start()
         self.credit_finish_patch = patch("app.services.image_service.finish_credit_reservation").start()
+        self.balance_patch = patch("app.services.image_service.get_credit_balance",
+                                   return_value={"available_credits": 100, "reserved_credits": 0}).start()
 
     def tearDown(self):
         patch.stopall()
@@ -28,6 +30,8 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(quote["estimated_cost_usd"], 0.067)
         self.assertEqual(quote["estimated_credits"], 7)
         self.assertEqual(quote["credit_price_version"], "usd-cent-v1")
+        self.assertTrue(quote["credits_sufficient"])
+        self.assertEqual(quote["available_credits"], 100)
         payload = rest.call_args.kwargs["body"]
         self.assertEqual(payload["owner_id"], OWNER)
         self.assertEqual(payload["model"], "gemini-test")
