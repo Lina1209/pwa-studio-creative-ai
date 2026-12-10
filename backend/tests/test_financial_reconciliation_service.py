@@ -42,7 +42,7 @@ class FinancialReconciliationTests(unittest.TestCase):
         self.assertEqual(item["review_reason"], "stale_matching_reservations")
         self.assertEqual(get.call_count, 2)
         self.assertEqual(get.call_args_list[0].kwargs["params"]["status"], "eq.reserved")
-        self.assertEqual(get.call_args_list[1].kwargs["params"]["status"], "in.(reserved,uncertain)")
+        self.assertNotIn("status", get.call_args_list[1].kwargs["params"])
 
     @patch("app.services.financial_reconciliation_service.httpx.get")
     def test_flags_missing_provider_or_credit_reservation(self, get):
@@ -65,6 +65,27 @@ class FinancialReconciliationTests(unittest.TestCase):
         self.assertEqual(by_quote["credit-only"]["review_reason"], "missing_provider_reservation")
         self.assertEqual(by_quote["provider-only"]["review_reason"], "missing_credit_reservation")
         self.assertTrue(all(row["needs_review"] for row in result["items"]))
+
+    @patch("app.services.financial_reconciliation_service.httpx.get")
+    def test_flags_settled_provider_with_still_reserved_credits(self, get):
+        credit = [{
+            "quote_id": "mismatch", "user_id": "user-1", "amount_credits": 7,
+            "status": "reserved", "operation_type": "image_generation",
+            "created_at": "2026-12-10T10:00:00+00:00",
+        }]
+        spend = [{
+            "quote_id": "mismatch", "provider": "gemini", "owner_id": "user-1",
+            "amount_usd": 0.067, "status": "settled",
+            "created_at": "2026-12-10T10:00:01+00:00", "note": None,
+        }]
+        get.side_effect = [
+            type("Response", (), {"json": lambda self: credit, "raise_for_status": lambda self: None})(),
+            type("Response", (), {"json": lambda self: spend, "raise_for_status": lambda self: None})(),
+        ]
+        result = list_financial_reconciliation_candidates(self.settings)
+        self.assertEqual(result["items"][0]["review_reason"], "provider_status_mismatch")
+        self.assertEqual(result["items"][0]["provider_status"], "settled")
+        self.assertEqual(result["items"][0]["credit_status"], "reserved")
 
     def test_rejects_unsafe_bounds(self):
         with self.assertRaises(HTTPException) as short:
