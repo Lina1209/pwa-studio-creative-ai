@@ -7,6 +7,8 @@ on:
       - "supabase/migrations/**"
       - "app.js"
       - "audio-lab.js"
+      - "media-library.js"
+      - "media-library.css"
       - "index.html"
       - "character-library-ui.js"
       - "image-generator-ui.js"
@@ -53,6 +55,7 @@ jobs:
         run: |
           node --check ../app.js
           node --check ../audio-lab.js
+          node --check ../media-library.js
           node --check ../character-library-ui.js
           node --check ../image-generator-ui.js
           node --check ../movie-character-link-ui.js
