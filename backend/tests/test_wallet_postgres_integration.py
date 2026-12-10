@@ -14,6 +14,7 @@ from uuid import UUID
 
 import httpx
 from fastapi.testclient import TestClient
+from fastapi.encoders import jsonable_encoder
 
 
 DATABASE_URL = os.getenv("WALLET_TEST_DATABASE_URL")
@@ -139,7 +140,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                 ).fetchall()
             else:
                 return httpx.Response(404, json={"message": "unexpected_table"}, request=request)
-        return httpx.Response(200, json=[dict(row) for row in rows], request=request)
+        return httpx.Response(200, json=jsonable_encoder([dict(row) for row in rows]), request=request)
 
     def test_wallet_api_and_fake_gemini_use_real_postgres_ledger(self):
         from app.core.config import Settings
