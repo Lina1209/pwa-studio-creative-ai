@@ -13,7 +13,7 @@ create table if not exists public.credit_lots (
   created_at timestamptz not null default now(),
   created_by uuid references auth.users(id) on delete set null
 );
-create index if not exists credit_lots_user_expiry_idx
+create unique index if not exists credit_lots_user_source_unique\n  on public.credit_lots(user_id, source_ref) where source_ref is not null;\ncreate index if not exists credit_lots_user_expiry_idx
   on public.credit_lots(user_id, expires_at nulls last, created_at, id)
   where remaining_credits > 0;
 
@@ -88,7 +88,7 @@ begin
      or p_lot_type not in ('free_monthly','subscription','purchased','bonus','admin_adjustment')
      or (p_lot_type in ('free_monthly','subscription','bonus') and p_expires_at is null)
   then raise exception 'invalid_credit_grant'; end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_idempotency_key, 30));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_user_id::text || ':' || p_source_ref, 30));
   select l.* into v_lot from public.credit_lots l
     where l.source_ref=p_source_ref and l.user_id=p_user_id and p_source_ref is not null limit 1;
   if found then
