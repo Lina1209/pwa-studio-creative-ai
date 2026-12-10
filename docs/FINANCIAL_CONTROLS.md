@@ -25,11 +25,11 @@ For Gemini image generation, the backend reserves the quoted amount atomically b
 
 ## Current coverage and important limitation
 
-The emergency switches protect Kati chat, prompt generation, and Gemini image quote/generation routes. The hard daily/monthly spend reservations currently cover **Gemini image generation**, where the server has an explicit quote and known price basis.
+The emergency switches protect Kati chat, prompt generation, and Gemini image quote/generation routes. Hard spend reservations cover Gemini image generation and DeepSeek Flash chat/prompt calls using conservative token-based preflight estimates. Other hosted providers/models fail closed until exact model/version pricing is reviewed and configured. Local Ollama does not use external provider spend budgets.
 
-Chat/prompt calls are metered after completion in `ai_usage`, but they do not yet have a reliable pre-call maximum-cost quote/reservation. Therefore the new provider budget caps do **not** yet guarantee a hard ceiling for DeepSeek/OpenAI/Anthropic chat spend. Do not treat this as full financial launch readiness. The next implementation must add model/version-aware preflight pricing and atomic reservations for token-based calls, then reconcile actual provider costs.
+This is not full financial launch readiness. Token estimates and provider billing can differ; ambiguous outcomes remain reserved for manual reconciliation. Do not enable public paid generation until the complete quote → credit reservation → provider spend reservation → provider call → settlement/recovery flow is integrated and tested.
 
-No payment gateway, subscriptions, customer credit debits, or revenue dashboard is included yet. Existing user projects remain accessible when AI operations are paused.
+No payment gateway, subscription automation, customer credit debit integration, automatic credit grants, or revenue dashboard is included yet. Existing user projects remain accessible when AI operations are paused.
 
 ## Activation
 
