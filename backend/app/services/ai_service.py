@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 from litellm import completion
+from app.services.token_budget_service import reserve_text_request, settle_text_request
 
 from app.core.config import Settings
 
@@ -57,19 +58,21 @@ def _response_cost(response) -> Decimal | None:
         return None
 
 
-def ask_ai(settings: Settings, messages: list[dict[str, str]]) -> AIResult:
+def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> AIResult:
     model, api_key = _provider_credentials(settings)
     if settings.ai_provider.lower() != "ollama" and not api_key:
         raise AIConfigurationError(
             f"AI provider '{settings.ai_provider}' is selected, but its API key is not configured."
         )
 
+    reservation = reserve_text_request(settings, user_id, messages)
     completion_options = {
         "model": model,
         "messages": messages,
         "api_key": api_key,
         "timeout": 90,
-        "max_retries": 1,
+        "max_retries": 0,
+        "max_tokens": 2048,
     }
     if settings.ai_provider.lower() == "ollama":
         completion_options["api_base"] = settings.ollama_api_base.rstrip("/")
@@ -77,6 +80,10 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]]) -> AIResult:
     try:
         response = completion(**completion_options)
     except Exception as exc:
+        try:
+            settle_text_request(settings, reservation, failed=True)
+        except Exception:
+            logger.warning("AI spend reservation requires reconciliation after provider error")
         # Log diagnostic metadata only; never log prompts, credentials, or raw provider errors.
         status_code = getattr(exc, "status_code", None)
         logger.error(
@@ -97,7 +104,7 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]]) -> AIResult:
     total_tokens = _usage_value(usage, "total_tokens")
     actual_model = getattr(response, "model", None) or model
     cost = _response_cost(response)
-    return AIResult(
+    result = AIResult(
         text=content.strip(),
         input_tokens=input_tokens,
         output_tokens=output_tokens,
@@ -106,3 +113,8 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]]) -> AIResult:
         cost_source="litellm_response_cost" if cost is not None else None,
         actual_model=str(actual_model),
     )
+    try:
+        settle_text_request(settings, reservation, result=result)
+    except Exception:
+        logger.warning("AI response completed but spend settlement requires reconciliation")
+    return result
