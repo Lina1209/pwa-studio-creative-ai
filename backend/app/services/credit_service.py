@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import httpx
 from datetime import datetime, timezone
+from uuid import UUID
 from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
@@ -46,6 +47,11 @@ def reserve_credits(settings: Settings, *, user_id: str, quote_id: str, idempote
                     operation_snapshot: dict | None = None):
     if type(amount_credits) is not int or amount_credits <= 0:
         raise HTTPException(status_code=422, detail="Стоимость операции должна быть положительным целым числом кредитов.")
+    try:
+        quote_id = str(UUID(quote_id))
+        idempotency_key = str(UUID(idempotency_key))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=422, detail="Для резерва нужны корректные UUID quote_id и idempotency_key.") from exc
     return _rpc(settings, "reserve_studio_credits", {
         "p_user_id": user_id, "p_quote_id": quote_id, "p_idempotency_key": idempotency_key,
         "p_amount_credits": amount_credits, "p_price_version": price_version,
