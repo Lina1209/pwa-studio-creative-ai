@@ -23,6 +23,11 @@ begin
     where quote_id = p_quote_id for update;
   if not found then raise exception 'credit_reservation_not_found'; end if;
 
+  -- Serialize uses of a key even when callers name different reservations.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('credit-refund:' || p_idempotency_key, 32)
+  );
+
   select * into v_existing from public.credit_refunds
     where reservation_id = v_res.id or idempotency_key = p_idempotency_key limit 1;
   if found then
