@@ -54,10 +54,10 @@ begin
  end if;
  select * into v_budget from public.studio_provider_budgets where provider=p_provider for update;
  if not found or not v_budget.enabled then raise exception 'provider_budget_disabled'; end if;
- select coalesce(sum(amount_usd),0) into v_daily from public.studio_spend_reservations
+ select coalesce(sum(case when status='settled' then coalesce(actual_cost_usd,amount_usd) else amount_usd end),0) into v_daily from public.studio_spend_reservations
   where provider=p_provider and status in ('reserved','settled','uncertain')
   and created_at >= date_trunc('day',pg_catalog.now());
- select coalesce(sum(amount_usd),0) into v_monthly from public.studio_spend_reservations
+ select coalesce(sum(case when status='settled' then coalesce(actual_cost_usd,amount_usd) else amount_usd end),0) into v_monthly from public.studio_spend_reservations
   where provider=p_provider and status in ('reserved','settled','uncertain')
   and created_at >= date_trunc('month',pg_catalog.now());
  if v_daily+p_amount_usd > v_budget.daily_limit_usd then raise exception 'provider_daily_budget_exceeded'; end if;
@@ -92,3 +92,40 @@ revoke all on function public.reserve_studio_provider_spend(text,uuid,uuid,numer
 revoke all on function public.finish_studio_provider_spend(uuid,text,numeric,text) from public,anon,authenticated;
 grant execute on function public.reserve_studio_provider_spend(text,uuid,uuid,numeric) to service_role;
 grant execute on function public.finish_studio_provider_spend(uuid,text,numeric,text) to service_role;
+
+create table if not exists public.studio_provider_budget_events (
+ id bigint generated always as identity primary key,
+ provider text not null check (provider in ('deepseek','openai','anthropic','gemini')),
+ actor_user_id uuid not null references auth.users(id),
+ previous_value jsonb not null,
+ new_value jsonb not null,
+ created_at timestamptz not null default now()
+);
+alter table public.studio_provider_budget_events enable row level security;
+revoke all on public.studio_provider_budget_events from public,anon,authenticated;
+grant insert,select on public.studio_provider_budget_events to service_role;
+
+create or replace function public.update_studio_provider_budget(
+ p_provider text,p_daily_limit_usd numeric,p_monthly_limit_usd numeric,p_enabled boolean,p_actor_user_id uuid
+) returns setof public.studio_provider_budgets
+language plpgsql security invoker set search_path=''
+as $$
+declare v_old public.studio_provider_budgets%rowtype; v_new public.studio_provider_budgets%rowtype;
+begin
+ if p_provider not in ('deepseek','openai','anthropic','gemini') or p_actor_user_id is null
+ or p_daily_limit_usd is null or p_monthly_limit_usd is null or p_enabled is null
+ or p_daily_limit_usd <= 0 or p_monthly_limit_usd < p_daily_limit_usd
+ then raise exception 'invalid_provider_budget'; end if;
+ select * into v_old from public.studio_provider_budgets where provider=p_provider for update;
+ if not found then raise exception 'provider_budget_not_found'; end if;
+ update public.studio_provider_budgets set daily_limit_usd=p_daily_limit_usd,
+ monthly_limit_usd=p_monthly_limit_usd,enabled=p_enabled,updated_at=pg_catalog.now(),
+ updated_by=p_actor_user_id where provider=p_provider returning * into v_new;
+ insert into public.studio_provider_budget_events(provider,actor_user_id,previous_value,new_value)
+ values(p_provider,p_actor_user_id,
+  pg_catalog.jsonb_build_object('daily_limit_usd',v_old.daily_limit_usd,'monthly_limit_usd',v_old.monthly_limit_usd,'enabled',v_old.enabled),
+  pg_catalog.jsonb_build_object('daily_limit_usd',v_new.daily_limit_usd,'monthly_limit_usd',v_new.monthly_limit_usd,'enabled',v_new.enabled));
+ return next v_new;
+end; $$;
+revoke all on function public.update_studio_provider_budget(text,numeric,numeric,boolean,uuid) from public,anon,authenticated;
+grant execute on function public.update_studio_provider_budget(text,numeric,numeric,boolean,uuid) to service_role;
