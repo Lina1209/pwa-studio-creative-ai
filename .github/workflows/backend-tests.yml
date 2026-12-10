@@ -6,7 +6,13 @@ on:
       - "backend/**"
       - "supabase/migrations/**"
       - "app.js"
+      - "audio-lab.js"
+      - "media-library.js"
+      - "media-library.css"
       - "index.html"
+      - "character-library-ui.js"
+      - "image-generator-ui.js"
+      - "movie-character-link-ui.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
@@ -15,7 +21,13 @@ on:
     paths:
       - "backend/**"
       - "app.js"
+      - "audio-lab.js"
+      - "media-library.js"
+      - "media-library.css"
       - "index.html"
+      - "character-library-ui.js"
+      - "image-generator-ui.js"
+      - "movie-character-link-ui.js"
       - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 
@@ -42,4 +54,10 @@ jobs:
       - name: Run backend unit tests
         run: python -m unittest discover -s tests -v
       - name: Check frontend JavaScript syntax
-        run: node --check ../app.js
+        run: |
+          node --check ../app.js
+          node --check ../audio-lab.js
+          node --check ../media-library.js
+          node --check ../character-library-ui.js
+          node --check ../image-generator-ui.js
+          node --check ../movie-character-link-ui.js

@@ -857,7 +857,7 @@ const movieHistoryStyle = document.createElement("style");
     finally{button.disabled=false;}
   });
   if (authSession?.user) setTimeout(loadAccountRole, 0);
-  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",voice:"Голос и музыка",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
+  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",characters:"Библиотека персонажей",voice:"Голос и музыка",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
 
   function navigate(view) {
     if (!labels[view]) return;
@@ -1421,16 +1421,73 @@ const movieHistoryStyle = document.createElement("style");
       }else{field=document.createElement("input");field.type=type;field.maxLength=key==="movieName"?90:60;if(type==="number"){field.min="1";field.max="999";field.step="1";}}
       field.value=String(value); field.id="movieDetails_"+key; inputs[key]=field; wrap.append(label,field); form.append(wrap);
     });
+    const characterWrap=document.createElement("div"); characterWrap.className="movie-stage-field movie-details-characters";
+    const characterLabel=document.createElement("span"); characterLabel.textContent="Персонажи из библиотеки";
+    const characterChoices=document.createElement("div"); characterChoices.className="movie-character-choices";
+    const characterHint=document.createElement("small"); characterHint.className="helper-text"; characterHint.textContent="Загружаем сохранённых персонажей…";
+    characterWrap.append(characterLabel,characterChoices,characterHint); form.append(characterWrap);
+    const currentUserId=authSession?.user?.id||null;
+    const savedLinks=project.characterLinks?.ownerId===currentUserId?project.characterLinks:null;
+    const savedCharacterIds=new Set(Array.isArray(savedLinks?.characterIds)?savedLinks.characterIds:[]);
+    const selectedCharacterNames=new Map();
+    let characterChoicesReady=!currentUserId;
+    const saveCharacterButtons=[];
+    const loadProjectCharacters=async()=>{
+      if(!currentUserId){
+        characterChoices.textContent="Войдите в аккаунт, чтобы прикреплять личных персонажей. Гостевой проект можно сохранить без них.";
+        characterHint.textContent="Личные персонажи не переносятся в гостевые проекты.";
+        characterChoicesReady=true; return;
+      }
+      try{
+        const api=(localStorage.getItem(API_URL_KEY)||"https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/,"");
+        const response=await fetch(api+"/api/characters?limit=100",{headers:{Authorization:"Bearer "+authSession.access_token}});
+        const data=await response.json().catch(()=>[]);
+        if(!response.ok)throw new Error(data.detail||"Ошибка API ("+response.status+").");
+        if(authSession?.user?.id!==currentUserId)return;
+        const available=(Array.isArray(data)?data:[]).filter(item=>!item.is_archived||savedCharacterIds.has(item.id));
+        characterChoices.replaceChildren();
+        available.forEach(character=>{
+          const label=document.createElement("label"); label.className="movie-character-choice";
+          const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.value=character.id; checkbox.checked=savedCharacterIds.has(character.id);
+          const name=document.createElement("span"); name.textContent=character.name+(character.is_archived?" · архив":"");
+          checkbox.addEventListener("change",()=>{if(checkbox.checked)selectedCharacterNames.set(character.id,character.name);else selectedCharacterNames.delete(character.id);});
+          if(checkbox.checked)selectedCharacterNames.set(character.id,character.name);
+          label.append(checkbox,name); characterChoices.append(label);
+        });
+        if(!available.length)characterChoices.textContent="В библиотеке пока нет активных персонажей.";
+        characterHint.textContent=available.length?"Можно выбрать нескольких героев. Ранее привязанные архивные персонажи останутся доступны для этого проекта.":"Сначала добавьте персонажей в разделе «Библиотека персонажей».";
+      }catch(error){
+        characterChoices.textContent="Не удалось загрузить библиотеку персонажей.";
+        characterHint.textContent=error.message+" Сохранённые связи останутся без изменений.";
+        characterChoices.dataset.loadError="true";
+      }finally{
+        characterChoicesReady=true;
+        saveCharacterButtons.forEach(button=>button.disabled=false);
+      }
+    };
+    loadProjectCharacters();
     const actions=document.createElement("div"); actions.className="movie-stage-actions";
     const status=document.createElement("p"); status.className="movie-stage-feedback"; status.setAttribute("role","status"); status.style.cssText="display:block;flex-basis:100%;margin:8px 0;";
     const saveDraft=document.createElement("button"); saveDraft.type="button"; saveDraft.className="secondary-button"; saveDraft.textContent="Сохранить сведения";
     const back=document.createElement("button"); back.type="button"; back.className="secondary-button"; back.textContent="← К списку фильмов"; back.addEventListener("click",()=>{panel.hidden=true;setMovieCreationFormVisible(true);});
     const next=document.createElement("button"); next.type="button"; next.className="primary-button"; next.textContent="Сохранить и перейти к сценарию →";
+    saveCharacterButtons.push(saveDraft,next);
+    if(currentUserId){saveDraft.disabled=true;next.disabled=true;}
     const persist=()=>{
       const name=inputs.movieName.value.trim();
       if(!name){status.textContent="Укажите название фильма.";inputs.movieName.focus();return false;}
       const latest=movieRead(); const index=latest.findIndex(item=>item.id===projectId); if(index<0){status.textContent="Фильм не найден.";return false;}
       const current=latest[index]; addMovieVersion(current);
+      if(currentUserId&&authSession?.user?.id!==currentUserId){status.textContent="Аккаунт изменился. Обновите проект и повторите попытку.";return false;}
+      const selectedBoxes=Array.from(characterChoices.querySelectorAll('input[type="checkbox"]:checked'));
+      if(currentUserId&&characterChoices.dataset.loadError!=="true"){
+        if(!characterChoicesReady){status.textContent="Подождите, пока загрузится библиотека персонажей.";return false;}
+        const characterIds=selectedBoxes.map(input=>input.value);
+        const characterNames=selectedBoxes.map(input=>selectedCharacterNames.get(input.value)||input.parentElement?.querySelector("span")?.textContent||"Персонаж");
+        current.characterLinks=characterIds.length?{ownerId:currentUserId,characterIds,characterNames}:null;
+      }else if(!currentUserId||current.characterLinks?.ownerId!==currentUserId){
+        current.characterLinks=null;
+      }
       Object.assign(current,{
         name, seriesNumber:inputs.movieSeriesNumber.value?Number(inputs.movieSeriesNumber.value):null,
         versionLabel:inputs.movieVersionLabel.value.trim(), idea:inputs.movieIdea.value.trim(),
@@ -1690,6 +1747,13 @@ const movieHistoryStyle = document.createElement("style");
       heading.append(title,details); const chevron=document.createElement("span"); chevron.className="movie-project-chevron"; chevron.textContent="⌄"; toggle.append(number,heading,chevron);
       const panel=document.createElement("div"); panel.className="movie-project-details"; panel.hidden=true;
       const idea=document.createElement("p"); idea.textContent=movieCardDescription(project);
+      const linkedCharacters=project.characterLinks;
+      if(linkedCharacters&&authSession?.user?.id===linkedCharacters.ownerId&&Array.isArray(linkedCharacters.characterIds)&&linkedCharacters.characterIds.length){
+        const heroes=document.createElement("small"); heroes.className="movie-project-characters";
+        const names=Array.isArray(linkedCharacters.characterNames)?linkedCharacters.characterNames.filter(Boolean):[];
+        heroes.textContent=names.length?"♙ Герои: "+names.join(", "):"♙ Персонажей из библиотеки: "+linkedCharacters.characterIds.length;
+        panel.append(heroes);
+      }
       const progress=document.createElement("small"); progress.className="movie-project-progress"; progress.textContent=movieProgress(project);
       const date=document.createElement("span"); date.className="movie-project-date"; date.textContent="Изменён: "+movieDate(project.updatedAt||project.createdAt);
       const actions=document.createElement("div"); actions.className="movie-project-actions";
@@ -1819,11 +1883,11 @@ const movieHistoryStyle = document.createElement("style");
     if(existingIndex>=0){
       savedProject=projects[existingIndex]; addMovieVersion(savedProject);
       const ideaChanged=(savedProject.idea||"")!==$("#movieIdea").value.trim();
-      Object.assign(savedProject,{name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,updatedAt:now});
+      Object.assign(savedProject,{name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,characterLinks:window.PWAMovieCharacterSelection||savedProject.characterLinks||null,updatedAt:now});
       if(ideaChanged){savedProject.completedSteps=[];savedProject.workflowStep=0;}
       projects[existingIndex]=savedProject;
     }else{
-      savedProject={id:movieId(),name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,createdAt:now,updatedAt:now,...(!authSession?.user?{guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString()}:{}),workflowStep:0,completedSteps:[],story:"",storyboard:"",characters:"",voices:"",edit:"",versions:[]};
+      savedProject={id:movieId(),name,idea:$("#movieIdea").value.trim(),genre:$("#movieGenre").value,seriesNumber:$("#movieSeriesNumber").value?Number($("#movieSeriesNumber").value):null,versionLabel:$("#movieVersionLabel").value.trim(),duration:Number($("#movieDuration").value),frame:$("#movieFrame").value,characterLinks:window.PWAMovieCharacterSelection||null,createdAt:now,updatedAt:now,...(!authSession?.user?{guestExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString()}:{}),workflowStep:0,completedSteps:[],story:"",storyboard:"",characters:"",voices:"",edit:"",versions:[]};
       projects.unshift(savedProject);
     }
     if(!movieWrite(projects))return;

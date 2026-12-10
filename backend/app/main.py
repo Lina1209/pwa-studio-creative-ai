@@ -1,11 +1,13 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
+
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -14,6 +16,13 @@ from app.services.moderation_service import create_user_report, list_user_report
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
 from app.services.profile_service import get_own_profile, update_own_profile, search_public_profiles, get_public_profile
+from app.services.media_service import list_media, get_media
+from app.services.media_metadata_service import update_media_metadata
+from app.services.media_upload_service import upload_media
+from app.services.media_download_service import download_media
+from app.services.media_preview_service import preview_media
+from app.services.image_service import estimate_image, generate_and_store_image, recover_image_media_link
+from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -25,12 +34,159 @@ app = FastAPI(
 )
 
 app.add_middleware(
+    UploadBodyLimitMiddleware,
+    upload_path=f"{settings.api_prefix.rstrip('/')}/media/upload",
+)
+
+app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
+
+
+
+@app.post(f"{settings.api_prefix}/media/upload", status_code=201)
+def upload_private_media(
+    file: UploadFile = File(...),
+    project_id: str | None = None,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: StudioUser = Depends(get_current_user),
+):
+    """Upload private media; reuse Idempotency-Key when retrying the same request."""
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    try:
+        return upload_media(
+            settings, user.user_id, file.file, file.filename or "upload",
+            file.content_type or "", project_id, idempotency_key,
+        )
+    finally:
+        file.file.close()
+
+
+@app.get(f"{settings.api_prefix}/media")
+def media_library(
+    limit: int = 30,
+    offset: int = 0,
+    q: str | None = None,
+    filter: str = "all",
+    sort: str = "newest",
+    user: StudioUser = Depends(get_current_user),
+):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    if limit < 1 or limit > 100 or offset < 0 or offset > 10000:
+        raise HTTPException(status_code=422, detail="Invalid media pagination.")
+    return list_media(settings, user.user_id, limit=limit, offset=offset, query=q, media_filter=filter, sort=sort)
+
+
+@app.get(f"{settings.api_prefix}/media/{{asset_id}}/preview")
+def preview_private_media(
+    asset_id: UUID,
+    range_header: str | None = Header(default=None, alias="Range"),
+    user: StudioUser = Depends(get_current_user),
+):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return preview_media(settings, user.user_id, str(asset_id), range_header)
+
+
+@app.post(f"{settings.api_prefix}/media/{{asset_id}}/download")
+def download_private_media(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return download_media(settings, user.user_id, str(asset_id))
+
+
+@app.patch(f"{settings.api_prefix}/media/{{asset_id}}")
+def update_media_asset(asset_id: UUID, payload: dict, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return update_media_metadata(settings, user.user_id, str(asset_id), payload)
+
+
+@app.get(f"{settings.api_prefix}/media/{{asset_id}}")
+def media_asset(asset_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return get_media(settings, user.user_id, str(asset_id))
+
+
+
+
+@app.get(f"{settings.api_prefix}/characters")
+def character_library(limit: int = 50, offset: int = 0, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    if limit < 1 or limit > 100 or offset < 0 or offset > 10000:
+        raise HTTPException(status_code=422, detail="Invalid character pagination.")
+    return list_characters(settings, user.user_id, limit=limit, offset=offset)
+
+
+@app.post(f"{settings.api_prefix}/characters", status_code=201)
+def create_character_request(payload: CharacterCreateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return create_character(settings, user.user_id, name=payload.name,
+                            description=payload.description, appearance_notes=payload.appearance_notes)
+
+
+@app.patch(f"{settings.api_prefix}/characters/{{character_id}}")
+def update_character_request(character_id: UUID, payload: CharacterUpdateRequest,
+                              user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    changes = payload.model_dump(exclude_unset=True)
+    return update_character(settings, user.user_id, str(character_id), changes)
+
+
+@app.delete(f"{settings.api_prefix}/characters/{{character_id}}")
+def delete_character_request(character_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return delete_character(settings, user.user_id, str(character_id))
+
+
+@app.get(f"{settings.api_prefix}/characters/{{character_id}}/references")
+def character_references(character_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return list_character_references(settings, user.user_id, str(character_id))
+
+
+@app.post(f"{settings.api_prefix}/characters/{{character_id}}/references/{{asset_id}}", status_code=201)
+def attach_character_reference(character_id: UUID, asset_id: UUID,
+                                user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return add_character_reference(settings, user.user_id, str(character_id), str(asset_id))
+
+
+@app.delete(f"{settings.api_prefix}/characters/{{character_id}}/references/{{asset_id}}")
+def detach_character_reference(character_id: UUID, asset_id: UUID,
+                                user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return remove_character_reference(settings, user.user_id, str(character_id), str(asset_id))
+
+
+@app.post(f"{settings.api_prefix}/generation/image/{{job_id}}/recover")
+def recover_image_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return recover_image_media_link(settings, user.user_id, str(job_id))
+
+
+@app.post(f"{settings.api_prefix}/generation/image/estimate")
+def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.prompt)
+    return estimate_image(settings, user.user_id, payload.prompt, payload.aspect_ratio, payload.image_size,
+                          payload.reference_image_base64, payload.reference_image_mime)
+
+
+@app.post(f"{settings.api_prefix}/generation/image", status_code=201)
+def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.prompt)
+    if not payload.confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
+    return generate_and_store_image(
+        settings, user.user_id, prompt=payload.prompt, aspect_ratio=payload.aspect_ratio,
+        image_size=payload.image_size, quote_id=payload.quote_id,
+        reference_image_base64=payload.reference_image_base64,
+        reference_image_mime=payload.reference_image_mime,
+    )
 
 
 @app.get("/")

@@ -31,6 +31,7 @@ class PromptResponse(BaseModel):
     provider: str
     model: str
 
+
 class ReportCreateRequest(BaseModel):
     category: str = Field(pattern=r"^(harassment|impersonation|spam|copyright|unsafe_content|privacy|other)$")
     description: str = Field(min_length=10, max_length=4000)
@@ -54,6 +55,7 @@ class ReportListItem(BaseModel):
     status: str
     moderator_note: str | None = None
     created_at: str
+
 
 class ReportReviewRequest(BaseModel):
     status: str = Field(pattern=r"^(reviewing|resolved|rejected)$")
@@ -89,8 +91,10 @@ class NotificationResponse(BaseModel):
     read_at: str | None = None
     created_at: str
 
+
 class DirectMessageCreateRequest(BaseModel):
     body: str = Field(min_length=1, max_length=8000)
+
 
 class DirectMessageEditRequest(BaseModel):
     body: str = Field(min_length=1, max_length=8000)
@@ -106,3 +110,29 @@ class ProfileUpdateRequest(BaseModel):
     bio: str | None = Field(default=None, max_length=500)
     visibility: str | None = Field(default=None, pattern=r"^(public|private)$")
     show_in_directory: bool | None = None
+
+
+class CharacterCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=2000)
+    appearance_notes: str = Field(default="", max_length=2000)
+
+
+class CharacterUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=2000)
+    appearance_notes: str | None = Field(default=None, max_length=2000)
+    is_archived: bool | None = None
+
+
+class ImageEstimateRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=3000)
+    aspect_ratio: Literal["1:1", "3:4", "4:3", "9:16", "16:9"] = "1:1"
+    image_size: Literal["1K", "2K"] = "1K"
+    reference_image_base64: str | None = Field(default=None, max_length=7_000_000)
+    reference_image_mime: Literal["image/png", "image/jpeg", "image/webp"] | None = None
+
+
+class ImageGenerateRequest(ImageEstimateRequest):
+    quote_id: str = Field(min_length=36, max_length=36)
+    confirm_provider_charge: bool = False
