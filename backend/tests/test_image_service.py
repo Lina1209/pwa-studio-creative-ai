@@ -13,6 +13,11 @@ class ImageServiceTests(unittest.TestCase):
         self.settings = Settings(gemini_api_key="server-test", gemini_api_tier="paid",
             gemini_image_model="gemini-test", supabase_url="https://example.supabase.co",
             supabase_service_role_key="sb_secret_test")
+        self.reserve_patch = patch("app.services.image_service.reserve_provider_spend").start()
+        self.finish_patch = patch("app.services.image_service.finish_provider_spend").start()
+
+    def tearDown(self):
+        patch.stopall()
 
     @patch("app.services.image_service._rest", return_value=None)
     def test_estimate_persists_uuid_quote_with_expiry(self, rest):
@@ -48,6 +53,11 @@ class ImageServiceTests(unittest.TestCase):
         upload.assert_called_once()
         self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
         self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
+        self.reserve_patch.assert_called_once_with(self.settings, "gemini",
+            "44444444-4444-4444-8444-444444444444", OWNER, 0.067)
+        self.finish_patch.assert_called_once_with(self.settings,
+            "44444444-4444-4444-8444-444444444444", "settled",
+            actual_cost_usd=0.067, note="gemini_image_completed_estimated_cost")
 
     @patch("app.services.image_service.upload_media")
     @patch("app.services.image_service.generate_gemini_image")
@@ -62,6 +72,9 @@ class ImageServiceTests(unittest.TestCase):
                 generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
                     image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         self.assertEqual(caught.exception.status_code, 429)
+        self.finish_patch.assert_called_once_with(self.settings,
+            "44444444-4444-4444-8444-444444444444", "uncertain",
+            note="provider_or_storage_failure_requires_reconciliation")
         upload.assert_not_called()
         failed = [call.kwargs["body"] for call in rest.call_args_list
                   if call.kwargs.get("body", {}).get("status") == "failed"]
