@@ -148,6 +148,59 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0032_credit_idempotency_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0033_credit_refund_idempotency_assertions.sql
 
+      - name: Stress concurrent credit reservations against one balance
+        shell: bash
+        run: |
+          set -euo pipefail
+          user_id="94000000-0000-0000-0000-000000000001"
+          actor_id="94000000-0000-0000-0000-000000000002"
+          psql -v ON_ERROR_STOP=1 <<SQL
+          INSERT INTO auth.users(id) VALUES ('$user_id'), ('$actor_id') ON CONFLICT DO NOTHING;
+          SELECT * FROM public.grant_studio_credits(
+            '$user_id', 'admin_adjustment', 10, NULL,
+            'ci-concurrency-source-001', '$actor_id', 'ci-concurrency-grant-001'
+          );
+          SQL
+
+          set +e
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.reserve_studio_credits('$user_id','94000000-0000-0000-0000-000000000011','94000000-0000-0000-0000-000000000021',7,'ci-v1','image','{}'::jsonb);" >/tmp/reserve-a.log 2>&1 &
+          pid_a=$!
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.reserve_studio_credits('$user_id','94000000-0000-0000-0000-000000000012','94000000-0000-0000-0000-000000000022',7,'ci-v1','image','{}'::jsonb);" >/tmp/reserve-b.log 2>&1 &
+          pid_b=$!
+          wait "$pid_a"; rc_a=$?
+          wait "$pid_b"; rc_b=$?
+          set -e
+
+          if { [ "$rc_a" -eq 0 ] && [ "$rc_b" -eq 0 ]; } || { [ "$rc_a" -ne 0 ] && [ "$rc_b" -ne 0 ]; }; then
+            echo "Expected exactly one of two competing 7-credit reservations to succeed."
+            cat /tmp/reserve-a.log /tmp/reserve-b.log
+            exit 1
+          fi
+          if ! grep -q "insufficient_credits" /tmp/reserve-a.log /tmp/reserve-b.log; then
+            echo "The losing request must fail specifically for insufficient credits."
+            cat /tmp/reserve-a.log /tmp/reserve-b.log
+            exit 1
+          fi
+
+          psql -v ON_ERROR_STOP=1 <<SQL
+          DO \$\$
+          DECLARE v_lot public.credit_lots%rowtype; v_res_count integer; v_ledger_count integer;
+          BEGIN
+            SELECT * INTO v_lot FROM public.credit_lots
+              WHERE user_id='$user_id' AND source_ref='ci-concurrency-source-001';
+            SELECT count(*) INTO v_res_count FROM public.credit_reservations
+              WHERE user_id='$user_id' AND status='reserved';
+            SELECT count(*) INTO v_ledger_count FROM public.credit_ledger
+              WHERE user_id='$user_id' AND entry_type='reserve';
+            IF v_lot.remaining_credits <> 10 OR v_lot.reserved_credits <> 7
+               OR v_res_count <> 1 OR v_ledger_count <> 1 THEN
+              RAISE EXCEPTION 'concurrent_credit_reservation_invariant_failed';
+            END IF;
+          END
+          \$\$;
+          SQL
+          echo "PASS: one reservation won; balance and immutable ledger remained consistent."
+
       - name: Probe authenticated client write permissions (expected findings)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
 
