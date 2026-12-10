@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import httpx
+from datetime import datetime, timezone
 from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
@@ -71,6 +72,7 @@ def get_credit_balance(settings: Settings, user_id: str):
         response = httpx.get(f"{base}/credit_lots", headers=headers, params={
             "select": "lot_type,granted_credits,remaining_credits,reserved_credits,expires_at,created_at",
             "user_id": f"eq.{user_id}", "remaining_credits": "gt.0",
+            "or": f"(expires_at.is.null,expires_at.gt.{datetime.now(timezone.utc).isoformat()})",
             "order": "expires_at.asc.nullslast,created_at.asc",
         }, timeout=8.0)
         response.raise_for_status()
