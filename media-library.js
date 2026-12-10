@@ -108,10 +108,12 @@
       state.hasMore = items.length === state.limit;
       say(state.items.length ? "Загружено материалов: "+state.items.length+". Только ваши приватные файлы." : "Каталог готов. Добавьте первый материал.");
       render();
+      return true;
     } catch(error) {
       say(error.message || "Не удалось загрузить медиатеку.",true);
       grid.innerHTML='<div class="media-library-empty"><span>!</span><b>Не удалось открыть каталог</b><small>'+escapeHtml(error.message)+'</small><button type="button" class="secondary-button" id="mediaRetry">Повторить</button></div>';
       $("#mediaRetry")?.addEventListener("click",()=>load(false));
+      return false;
     } finally { state.busy=false; }
   };
   const normalizeFile = file => {
@@ -148,12 +150,10 @@
         Object.assign(item,await updated.json());
       } catch {}
     }
-    const alreadyLoaded=state.items.some(row=>row.id===item.id);
-    state.items=state.items.filter(row=>row.id!==item.id);
-    if(!alreadyLoaded)state.offset+=1;
-    state.items.unshift(item);
-    updateStats(); render();
-    say("Файл «"+file.name+"» сохранён в медиатеке.");
+    const refreshed=await load(false);
+    say(refreshed
+      ? "Файл «"+file.name+"» сохранён в медиатеке."
+      : "Файл «"+file.name+"» сохранён, но каталог не удалось обновить. Нажмите «Повторить».",!refreshed);
     return item;
   };
   const uploadBlob = async (blob,name,category="voice") => {
