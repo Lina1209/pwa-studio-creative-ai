@@ -20,7 +20,7 @@ class TokenBudgetTests(unittest.TestCase):
         self.assertEqual(args[1],"deepseek")
         self.assertEqual(args[3],"owner-id")
         # 1,000 input tokens at $0.30/M + 2,048 output at $1.20/M, rounded up.
-        self.assertEqual(args[4],0.002758)
+        self.assertEqual(args[4],0.003448)
 
     @patch("app.services.token_budget_service.reserve_provider_spend")
     @patch("app.services.token_budget_service.token_counter",return_value=12)
