@@ -47,7 +47,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
     def _seed_database(cls):
         with cls._connect() as conn:
             conn.execute(
-                "insert into auth.users(id) values (%s), (%s) on conflict (id) do nothing",
+                "insert into auth.users(id) values (%s), (%s), (%s) on conflict (id) do nothing",
                 (USER_A, USER_B, OWNER_ID),
             )
             conn.execute(
