@@ -24,6 +24,18 @@ class ImageServiceTests(unittest.TestCase):
         patch.stopall()
 
     @patch("app.services.image_service._rest", return_value=None)
+    def test_estimate_disables_generation_when_credit_balance_is_insufficient(self, rest):
+        self.balance_patch.stop()
+        with patch("app.services.image_service.get_credit_balance",
+                   return_value={"available_credits": 6, "reserved_credits": 0}):
+            quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
+        self.assertEqual(quote["estimated_credits"], 7)
+        self.assertEqual(quote["available_credits"], 6)
+        self.assertFalse(quote["credits_sufficient"])
+        self.assertFalse(quote["can_generate"])
+        rest.assert_called_once()
+
+    @patch("app.services.image_service._rest", return_value=None)
     def test_estimate_persists_uuid_quote_with_expiry(self, rest):
         quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
         UUID(quote["quote_id"])
