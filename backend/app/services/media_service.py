@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 # Only these legacy columns are known to exist in the live production schema.
 _MEDIA_SELECT = "id,project_id,file_name,file_type,created_at,metadata"
 VISIBLE_ASSET_OR_FILTER = "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)"
-_ALLOWED_MEDIA_FILTERS = {"all", "image", "video", "audio", "favorite", "archived"}
+_VIDEO_CONTENT_FILTERS = {"ad", "social", "education", "coach", "mini_film", "music_video", "documentary", "scene", "export"}
+_ALLOWED_MEDIA_FILTERS = {"all", "image", "video", "audio", "favorite", "archived"} | {f"video:{item}" for item in _VIDEO_CONTENT_FILTERS}
 _ALLOWED_MEDIA_SORTS = {"newest": "created_at.desc,id.desc", "oldest": "created_at.asc,id.asc", "name": "file_name.asc,id.asc"}
 
 _PRIVATE_METADATA_KEYS = {
@@ -79,6 +80,9 @@ def _request(settings: Settings, *, asset_id: UUID | None = None, owner_id: UUID
             conditions.append("metadata->>is_favorite.eq.true")
         elif media_filter in {"image", "video", "audio"}:
             conditions.append(f"file_type.like.{media_filter}/*")
+        elif media_filter.startswith("video:"):
+            conditions.append("file_type.like.video/*")
+            conditions.append(f"metadata->>category.eq.{media_filter.split(':', 1)[1]}")
         if query:
             pattern = f"*{query}*"
             conditions.append(
