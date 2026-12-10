@@ -98,7 +98,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
         function_name = str(url).rstrip("/").split("/")[-1]
         try:
             rows = self._db_rpc(function_name, json or {})
-            return httpx.Response(200, json=rows, request=request)
+            return httpx.Response(200, json=jsonable_encoder(rows), request=request)
         except Exception as exc:
             message = getattr(getattr(exc, "diag", None), "message_primary", None) or str(exc)
             return httpx.Response(400, json={"message": message}, request=request)
