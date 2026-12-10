@@ -211,7 +211,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     self.assertEqual(generated.status_code, 201, generated.text)
                     self.assertEqual(generated.json()["credits_charged"], 7)
                     self.assertEqual(generated.json()["asset_id"], ASSET_ID)
-                    gemini_stub.assert_called_once()\n                    upload_stub.assert_called_once()
+                    gemini_stub.assert_called_once()
+                    upload_stub.assert_called_once()
 
                     balance_a = client.get("/api/credits/balance")
                     self.assertEqual(balance_a.status_code, 200, balance_a.text)
@@ -251,7 +252,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                         },
                     )
                     self.assertEqual(denied.status_code, 402, denied.text)
-                    gemini_stub.assert_called_once()\n                    upload_stub.assert_called_once()
+                    gemini_stub.assert_called_once()
+                    upload_stub.assert_called_once()
 
                     ledger_b = client.get("/api/credits/ledger")
                     self.assertEqual(ledger_b.status_code, 200, ledger_b.text)
