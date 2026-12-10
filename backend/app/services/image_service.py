@@ -245,6 +245,11 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
     except Exception as exc:
         # A completed provider response is chargeable even if storage subsequently
         # fails. An ambiguous provider timeout keeps credits reserved for owner review.
+        # A definitive provider rejection (invalid request/auth/rate limit) did
+        # not produce an image, so release both holds. Transport errors and 5xx
+        # remain ambiguous and must be reconciled by an owner.
+        definitive_rejection = (isinstance(exc, ImageProviderError)
+                                and exc.status_code in {400, 401, 403, 429})
         if provider_completed:
             try:
                 finish_credit_reservation(settings, quote_id=quote_id, status="settled",
@@ -252,20 +257,30 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
             except Exception as settlement_error:
                 logger.warning("Completed provider operation credit settlement requires reconciliation: error_type=%s",
                                type(settlement_error).__name__)
-        elif not provider_call_started:
+        elif definitive_rejection or not provider_call_started:
             try:
                 finish_credit_reservation(settings, quote_id=quote_id, status="released",
-                                          reason="failed_before_provider_call")
+                                          reason=("provider_definitively_rejected_request" if definitive_rejection
+                                                  else "failed_before_provider_call"))
             except Exception as release_error:
                 logger.warning("Credit reservation release requires reconciliation: error_type=%s",
                                type(release_error).__name__)
-        # If the provider call started but its outcome is unknown, retain the
-        # credit hold until an owner reconciles the provider charge.
+        # Once Gemini returned an image, provider spend is settled even if our
+        # subsequent storage/link operation failed. Only ambiguous outcomes stay
+        # reserved for manual reconciliation.
         try:
-            finish_provider_spend(settings, quote_id, "uncertain",
-                                  note="provider_or_storage_failure_requires_reconciliation")
-        except Exception:
-            pass
+            if provider_completed:
+                finish_provider_spend(settings, quote_id, "settled", actual_cost_usd=cost,
+                                      note="provider_completed_storage_or_link_failure")
+            elif definitive_rejection:
+                finish_provider_spend(settings, quote_id, "released",
+                                      note="provider_definitively_rejected_request")
+            else:
+                finish_provider_spend(settings, quote_id, "uncertain",
+                                      note="provider_outcome_requires_reconciliation")
+        except Exception as spend_error:
+            logger.warning("Provider spend finalization requires reconciliation: error_type=%s",
+                           type(spend_error).__name__)
         now = datetime.now(timezone.utc).isoformat()
         provider_code = None
         if isinstance(exc, ImageProviderError):

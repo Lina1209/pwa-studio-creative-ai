@@ -1,4 +1,5 @@
 import unittest
+import httpx
 from unittest.mock import patch
 from fastapi import HTTPException
 from app.core.config import Settings
@@ -81,6 +82,48 @@ class CreditServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             credits.refund_credit_reservation(self.settings, quote_id="q",
                 actor_user_id="owner", reason="valid reason", idempotency_key="x")
+
+
+    @patch("app.services.credit_service.httpx.post")
+    def test_rpc_maps_insufficient_credits_to_payment_required(self, post):
+        response = httpx.Response(
+            400, text='{"message":"insufficient_credits"}',
+            request=httpx.Request("POST", "https://example.supabase.co/rest/v1/rpc/reserve_studio_credits")
+        )
+        post.return_value.raise_for_status.side_effect = httpx.HTTPStatusError(
+            "insufficient", request=response.request, response=response
+        )
+        with self.assertRaises(HTTPException) as caught:
+            credits._rpc(self.settings, "reserve_studio_credits", {})
+        self.assertEqual(caught.exception.status_code, 402)
+
+    @patch("app.services.credit_service.httpx.post")
+    def test_rpc_maps_refund_conflicts_to_conflict(self, post):
+        response = httpx.Response(
+            409, text='{"message":"credit_refund_conflict"}',
+            request=httpx.Request("POST", "https://example.supabase.co/rest/v1/rpc/refund_studio_credit_reservation")
+        )
+        post.return_value.raise_for_status.side_effect = httpx.HTTPStatusError(
+            "conflict", request=response.request, response=response
+        )
+        with self.assertRaises(HTTPException) as caught:
+            credits._rpc(self.settings, "refund_studio_credit_reservation", {})
+        self.assertEqual(caught.exception.status_code, 409)
+
+    @patch("app.services.credit_service.httpx.post")
+    def test_rpc_fails_closed_on_network_timeout(self, post):
+        post.side_effect = httpx.ConnectTimeout("simulated timeout")
+        with self.assertRaises(HTTPException) as caught:
+            credits._rpc(self.settings, "reserve_studio_credits", {})
+        self.assertEqual(caught.exception.status_code, 503)
+
+    @patch("app.services.credit_service.httpx.post")
+    def test_rpc_fails_closed_on_empty_database_result(self, post):
+        post.return_value.raise_for_status.return_value = None
+        post.return_value.json.return_value = []
+        with self.assertRaises(HTTPException) as caught:
+            credits._rpc(self.settings, "reserve_studio_credits", {})
+        self.assertEqual(caught.exception.status_code, 503)
 
     def test_reservation_rejects_invalid_uuid_keys(self):
         with self.assertRaises(HTTPException):

@@ -15,6 +15,7 @@ from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
 from app.services.provider_budget_service import list_provider_budgets, update_provider_budget, list_provider_spend_reservations
 from app.services.credit_service import get_credit_balance, list_credit_ledger, expire_credit_lots, refund_credit_reservation
+from app.services.financial_reconciliation_service import list_financial_reconciliation_candidates
 from app.services.moderation_service import create_user_report, list_user_reports, review_user_report, create_suspension, list_suspensions, revoke_suspension, ensure_user_not_suspended
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
@@ -277,6 +278,17 @@ def admin_provider_spend(provider: str | None = None, status: str | None = None,
                          user: StudioUser = Depends(require_admin)):
     return list_provider_spend_reservations(settings, provider=provider, status=status,
                                             limit=limit, offset=offset)
+
+@app.get(f"{settings.api_prefix}/admin/financial-reconciliation")
+def admin_financial_reconciliation(
+    stale_after_minutes: int = 15,
+    limit: int = 50,
+    user: StudioUser = Depends(require_admin),
+):
+    """Read-only list of stale credit/provider holds; never mutates balances."""
+    return list_financial_reconciliation_candidates(
+        settings, stale_after_minutes=stale_after_minutes, limit=limit
+    )
 
 
 @app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")

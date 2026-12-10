@@ -139,16 +139,25 @@
       const result = await request("/api/generation/image", {
         ...payload, quote_id: estimate.quote_id, confirm_provider_charge: true
       });
-      const imageResponse = await fetch(apiBase() + "/api/media/" + encodeURIComponent(result.asset_id) + "/preview", { headers: authHeaders() });
-      if (!imageResponse.ok) throw new Error("Изображение сохранено, но предпросмотр пока недоступен. Откройте медиатеку.");
-      const blob = await imageResponse.blob();
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = URL.createObjectURL(blob);
-      preview.src = previewUrl;
-      preview.hidden = false;
-      say("Готово! Списано " + Number(result.credits_charged || credits) +
-        " кредитов. Изображение сохранено в приватной медиатеке. Задание: " + result.job_id);
+      // The backend has completed and charged the generation. Refresh the
+      // wallet before attempting preview so a preview/network failure cannot
+      // leave the displayed balance stale or imply that generation failed.
       await loadWallet();
+      const charged = Number(result.credits_charged || credits);
+      try {
+        const imageResponse = await fetch(apiBase() + "/api/media/" + encodeURIComponent(result.asset_id) + "/preview", { headers: authHeaders() });
+        if (!imageResponse.ok) throw new Error("preview_unavailable");
+        const blob = await imageResponse.blob();
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(blob);
+        preview.src = previewUrl;
+        preview.hidden = false;
+        say("Готово! Списано " + charged +
+          " кредитов. Изображение сохранено в приватной медиатеке. Задание: " + result.job_id);
+      } catch (previewError) {
+        say("Генерация завершена! Списано " + charged +
+          " кредитов. Изображение сохранено в приватной медиатеке, но предпросмотр не загрузился. Откройте раздел «Медиатека». Задание: " + result.job_id, true);
+      }
     } catch (error) {
       say(error.message || "Не удалось выполнить генерацию.", true);
     } finally {
