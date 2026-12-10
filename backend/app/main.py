@@ -469,6 +469,8 @@ def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="prompts",
                         provider=settings.ai_provider, result=result)
         return PromptResponse(prompt=result.text, provider=settings.ai_provider, model=result.actual_model)
+    except HTTPException:
+        raise
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
