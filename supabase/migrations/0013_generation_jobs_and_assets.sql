@@ -68,15 +68,41 @@ create index if not exists media_assets_project_idx
 
 alter table public.media_assets enable row level security;
 grant select, insert, update, delete on public.media_assets to authenticated;
-drop policy if exists "Users manage own media asset metadata" on public.media_assets;
-create policy "Users manage own media asset metadata" on public.media_assets
-  for all to authenticated
-  using (auth.uid() = owner_id)
-  with check (
-    auth.uid() = owner_id
-    and bucket_id = 'studio-media'
-    and split_part(object_path, '/', 1) = auth.uid()::text
-  );
+-- The canonical project may already have media_assets with file_type/storage_path
+-- instead of the legacy bucket_id/object_path pair. Keep its existing owner policy;
+-- use the legacy path-prefix policy only on schemas that actually have those columns.
+do $migration$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'media_assets'
+      and column_name = 'bucket_id'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'media_assets'
+      and column_name = 'object_path'
+  ) then
+    drop policy if exists "Users manage own media asset metadata" on public.media_assets;
+    create policy "Users manage own media asset metadata" on public.media_assets
+      for all to authenticated
+      using (auth.uid() = owner_id)
+      with check (
+        auth.uid() = owner_id
+        and bucket_id = 'studio-media'
+        and split_part(object_path, '/', 1) = auth.uid()::text
+      );
+  elsif not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'media_assets'
+      and policyname = 'media_assets_owner'
+  ) then
+    create policy "Users manage own media asset metadata" on public.media_assets
+      for all to authenticated
+      using (auth.uid() = owner_id)
+      with check (auth.uid() = owner_id);
+  end if;
+end
+$migration$;
 
 -- Provider credentials remain server-side. Storage objects remain private and
 -- must continue to use the existing studio-media bucket policies from migration 0005.
