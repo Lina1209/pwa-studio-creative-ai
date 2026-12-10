@@ -266,6 +266,40 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     self.assertEqual(refund_ledger.status_code, 200, refund_ledger.text)
                     self.assertEqual(sum(row["entry_type"] == "refund" for row in refund_ledger.json()), 1)
 
+                    # Simulate a provider-side timeout after the request begins.
+                    # It is deliberately ambiguous: the credit hold must remain open.
+                    app.dependency_overrides[get_current_user] = lambda: StudioUser(
+                        user_id=USER_A, email="user-a@example.invalid", role="creator"
+                    )
+                    uncertain_estimate = client.post(
+                        "/api/generation/image/estimate",
+                        json={"prompt": PROMPT, "aspect_ratio": "1:1", "image_size": "1K"},
+                    )
+                    self.assertEqual(uncertain_estimate.status_code, 200, uncertain_estimate.text)
+                    uncertain_quote = uncertain_estimate.json()["quote_id"]
+                    from app.services.image_provider import ImageProviderError
+                    with patch.object(
+                        image_service, "generate_gemini_image",
+                        side_effect=ImageProviderError("simulated ambiguous provider timeout", status_code=503),
+                    ) as ambiguous_gemini:
+                        uncertain = client.post(
+                            "/api/generation/image",
+                            json={
+                                "prompt": PROMPT, "aspect_ratio": "1:1", "image_size": "1K",
+                                "quote_id": uncertain_quote, "confirm_provider_charge": True,
+                            },
+                        )
+                    self.assertEqual(uncertain.status_code, 503, uncertain.text)
+                    ambiguous_gemini.assert_called_once()
+                    with self._connect() as conn:
+                        held = conn.execute(
+                            "select status, amount_credits from public.credit_reservations where quote_id = %s::uuid",
+                            (uncertain_quote,),
+                        ).fetchone()
+                    self.assertIsNotNone(held)
+                    self.assertEqual(held["status"], "reserved")
+                    self.assertEqual(held["amount_credits"], 7)
+
                     # Restore creator identity before cross-account isolation checks.
                     app.dependency_overrides[get_current_user] = lambda: StudioUser(
                         user_id=USER_A, email="user-a@example.invalid", role="creator"
