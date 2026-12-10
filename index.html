@@ -188,6 +188,15 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <button type="button" class="active" data-media-filter="all" aria-pressed="true">Все материалы</button>
             <button type="button" data-media-filter="image" aria-pressed="false">Изображения</button>
             <button type="button" data-media-filter="video" aria-pressed="false">Видео</button>
+            <button type="button" data-media-filter="video:ad" aria-pressed="false">Реклама</button>
+            <button type="button" data-media-filter="video:social" aria-pressed="false">Соцсети</button>
+            <button type="button" data-media-filter="video:education" aria-pressed="false">Обучение</button>
+            <button type="button" data-media-filter="video:coach" aria-pressed="false">Коучинг</button>
+            <button type="button" data-media-filter="video:mini_film" aria-pressed="false">Мини-фильмы</button>
+            <button type="button" data-media-filter="video:music_video" aria-pressed="false">Музыкальные клипы</button>
+            <button type="button" data-media-filter="video:documentary" aria-pressed="false">Документальные</button>
+            <button type="button" data-media-filter="video:scene" aria-pressed="false">Сцены</button>
+            <button type="button" data-media-filter="video:export" aria-pressed="false">Экспорты</button>
             <button type="button" data-media-filter="audio" aria-pressed="false">Аудио</button>
             <button type="button" data-media-filter="favorite" aria-pressed="false">Избранное</button>
             <button type="button" data-media-filter="archived" aria-pressed="false">Архив</button>
@@ -204,7 +213,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
               <div class="media-detail-facts" id="mediaDetailFacts"></div>
               <form id="mediaMetadataForm" class="media-metadata-form">
                 <label>Название<input id="mediaEditName" maxlength="120" required></label>
-                <label>Категория<select id="mediaEditCategory"><option value="image">Изображение</option><option value="video">Видео</option><option value="audio">Аудио</option><option value="voice">Голос</option><option value="music">Музыка</option><option value="background">Фоновый звук</option><option value="sfx">Звуковой эффект</option><option value="nature">Звуки природы</option><option value="project">Проект</option><option value="other">Другое</option></select></label>
+                <label>Категория<select id="mediaEditCategory"><option value="image">Изображение</option><option value="video">Видео</option><option value="audio">Аудио</option><option value="voice">Голос</option><option value="music">Музыка</option><option value="background">Фоновый звук</option><option value="sfx">Звуковой эффект</option><option value="nature">Звуки природы</option><option value="project">Проект</option><option value="ad">Реклама</option><option value="social">Соцсети</option><option value="education">Обучение</option><option value="coach">Коучинг</option><option value="mini_film">Мини-фильм</option><option value="music_video">Музыкальный клип</option><option value="documentary">Документальное</option><option value="scene">Сцена</option><option value="export">Экспорт</option><option value="thumbnail">Обложка</option><option value="reference">Референс</option><option value="other">Другое</option></select></label>
                 <label>Коллекция<input id="mediaEditCollection" maxlength="60" placeholder="Например: Голоса персонажей"></label>
                 <label>Теги<input id="mediaEditTags" maxlength="400" placeholder="голос, рассказчик, русский"></label>
                 <label>Описание<textarea id="mediaEditDescription" maxlength="500" rows="3" placeholder="Краткое описание и заметки…"></textarea></label>
