@@ -225,7 +225,18 @@ def auth_me(user: StudioUser = Depends(get_current_user)):
     return {"id": user.user_id, "email": user.email, "role": user.role}
 
 
-@app.get(f"{settings.api_prefix}/credits/balance")\ndef credits_balance(user: StudioUser = Depends(get_current_user)):\n    return get_credit_balance(settings, user.user_id)\n\n\n@app.get(f"{settings.api_prefix}/credits/ledger")\ndef credits_ledger(limit: int = 50, offset: int = 0,\n                   user: StudioUser = Depends(get_current_user)):\n    return list_credit_ledger(settings, user.user_id, limit=limit, offset=offset)\n\n\n@app.get(f"{settings.api_prefix}/admin/financial-controls")
+@app.get(f"{settings.api_prefix}/credits/balance")
+def credits_balance(user: StudioUser = Depends(get_current_user)):
+    return get_credit_balance(settings, user.user_id)
+
+
+@app.get(f"{settings.api_prefix}/credits/ledger")
+def credits_ledger(limit: int = 50, offset: int = 0,
+                   user: StudioUser = Depends(get_current_user)):
+    return list_credit_ledger(settings, user.user_id, limit=limit, offset=offset)
+
+
+@app.get(f"{settings.api_prefix}/admin/financial-controls")
 def admin_financial_controls(user: StudioUser = Depends(require_admin)):
     return get_controls(settings)
 
@@ -240,7 +251,15 @@ def admin_provider_budgets(user: StudioUser = Depends(require_admin)):
     return list_provider_budgets(settings)
 
 
-@app.get(f"{settings.api_prefix}/admin/provider-spend")\ndef admin_provider_spend(provider: str | None = None, status: str | None = None,\n                         limit: int = 50, offset: int = 0,\n                         user: StudioUser = Depends(require_admin)):\n    return list_provider_spend_reservations(settings, provider=provider, status=status,\n                                            limit=limit, offset=offset)\n\n\n@app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
+@app.get(f"{settings.api_prefix}/admin/provider-spend")
+def admin_provider_spend(provider: str | None = None, status: str | None = None,
+                         limit: int = 50, offset: int = 0,
+                         user: StudioUser = Depends(require_admin)):
+    return list_provider_spend_reservations(settings, provider=provider, status=status,
+                                            limit=limit, offset=offset)
+
+
+@app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
 def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_admin)):
     if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
         raise HTTPException(status_code=422, detail="Provide daily_limit_usd, monthly_limit_usd and enabled.")
