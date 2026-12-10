@@ -9,6 +9,7 @@ from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 from app.services.media_upload_service import upload_media
 from app.services.image_provider import generate_gemini_image, ImageProviderError
+from app.services.provider_budget_service import reserve_provider_spend, finish_provider_spend
 
 IMAGE_PRICES_USD = {"1K": 0.067, "2K": 0.101}
 REFERENCE_MIMES = {"image/png", "image/jpeg", "image/webp"}
@@ -130,7 +131,18 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
     fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost)
     job_settings = {"provider": "gemini", "aspect_ratio": aspect_ratio, "image_size": image_size,
                     "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime}
-    consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
+    # Reserve the quoted maximum against atomic daily/monthly Gemini budgets
+    # before creating a job or contacting the provider.
+    reserve_provider_spend(settings, "gemini", quote_id, owner_id, cost)
+    try:
+        consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
+    except Exception:
+        # Quote consumption did not start a provider request, so releasing is safe.
+        try:
+            finish_provider_spend(settings, quote_id, "released", note="quote_consumption_failed_before_provider_call")
+        except Exception:
+            pass
+        raise
     job_id = str(consumed["generation_job_id"])
     provider_completed = False
     asset = None
@@ -162,12 +174,21 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                     "settings": {**job_settings, "quote_id": quote_id, "media_asset_id": asset["id"],
                                  "media_link_pending": False},
                     "completed_at": now, "updated_at": now}, required=True)
+        finish_provider_spend(settings, quote_id, "settled", actual_cost_usd=cost,
+                              note="gemini_image_completed_estimated_cost")
         return {"asset_id": asset["id"], "job_id": job_id, "file_name": asset.get("file_name"),
                 "file_type": asset.get("file_type"), "file_size_bytes": len(generated.content),
                 "provider": "Google Gemini", "model": generated.model, "estimated_cost_usd": cost,
                 "reference_image_used": bool(ref),
                 "message": "Image generated and saved to your private media library."}
     except Exception as exc:
+        # A failed/ambiguous provider call may still incur a charge. Keep the
+        # reservation in the budget until an owner reconciles it.
+        try:
+            finish_provider_spend(settings, quote_id, "uncertain",
+                                  note="provider_or_storage_failure_requires_reconciliation")
+        except Exception:
+            pass
         now = datetime.now(timezone.utc).isoformat()
         provider_code = None
         if isinstance(exc, ImageProviderError):
