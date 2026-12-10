@@ -31,6 +31,14 @@ This is not full financial launch readiness. Token estimates and provider billin
 
 No payment gateway, subscription automation, customer credit debit integration, automatic credit grants, or revenue dashboard is included yet. Existing user projects remain accessible when AI operations are paused.
 
+## Read-only financial reconciliation queue
+
+The owner-only endpoint `GET /api/admin/financial-reconciliation` correlates stale credit reservations with provider-spend reservations by quote ID. It accepts `stale_after_minutes` (5–10,080; default 15) and `limit` (1–100; default 50). It reports matching holds, missing counterpart records, and uncertain provider outcomes, with the relevant amounts and timestamps.
+
+This endpoint is deliberately read-only. It does not release credits, settle provider spend, issue refunds, or retry generation. Every returned row is flagged for owner review; an old matching pair can be legitimate if a provider request is still running. Check the provider dashboard and generation-job state before any manual action. Never release a hold solely because it is old: a late provider success could otherwise create an unaccounted charge or free generation.
+
+The endpoint fails closed if either database query is unavailable. It returns only reservation metadata and does not expose prompts, image content, API keys, or payment details.
+
 ## Activation
 
 1. Review and merge the PR.
