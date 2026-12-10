@@ -55,6 +55,7 @@
       if (state.filter === "archived" && !meta.is_archived) return false;
       if (!["favorite","archived"].includes(state.filter) && meta.is_archived) return false;
       if (["image","video","audio"].includes(state.filter) && type !== state.filter) return false;
+      if (state.filter.startsWith("video:") && (type !== "video" || categoryFor(item) !== state.filter.split(":")[1])) return false;
       if (state.query) {
         const haystack = [item.file_name, meta.description, meta.category, meta.collection, ...(Array.isArray(meta.tags)?meta.tags:[])].join(" ").toLowerCase();
         if (!haystack.includes(state.query)) return false;
