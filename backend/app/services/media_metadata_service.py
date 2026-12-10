@@ -10,7 +10,11 @@ from app.services.supabase_rest import service_role_headers
 
 logger = logging.getLogger(__name__)
 
-_ALLOWED_CATEGORIES = {"image", "video", "audio", "voice", "music", "background", "sfx", "nature", "project", "other"}
+_ALLOWED_CATEGORIES = {
+    "image", "video", "audio", "voice", "music", "background", "sfx", "nature",
+    "project", "ad", "social", "education", "coach", "mini_film", "music_video",
+    "documentary", "scene", "export", "thumbnail", "reference", "other",
+}
 
 
 def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payload: dict) -> dict:
