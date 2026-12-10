@@ -42,7 +42,6 @@ def list_financial_reconciliation_candidates(
             headers=headers,
             params={
                 "select": "quote_id,provider,owner_id,amount_usd,status,created_at,note",
-                "status": "in.(reserved,uncertain)",
                 "created_at": f"lte.{cutoff}",
                 "order": "created_at.asc",
                 "limit": str(limit),
@@ -58,7 +57,11 @@ def list_financial_reconciliation_candidates(
 
     credits_by_quote = {str(row["quote_id"]): row for row in credit_rows}
     spend_by_quote = {str(row["quote_id"]): row for row in spend_rows}
-    quote_ids = set(credits_by_quote) | set(spend_by_quote)
+    # Include all provider states for quotes with an open credit hold, so a
+    # settled/released provider row is reported as a cross-ledger mismatch.
+    open_spend_ids = {str(row["quote_id"]) for row in spend_rows
+                      if row.get("status") in {"reserved", "uncertain"}}
+    quote_ids = set(credits_by_quote) | open_spend_ids
     results = []
     for quote_id in quote_ids:
         credit = credits_by_quote.get(quote_id)
