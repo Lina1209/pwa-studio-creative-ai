@@ -1,10 +1,12 @@
-const CACHE_NAME = "pwa-studio-shell-v37";
+const CACHE_NAME = "pwa-studio-shell-v38";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./audio-lab.js",
+  "./media-library.js",
+  "./media-library.css",
   "./image-generator-ui.js",
   "./character-library-ui.js",
   "./movie-character-link-ui.js",
@@ -41,7 +43,7 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
   const isShellAsset = request.mode === "navigate" ||
-    ["/index.html", "/app.js", "/audio-lab.js", "/image-generator-ui.js", "/character-library-ui.js", "/movie-character-link-ui.js", "/character-library.css", "/styles.css", "/supabase-config.js", "/manifest.webmanifest"].some(asset => url.pathname.endsWith(asset));
+    ["/index.html", "/app.js", "/audio-lab.js", "/media-library.js", "/media-library.css", "/image-generator-ui.js", "/character-library-ui.js", "/movie-character-link-ui.js", "/character-library.css", "/styles.css", "/supabase-config.js", "/manifest.webmanifest"].some(asset => url.pathname.endsWith(asset));
 
   if (isShellAsset) {
     event.respondWith(
