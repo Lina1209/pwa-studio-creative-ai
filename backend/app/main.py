@@ -14,6 +14,7 @@ from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
 from app.services.provider_budget_service import list_provider_budgets, update_provider_budget, list_provider_spend_reservations
+from app.services.credit_service import get_credit_balance, list_credit_ledger
 from app.services.moderation_service import create_user_report, list_user_reports, review_user_report, create_suspension, list_suspensions, revoke_suspension, ensure_user_not_suspended
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
@@ -224,7 +225,7 @@ def auth_me(user: StudioUser = Depends(get_current_user)):
     return {"id": user.user_id, "email": user.email, "role": user.role}
 
 
-@app.get(f"{settings.api_prefix}/admin/financial-controls")
+@app.get(f"{settings.api_prefix}/credits/balance")\ndef credits_balance(user: StudioUser = Depends(get_current_user)):\n    return get_credit_balance(settings, user.user_id)\n\n\n@app.get(f"{settings.api_prefix}/credits/ledger")\ndef credits_ledger(limit: int = 50, offset: int = 0,\n                   user: StudioUser = Depends(get_current_user)):\n    return list_credit_ledger(settings, user.user_id, limit=limit, offset=offset)\n\n\n@app.get(f"{settings.api_prefix}/admin/financial-controls")
 def admin_financial_controls(user: StudioUser = Depends(require_admin)):
     return get_controls(settings)
 
