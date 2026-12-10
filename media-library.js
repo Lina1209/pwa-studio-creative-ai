@@ -120,17 +120,32 @@
     if (file.size > 50*1024*1024) throw new Error("Файл больше 50 МБ. Выберите файл меньшего размера.");
     return mime === file.type ? file : new File([file],file.name,{type:mime,lastModified:file.lastModified});
   };
+  const makeIdempotencyKey = async file => {
+    const identity = [file.name || "upload",file.size,file.lastModified || 0,file.type || ""].join("|");
+    if (crypto.subtle?.digest) {
+      const bytes = new TextEncoder().encode(identity);
+      const digest = await crypto.subtle.digest("SHA-256",bytes);
+      return "media-" + [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    }
+    let hash=2166136261;
+    for(let i=0;i<identity.length;i++){hash^=identity.charCodeAt(i);hash=Math.imul(hash,16777619);}
+    return "media-" + (hash>>>0).toString(16) + "-" + file.size;
+  };
   const uploadFile = async (rawFile, extra={}) => {
     const file = normalizeFile(rawFile);
     const form = new FormData();
     form.append("file",file,file.name || "media-upload");
-    const idempotencyKey = (crypto.randomUUID ? crypto.randomUUID() : "media-"+Date.now()+"-"+Math.random().toString(16).slice(2));
+    const idempotencyKey = await makeIdempotencyKey(file);
     say("Загружаем «"+file.name+"» в вашу приватную медиатеку…");
     const response = await request("/api/media/upload",{method:"POST",headers:{"Idempotency-Key":idempotencyKey},body:form});
     const item = await response.json();
     if (extra.category) {
-      try { await request("/api/media/"+encodeURIComponent(item.id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:extra.category})}); } catch {}
+      try {
+        const updated=await request("/api/media/"+encodeURIComponent(item.id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:extra.category})});
+        Object.assign(item,await updated.json());
+      } catch {}
     }
+    state.items=state.items.filter(row=>row.id!==item.id);
     state.items.unshift(item);
     updateStats(); render();
     say("Файл «"+file.name+"» сохранён в медиатеке.");
@@ -243,7 +258,7 @@
     else if(type==="image"){document.querySelector('[data-view="characters"]')?.click();}
   });
   document.addEventListener("keydown",event=>{
-    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"&&root.classList.contains("active")){event.preventDefault();$("#mediaSearch").focus();}
+    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"&&document.getElementById("view-library")?.classList.contains("active")){event.preventDefault();$("#mediaSearch").focus();}
     if(event.key==="Escape"&&!detail.hidden)closeDetail();
   });
   window.PWAStudioMediaLibrary={uploadBlob,refresh:()=>load(false)};
