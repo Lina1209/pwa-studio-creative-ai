@@ -30,8 +30,8 @@ begin
     where l.expires_at is not null and l.expires_at <= pg_catalog.now()
       and l.remaining_credits > l.reserved_credits
     order by l.expires_at, l.id
-    for update skip locked
     limit p_batch_size
+    for update skip locked
   loop
     v_expire := v_lot.remaining_credits - v_lot.reserved_credits;
     if v_expire > 0 then
