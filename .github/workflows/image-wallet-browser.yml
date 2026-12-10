@@ -1,0 +1,41 @@
+name: Image wallet browser smoke tests
+
+on:
+  push:
+    branches:
+      - test/image-wallet-browser
+  pull_request:
+    branches:
+      - feat/financial-emergency-controls
+
+jobs:
+  image-wallet-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Start local static server
+        run: |
+          python -m http.server 4173 --bind 127.0.0.1 >/tmp/pwa-static.log 2>&1 &
+          echo $! > /tmp/pwa-static.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/index.html >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/pwa-static.log
+          exit 1
+      - name: Run isolated wallet browser tests
+        run: node tests/browser/image-wallet.spec.mjs
