@@ -433,10 +433,12 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
             for turn in payload.history[-20:]
         )
         messages.append({"role": "user", "content": payload.message})
-        result = ask_ai(settings, messages)
+        result = ask_ai(settings, messages, user.user_id)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
                         provider=settings.ai_provider, result=result)
         return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model)
+    except HTTPException:
+        raise
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
@@ -463,7 +465,7 @@ def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current
         result = ask_ai(settings, [
             {"role": "system", "content": system},
             {"role": "user", "content": request},
-        ])
+        ], user.user_id)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="prompts",
                         provider=settings.ai_provider, result=result)
         return PromptResponse(prompt=result.text, provider=settings.ai_provider, model=result.actual_model)
