@@ -3,6 +3,7 @@
   const form = $("imageGenerationForm");
   if (!form) return;
   const feedback = $("imageGenerationFeedback");
+  const wallet = $("imageCreditWallet");
   const submit = $("imageGenerationSubmit");
   const preview = $("imageGenerationPreview");
   const prompt = $("imageGenerationPrompt");
@@ -29,6 +30,17 @@
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
+  };
+  const loadWallet = async () => {
+    if (!wallet) return;
+    if (!session?.access_token) { wallet.textContent = "Баланс кредитов: войдите в аккаунт."; return; }
+    try {
+      const balance = await get("/api/credits/balance");
+      wallet.textContent = "Ваш баланс: " + Number(balance.available_credits || 0) +
+        " кредитов доступно · " + Number(balance.reserved_credits || 0) + " зарезервировано.";
+    } catch (error) {
+      wallet.textContent = "Не удалось загрузить баланс кредитов: " + error.message;
+    }
   };
   const loadCharacters = async () => {
     const token = ++characterLoadToken;
@@ -78,6 +90,7 @@
     if (!session) say("Войдите в аккаунт. Генерация доступна только авторизованным пользователям.");
     else say("Опишите изображение и получите предварительную оценку стоимости.");
     loadCharacters();
+    loadWallet();
   };
   const cfg = window.PWA_SUPABASE_CONFIG || {};
   const client = window.supabase && cfg.url && cfg.publishableKey ? window.supabase.createClient(cfg.url, cfg.publishableKey) : null;
@@ -105,12 +118,20 @@
       };
       const estimate = await request("/api/generation/image/estimate", payload);
       const price = Number(estimate.estimated_cost_usd || 0).toFixed(3);
+      const credits = Number(estimate.estimated_credits || 0);
+      const available = Number(estimate.available_credits || 0);
+      const costLabel = credits + " кредитов · примерно $" + price;
+      if (!estimate.credits_sufficient) {
+        say("Стоимость: " + costLabel + ". На балансе " + available + " кредитов — не хватает " +
+          Math.max(0, credits - available) + ". Генерация не запускалась, списания нет.", true);
+        return;
+      }
       if (!estimate.can_generate) {
-        say("Оценка: примерно $" + price + ". Генерация пока недоступна: серверный тариф Gemini не подтверждён или ключ не настроен. Никакого списания не было.");
+        say("Стоимость: " + costLabel + ". Генерация пока недоступна: проверьте серверный тариф Gemini и настройки подключения. Никакого списания не было.", true);
         return;
       }
       const who = selected ? " с референсом персонажа «" + selected.character.name + "»" : "";
-      if (!window.confirm("Предварительная стоимость: около $" + price + who + ". Запустить генерацию? Возможна оплата провайдеру Gemini.")) {
+      if (!window.confirm("Предварительная стоимость: " + costLabel + who + ". Запустить генерацию? Возможна оплата провайдеру Gemini.")) {
         say("Оценка сохранена на 10 минут. Генерация не запускалась и оплата не производилась.");
         return;
       }
@@ -125,7 +146,9 @@
       previewUrl = URL.createObjectURL(blob);
       preview.src = previewUrl;
       preview.hidden = false;
-      say("Готово! Изображение сохранено в приватной медиатеке. Задание: " + result.job_id);
+      say("Готово! Списано " + Number(result.credits_charged || credits) +
+        " кредитов. Изображение сохранено в приватной медиатеке. Задание: " + result.job_id);
+      await loadWallet();
     } catch (error) {
       say(error.message || "Не удалось выполнить генерацию.", true);
     } finally {
