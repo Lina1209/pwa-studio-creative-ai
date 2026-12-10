@@ -100,7 +100,7 @@ jobs:
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
           if [ "${#migrations[@]}" -ne 30 ]; then
-            echo "Expected 30 ordered migration files; found ${#migrations[@]}"
+            echo "Expected 31 ordered migration files; found ${#migrations[@]}"
             printf '%s\\n' "${migrations[@]}"
             exit 1
           fi
