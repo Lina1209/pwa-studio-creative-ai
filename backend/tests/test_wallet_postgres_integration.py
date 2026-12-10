@@ -184,11 +184,11 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                 patch.object(image_service, "reserve_provider_spend"),
                 patch.object(image_service, "finish_provider_spend"),
                 patch.object(image_service, "generate_gemini_image",
-                             return_value=GeneratedImage(b"fake-png-bytes", "image/png", "fake-gemini")),
+                             return_value=GeneratedImage(b"fake-png-bytes", "image/png", "fake-gemini")) as gemini_stub,
                 patch.object(image_service, "upload_media", return_value={
                     "id": ASSET_ID, "file_name": "integration.png",
                     "file_type": "image/png", "metadata": {},
-                }) as provider_stub,
+                }) as upload_stub,
             ):
                 with TestClient(app) as client:
                     estimate = client.post(
@@ -211,7 +211,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     self.assertEqual(generated.status_code, 201, generated.text)
                     self.assertEqual(generated.json()["credits_charged"], 7)
                     self.assertEqual(generated.json()["asset_id"], ASSET_ID)
-                    provider_stub.assert_called_once()
+                    gemini_stub.assert_called_once()\n                    upload_stub.assert_called_once()
 
                     balance_a = client.get("/api/credits/balance")
                     self.assertEqual(balance_a.status_code, 200, balance_a.text)
@@ -251,7 +251,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                         },
                     )
                     self.assertEqual(denied.status_code, 402, denied.text)
-                    provider_stub.assert_called_once()
+                    gemini_stub.assert_called_once()\n                    upload_stub.assert_called_once()
 
                     ledger_b = client.get("/api/credits/ledger")
                     self.assertEqual(ledger_b.status_code, 200, ledger_b.text)
