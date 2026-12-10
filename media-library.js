@@ -12,7 +12,7 @@
   const client = window.supabase && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey)
     : null;
-  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false};
+  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false};
   const say = (message, error=false) => { status.textContent = message; status.dataset.state = error ? "error" : "info"; };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const humanSize = value => {
@@ -90,19 +90,20 @@
     grid.classList.toggle("is-list",state.view==="list");
     grid.innerHTML = rows.length ? rows.map(cardMarkup).join("") :
       '<div class="media-library-empty"><span>✧</span><b>'+(state.items.length?"Ничего не найдено":"Медиатека пока пуста")+'</b><small>'+(state.items.length?"Измените поиск или выберите другой фильтр.":"Добавьте первый файл или сохраните запись голоса — она появится здесь.")+'</small><label class="primary-button" for="mediaUploadInput">Добавить первый файл</label></div>';
-    loadMore.hidden = state.items.length < state.offset || state.items.length < state.limit;
+    loadMore.hidden = !state.hasMore;
     updateStats();
   };
   const load = async (append=false) => {
     if (state.busy) return;
     state.busy = true;
-    if (!append) { state.offset=0; state.items=[]; grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>'; }
+    if (!append) { state.offset=0; state.items=[]; state.hasMore=false; grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>'; }
     try {
       const response = await request("/api/media?limit="+state.limit+"&offset="+state.offset);
       const data = await response.json();
       const items = Array.isArray(data.items) ? data.items : [];
       state.items = append ? [...state.items,...items] : items;
       state.offset += items.length;
+      state.hasMore = items.length === state.limit;
       say(state.items.length ? "Загружено материалов: "+state.items.length+". Только ваши приватные файлы." : "Каталог готов. Добавьте первый материал.");
       render();
     } catch(error) {
