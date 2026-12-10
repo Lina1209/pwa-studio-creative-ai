@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const path = require("node:path");
 
-async function openImageStudio(page) {
+async function openImageStudio(page, expectedBalance = 10) {
   await page.setContent(`
     <form id="imageGenerationForm">
       <textarea id="imageGenerationPrompt">A cinematic mountain landscape at sunrise</textarea>
@@ -28,7 +28,7 @@ async function openImageStudio(page) {
     };
   });
   await page.addScriptTag({ path: path.resolve("image-generator-ui.js") });
-  await expect(page.locator("#imageCreditWallet")).toContainText("10 кредитов доступно");
+  await expect(page.locator("#imageCreditWallet")).toContainText(expectedBalance + " кредитов доступно");
 }
 
 test("insufficient balance blocks generation without calling the generation endpoint", async ({ page }) => {
@@ -49,7 +49,7 @@ test("insufficient balance blocks generation without calling the generation endp
     if (url.pathname === "/api/generation/image") generationCalls += 1;
     return route.fulfill({ status: 404, json: { detail: "unexpected_test_request" } });
   });
-  await openImageStudio(page);
+  await openImageStudio(page, 6);
   await page.locator("#imageGenerationForm").evaluate(form => form.requestSubmit());
   await expect(page.locator("#imageGenerationFeedback")).toContainText("не хватает 1");
   expect(generationCalls).toBe(0);
