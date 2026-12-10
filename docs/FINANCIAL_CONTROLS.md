@@ -86,3 +86,12 @@ Example owner refund request:
 ```
 
 **Operational boundary:** expiry is currently an owner-triggered bounded batch, not an automatic scheduled job. The refund is a credit compensation only; it does not issue a payment-provider refund. Neither endpoint is a payment processor. Before enabling paid generation, add a trusted quote lifecycle and connect wallet reserve/finalize with the provider spend reservation, including timeout recovery and concurrency tests. Migration 0031 is committed to the draft PR only and has not been applied to Supabase.
+
+## Image generation credit pricing (initial internal rate)
+
+- Initial conversion unit: **1 credit = USD $0.01** (`usd-cent-v1`).
+- Image generation credits are rounded **up** to the next whole credit from the server-side estimated provider cost. At the current Gemini estimates this is 7 credits for 1K and 11 credits for 2K; reference-image processing may affect the estimate but does not reduce the rounded charge.
+- The estimate endpoint returns `estimated_credits` and `credit_price_version`; the request fingerprint binds the quote to the price version and credit amount.
+- Before contacting Gemini, the backend atomically reserves the user's credits and the provider's USD budget. If provider-budget reservation or quote consumption fails before the provider call, the credit reservation is released.
+- On confirmed provider completion, credits are settled even if a later storage/link step fails, because the provider operation has already completed. If the provider call starts but its outcome is ambiguous (for example, a timeout), credits remain reserved for owner reconciliation rather than being silently released or prematurely charged.
+- This is an initial cost-equivalent conversion, **not a retail price or profit margin**. It does not yet include payment fees, taxes, FX conversion, platform margin, or subscription benefits. Do not sell or grant purchased credits based on this rate until commercial pricing is approved.
