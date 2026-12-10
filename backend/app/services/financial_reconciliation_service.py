@@ -75,7 +75,7 @@ def list_financial_reconciliation_candidates(
             "provider_usd_reserved": spend.get("amount_usd") if spend else None,
             "created_at": min(timestamps) if timestamps else None,
             "provider_note": spend.get("note") if spend else None,
-            "needs_review": credit is None or spend is None or (spend and spend.get("status") == "uncertain"),
+            "needs_review": True,\n            "review_reason": ("missing_credit_reservation" if credit is None else\n                              "missing_provider_reservation" if spend is None else\n                              "provider_outcome_uncertain" if spend.get("status") == "uncertain" else\n                              "stale_matching_reservations"),
         })
     results.sort(key=lambda row: row["created_at"] or "", reverse=False)
     return {
