@@ -10,6 +10,7 @@
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css?v=20261126-3">
   <link rel="stylesheet" href="./character-library.css?v=20261208-1">
+  <link rel="stylesheet" href="./media-library.css?v=20261210-1">
   <script src="https://cdn.tailwindcss.com"></script>
 <style id="assistant-history-styles">
 .assistant-history-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -285,7 +286,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <div class="voice-wave-preview" id="audioRecordWave" aria-label="Визуальный индикатор записи"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div class="audio-record-controls voice-record-actions"><button class="audio-record-button" id="audioRecordStart" type="button">● Начать запись</button><button class="audio-stop-button" id="audioRecordPause" type="button" disabled>Пауза</button><button class="audio-stop-button" id="audioRecordStop" type="button" disabled>Завершить</button></div>
           <p class="audio-live-status" id="audioRecordStatus" role="status" aria-live="polite">Запись начнётся только после вашего разрешения на доступ к микрофону.</p>
-          <div class="audio-preview-card voice-record-result"><div><b>Предпрослушивание</b><small id="audioPreviewName">Пока нет аудиозаписи</small></div><audio id="audioVoicePreview" controls hidden></audio><button class="audio-clear-button" id="audioClearPreview" type="button" disabled>Очистить</button></div>
+          <div class="audio-preview-card voice-record-result"><div><b>Предпрослушивание</b><small id="audioPreviewName">Пока нет аудиозаписи</small></div><audio id="audioVoicePreview" controls hidden></audio><button class="audio-clear-button" id="audioClearPreview" type="button" disabled>Очистить</button><button class="audio-record-button" id="audioSaveToLibrary" type="button" hidden>Сохранить в медиатеку</button></div>
         </section>
         <aside class="voice-record-side">
           <section class="audio-card-inner"><div class="audio-card-icon">☑</div><h4>Подготовка к записи</h4><ul class="voice-record-checklist"><li>Выберите тихое помещение.</li><li>Держите микрофон на расстоянии 15–20 см.</li><li>Говорите естественно, без музыки на фоне.</li><li>Запишите 30–60 секунд обычной речи.</li></ul></section>
@@ -625,6 +626,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./supabase-config.js"></script>
   <script src="./app.js?v=20261126-14" defer></script>
   <script src="./audio-lab.js?v=20261126-4" defer></script>
+  <script src="./media-library.js?v=20261210-1" defer></script>
   <script src="./image-generator-ui.js?v=20261208-1" defer></script>
   <script src="./character-library-ui.js?v=20261208-1" defer></script>
   <script src="./movie-character-link-ui.js?v=20261208-1" defer></script>
