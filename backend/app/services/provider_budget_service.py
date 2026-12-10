@@ -38,3 +38,35 @@ def finish_provider_spend(settings: Settings, quote_id: str, status: str, actual
     if not isinstance(rows,list) or not rows:
         raise HTTPException(status_code=503,detail="Не удалось завершить учёт расходов.")
     return rows[0]
+
+def list_provider_budgets(settings: Settings):
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503,detail="Финансовая защита не настроена.")
+    try:
+        response=httpx.get(f"{settings.supabase_url.rstrip('/')}/rest/v1/studio_provider_budgets",
+            headers=service_role_headers(settings.supabase_service_role_key),
+            params={"select":"provider,daily_limit_usd,monthly_limit_usd,enabled,updated_at,updated_by","order":"provider.asc"},
+            timeout=8.0)
+        response.raise_for_status()
+        rows=response.json()
+        if not isinstance(rows,list): raise ValueError("invalid_budget_response")
+        return rows
+    except (httpx.HTTPError,ValueError) as exc:
+        raise HTTPException(status_code=503,detail="Не удалось прочитать бюджеты провайдеров.") from exc
+
+def update_provider_budget(settings: Settings, provider: str, actor_id: str, daily_limit_usd, monthly_limit_usd, enabled: bool):
+    from decimal import Decimal, InvalidOperation
+    if provider not in {"deepseek","openai","anthropic","gemini"} or type(enabled) is not bool:
+        raise HTTPException(status_code=422,detail="Некорректные настройки бюджета.")
+    try:
+        daily=Decimal(str(daily_limit_usd)); monthly=Decimal(str(monthly_limit_usd))
+        if not daily.is_finite() or not monthly.is_finite() or daily <= 0 or monthly < daily:
+            raise ValueError("invalid_limits")
+    except (InvalidOperation,ValueError) as exc:
+        raise HTTPException(status_code=422,detail="Месячный лимит должен быть не меньше дневного, оба лимита — больше нуля.") from exc
+    rows=_rpc(settings,"update_studio_provider_budget",{
+        "p_provider":provider,"p_daily_limit_usd":str(daily),"p_monthly_limit_usd":str(monthly),
+        "p_enabled":enabled,"p_actor_user_id":actor_id})
+    if not isinstance(rows,list) or not rows:
+        raise HTTPException(status_code=503,detail="Изменение бюджета не подтверждено.")
+    return rows[0]
