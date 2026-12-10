@@ -49,3 +49,10 @@ Official price source: https://api-docs.deepseek.com/quick_start/pricing/ (rates
 After a successful response, the reservation is settled using actual input/output token counts at those conservative rates. If usage is missing or the provider outcome is ambiguous, the reservation remains counted as uncertain for manual reconciliation. Automatic retries are disabled for these requests to avoid hidden duplicate charges.
 
 **Fail-closed boundary:** only the explicitly priced `deepseek-flash` model is currently enabled for token-reserved text calls. Other hosted text providers/models are paused by this guard until their exact model/version pricing is reviewed and added. Local Ollama remains outside provider spend budgets. This is intentional; do not add estimated or invented prices for unverified models.
+
+
+## Owner spend journal (read-only)
+
+The owner-only endpoint `GET /api/admin/provider-spend` exposes a paginated view of provider reservations and their final states. Optional filters: `provider` (`deepseek`, `openai`, `anthropic`, `gemini`) and `status` (`reserved`, `settled`, `uncertain`, `released`). Pagination is bounded to 1–100 rows per request.
+
+Each row includes the provider, quote ID, owner ID, reserved amount, state, creation/settlement timestamps, actual settled cost, and a short internal note. This endpoint is read-only: it cannot release or alter an uncertain reservation. An uncertain entry remains counted against the provider budget until an explicitly authorized reconciliation workflow is implemented. Access is protected by the backend owner/admin dependency; the service-role credential never reaches the client.
