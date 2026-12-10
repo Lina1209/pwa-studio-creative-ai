@@ -61,33 +61,31 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             )
 
     def _db_rpc(self, function_name: str, payload: dict):
-        calls = {
-            "reserve_studio_credits": (
-                """
+        if function_name == "reserve_studio_credits":
+            sql = """
                 select * from public.reserve_studio_credits(
                     %s::uuid, %s::uuid, %s::uuid, %s::bigint,
                     %s::text, %s::text, %s::jsonb
                 )
-                """,
-                (
-                    payload["p_user_id"], payload["p_quote_id"],
-                    payload["p_idempotency_key"], payload["p_amount_credits"],
-                    payload["p_price_version"], payload["p_operation_type"],
-                    __import__("json").dumps(payload["p_operation_snapshot"]),
-                ),
-            ),
-            "finish_studio_credit_reservation": (
-                """
+            """
+            params = (
+                payload["p_user_id"], payload["p_quote_id"],
+                payload["p_idempotency_key"], payload["p_amount_credits"],
+                payload["p_price_version"], payload["p_operation_type"],
+                __import__("json").dumps(payload["p_operation_snapshot"]),
+            )
+        elif function_name == "finish_studio_credit_reservation":
+            sql = """
                 select * from public.finish_studio_credit_reservation(
                     %s::uuid, %s::text, %s::text
                 )
-                """,
-                (payload["p_quote_id"], payload["p_status"], payload.get("p_reason")),
-            ),
-        }
-        if function_name not in calls:
+            """
+            params = (
+                payload["p_quote_id"], payload["p_status"], payload.get("p_reason")
+            )
+        else:
             raise AssertionError("Unexpected credit RPC: " + function_name)
-        sql, params = calls[function_name]
+
         with self._connect() as conn:
             conn.execute("set local role service_role")
             row = conn.execute(sql, params).fetchone()
