@@ -1,4 +1,5 @@
 import logging
+import re
 from uuid import UUID
 
 import httpx
@@ -12,6 +13,8 @@ logger = logging.getLogger(__name__)
 # Only these legacy columns are known to exist in the live production schema.
 _MEDIA_SELECT = "id,project_id,file_name,file_type,created_at,metadata"
 VISIBLE_ASSET_OR_FILTER = "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)"
+_ALLOWED_MEDIA_FILTERS = {"all", "image", "video", "audio", "favorite", "archived"}
+_ALLOWED_MEDIA_SORTS = {"newest": "created_at.desc,id.desc", "oldest": "created_at.asc,id.asc", "name": "file_name.asc,id.asc"}
 
 _PRIVATE_METADATA_KEYS = {
     "deletion_status", "deletion_requested_at", "deletion_error_code",
@@ -50,22 +53,41 @@ def _public_asset(row: dict) -> dict:
 
 
 def _request(settings: Settings, *, asset_id: UUID | None = None, owner_id: UUID,
-             limit: int = 30, offset: int = 0) -> list[dict]:
+             limit: int = 30, offset: int = 0, query: str | None = None,
+             media_filter: str = "all", sort: str = "newest") -> list[dict]:
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Media library is not configured.")
     endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
     params = {
         "select": _MEDIA_SELECT,
         "owner_id": f"eq.{owner_id}",
-        "order": "created_at.desc,id.desc",
-        # Legacy rows without a lifecycle marker stay visible; anything marked
-        # pending/completed/dead_letter is hidden from normal reads.
-        "or": VISIBLE_ASSET_OR_FILTER,
+        "order": _ALLOWED_MEDIA_SORTS.get(sort, _ALLOWED_MEDIA_SORTS["newest"]),
     }
     if asset_id is not None:
+        # Legacy rows without a lifecycle marker stay visible; anything marked
+        # pending/completed/dead_letter is hidden from normal reads.
+        params["or"] = VISIBLE_ASSET_OR_FILTER
         params["id"] = f"eq.{asset_id}"
         params["limit"] = "1"
     else:
+        conditions = [f"or{VISIBLE_ASSET_OR_FILTER}"]
+        if media_filter == "archived":
+            conditions.append("metadata->>is_archived.eq.true")
+        else:
+            conditions.append("or(metadata->>is_archived.is.null,metadata->>is_archived.eq.false)")
+        if media_filter == "favorite":
+            conditions.append("metadata->>is_favorite.eq.true")
+        elif media_filter in {"image", "video", "audio"}:
+            conditions.append(f"file_type.like.{media_filter}/*")
+        if query:
+            pattern = f"*{query}*"
+            conditions.append(
+                "or(file_name.ilike." + pattern
+                + ",metadata->>description.ilike." + pattern
+                + ",metadata->>tags.ilike." + pattern
+                + ",metadata->>collection.ilike." + pattern + ")"
+            )
+        params["and"] = "(" + ",".join(conditions) + ")"
         params["limit"] = str(limit)
         params["offset"] = str(offset)
     try:
@@ -85,12 +107,23 @@ def _request(settings: Settings, *, asset_id: UUID | None = None, owner_id: UUID
         raise HTTPException(status_code=502, detail="Media library is temporarily unavailable.") from exc
 
 
-def list_media(settings: Settings, owner_id: str, *, limit: int = 30, offset: int = 0) -> dict:
+def list_media(settings: Settings, owner_id: str, *, limit: int = 30, offset: int = 0,
+               query: str | None = None, media_filter: str = "all", sort: str = "newest") -> dict:
     try:
         verified_owner = UUID(owner_id)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=401, detail="A valid user identity is required.") from exc
-    rows = _request(settings, owner_id=verified_owner, limit=limit, offset=offset)
+    if media_filter not in _ALLOWED_MEDIA_FILTERS:
+        raise HTTPException(status_code=422, detail="Unsupported media filter.")
+    if sort not in _ALLOWED_MEDIA_SORTS:
+        raise HTTPException(status_code=422, detail="Unsupported media sort.")
+    if query is not None:
+        if not isinstance(query, str) or len(query) > 100:
+            raise HTTPException(status_code=422, detail="Search query must be at most 100 characters.")
+        query = re.sub(r"[^0-9A-Za-zА-Яа-яЁё _-]", " ", query)
+        query = " ".join(query.split())[:100] or None
+    rows = _request(settings, owner_id=verified_owner, limit=limit, offset=offset,
+                    query=query, media_filter=media_filter, sort=sort)
     return {
         "items": [_public_asset(row) for row in rows],
         "limit": limit,
