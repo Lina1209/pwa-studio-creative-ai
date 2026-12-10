@@ -49,6 +49,26 @@ class TokenBudgetTests(unittest.TestCase):
         self.assertEqual(finish.call_args.kwargs["actual_cost_usd"],0.00042)
 
     @patch("app.services.token_budget_service.finish_provider_spend")
+    def test_settlement_never_uses_cost_below_conservative_token_rate(self,finish):
+        reservation={"quote_id":"quote","input_rate":budget.Decimal("0.30"),"output_rate":budget.Decimal("1.20")}
+        class Result:
+            input_tokens=1000
+            output_tokens=100
+            cost_usd=budget.Decimal("0.0001")
+        budget.settle_text_request(self.settings,reservation,result=Result())
+        self.assertEqual(finish.call_args.kwargs["actual_cost_usd"],0.00042)
+
+    @patch("app.services.token_budget_service.finish_provider_spend")
+    def test_settlement_respects_higher_reported_cost(self,finish):
+        reservation={"quote_id":"quote","input_rate":budget.Decimal("0.30"),"output_rate":budget.Decimal("1.20")}
+        class Result:
+            input_tokens=1000
+            output_tokens=100
+            cost_usd=budget.Decimal("0.0009")
+        budget.settle_text_request(self.settings,reservation,result=Result())
+        self.assertEqual(finish.call_args.kwargs["actual_cost_usd"],0.0009)
+
+    @patch("app.services.token_budget_service.finish_provider_spend")
     def test_unknown_outcome_keeps_reservation_uncertain(self,finish):
         budget.settle_text_request(self.settings,{"quote_id":"quote"},failed=True)
         self.assertEqual(finish.call_args.args[2],"uncertain")
