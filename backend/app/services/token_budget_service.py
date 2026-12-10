@@ -37,6 +37,8 @@ def reserve_text_request(settings: Settings, user_id: str, messages: list[dict[s
     input_rate, output_rate = rates
     maximum = ((Decimal(input_tokens) * input_rate) +
                (Decimal(MAX_OUTPUT_TOKENS) * output_rate)) / USD_PER_MILLION
+    # Add a 25% safety margin for tokenizer/provider accounting differences.
+    maximum *= Decimal("1.25")
     maximum = maximum.quantize(Decimal("0.000001"), rounding=ROUND_UP)
     if maximum <= 0:
         maximum = Decimal("0.000001")
