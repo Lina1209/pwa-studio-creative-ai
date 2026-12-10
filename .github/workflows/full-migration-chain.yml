@@ -99,9 +99,9 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 27 ]; then
-            echo "Expected 27 ordered migration files; found ${#migrations[@]}"
-            printf '%s\n' "${migrations[@]}"
+          if [ "${#migrations[@]}" -ne 30 ]; then
+            echo "Expected 30 ordered migration files; found ${#migrations[@]}"
+            printf '%s\\n' "${migrations[@]}"
             exit 1
           fi
           for migration in "${migrations[@]}"; do
@@ -148,5 +148,5 @@ jobs:
       - name: Report final schema and migration inventory
         run: |
           psql -v ON_ERROR_STOP=1 -c "SELECT count(*) AS migration_files FROM pg_class WHERE relkind IN ('r','p') AND relnamespace = 'public'::regnamespace;"
-          printf 'Applied files:\n'
-          printf '%s\n' supabase/migrations/*.sql
+          printf 'Applied files:\\n'
+          printf '%s\\n' supabase/migrations/*.sql
