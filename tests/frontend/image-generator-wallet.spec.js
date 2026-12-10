@@ -4,22 +4,10 @@ const path = require("node:path");
 async function openImageStudio(page, expectedBalance = 10) {
   await page.route("https://wallet.test/**", route => route.fulfill({
     contentType: "text/html",
-    body: `
-    <form id="imageGenerationForm">
-      <textarea id="imageGenerationPrompt">A cinematic mountain landscape at sunrise</textarea>
-      <select id="imageGenerationCharacter"></select>
-      <p id="imageGenerationCharacterHint"></p>
-      <select id="imageGenerationRatio"><option value="1:1" selected>Square</option></select>
-      <select id="imageGenerationSize"><option value="1K" selected>1K</option></select>
-      <button id="imageGenerationSubmit" type="submit">Generate</button>
-    </form>
-    <div id="imageGenerationFeedback"></div>
-    <div id="imageCreditWallet"></div>
-    <img id="imageGenerationPreview" hidden />
-  `
+    body: "<!doctype html><html><body></body></html>"
   }));
   await page.goto("https://wallet.test/");
-  await page.setContent(`
+  await page.evaluate(() => {
     localStorage.setItem("pwa-studio-api-url", "https://api.test.invalid");
     window.PWA_SUPABASE_CONFIG = { url: "https://supabase.test.invalid", publishableKey: "test-public-key" };
     window.supabase = {
@@ -30,6 +18,19 @@ async function openImageStudio(page, expectedBalance = 10) {
         }
       })
     };
+    document.body.innerHTML = `
+      <form id="imageGenerationForm">
+        <textarea id="imageGenerationPrompt">A cinematic mountain landscape at sunrise</textarea>
+        <select id="imageGenerationCharacter"></select>
+        <p id="imageGenerationCharacterHint"></p>
+        <select id="imageGenerationRatio"><option value="1:1" selected>Square</option></select>
+        <select id="imageGenerationSize"><option value="1K" selected>1K</option></select>
+        <button id="imageGenerationSubmit" type="submit">Generate</button>
+      </form>
+      <div id="imageGenerationFeedback"></div>
+      <div id="imageCreditWallet"></div>
+      <img id="imageGenerationPreview" hidden />
+    `;
   });
   await page.addScriptTag({ path: path.resolve("image-generator-ui.js") });
   await expect(page.locator("#imageCreditWallet")).toContainText(expectedBalance + " кредитов доступно");
