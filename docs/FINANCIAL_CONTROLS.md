@@ -1,42 +1,40 @@
-# Owner financial emergency controls
+# PWA Studio financial controls
 
-Migration: `0028_studio_financial_controls.sql`
+## Emergency switches — migration 0028
 
-This first operational slice adds an owner-only emergency stop for external paid AI operations.
+Owner-only API:
+- `GET /api/admin/financial-controls`
+- `PATCH /api/admin/financial-controls`
 
-## API
+A global stop is available via `{"paid_generation_enabled":false}`; provider switches can be changed independently.
 
-- `GET /api/admin/financial-controls` — read the global and provider switches. Requires the existing owner/admin authorization.
-- `PATCH /api/admin/financial-controls` — change one or both controls. Example body:
+## Provider spend budgets — migration 0029
 
+Owner-only API:
+- `GET /api/admin/provider-budgets`
+- `PATCH /api/admin/provider-budgets/{provider}`
+
+Example:
 ```json
-{"paid_generation_enabled": false}
+{"daily_limit_usd":"5","monthly_limit_usd":"50","enabled":true}
 ```
 
-Disable one provider without changing others:
+Initial conservative defaults are **USD 5/day and USD 50/month per provider**. These are safety ceilings, not a prediction of provider charges. The owner can lower or raise them; the monthly ceiling cannot be below the daily ceiling. Every budget update is audited.
 
-```json
-{"provider_enabled": {"gemini": false}}
-```
+For Gemini image generation, the backend reserves the quoted amount atomically before calling Gemini. Concurrent jobs serialize per provider, and reservations count against both daily and monthly caps. Successful jobs settle at the recorded estimate. If a provider/storage outcome is ambiguous, the reservation is marked **uncertain** and continues counting against the budget until reconciled; it is not silently refunded. If quote consumption fails before any provider call, the reservation is released.
 
-Re-enable the global switch:
+## Current coverage and important limitation
 
-```json
-{"paid_generation_enabled": true}
-```
+The emergency switches protect Kati chat, prompt generation, and Gemini image quote/generation routes. The hard daily/monthly spend reservations currently cover **Gemini image generation**, where the server has an explicit quote and known price basis.
 
-Supported provider keys: `deepseek`, `openai`, `anthropic`, `gemini`. Local `ollama` is not subject to external provider spend switches.
+Chat/prompt calls are metered after completion in `ai_usage`, but they do not yet have a reliable pre-call maximum-cost quote/reservation. Therefore the new provider budget caps do **not** yet guarantee a hard ceiling for DeepSeek/OpenAI/Anthropic chat spend. Do not treat this as full financial launch readiness. The next implementation must add model/version-aware preflight pricing and atomic reservations for token-based calls, then reconcile actual provider costs.
 
-Every change is written to `studio_financial_control_events` by a service-role-only database function. Both the global and provider switches are checked server-side before chat, prompt generation, image estimates, and image generation. If the controls table is missing or cannot be read, paid operations fail closed with HTTP 503. Existing projects and non-AI editing remain available.
+No payment gateway, subscriptions, customer credit debits, or revenue dashboard is included yet. Existing user projects remain accessible when AI operations are paused.
 
-## Important scope
+## Activation
 
-This is an emergency kill switch, **not yet the full credit wallet or spend-budget system**. It does not yet implement daily/monthly dollar caps, cost reservations, settlement/refunds, subscriptions, payments, or owner revenue reporting. The existing `ai_usage` telemetry is not a billing ledger. Those require a separate tested implementation before paid public launch.
-
-## Activation sequence
-
-1. Review and merge this pull request.
-2. Apply migration 0028 to the primary PWA Studio Supabase project only.
+1. Review and merge the PR.
+2. Apply migrations 0028 and 0029 to the primary PWA Studio Supabase project only.
 3. Deploy the backend.
-4. Verify `GET /api/admin/financial-controls` with the owner account.
-5. Test disabling/re-enabling a provider in a controlled test, then inspect the audit events.
+4. Verify the owner-only endpoints and test a deliberately low Gemini budget in a controlled environment.
+5. Inspect reservations and audit events before enabling public paid generation.
