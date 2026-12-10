@@ -62,7 +62,8 @@ def settle_text_request(settings: Settings, reservation, result=None, failed: bo
                    (Decimal(result.output_tokens) * reservation["output_rate"])) / USD_PER_MILLION
     # LiteLLM's reported cost is an additional signal, never a reason to lower
     # the conservative official-rate calculation.
-    reported_cost = Decimal(str(result.cost_usd)) if result.cost_usd is not None else Decimal("0")
+    reported = getattr(result, "cost_usd", None)
+    reported_cost = Decimal(str(reported)) if reported is not None else Decimal("0")
     actual = max(token_cost, reported_cost)
     actual = actual.quantize(Decimal("0.000001"), rounding=ROUND_UP)
     finish_provider_spend(settings, reservation["quote_id"], "settled",
