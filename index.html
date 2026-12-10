@@ -166,7 +166,55 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       </section>
 
       <section class="view" id="view-editor"><div class="page-heading"><div class="eyebrow">EDITING ROOM</div><h1>Видеоредактор</h1><p>Рабочее пространство для монтажа, таймлайна и предпросмотра.</p></div><div class="empty-workspace panel"><div class="empty-icon">▤</div><h2>Монтажная скоро откроется</h2><p>Здесь появятся предпросмотр, дорожки видео и аудио, сцены, переходы и субтитры.</p><label class="movie-title-toggle" for="editorShowVideoTitles"><input type="checkbox" id="editorShowVideoTitles" checked> Показывать титры и надписи при экспорте</label><p class="helper-text">Та же настройка, что и в разделе «Создать видео». Реальный монтаж и экспорт пока не подключены.</p><button class="secondary-button" data-go="create">Подготовить новый проект →</button></div></section>
-      <section class="view" id="view-library"><div class="page-heading"><div class="eyebrow">YOUR ASSETS</div><h1>Медиатека</h1><p>Единое пространство для изображений, видео, аудио и готовых проектов.</p></div><div class="empty-workspace panel"><div class="empty-icon">▧</div><h2>Ваша медиатека</h2><p>Загрузка файлов и управление материалами будут подключены вместе с системой хранения.</p></div></section>
+      <section class="view" id="view-library">
+        <div class="media-library-shell" id="mediaLibraryApp">
+          <div class="media-library-hero">
+            <div><div class="eyebrow">PWA STUDIO · PRIVATE CREATIVE ARCHIVE</div><h1>Ваша <span class="gradient-text">медиатека</span></h1><p>Все материалы студии в одном месте — записи, голоса, музыка, изображения, видео и готовые проекты.</p></div>
+            <div class="media-library-hero-actions"><label class="primary-button media-upload-button" for="mediaUploadInput">＋ Добавить файлы</label><input id="mediaUploadInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,video/mp4,video/webm,video/quicktime" multiple hidden><button class="secondary-button" type="button" data-go="voice" data-audio-tab-go="my-voice">🎙 Записать голос</button></div>
+          </div>
+          <div class="media-library-stats" aria-label="Сводка медиатеки">
+            <article><span>▧</span><div><b id="mediaStatTotal">—</b><small>Всего материалов</small></div></article>
+            <article><span>▤</span><div><b id="mediaStatVideo">—</b><small>Видео</small></div></article>
+            <article><span>♫</span><div><b id="mediaStatAudio">—</b><small>Аудио</small></div></article>
+            <article><span>✧</span><div><b id="mediaStatImage">—</b><small>Изображения</small></div></article>
+          </div>
+          <div class="media-library-toolbar">
+            <label class="media-search"><span>⌕</span><input id="mediaSearch" type="search" placeholder="Поиск по названию, тегам, проекту…" autocomplete="off"><kbd>⌘ K</kbd></label>
+            <label class="media-sort">Сортировка<select id="mediaSort"><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="name">По названию</option></select></label>
+            <div class="media-view-toggle" role="group" aria-label="Вид каталога"><button type="button" class="active" data-media-view="grid" aria-pressed="true" title="Сетка">▦</button><button type="button" data-media-view="list" aria-pressed="false" title="Список">☷</button></div>
+          </div>
+          <div class="media-library-filters" role="tablist" aria-label="Фильтры медиатеки">
+            <button type="button" class="active" data-media-filter="all" aria-pressed="true">Все материалы</button>
+            <button type="button" data-media-filter="image" aria-pressed="false">Изображения</button>
+            <button type="button" data-media-filter="video" aria-pressed="false">Видео</button>
+            <button type="button" data-media-filter="audio" aria-pressed="false">Аудио</button>
+            <button type="button" data-media-filter="favorite" aria-pressed="false">Избранное</button>
+            <button type="button" data-media-filter="archived" aria-pressed="false">Архив</button>
+          </div>
+          <div class="media-library-status" id="mediaLibraryStatus" role="status" aria-live="polite">Подключаем вашу медиатеку…</div>
+          <div class="media-library-grid" id="mediaLibraryGrid"><div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Проверяем доступ к вашему приватному каталогу.</small></div></div>
+          <div class="media-library-more"><button type="button" class="secondary-button" id="mediaLoadMore" hidden>Показать ещё</button></div>
+          <div class="media-library-footnote"><span>🔒</span><p>Ваши материалы приватны. В проектах используются ссылки на оригиналы, а обработанные версии сохраняются отдельно.</p></div>
+          <aside class="media-detail-panel" id="mediaDetailPanel" role="dialog" aria-modal="true" aria-labelledby="mediaDetailTitle" hidden>
+            <div class="media-detail-backdrop" data-media-close></div>
+            <div class="media-detail-sheet">
+              <div class="media-detail-head"><div><div class="eyebrow">ASSET DETAILS</div><h2 id="mediaDetailTitle">Материал</h2></div><button type="button" class="media-detail-close" data-media-close aria-label="Закрыть">×</button></div>
+              <div id="mediaDetailPreview" class="media-detail-preview"></div>
+              <div class="media-detail-facts" id="mediaDetailFacts"></div>
+              <form id="mediaMetadataForm" class="media-metadata-form">
+                <label>Название<input id="mediaEditName" maxlength="120" required></label>
+                <label>Категория<select id="mediaEditCategory"><option value="image">Изображение</option><option value="video">Видео</option><option value="audio">Аудио</option><option value="voice">Голос</option><option value="music">Музыка</option><option value="background">Фоновый звук</option><option value="sfx">Звуковой эффект</option><option value="nature">Звуки природы</option><option value="project">Проект</option><option value="other">Другое</option></select></label>
+                <label>Коллекция<input id="mediaEditCollection" maxlength="60" placeholder="Например: Голоса персонажей"></label>
+                <label>Теги<input id="mediaEditTags" maxlength="400" placeholder="голос, рассказчик, русский"></label>
+                <label>Описание<textarea id="mediaEditDescription" maxlength="500" rows="3" placeholder="Краткое описание и заметки…"></textarea></label>
+                <div class="media-detail-actions"><button type="submit" class="primary-button" id="mediaMetadataSave">Сохранить изменения</button><button type="button" class="secondary-button" id="mediaFavoriteToggle">☆ В избранное</button></div>
+              </form>
+              <div class="media-detail-footer"><button type="button" class="secondary-button" id="mediaArchiveToggle">В архив</button><button type="button" class="secondary-button" id="mediaDownload">Скачать оригинал</button><button type="button" class="primary-button" id="mediaUseInAudio">Открыть в аудиостудии</button></div>
+              <p class="media-detail-status" id="mediaDetailStatus" role="status" aria-live="polite"></p>
+            </div>
+          </aside>
+        </div>
+      </section>
       <section class="view" id="view-characters">
         <div class="page-heading character-library-heading">
           <div><div class="eyebrow">CHARACTER LIBRARY · YOUR CREATIVE UNIVERSE</div><h1>Библиотека <span class="gradient-text">персонажей</span></h1><p>Создавайте постоянных героев, храните описание внешности и прикрепляйте приватные изображения-референсы. Персонажи принадлежат только вашему аккаунту.</p></div>
