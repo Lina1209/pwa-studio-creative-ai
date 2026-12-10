@@ -14,7 +14,7 @@ from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
 from app.services.provider_budget_service import list_provider_budgets, update_provider_budget, list_provider_spend_reservations
-from app.services.credit_service import get_credit_balance, list_credit_ledger
+from app.services.credit_service import get_credit_balance, list_credit_ledger, expire_credit_lots, refund_credit_reservation
 from app.services.moderation_service import create_user_report, list_user_reports, review_user_report, create_suspension, list_suspensions, revoke_suspension, ensure_user_not_suspended
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
@@ -234,6 +234,26 @@ def credits_balance(user: StudioUser = Depends(get_current_user)):
 def credits_ledger(limit: int = 50, offset: int = 0,
                    user: StudioUser = Depends(get_current_user)):
     return list_credit_ledger(settings, user.user_id, limit=limit, offset=offset)
+
+
+
+@app.post(f"{settings.api_prefix}/admin/credits/expire")
+def admin_expire_credits(payload: dict | None = None, user: StudioUser = Depends(require_admin)):
+    batch_size = (payload or {}).get("batch_size", 100)
+    return expire_credit_lots(settings, batch_size=batch_size)
+
+
+@app.post(f"{settings.api_prefix}/admin/credits/refunds")
+def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_admin)):
+    try:
+        quote_id = str(UUID(str(payload.get("quote_id"))))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Укажите корректный quote_id операции.") from exc
+    return refund_credit_reservation(
+        settings, quote_id=quote_id, actor_user_id=user.user_id,
+        reason=payload.get("reason", ""),
+        idempotency_key=payload.get("idempotency_key", ""),
+    )
 
 
 @app.get(f"{settings.api_prefix}/admin/financial-controls")
