@@ -22,6 +22,8 @@ on:
       - "backend/**"
       - "app.js"
       - "audio-lab.js"
+      - "media-library.js"
+      - "media-library.css"
       - "index.html"
       - "character-library-ui.js"
       - "image-generator-ui.js"
