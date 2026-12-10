@@ -47,7 +47,7 @@ begin
   select * into v_old from public.studio_financial_controls where id = true for update;
   update public.studio_financial_controls
      set paid_generation_enabled = coalesce(p_paid_generation_enabled, paid_generation_enabled),
-         provider_enabled = coalesce(p_provider_enabled, provider_enabled),
+         provider_enabled = case when p_provider_enabled is null then provider_enabled else provider_enabled || p_provider_enabled end,
          updated_at = pg_catalog.now(), updated_by = p_actor_user_id
    where id = true returning * into v_new;
 
@@ -58,7 +58,7 @@ begin
       jsonb_build_object('enabled',v_old.paid_generation_enabled),
       jsonb_build_object('enabled',v_new.paid_generation_enabled));
   end if;
-  if p_provider_enabled is not null and p_provider_enabled is distinct from v_old.provider_enabled then
+  if p_provider_enabled is not null and (provider_enabled is distinct from v_old.provider_enabled) then
     insert into public.studio_financial_control_events(actor_user_id,action,previous_value,new_value)
     values (p_actor_user_id,'provider_switches_changed',v_old.provider_enabled,v_new.provider_enabled);
   end if;
