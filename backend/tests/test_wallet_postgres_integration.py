@@ -93,6 +93,9 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             row = conn.execute(sql, params).fetchone()
             return [dict(row)] if row else []
 
+    def setUp(self):
+        self.rpc_errors = []
+
     def _rest_post(self, url, *, headers=None, json=None, timeout=None, **kwargs):
         request = httpx.Request("POST", str(url))
         function_name = str(url).rstrip("/").split("/")[-1]
@@ -101,6 +104,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             return httpx.Response(200, json=jsonable_encoder(rows), request=request)
         except Exception as exc:
             message = getattr(getattr(exc, "diag", None), "message_primary", None) or str(exc)
+            self.rpc_errors.append(f"{function_name}:{type(exc).__name__}:{message}")
             return httpx.Response(400, json={"message": message}, request=request)
 
     def _rest_get(self, url, *, headers=None, params=None, timeout=None, **kwargs):
@@ -208,7 +212,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                             "quote_id": quote_id, "confirm_provider_charge": True,
                         },
                     )
-                    self.assertEqual(generated.status_code, 201, generated.text)
+                    self.assertEqual(generated.status_code, 201, f"{generated.text}; RPC diagnostics: {self.rpc_errors}")
                     self.assertEqual(generated.json()["credits_charged"], 7)
                     self.assertEqual(generated.json()["asset_id"], ASSET_ID)
                     gemini_stub.assert_called_once()
