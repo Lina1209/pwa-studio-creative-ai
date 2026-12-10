@@ -19,6 +19,8 @@ def _rpc(settings: Settings, name: str, payload: dict):
             raise HTTPException(status_code=429,detail="Достигнут дневной бюджет этого AI-провайдера. Генерация приостановлена.") from exc
         if "provider_monthly_budget_exceeded" in body:
             raise HTTPException(status_code=429,detail="Достигнут месячный бюджет этого AI-провайдера. Генерация приостановлена.") from exc
+        if "spend_reservation_released" in body:
+            raise HTTPException(status_code=409,detail="Этот финансовый резерв уже освобождён. Запросите новую оценку.") from exc
         if "provider_budget_disabled" in body:
             raise HTTPException(status_code=503,detail="Бюджет провайдера отключён владельцем. Генерация приостановлена.") from exc
         raise HTTPException(status_code=503,detail="Не удалось подтвердить финансовый резерв. Генерация остановлена.") from exc
