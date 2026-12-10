@@ -16,6 +16,7 @@ on:
       - "supabase/tests/0032_credit_idempotency_assertions.sql"
       - "supabase/tests/0033_credit_refund_idempotency_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
+      - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
       - ".github/workflows/full-migration-chain.yml"
 
@@ -163,7 +164,7 @@ jobs:
         working-directory: backend
         env:
           WALLET_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_full_migration_test
-        run: python -m unittest discover -s tests -p 'test_wallet_postgres_integration.py' -v
+        run: python -m unittest discover -s tests -p 'test_wallet_*_integration.py' -v
 
       - name: Stress concurrent credit reservations against one balance
         shell: bash
