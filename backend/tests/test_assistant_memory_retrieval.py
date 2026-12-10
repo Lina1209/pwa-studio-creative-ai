@@ -1,4 +1,6 @@
 import unittest
+
+import httpx
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -63,7 +65,7 @@ class AssistantMemoryRetrievalTests(unittest.TestCase):
     @patch("app.services.assistant_memory_retrieval.Mem0OssAdapter")
     @patch("app.services.assistant_memory_retrieval.httpx.get")
     def test_mem0_outage_falls_back_to_canonical_supabase_notes(self, get, adapter_cls, fallback):
-        get.side_effect = OSError("network unavailable")
+        get.side_effect = httpx.ConnectError("network unavailable")
         fallback.return_value = [{"category": "workflow", "content": "Use draft PRs"}]
         self.assertEqual(
             retrieve_assistant_memory_context(self.settings, self.user_id, "pixel", "workflow"),
