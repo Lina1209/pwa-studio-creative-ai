@@ -54,6 +54,13 @@ class MediaMetadataServiceTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 422)
 
     @patch("app.services.media_metadata_service.get_media")
+    def test_rejects_path_separators_in_file_name(self, get_media):
+        get_media.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
+        with self.assertRaises(HTTPException) as caught:
+            update_media_metadata(self.settings, OWNER, ASSET, {"file_name": "../private.webm"})
+        self.assertEqual(caught.exception.status_code, 422)
+
+    @patch("app.services.media_metadata_service.get_media")
     def test_rejects_unknown_category(self, get_media):
         get_media.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
         with self.assertRaises(HTTPException) as caught:
