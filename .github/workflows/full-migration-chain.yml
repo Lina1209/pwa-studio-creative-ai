@@ -182,22 +182,23 @@ jobs:
             exit 1
           fi
 
-          psql -v ON_ERROR_STOP=1 <<SQL
-          DO \$\$
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
           DECLARE v_lot public.credit_lots%rowtype; v_res_count integer; v_ledger_count integer;
           BEGIN
             SELECT * INTO v_lot FROM public.credit_lots
-              WHERE user_id='$user_id' AND source_ref='ci-concurrency-source-001';
+              WHERE user_id='94000000-0000-0000-0000-000000000001'
+                AND source_ref='ci-concurrency-source-001';
             SELECT count(*) INTO v_res_count FROM public.credit_reservations
-              WHERE user_id='$user_id' AND status='reserved';
+              WHERE user_id='94000000-0000-0000-0000-000000000001' AND status='reserved';
             SELECT count(*) INTO v_ledger_count FROM public.credit_ledger
-              WHERE user_id='$user_id' AND entry_type='reserve';
+              WHERE user_id='94000000-0000-0000-0000-000000000001' AND entry_type='reserve';
             IF v_lot.remaining_credits <> 10 OR v_lot.reserved_credits <> 7
                OR v_res_count <> 1 OR v_ledger_count <> 1 THEN
               RAISE EXCEPTION 'concurrent_credit_reservation_invariant_failed';
             END IF;
           END
-          \$\$;
+          $;
           SQL
           echo "PASS: one reservation won; balance and immutable ledger remained consistent."
 
