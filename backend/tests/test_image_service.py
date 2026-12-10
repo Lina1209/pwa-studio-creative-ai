@@ -15,6 +15,8 @@ class ImageServiceTests(unittest.TestCase):
             supabase_service_role_key="sb_secret_test")
         self.reserve_patch = patch("app.services.image_service.reserve_provider_spend").start()
         self.finish_patch = patch("app.services.image_service.finish_provider_spend").start()
+        self.credit_reserve_patch = patch("app.services.image_service.reserve_credits").start()
+        self.credit_finish_patch = patch("app.services.image_service.finish_credit_reservation").start()
 
     def tearDown(self):
         patch.stopall()
@@ -24,6 +26,8 @@ class ImageServiceTests(unittest.TestCase):
         quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
         UUID(quote["quote_id"])
         self.assertEqual(quote["estimated_cost_usd"], 0.067)
+        self.assertEqual(quote["estimated_credits"], 7)
+        self.assertEqual(quote["credit_price_version"], "usd-cent-v1")
         payload = rest.call_args.kwargs["body"]
         self.assertEqual(payload["owner_id"], OWNER)
         self.assertEqual(payload["model"], "gemini-test")
@@ -58,6 +62,16 @@ class ImageServiceTests(unittest.TestCase):
         self.finish_patch.assert_called_once_with(self.settings,
             "44444444-4444-4444-8444-444444444444", "settled",
             actual_cost_usd=0.067, note="gemini_image_completed_estimated_cost")
+        self.credit_reserve_patch.assert_called_once_with(self.settings,
+            user_id=OWNER, quote_id="44444444-4444-4444-8444-444444444444",
+            idempotency_key="44444444-4444-4444-8444-444444444444", amount_credits=7,
+            price_version="usd-cent-v1", operation_type="image_generation",
+            operation_snapshot={"provider": "gemini", "model": "gemini-test", "image_size": "1K",
+                                "estimated_cost_usd": 0.067, "credits": 7,
+                                "credit_price_version": "usd-cent-v1"})
+        self.credit_finish_patch.assert_called_once_with(self.settings,
+            quote_id="44444444-4444-4444-8444-444444444444", status="settled",
+            reason="gemini_image_generation_completed")
 
     @patch("app.services.image_service.upload_media")
     @patch("app.services.image_service.generate_gemini_image")
@@ -75,6 +89,7 @@ class ImageServiceTests(unittest.TestCase):
         self.finish_patch.assert_called_once_with(self.settings,
             "44444444-4444-4444-8444-444444444444", "uncertain",
             note="provider_or_storage_failure_requires_reconciliation")
+        self.credit_finish_patch.assert_not_called()
         upload.assert_not_called()
         failed = [call.kwargs["body"] for call in rest.call_args_list
                   if call.kwargs.get("body", {}).get("status") == "failed"]
@@ -102,6 +117,9 @@ class ImageServiceTests(unittest.TestCase):
         self.assertNotIn("actual_cost_usd", failed[0])
         self.assertTrue(failed[0]["settings"]["provider_generation_completed"])
         self.assertEqual(failed[0]["error_code"], "image_storage_error")
+        self.credit_finish_patch.assert_called_once_with(self.settings,
+            quote_id="44444444-4444-4444-8444-444444444444", status="settled",
+            reason="provider_completed_storage_or_link_failure")
 
     @patch("app.services.image_service._rest", return_value=None)
     def test_required_job_patch_fails_closed_when_no_row_is_confirmed(self, rest):
@@ -200,6 +218,9 @@ class ImageServiceTests(unittest.TestCase):
             generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
                 image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         generate.assert_not_called()
+        self.credit_finish_patch.assert_called_once_with(self.settings,
+            quote_id="44444444-4444-4444-8444-444444444444", status="released",
+            reason="quote_consumption_failed_before_provider_call")
 
     @patch("app.services.image_service.generate_gemini_image")
     def test_malformed_quote_id_is_rejected_before_provider_call(self, generate):
