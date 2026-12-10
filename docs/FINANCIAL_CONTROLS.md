@@ -56,3 +56,16 @@ After a successful response, the reservation is settled using actual input/outpu
 The owner-only endpoint `GET /api/admin/provider-spend` exposes a paginated view of provider reservations and their final states. Optional filters: `provider` (`deepseek`, `openai`, `anthropic`, `gemini`) and `status` (`reserved`, `settled`, `uncertain`, `released`). Pagination is bounded to 1–100 rows per request.
 
 Each row includes the provider, quote ID, owner ID, reserved amount, state, creation/settlement timestamps, actual settled cost, and a short internal note. This endpoint is read-only: it cannot release or alter an uncertain reservation. An uncertain entry remains counted against the provider budget until an explicitly authorized reconciliation workflow is implemented. Access is protected by the backend owner/admin dependency; the service-role credential never reaches the client.
+
+
+## Credit wallet foundation (not yet connected to paid generation)
+
+Migration `0030_immutable_credit_ledger.sql` adds:
+- Separate credit lots for monthly free, subscription, purchased, bonus, and administrative adjustments.
+- An append-only ledger. Corrections must be represented by compensating entries; direct edits/deletes are blocked.
+- FIFO reservation across lots by earliest expiry, with atomic database locking and per-lot allocation.
+- Idempotent reservation by quote and idempotency key. Repeating the same request returns the existing reservation; conflicting parameters fail.
+- Explicit finalization as either `settled` or `released`. A settled reservation reduces the originating lots; a released reservation restores availability. Repeated finalization is safe and conflicting finalization is rejected.
+- Owner-independent user endpoints `GET /api/credits/balance` and `GET /api/credits/ledger`, each scoped to the authenticated user on the server.
+
+The backend service contains grant/reserve/finalize methods, but no public grant or payment endpoint exists. No credits are automatically issued, no subscription amounts are enabled, and no generation route is yet allowed to debit this ledger. This is infrastructure only: before a paid pilot, add a verified price quote service, expiry processing, refund/compensation workflow, concurrency and migration-chain tests, and wire one generation flow end-to-end. Payments remain out of scope.
