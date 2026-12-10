@@ -15,6 +15,8 @@ on:
       - "supabase/tests/0031_credit_expiry_refund_assertions.sql"
       - "supabase/tests/0032_credit_idempotency_assertions.sql"
       - "supabase/tests/0033_credit_refund_idempotency_assertions.sql"
+      - "backend/tests/test_wallet_postgres_integration.py"
+      - "backend/requirements.txt"
       - ".github/workflows/full-migration-chain.yml"
 
 permissions:
@@ -147,6 +149,21 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0031_credit_expiry_refund_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0032_credit_idempotency_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0033_credit_refund_idempotency_assertions.sql
+
+      - name: Set up Python for backend integration
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend and PostgreSQL integration dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt "psycopg[binary]>=3.2,<4"
+
+      - name: Exercise wallet API against the migrated isolated PostgreSQL database
+        working-directory: backend
+        env:
+          WALLET_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_full_migration_test
+        run: python -m unittest discover -s tests -p 'test_wallet_postgres_integration.py' -v
 
       - name: Stress concurrent credit reservations against one balance
         shell: bash
