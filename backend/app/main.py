@@ -239,7 +239,7 @@ def admin_provider_budgets(user: StudioUser = Depends(require_admin)):
     return list_provider_budgets(settings)
 
 
-@app.patch(f"{settings.api_prefix}/admin/provider-budgets/{provider}")
+@app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
 def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_admin)):
     if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
         raise HTTPException(status_code=422, detail="Provide daily_limit_usd, monthly_limit_usd and enabled.")
