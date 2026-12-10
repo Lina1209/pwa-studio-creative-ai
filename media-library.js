@@ -210,7 +210,7 @@
   });
   let searchTimer=null;
   $("#mediaSearch").addEventListener("input",event=>{
-    state.query=event.target.value.trim();
+    state.query=event.target.value.trim().toLowerCase();
     clearTimeout(searchTimer);
     searchTimer=setTimeout(()=>load(false),300);
   });
