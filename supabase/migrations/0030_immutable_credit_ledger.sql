@@ -84,7 +84,7 @@ language plpgsql security invoker set search_path='' as $$
 declare v_lot public.credit_lots%rowtype;
 begin
   if p_user_id is null or p_actor_user_id is null or p_credits is null or p_credits <= 0
-     or p_idempotency_key is null or length(p_idempotency_key) < 8
+     or p_source_ref is null or length(p_source_ref) < 8\n     or p_idempotency_key is null or length(p_idempotency_key) < 8
      or p_lot_type not in ('free_monthly','subscription','purchased','bonus','admin_adjustment')
      or (p_lot_type in ('free_monthly','subscription','bonus') and p_expires_at is null)
   then raise exception 'invalid_credit_grant'; end if;
