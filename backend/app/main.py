@@ -13,6 +13,7 @@ from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
+from app.services.provider_budget_service import list_provider_budgets, update_provider_budget
 from app.services.moderation_service import create_user_report, list_user_reports, review_user_report, create_suspension, list_suspensions, revoke_suspension, ensure_user_not_suspended
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
@@ -231,6 +232,19 @@ def admin_financial_controls(user: StudioUser = Depends(require_admin)):
 @app.patch(f"{settings.api_prefix}/admin/financial-controls")
 def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_admin)):
     return update_controls(settings, user.user_id, payload)
+
+
+@app.get(f"{settings.api_prefix}/admin/provider-budgets")
+def admin_provider_budgets(user: StudioUser = Depends(require_admin)):
+    return list_provider_budgets(settings)
+
+
+@app.patch(f"{settings.api_prefix}/admin/provider-budgets/{provider}")
+def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_admin)):
+    if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
+        raise HTTPException(status_code=422, detail="Provide daily_limit_usd, monthly_limit_usd and enabled.")
+    return update_provider_budget(settings, provider, user.user_id,
+        payload["daily_limit_usd"], payload["monthly_limit_usd"], payload["enabled"])
 
 
 @app.get(f"{settings.api_prefix}/admin/me")
