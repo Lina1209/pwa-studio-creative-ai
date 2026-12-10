@@ -13,7 +13,9 @@ create table if not exists public.credit_lots (
   created_at timestamptz not null default now(),
   created_by uuid references auth.users(id) on delete set null
 );
-create unique index if not exists credit_lots_user_source_unique\n  on public.credit_lots(user_id, source_ref) where source_ref is not null;\ncreate index if not exists credit_lots_user_expiry_idx
+create unique index if not exists credit_lots_user_source_unique
+  on public.credit_lots(user_id, source_ref) where source_ref is not null;
+create index if not exists credit_lots_user_expiry_idx
   on public.credit_lots(user_id, expires_at nulls last, created_at, id)
   where remaining_credits > 0;
 
@@ -84,7 +86,8 @@ language plpgsql security invoker set search_path='' as $$
 declare v_lot public.credit_lots%rowtype;
 begin
   if p_user_id is null or p_actor_user_id is null or p_credits is null or p_credits <= 0
-     or p_source_ref is null or length(p_source_ref) < 8\n     or p_idempotency_key is null or length(p_idempotency_key) < 8
+     or p_source_ref is null or length(p_source_ref) < 8
+     or p_idempotency_key is null or length(p_idempotency_key) < 8
      or p_lot_type not in ('free_monthly','subscription','purchased','bonus','admin_adjustment')
      or (p_lot_type in ('free_monthly','subscription','bonus') and p_expires_at is null)
   then raise exception 'invalid_credit_grant'; end if;
