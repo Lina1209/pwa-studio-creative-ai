@@ -1,0 +1,92 @@
+import logging
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException
+
+from app.core.config import Settings
+from app.services.media_service import get_media
+from app.services.supabase_rest import service_role_headers
+
+logger = logging.getLogger(__name__)
+
+_ALLOWED_CATEGORIES = {"image", "video", "audio", "voice", "music", "background", "sfx", "nature", "project", "other"}
+
+
+def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payload: dict) -> dict:
+    """Update user-facing metadata for one private asset, scoped to its owner."""
+    try:
+        owner = UUID(owner_id)
+        asset = UUID(asset_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Media asset not found.") from exc
+
+    current = get_media(settings, str(owner), str(asset))
+    current_metadata = current.get("metadata") if isinstance(current.get("metadata"), dict) else {}
+    metadata = dict(current_metadata)
+
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Invalid media metadata.")
+
+    if "file_name" in payload:
+        name = payload["file_name"]
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
+            raise HTTPException(status_code=422, detail="File name must contain 1–120 characters.")
+        file_name = name.strip()
+    else:
+        file_name = current.get("file_name") or "media"
+
+    if "category" in payload:
+        category = payload["category"]
+        if category not in _ALLOWED_CATEGORIES:
+            raise HTTPException(status_code=422, detail="Unsupported media category.")
+        metadata["category"] = category
+
+    if "description" in payload:
+        description = payload["description"]
+        if not isinstance(description, str) or len(description) > 500:
+            raise HTTPException(status_code=422, detail="Description must be at most 500 characters.")
+        metadata["description"] = description.strip()
+
+    if "tags" in payload:
+        tags = payload["tags"]
+        if not isinstance(tags, list) or len(tags) > 20 or any(
+            not isinstance(tag, str) or not tag.strip() or len(tag.strip()) > 40 for tag in tags
+        ):
+            raise HTTPException(status_code=422, detail="Provide up to 20 valid tags, each no longer than 40 characters.")
+        metadata["tags"] = list(dict.fromkeys(tag.strip() for tag in tags))
+
+    for key in ("is_favorite", "is_archived"):
+        if key in payload:
+            if not isinstance(payload[key], bool):
+                raise HTTPException(status_code=422, detail=f"{key} must be true or false.")
+            metadata[key] = payload[key]
+
+    if "collection" in payload:
+        collection = payload["collection"]
+        if not isinstance(collection, str) or len(collection) > 60:
+            raise HTTPException(status_code=422, detail="Collection name must be at most 60 characters.")
+        metadata["collection"] = collection.strip()
+
+    endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
+    try:
+        with httpx.Client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            response = client.patch(
+                endpoint,
+                params={"id": f"eq.{asset}", "owner_id": f"eq.{owner}"},
+                json={"file_name": file_name, "metadata": metadata},
+                headers=service_role_headers(settings.supabase_service_role_key or "", prefer="return=representation"),
+            )
+            response.raise_for_status()
+            rows = response.json()
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Media metadata update failed: upstream_status=%s", exc.response.status_code)
+        raise HTTPException(status_code=502, detail="Media metadata could not be saved.") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Media metadata update failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Media metadata could not be saved.") from exc
+
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    from app.services.media_service import _public_asset
+    return _public_asset(rows[0])
