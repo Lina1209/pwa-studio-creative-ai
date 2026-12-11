@@ -19,7 +19,7 @@ class MediaMetadataServiceTests(unittest.TestCase):
     @patch("app.services.media_metadata_service.get_media")
     def test_updates_only_owner_scoped_asset_and_preserves_existing_metadata(self, get_media, client_factory):
         get_media.return_value = {"id": ASSET, "file_name": "voice.webm",
-                                  "metadata": {"size_bytes": 1200, "source": "recording"}}
+                                  "metadata": {"size_bytes": 1200, "source": "recording", "provenance": {"creator_user_id": OWNER, "studio": "voice", "origin": "uploaded", "attribution_version": 1}}}
         client = MagicMock()
         client.__enter__.return_value = client
         client.__exit__.return_value = None
@@ -41,6 +41,8 @@ class MediaMetadataServiceTests(unittest.TestCase):
         body = client.patch.call_args.kwargs["json"]
         self.assertEqual(body["metadata"]["source"], "recording")
         self.assertEqual(body["metadata"]["size_bytes"], 1200)
+        self.assertEqual(body["metadata"]["provenance"]["creator_user_id"], OWNER)
+        self.assertEqual(body["metadata"]["provenance"]["studio"], "voice")
         self.assertEqual(body["metadata"]["tags"], ["voice", "personal"])
         self.assertEqual(client.patch.call_args.kwargs["params"],
                          {"id": f"eq.{ASSET}", "owner_id": f"eq.{OWNER}"})
