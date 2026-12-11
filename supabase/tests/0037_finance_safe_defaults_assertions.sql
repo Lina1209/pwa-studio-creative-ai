@@ -49,10 +49,10 @@ BEGIN
   IF lower(coalesce(v_paid_default,'')) <> 'false' THEN
     RAISE EXCEPTION 'finance_safe_defaults_paid_generation_column_default_is_not_false: %', v_paid_default;
   END IF;
-  IF position('"deepseek": false' in coalesce(v_provider_default,'')) = 0
-     OR position('"openai": false' in coalesce(v_provider_default,'')) = 0
-     OR position('"anthropic": false' in coalesce(v_provider_default,'')) = 0
-     OR position('"gemini": false' in coalesce(v_provider_default,'')) = 0 THEN
+  IF position('"deepseek":false' in replace(coalesce(v_provider_default,''),' ','')) = 0
+     OR position('"openai":false' in replace(coalesce(v_provider_default,''),' ','')) = 0
+     OR position('"anthropic":false' in replace(coalesce(v_provider_default,''),' ','')) = 0
+     OR position('"gemini":false' in replace(coalesce(v_provider_default,''),' ','')) = 0 THEN
     RAISE EXCEPTION 'finance_safe_defaults_provider_jsonb_column_default_is_not_all_false: %', v_provider_default;
   END IF;
   IF lower(coalesce(v_budget_default,'')) <> 'false' THEN
