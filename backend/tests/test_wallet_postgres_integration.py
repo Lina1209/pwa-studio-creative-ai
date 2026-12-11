@@ -1,9 +1,9 @@
 """End-to-end wallet API test against the isolated PostgreSQL migration database.
 
-The test routes FastAPI wallet operations through the real credit service and SQL
-RPC functions. Only Supabase PostgREST transport, image quote/job persistence,
-provider-spend accounting, media upload, and Gemini itself are stubbed. No
-external provider or Supabase request can be made by this test.
+The test routes FastAPI wallet and combined creative financial operations through
+real PostgreSQL ledger functions. Only Supabase PostgREST transport, image
+quote/job persistence, media upload, and Gemini itself are stubbed. No external
+provider or Supabase request can be made by this test.
 """
 from __future__ import annotations
 
@@ -246,7 +246,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     )
                 return [{"generation_job_id": job_id, "estimated_cost_usd": 0.067}]
             if method == "PATCH" and path == "generation_jobs":
-                return [{"id": JOB_ID}]
+                job_filter = (kwargs.get("params") or {}).get("id", "")
+                return [{"id": job_filter.removeprefix("eq.")}]
             if method == "PATCH" and path == "media_assets":
                 return [{"id": ASSET_ID}]
             raise AssertionError(f"Unexpected image persistence call: {method} {path}")
