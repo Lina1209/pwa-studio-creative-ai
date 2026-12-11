@@ -202,12 +202,14 @@ class MockCreativeWorkflow:
             raise WorkflowRejected("A fresh verified quote is required before reservation.")
         if quote.currency != "USD" or quote.amount_usd < 0:
             raise WorkflowRejected("Unsupported or invalid quote.")
+        # Reject non-mock adapters before touching even the in-memory ledger.
+        if not isinstance(self.provider, MockCreativeProvider):
+            raise WorkflowRejected("This isolated workflow accepts only the offline mock adapter.")
+        if quote.provider != self.provider.provider_name:
+            raise WorkflowRejected("Quote provider does not match the selected adapter.")
         credits = int((quote.amount_usd / Decimal("0.01")).to_integral_value(rounding=ROUND_CEILING))
         job_id = str(uuid4())
         self.wallet.reserve(request.owner_id, job_id, credits)
-        # Only the mock adapter is allowed to produce output in this test workflow.
-        if not isinstance(self.provider, MockCreativeProvider):
-            raise WorkflowRejected("This isolated workflow accepts only the offline mock adapter.")
         result = self.provider.submit(request, quote)
         output = result.get("output")
         if result.get("status") != "completed" or not isinstance(output, dict):
