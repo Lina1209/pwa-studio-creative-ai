@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0a16">
+<title>PWA Studio — Творческая площадка (прототип)</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0a16;--panel:#17152a;--panel2:#211e38;--line:#ffffff19;--text:#f7f3ff;--muted:#aaa3c1;--purple:#a98bff;--blue:#75c9ee;--green:#75d9b0;--gold:#f2c982}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#49317a55,transparent 38%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}.shell{max-width:1200px;margin:auto;padding:26px 22px 60px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--line);padding-bottom:20px}.brand{font-weight:800;letter-spacing:1.5px}.brand span{color:var(--purple)}.badge{border:1px solid #e7bd6a55;color:var(--gold);border-radius:30px;padding:6px 11px;font-size:12px}.intro{padding:32px 0 20px}.eyebrow{color:var(--purple);font-size:11px;font-weight:800;letter-spacing:2px}.intro h1{font-size:clamp(28px,5vw,44px);line-height:1.1;margin:10px 0}.intro p{color:var(--muted);max-width:740px;margin:0}.steps{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.step{border:1px solid var(--line);border-radius:30px;padding:7px 12px;color:var(--muted);font-size:12px}.step.active{border-color:#a98bff88;color:#e6dcff;background:#a98bff16}.layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);gap:18px;align-items:start}.panel{background:linear-gradient(145deg,#1b1930,#121121);border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px;box-shadow:0 14px 50px #0002}.panel h2{font-size:17px;margin:0 0 5px}.hint{font-size:12px;color:var(--muted);margin:0 0 16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.choice{border:1px solid var(--line);background:#ffffff06;border-radius:13px;padding:13px;text-align:left;color:var(--text);min-height:86px;cursor:pointer}.choice:hover{border-color:#a98bff77}.choice[aria-pressed=true]{border-color:var(--purple);background:#a98bff18;box-shadow:inset 0 0 0 1px #a98bff44}.choice b{display:block;font-size:13px}.choice small{display:block;color:var(--muted);font-size:11px;margin-top:5px}.choice .icon{font-size:21px;display:block;margin-bottom:6px}.field{display:grid;gap:7px;margin:13px 0}.field label{font-size:12px;color:#d8d1ed}.field input,.field textarea,.field select{width:100%;background:#0d0c19;border:1px solid var(--line);border-radius:10px;padding:11px;color:var(--text);outline:none}.field textarea{min-height:90px;resize:vertical}.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--purple)}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.preview{border:1px dashed #a98bff66;border-radius:14px;min-height:215px;display:grid;place-items:center;text-align:center;padding:18px;background:radial-gradient(ellipse at 50% 30%,#7050a533,transparent 65%),#0c0b17}.avatar{width:78px;height:78px;margin:0 auto 10px;border-radius:25px;background:linear-gradient(145deg,#b78bff,#5577ce);display:grid;place-items:center;font-size:34px;box-shadow:0 12px 35px #9873ff44}.preview strong{display:block}.preview p{font-size:12px;color:var(--muted);margin:5px auto;max-width:270px}.summary-line{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}.summary-line span{color:var(--muted)}.price{font-size:28px;font-weight:800;color:#e1d5ff;margin:12px 0 2px}.price small{font-size:12px;color:var(--muted);font-weight:500}.note{background:#f2c98212;border:1px solid #f2c98244;color:#e9d5a9;border-radius:11px;padding:11px;font-size:11px;margin-top:14px}.primary{width:100%;border:0;border-radius:12px;padding:13px;background:linear-gradient(100deg,#9b7bff,#687fe5);color:white;font-weight:800;margin-top:14px;cursor:pointer}.primary:disabled{opacity:.55;cursor:not-allowed}.secondary{border:1px solid var(--line);background:#ffffff08;color:var(--text);padding:9px 12px;border-radius:10px;cursor:pointer}.footer{font-size:11px;color:var(--muted);text-align:center;margin-top:18px}.status{font-size:12px;color:var(--green);min-height:18px;margin-top:9px}.catalog{display:flex;gap:7px;flex-wrap:wrap}.tag{font-size:10px;color:#d8ccff;background:#a98bff18;border:1px solid #a98bff33;border-radius:20px;padding:5px 8px}
+@media(max-width:820px){.layout{grid-template-columns:1fr}.top{align-items:flex-start}.row{grid-template-columns:1fr}}@media(max-width:480px){.shell{padding:17px 13px 40px}.grid{grid-template-columns:1fr 1fr}.panel{padding:15px}.intro{padding-top:25px}}
+</style>
+</head>
+<body>
+<main class="shell">
+<header class="top"><div class="brand"><span>✦</span> PWA STUDIO <small style="display:block;color:#827b9b;font-size:9px;letter-spacing:2px">CREATIVE WORKSPACE</small></div><span class="badge">КОНЦЕПТ · БЕЗ ПЛАТНЫХ ЗАПРОСОВ</span></header>
+<section class="intro"><div class="eyebrow">CREATIVE SET BUILDER</div><h1>Создайте свою виртуальную студию</h1><p>Персонаж, декорации, голос и видео — в одном творческом процессе. Выбирайте сцену и инструменты, а PWA Studio организует этапы генерации.</p>
+<div class="steps"><span class="step active">1 · Персонаж</span><span class="step">2 · Студия и фон</span><span class="step">3 · Голос</span><span class="step">4 · Видео</span><span class="step">5 · Монтаж</span></div></section>
+<div class="layout"><section>
+<div class="panel"><h2>01 · Персонаж</h2><p class="hint">Выберите сохранённого персонажа или подготовьте новый референс.</p><div class="grid" id="characterChoices">
+<button class="choice" data-group="character" data-value="Мой персонаж" aria-pressed="true"><span class="icon">🧑‍🎤</span><b>Мой персонаж</b><small>Сохранённый образ из библиотеки</small></button>
+<button class="choice" data-group="character" data-value="Новый аватар" aria-pressed="false"><span class="icon">✨</span><b>Новый аватар</b><small>Создать образ по описанию</small></button>
+</div><div class="field"><label for="characterName">Название персонажа</label><input id="characterName" value="Мой ведущий" maxlength="60"></div></div>
+<div class="panel"><h2>02 · Студия и фон</h2><p class="hint">Фон можно будет сохранить как шаблон и повторно использовать в других сценах.</p><div class="grid" id="setChoices">
+<button class="choice" data-group="set" data-value="Новостная студия" aria-pressed="true"><span class="icon">📺</span><b>Новостная студия</b><small>Экран, свет, современный интерьер</small></button>
+<button class="choice" data-group="set" data-value="Офис" aria-pressed="false"><span class="icon">🏢</span><b>Офис</b><small>Деловая презентация</small></button>
+<button class="choice" data-group="set" data-value="Кухня" aria-pressed="false"><span class="icon">🍳</span><b>Кухня</b><small>Рецепты и домашние видео</small></button>
+<button class="choice" data-group="set" data-value="Пляж и пальмы" aria-pressed="false"><span class="icon">🌴</span><b>Пляж и пальмы</b><small>Летняя атмосфера</small></button>
+<button class="choice" data-group="set" data-value="Классная комната" aria-pressed="false"><span class="icon">🎓</span><b>Классная комната</b><small>Уроки и обучение</small></button>
+<button class="choice" data-group="set" data-value="Фэнтези" aria-pressed="false"><span class="icon">🏰</span><b>Фэнтези</b><small>Кино и музыкальные клипы</small></button>
+</div><div class="field"><label for="customSet">Или опишите собственную декорацию</label><input id="customSet" placeholder="Например: уютная студия с панорамными окнами" maxlength="180"></div></div>
+<div class="panel"><h2>03 · Голос и речь</h2><p class="hint">Голос Кати не меняется. Здесь выбирается отдельный голос для вашего персонажа.</p><div class="field"><label for="voice">Тестовый голосовой движок</label><select id="voice"><option value="eleven">ElevenLabs · кандидат на выразительную речь</option><option value="minimax">MiniMax · альтернативный TTS</option><option value="google">Google TTS · экономичный вариант (доступность проверить)</option></select></div><div class="row"><div class="field"><label for="language">Язык</label><select id="language"><option>Русский</option><option>English</option><option>Қазақша</option></select></div><div class="field"><label for="tone">Подача</label><select id="tone"><option>Дружелюбная</option><option>Уверенная</option><option>Энергичная</option><option>Спокойная</option></select></div></div><div class="field"><label for="script">Текст для озвучки</label><textarea id="script">Добро пожаловать! Сегодня я покажу вам нашу творческую студию и её новые возможности.</textarea></div></div>
+<div class="panel"><h2>04 · Формат видео</h2><div class="grid" id="formatChoices"><button class="choice" data-group="format" data-value="9:16" aria-pressed="true"><span class="icon">📱</span><b>Вертикальный 9:16</b><small>Shorts, Reels, TikTok</small></button><button class="choice" data-group="format" data-value="16:9" aria-pressed="false"><span class="icon">🖥️</span><b>Горизонтальный 16:9</b><small>Кино, уроки, YouTube</small></button><button class="choice" data-group="format" data-value="1:1" aria-pressed="false"><span class="icon">▣</span><b>Квадрат 1:1</b><small>Публикации и карточки</small></button><button class="choice" data-group="format" data-value="custom" aria-pressed="false"><span class="icon">🎬</span><b>Выбрать позже</b><small>Для проекта с несколькими сценами</small></button></div></div>
+</section>
+<aside>
+<div class="panel"><h2>Предпросмотр проекта</h2><p class="hint">Пока это интерактивный макет, а не реальная генерация.</p><div class="preview"><div><div class="avatar" id="avatarIcon">🎙️</div><strong id="previewName">Мой ведущий</strong><p id="previewSet">Новостная студия · вертикальный формат</p><div class="catalog"><span class="tag">Персонаж</span><span class="tag">Фон</span><span class="tag">Озвучка</span></div></div></div><div class="summary-line"><span>Персонаж</span><b id="sumCharacter">Мой персонаж</b></div><div class="summary-line"><span>Декорация</span><b id="sumSet">Новостная студия</b></div><div class="summary-line"><span>Голос</span><b id="sumVoice">ElevenLabs</b></div><div class="summary-line"><span>Формат</span><b id="sumFormat">9:16</b></div><div class="summary-line"><span>Длина текста</span><b id="sumChars">83 символа</b></div><div class="price" id="estimate">— <small>предварительная оценка</small></div><p class="hint" id="estimateNote">Цена будет рассчитана сервером по актуальным тарифам перед запуском.</p><button class="primary" id="buildBtn" type="button">Собрать план проекта</button><div class="status" id="status" role="status" aria-live="polite"></div><div class="note">Это только UX-прототип. Кнопка формирует план этапов в браузере и не обращается к Doitong, Gemini или другим платным API.</div></div>
+<div class="panel"><h2>Каталог возможностей</h2><p class="hint">Модели-кандидаты из публичного каталога. Доступность и текущие цены требуют проверки через API.</p><div class="catalog"><span class="tag">Kling Avatar 2.0 Pro</span><span class="tag">Sync Lipsync 3</span><span class="tag">Eleven v4</span><span class="tag">MiniMax Speech</span><span class="tag">FLUX Video</span><span class="tag">Wan 3.0</span><span class="tag">Seedance 2.0</span><span class="tag">Bria Background Remove</span></div></div>
+</aside></div><p class="footer">PWA Studio · Прототип интерфейса · Кати / Катарина остаётся отдельным AI Companion и не затрагивается.</p>
+</main>
+<script>
+(()=>{
+const state={character:"Мой персонаж",set:"Новостная студия",format:"9:16"};
+const $=id=>document.getElementById(id);
+document.querySelectorAll(".choice[data-group]").forEach(btn=>btn.addEventListener("click",()=>{
+ const group=btn.dataset.group;state[group]=btn.dataset.value;
+ document.querySelectorAll('.choice[data-group="'+group+'"]').forEach(el=>el.setAttribute("aria-pressed",String(el===btn)));
+ update();
+}));
+["characterName","customSet","voice","language","tone","script"].forEach(id=>$(id).addEventListener("input",update));
+function update(){
+ const custom=$("customSet").value.trim(),set=custom||state.set,name=$("characterName").value.trim()||"Новый персонаж";
+ const voice=$("voice").selectedOptions[0].text.split(" · ")[0],chars=$("script").value.length;
+ $("previewName").textContent=name;$("previewSet").textContent=set+" · "+state.format;
+ $("sumCharacter").textContent=state.character;$("sumSet").textContent=set;$("sumVoice").textContent=voice;$("sumFormat").textContent=state.format;$("sumChars").textContent=chars+" символов";
+ $("estimate").innerHTML="— <small>предварительная оценка</small>";
+ $("estimateNote").textContent="Сумма появится после серверного quote-запроса по актуальным параметрам модели.";
+}
+$("buildBtn").addEventListener("click",()=>{
+ const custom=$("customSet").value.trim(),set=custom||state.set;
+ const plan=["Подготовить референс персонажа: "+$("characterName").value.trim(),"Подготовить декорацию: "+set,"Сгенерировать речь на языке: "+$("language").value,"Создать talking-avatar из портрета и аудио","Собрать видео в формате: "+state.format];
+ $("status").textContent="План готов: "+plan.length+" этапов. Реальные модели и стоимость будут проверены перед подключением.";
+ $("buildBtn").textContent="План сформирован";
+ console.info("PWA Studio demo plan",plan);
+});
+update();
+})();
+</script>
+</body>
+</html>
