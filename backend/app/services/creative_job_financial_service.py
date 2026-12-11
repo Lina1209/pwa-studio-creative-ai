@@ -81,6 +81,7 @@ def reserve_creative_job_financials(
 def finish_creative_job_financials(
     settings: Settings, *, quote_id: str, status: str,
     actual_cost_usd: float | None = None, note: str | None = None,
+    cost_basis: str = "actual",
 ) -> dict:
     try:
         quote_id = str(UUID(quote_id))
@@ -90,9 +91,11 @@ def finish_creative_job_financials(
         raise HTTPException(status_code=422, detail="Недопустимый итог финансовой операции.")
     if status == "settled":
         if not isinstance(actual_cost_usd, (int, float)) or isinstance(actual_cost_usd, bool) or actual_cost_usd < 0:
-            raise HTTPException(status_code=422, detail="Для списания нужна подтверждённая фактическая стоимость.")
-    elif actual_cost_usd is not None:
-        raise HTTPException(status_code=422, detail="Фактическая стоимость допустима только при списании.")
+            raise HTTPException(status_code=422, detail="Для списания нужна подтверждённая стоимость.")
+        if cost_basis not in {"actual", "estimated"}:
+            raise HTTPException(status_code=422, detail="Неизвестный тип расчётной стоимости.")
+    elif actual_cost_usd is not None or cost_basis != "actual":
+        raise HTTPException(status_code=422, detail="Стоимость допустима только при списании.")
     if note is not None and len(note) > 300:
         raise HTTPException(status_code=422, detail="Комментарий не должен превышать 300 символов.")
     return _rpc(settings, "finish_creative_job_financials", {
@@ -100,4 +103,5 @@ def finish_creative_job_financials(
         "p_status": status,
         "p_actual_cost_usd": actual_cost_usd,
         "p_note": note,
+        "p_cost_basis": cost_basis,
     })
