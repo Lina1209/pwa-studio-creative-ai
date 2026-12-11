@@ -406,7 +406,7 @@ Before release, pin the exact self-hosted Mem0 OSS image/version (prefer immutab
 
 ### 14.3 Findings requiring fixes or additional tests
 
-1. **Consent race in retrieval — patched in follow-up PR #265.** The #233 retrieval code checked consent before the Mem0 request but did not re-check after the network response. An opt-out during an in-flight request could therefore leave stale memory in the assistant context. The outage fallback also needed a fresh consent check. PR #265 adds post-response and pre-fallback checks and regression tests for both races. The first PR #265 head passed backend and Graphify CI; after additional outbox SQL/privacy assertions were added, the latest head was awaiting fresh CI confirmation at this review. It remains a draft stacked on #233.
+1. **Consent race in retrieval — patched in follow-up PR #265.** The #233 retrieval code checked consent before the Mem0 request but did not re-check after the network response. An opt-out during an in-flight request could therefore leave stale memory in the assistant context. The outage fallback also needed a fresh consent check. PR #265 adds post-response and pre-fallback checks and regression tests for both races. The latest PR #265 head `397b18699abbd0b23e271389667dbd2ee5d2b9ca` passed backend unit tests, Graphify audit, Mem0 outbox migration contract, consent-fencing contract and worker RPC contract (workflow runs 48803134647, 48803134816, 48803134608, 48803134877 and 48803134769). It remains a draft stacked on #233.
 2. **Canonical namespace rebuild is capped at 1,000 notes.** The worker's `_sync_namespace` reads one page with `limit=1000`; it does not follow PostgREST pagination. A larger account can remain only partially synchronized. Implement bounded pagination (stable keyset or range paging), enforce a maximum total work budget, and make incomplete sync explicit rather than marking it complete.
 3. **Remote reconciliation completeness is unproven.** The adapter's `list_memories` accepts one response page only. Confirm the pinned OSS server's list behavior and add pagination/continuation handling if the server can truncate results.
 4. **No real-server contract test.** Unit tests use fake HTTP responses and a fake worker adapter. Add a disposable private Mem0 OSS integration job that verifies authenticated add → list → search → update → delete, metadata preservation, namespace isolation, and delete-by-namespace behavior.
@@ -422,7 +422,7 @@ Before release, pin the exact self-hosted Mem0 OSS image/version (prefer immutab
 - PR #231: backend, Kati checks, outbox contract and consent-fencing contract succeeded.
 - PR #232: backend and worker RPC contract succeeded.
 - PR #233: backend, worker RPC contract and Graphify audit succeeded on its recorded head.
-- PR #265: backend unit tests and Graphify audit were in progress at the time of this review; do not call them passed until a completed successful run is confirmed.
+- PR #265 latest head: all five workflows completed successfully — backend unit tests, Graphify audit, Mem0 outbox migration contract, consent-fencing contract and worker RPC contract (run IDs 48803134647, 48803134816, 48803134608, 48803134877, 48803134769).
 
 These are GitHub CI results, not live Supabase, live Mem0, two-account isolation, or production end-to-end tests.
 
