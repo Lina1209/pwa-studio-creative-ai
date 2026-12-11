@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 from app.services.media_upload_service import upload_media
+from app.services.authorship_policy import build_asset_provenance
 from app.services.image_provider import generate_gemini_image, ImageProviderError
 from app.services.credit_service import get_credit_balance
 from app.services.creative_job_financial_service import (
@@ -202,6 +203,10 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         linked_rows = _rest(settings, "PATCH", "media_assets",
               params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
               body={"generation_job_id": job_id, "metadata": {**metadata, "source": "gemini_image",
+                    "provenance": build_asset_provenance(
+                        owner_id, "image", "generated", generation_job_id=job_id,
+                        rights_confirmed=False,
+                    ),
                     "model": generated.model, "prompt": prompt.strip(), "aspect_ratio": aspect_ratio,
                     "image_size": image_size, "estimated_cost_usd": cost,
                     "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
