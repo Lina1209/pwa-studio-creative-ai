@@ -372,7 +372,7 @@
         document.querySelector("#musicLyrics")?.focus();
         return;
       }
-      if (voiceProfile === "own_voice" && !consent) {
+      if (voiceProfile && !consent) {
         const preview = document.querySelector("#musicBriefPreview");
         if (preview) {
           preview.hidden = false;
@@ -389,6 +389,8 @@
       lines.push("Тип вокала: " + value("#musicVocalType"));
       lines.push("Манера исполнения: " + value("#musicVocalStyle"));
       lines.push("Темп BPM: " + (value("#musicTempo") || "на усмотрение аранжировки"));
+      lines.push("Длительность: " + value("#musicSongLength"));
+      if (value("#musicSongLength") === "full") lines.push("ДОСТУП: полная песня требует активной подписки.");
       lines.push("Настроение: " + value("#musicMood"));
       lines.push("Аранжировка: " + value("#musicArrangement"));
       lines.push("Голосовой профиль: " + (voiceProfile || "не выбран"));
