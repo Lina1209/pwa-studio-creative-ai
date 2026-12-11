@@ -19,6 +19,7 @@ on:
       - "supabase/tests/0034_creative_job_financial_binding_assertions.sql"
       - "supabase/tests/0035_financial_audit_and_job_binding_assertions.sql"
       - "supabase/tests/0037_finance_safe_defaults_assertions.sql"
+      - "supabase/tests/0038_mem0_sync_outbox_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
@@ -114,9 +115,9 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 38 ]; then
-            echo "Expected 38 ordered migration files; found ${#migrations[@]}"
-            printf '%s\n' "${migrations[@]}"
+          if [ "${#migrations[@]}" -ne 40 ]; then
+            echo "Expected 40 ordered migration files; found ${#migrations[@]}"
+            printf '%s\\n' "${migrations[@]}"
             exit 1
           fi
           for migration in "${migrations[@]}"; do
@@ -151,7 +152,7 @@ jobs:
             fi
           done
 
-      - name: Assert assistant memory consent, quota and legacy preservation
+      - name: Assert assistant memory and financial migration contracts
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0012_assistant_memory_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
@@ -163,6 +164,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0034_creative_job_financial_binding_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0035_financial_audit_and_job_binding_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0037_finance_safe_defaults_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0038_mem0_sync_outbox_assertions.sql
 
       - name: Set up Python for backend integration
         uses: actions/setup-python@v5
@@ -233,7 +235,6 @@ jobs:
           SQL
           echo "PASS: one reservation won; balance and immutable ledger remained consistent."
 
-          # Two different settled reservations deliberately compete for one refund key.
           psql -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO public.credit_reservations(
             user_id, quote_id, idempotency_key, amount_credits, price_version,
