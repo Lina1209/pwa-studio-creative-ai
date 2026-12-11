@@ -13,7 +13,7 @@ from uuid import UUID
 
 _ALLOWED_STUDIOS = frozenset({
     "image", "video", "music", "voice", "audio", "mini_cinema",
-    "editor", "prompt_studio", "3d", "2d", "social", "education",
+    "editor", "media_library", "prompt_studio", "3d", "2d", "social", "education",
 })
 _ALLOWED_ORIGINS = frozenset({"generated", "uploaded", "imported"})
 
