@@ -75,6 +75,20 @@ class CharacterMediaApiOwnershipTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(attach_mock.call_args.args[1:], (USER_A, CHARACTER, ASSET))
 
+    @patch.object(main, "get_media", return_value={
+        "id": ASSET,
+        "file_name": "private.jpg",
+        "file_type": "image/jpeg",
+        "metadata": {"category": "background"},
+    })
+    def test_media_asset_route_uses_authenticated_owner(self, get_media_mock):
+        response = self.client.get(f"/api/media/{ASSET}?owner_id={USER_B}")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_media_mock.call_args.args[1:], (USER_A, ASSET))
+        self.assertNotIn("storage_path", response.json())
+        self.assertNotIn("signed_url", response.json().get("metadata", {}))
+
 
 if __name__ == "__main__":
     unittest.main()
