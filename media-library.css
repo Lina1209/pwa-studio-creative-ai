@@ -41,8 +41,8 @@ body.light .media-library-hero{background:linear-gradient(115deg,#ece6ff,#f3f0ff
 /* Music composition workspace */
 .music-mode-tabs{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}
 .audio-music-brief [data-music-panel] h4{margin:8px 0 16px;font-size:1.08rem}
-.audio-music-brief [data-music-panel] label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:var(--text-secondary,#aaa);font-size:.9rem}
-.audio-music-brief input:not([type=checkbox]),.audio-music-brief select,.audio-music-brief textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--text);padding:11px 13px;font:inherit}
+.audio-music-brief [data-music-panel] label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:var(--muted);font-size:.9rem}
+.audio-music-brief input:not([type=checkbox]),.audio-music-brief select,.audio-music-brief textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);padding:11px 13px;font:inherit}
 .audio-music-brief textarea{resize:vertical;line-height:1.55}
 .audio-music-brief .music-consent{display:flex;flex-direction:row;align-items:flex-start;gap:10px}
 .audio-music-brief .music-consent input{margin-top:4px}
