@@ -31,6 +31,13 @@ class AuthorshipPolicyTests(unittest.TestCase):
         self.assertEqual(row["generation_job_id"], JOB)
         self.assertEqual(row["studio"], "music")
 
+    def test_media_library_is_a_supported_upload_origin(self):
+        row = build_asset_provenance(OWNER, "media_library", "uploaded")
+        self.assertEqual(row["creator_user_id"], OWNER)
+        self.assertEqual(row["studio"], "media_library")
+        self.assertEqual(row["origin"], "uploaded")
+        self.assertFalse(row["rights_confirmed"])
+
     def test_generated_asset_requires_job_and_upload_cannot_claim_job(self):
         with self.assertRaisesRegex(ValueError, "generation_job_required"):
             build_asset_provenance(OWNER, "image", "generated")
