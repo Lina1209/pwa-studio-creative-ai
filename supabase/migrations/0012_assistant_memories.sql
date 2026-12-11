@@ -82,6 +82,7 @@ as $$
 declare
   changed_user_id uuid;
   char_delta integer;
+  consent_enabled boolean;
 begin
   -- Browser JWT writes must be owner-bound. The server API may use service_role
   -- only after its bearer token has been verified and user_id derived server-side.
@@ -93,6 +94,17 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
+    -- Serialize note creation against consent changes. If opt-out wins the
+    -- settings-row lock, the insert observes disabled consent and is rejected.
+    select enabled into consent_enabled
+      from public.assistant_memory_settings
+     where user_id = new.user_id and assistant_id = new.assistant_id
+     for update;
+    if not coalesce(consent_enabled, false) then
+      raise exception 'Explicit assistant memory consent is required before adding notes.'
+        using errcode = 'insufficient_privilege';
+    end if;
+
     insert into private.assistant_memory_quotas as quota
       (user_id, assistant_id, note_count, total_chars)
     values (new.user_id, new.assistant_id, 1, char_length(new.content))
