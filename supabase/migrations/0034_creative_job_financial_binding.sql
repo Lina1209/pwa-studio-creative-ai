@@ -224,9 +224,9 @@ end; $$;
 
 revoke all on function public.reserve_creative_job_financials(uuid,uuid,uuid,uuid,text,bigint,text,numeric,text,jsonb)
   from public,anon,authenticated;
-revoke all on function public.finish_creative_job_financials(uuid,text,numeric,text)
+revoke all on function public.finish_creative_job_financials(uuid,text,numeric,text,text)
   from public,anon,authenticated;
 grant execute on function public.reserve_creative_job_financials(uuid,uuid,uuid,uuid,text,bigint,text,numeric,text,jsonb)
   to service_role;
-grant execute on function public.finish_creative_job_financials(uuid,text,numeric,text)
+grant execute on function public.finish_creative_job_financials(uuid,text,numeric,text,text)
   to service_role;
