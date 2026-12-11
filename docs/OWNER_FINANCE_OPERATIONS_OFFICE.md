@@ -439,3 +439,17 @@ These are GitHub CI results, not live Supabase, live Mem0, two-account isolation
 9. Only after review, obtain separate explicit approval for each production migration, private Mem0 deployment/secrets, activation flag and deployment.
 
 No Mem0 service or key is configured by this audit. `MEM0_ENABLED` remains false by default. No production migrations, provider calls, merges or deployments are performed by this section.
+
+
+## 15. Clean-mainline assistant memory foundation
+
+The assistant-memory work is being rebuilt from current `main` rather than merging the stale PR stack. The current clean-mainline foundation is draft PR #266:
+
+- Separate Kati, Pixel and finance-auditor memory spaces, with explicit opt-in and independent quota.
+- Finance-auditor memory CRUD and chat are restricted to the verified studio owner role; ordinary creator accounts do not get access to the private owner accountant.
+- Memory notes are untrusted reference data, not instructions, and must never contain the finance ledger, transactions, credentials, card details or secrets.
+- Consent is checked by the backend and again atomically by the database insert trigger; existing notes can be managed after opt-out, but new notes cannot be inserted.
+- The current PR includes the control UI and Pixel workspace. It does not implement the separate Owner Finance Office, MFA step-up, daily finance reporting, payment processing, or provider top-ups.
+- Migration `0012_assistant_memories.sql` is still repository-only. It has not been applied to production Supabase.
+
+Mem0 OSS, its outbox/worker, Graphiti and semantic retrieval remain separate follow-up work. They must be ported onto the clean mainline after PR #266 passes its full migration and security checks. The old stacked PRs are not a release path.
