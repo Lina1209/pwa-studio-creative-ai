@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 from app.services.media_upload_service import upload_media
+from app.services.authorship_policy import build_asset_provenance
 from app.services.image_provider import generate_gemini_image, ImageProviderError
 from app.services.credit_service import get_credit_balance
 from app.services.creative_job_financial_service import (
@@ -202,6 +203,10 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         linked_rows = _rest(settings, "PATCH", "media_assets",
               params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
               body={"generation_job_id": job_id, "metadata": {**metadata, "source": "gemini_image",
+                    "provenance": build_asset_provenance(
+                        owner_id, "image", "generated", generation_job_id=job_id,
+                        rights_confirmed=False,
+                    ),
                     "model": generated.model, "prompt": prompt.strip(), "aspect_ratio": aspect_ratio,
                     "image_size": image_size, "estimated_cost_usd": cost,
                     "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
@@ -249,6 +254,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         # Gemini does not return a billing receipt in this flow, so completed
         # calls are settled at the documented estimate, never mislabeled as
         # provider-reported actual usage.
+        financial_status = "held_for_reconciliation"
         try:
             if provider_completed:
                 finish_creative_job_financials(
@@ -256,17 +262,20 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                     actual_cost_usd=cost, cost_basis="estimated",
                     note="provider_completed_storage_or_link_failure_estimated_cost",
                 )
+                financial_status = "settled"
             elif definitive_rejection or not provider_call_started:
                 finish_creative_job_financials(
                     settings, quote_id=quote_id, status="released",
                     note=("provider_definitively_rejected_request" if definitive_rejection
                           else "failed_before_provider_call"),
                 )
+                financial_status = "released"
             else:
                 finish_creative_job_financials(
                     settings, quote_id=quote_id, status="uncertain",
                     note="provider_outcome_requires_reconciliation",
                 )
+                financial_status = "held_for_reconciliation"
         except Exception as finalization_error:
             logger.warning("Combined creative financial finalization requires reconciliation: error_type=%s",
                            type(finalization_error).__name__)
@@ -282,8 +291,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                                        else "image_generation_rejected")
         failure_settings = {**job_settings, "quote_id": quote_id,
                             "provider_generation_completed": provider_completed,
-                            "credit_reservation_status": ("settled" if provider_completed else
-                                                           "held_for_reconciliation" if provider_call_started else "released")}
+                            "credit_reservation_status": financial_status}
         if isinstance(asset, dict) and asset.get("id"):
             failure_settings.update({"media_asset_id": asset["id"], "media_link_pending": True})
         _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": error_code,
@@ -369,7 +377,18 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
           params={"id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_uuid}",
                   "or": f"(generation_job_id.is.null,generation_job_id.eq.{job_uuid})"},
           body={"generation_job_id": str(job_uuid),
-                "metadata": {**metadata, "source": metadata.get("source", "gemini_image")},
+                "metadata": {
+                    **metadata,
+                    "source": "gemini_image",
+                    # Upload initially stamps origin=uploaded. Once the durable
+                    # generation job and completed upload ledger prove this is
+                    # generated output, recovery must repair provenance as well
+                    # as the foreign-key link.
+                    "provenance": build_asset_provenance(
+                        str(owner_uuid), "image", "generated",
+                        generation_job_id=str(job_uuid), rights_confirmed=False,
+                    ),
+                },
           }, prefer="return=representation")
     if not isinstance(linked_rows, list) or not linked_rows:
         raise HTTPException(status_code=409, detail="The image link changed concurrently; retry recovery.")
