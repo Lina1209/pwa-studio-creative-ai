@@ -109,6 +109,50 @@ class CreativeAssetResolverTests(unittest.TestCase):
         self.assertFalse(hasattr(request.narration_asset, "storage_path"))
         self.assertEqual(get_media.call_count, 2)
 
+    @patch("app.services.creative_asset_resolver.get_media")
+    @patch("app.services.creative_asset_resolver.list_character_references")
+    @patch("app.services.creative_asset_resolver.list_characters")
+    def test_foreign_background_asset_is_rejected_by_owner_scoped_media_lookup(self, list_chars, list_refs, get_media):
+        list_chars.return_value = [{"id": CHARACTER}]
+        list_refs.return_value = [{"asset_id": REFERENCE, "file_type": "image/png"}]
+        get_media.side_effect = HTTPException(status_code=404, detail="Media asset not found.")
+
+        with self.assertRaises(HTTPException) as caught:
+            resolve_creative_request(
+                object(), OWNER,
+                character_id=CHARACTER,
+                reference_asset_id=REFERENCE,
+                background_asset_id=BACKGROUND,
+                idempotency_key="creative-005",
+            )
+
+        self.assertEqual(caught.exception.status_code, 404)
+        get_media.assert_called_once_with(unittest.mock.ANY, OWNER, BACKGROUND)
+
+    @patch("app.services.creative_asset_resolver.get_media")
+    @patch("app.services.creative_asset_resolver.list_character_references")
+    @patch("app.services.creative_asset_resolver.list_characters")
+    def test_resolved_background_contains_no_storage_path_or_url(self, list_chars, list_refs, get_media):
+        list_chars.return_value = [{"id": CHARACTER}]
+        list_refs.return_value = [{"asset_id": REFERENCE, "file_type": "image/png"}]
+        get_media.return_value = {
+            "id": BACKGROUND,
+            "file_type": "image/jpeg",
+            "metadata": {"category": "background"},
+        }
+
+        request = resolve_creative_request(
+            object(), OWNER,
+            character_id=CHARACTER,
+            reference_asset_id=REFERENCE,
+            background_asset_id=BACKGROUND,
+            idempotency_key="creative-006",
+        )
+
+        self.assertEqual(request.background_asset.asset_id, BACKGROUND)
+        self.assertFalse(hasattr(request.background_asset, "storage_path"))
+        self.assertFalse(hasattr(request.background_asset, "signed_url"))
+
 
 if __name__ == "__main__":
     unittest.main()
