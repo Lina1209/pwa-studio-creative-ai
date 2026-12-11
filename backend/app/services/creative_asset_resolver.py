@@ -44,19 +44,37 @@ def resolve_creative_request(
         raise HTTPException(status_code=401, detail="A valid user identity is required.")
 
     # Character and reference lookup are already scoped by the authenticated owner.
-    characters = list_characters(settings, owner_id, limit=100, offset=0)
-    character = next(
-        (item for item in characters if str(item.get("id")) == str(character_id)),
-        None,
-    )
+    # Follow the library's supported pagination instead of silently ignoring
+    # characters beyond the first page.
+    offset = 0
+    character = None
+    while True:
+        page = list_characters(settings, owner_id, limit=100, offset=offset)
+        character = next(
+            (item for item in page if str(item.get("id")) == str(character_id)),
+            None,
+        )
+        if character is not None or len(page) < 100:
+            break
+        offset += 100
     if character is None:
         raise HTTPException(status_code=404, detail="Character not found.")
 
-    references = list_character_references(settings, owner_id, character_id)
-    reference = next(
-        (item for item in references if str(item.get("asset_id")) == str(reference_asset_id)),
-        None,
-    )
+    # Character references are paged separately; do not assume the first 50
+    # linked images contain the requested reference.
+    offset = 0
+    reference = None
+    while True:
+        page = list_character_references(
+            settings, owner_id, character_id, limit=50, offset=offset
+        )
+        reference = next(
+            (item for item in page if str(item.get("asset_id")) == str(reference_asset_id)),
+            None,
+        )
+        if reference is not None or len(page) < 50:
+            break
+        offset += 50
     if reference is None:
         raise HTTPException(status_code=404, detail="Private character reference not found.")
 
@@ -72,7 +90,7 @@ def resolve_creative_request(
             asset_id=str(narration_row.get("id")),
             owner_id=owner_id,
             media_type=_media_type(narration_row.get("file_type")),
-            category=(narration_row.get("metadata") or {}).get("category", "other"),
+            category=(narration_row.get("metadata") if isinstance(narration_row.get("metadata"), dict) else {}).get("category", "other"),
         )
 
     return CreativeRequest(
