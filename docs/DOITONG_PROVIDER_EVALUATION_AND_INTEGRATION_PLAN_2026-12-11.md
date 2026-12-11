@@ -138,3 +138,7 @@ Go/no-go recommendation: proceed with a read-only catalog ingestion prototype an
 4. Add workflow UX wireframe: Character → Set/Background → Voice → Talking Avatar → Edit/Export.
 5. Add contract tests using fixtures and fake provider responses; assert no network generation call and no secrets in frontend bundle.
 6. Keep Kati's existing identity and voice configuration untouched.
+
+
+## Interactive UI prototype
+A standalone, dependency-free prototype is available at `prototypes/doitong-creative-studio.html`. It demonstrates character selection, reusable virtual sets/backgrounds, separate voice selection, text/language/tone inputs, video formats, a step-by-step workflow preview, and a deliberately non-priced estimate placeholder. The action button only assembles a local plan; it makes no network calls and cannot spend provider credits. This is a prototype, not a production page and not connected to authentication, wallet, media library, or providers.
