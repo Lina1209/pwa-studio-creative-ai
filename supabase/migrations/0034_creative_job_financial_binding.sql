@@ -44,7 +44,7 @@ create or replace function public.reserve_creative_job_financials(
   p_operation_type text,
   p_operation_snapshot jsonb default '{}'::jsonb
 ) returns setof public.creative_job_financial_links
-language plpgsql security invoker set search_path='' as $$
+language plpgsql security definer set search_path='' as $
 declare
   v_job public.generation_jobs%rowtype;
   v_existing public.creative_job_financial_links%rowtype;
@@ -166,7 +166,7 @@ create or replace function public.finish_creative_job_financials(
   p_note text default null,
   p_cost_basis text default 'actual'
 ) returns setof public.creative_job_financial_links
-language plpgsql security invoker set search_path='' as $$
+language plpgsql security definer set search_path='' as $
 declare
   v_link public.creative_job_financial_links%rowtype;
 begin
