@@ -35,6 +35,9 @@ class MediaMetadataServiceTests(unittest.TestCase):
         result = update_media_metadata(self.settings, OWNER, ASSET, {
             "file_name": " My voice.webm ", "tags": ["voice", "personal", "voice"],
             "is_favorite": True, "collection": "My voices",
+            # Client-supplied attribution fields are intentionally unsupported.
+            "metadata": {"provenance": {"creator_user_id": "99999999-9999-4999-8999-999999999999"}},
+            "provenance": {"creator_user_id": "99999999-9999-4999-8999-999999999999"},
         })
 
         self.assertEqual(result["file_name"], "My voice.webm")
