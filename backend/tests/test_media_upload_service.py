@@ -158,6 +158,13 @@ class MediaUploadTests(unittest.TestCase):
         self.assertEqual(result["file_name"], "holiday.png")
         self.assertEqual(result["metadata"]["moderation_status"], "pending")
         self.assertNotIn("storage_path", result)
+        metadata_call = client.post.call_args_list[1]
+        uploaded_metadata = metadata_call.kwargs["json"]["metadata"]
+        self.assertEqual(uploaded_metadata["provenance"]["creator_user_id"], OWNER)
+        self.assertEqual(uploaded_metadata["provenance"]["created_by_user_id"], OWNER)
+        self.assertEqual(uploaded_metadata["provenance"]["studio"], "media_library")
+        self.assertEqual(uploaded_metadata["provenance"]["origin"], "uploaded")
+        self.assertIs(uploaded_metadata["provenance"]["rights_confirmed"], False)
         self.assertEqual(client.post.call_count, 2)
         storage_call = client.post.call_args_list[0]
         self.assertIn("/storage/v1/object/studio-media/", storage_call.args[0])
@@ -168,6 +175,12 @@ class MediaUploadTests(unittest.TestCase):
         self.assertEqual(metadata_payload["owner_id"], OWNER)
         self.assertEqual(metadata_payload["storage_path"].split("/")[0], OWNER)
         self.assertEqual(metadata_payload["file_name"], "holiday.png")
+        provenance = metadata_payload["metadata"]["provenance"]
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["created_by_user_id"], OWNER)
+        self.assertEqual(provenance["studio"], "media_library")
+        self.assertEqual(provenance["origin"], "uploaded")
+        self.assertFalse(provenance["rights_confirmed"])
 
     @patch("app.services.media_upload_service.httpx.Client")
     def test_upload_uses_secret_key_without_bearer_for_storage_and_metadata(self, client_factory):
