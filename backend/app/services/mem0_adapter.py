@@ -80,7 +80,7 @@ class Mem0OssAdapter:
             "filters": {"user_id": namespace, "agent_id": agent},
             "top_k": max(1, min(int(limit), MAX_RESULTS)),
         }) or {}
-        rows = result.get("results", []) if isinstance(result, dict) else []
+        rows = result.get("results", []) if isinstance(result, dict) else result if isinstance(result, list) else []
         return [row for row in rows if isinstance(row, dict)]
 
     def update_memory(self, user_id: str, assistant_id: str, memory_id: str, text: str, metadata: dict | None = None) -> dict | None:
