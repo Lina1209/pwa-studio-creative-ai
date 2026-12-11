@@ -108,9 +108,9 @@
     supabaseClient.auth.getSession().then(({data,error}) => {
       if (error) setAuthMessage(error.message, true);
       refreshAuthUI(data?.session || null);
-      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0);
+      setTimeout(() => { if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof loadAccountRole === "function") loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); }, 0);
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); }, 0); });
+    supabaseClient.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); setTimeout(() => { loadAccountRole(); if (typeof loadNotifications === "function") loadNotifications(); if (typeof loadConversations === "function") loadConversations(); if (typeof loadCommunityProfile === "function") loadCommunityProfile(); if (typeof renderMovieProjects === "function") renderMovieProjects(); if (typeof loadMovieProjectsFromCloud === "function") loadMovieProjectsFromCloud(); if (typeof renderAssistantHistory === "function") renderAssistantHistory(); if (typeof loadAssistantMemory === "function") loadAssistantMemory(); }, 0); });
   }
   // Password visibility controls for both sign-in and registration forms.
   const passwordStyle = document.createElement("style");
@@ -1142,6 +1142,126 @@ const movieHistoryStyle = document.createElement("style");
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
+// Explicitly consented memory controls shared by Kati, Pixel and the finance auditor.
+  let selectedMemorySpace = "kati";
+  let loadedMemoryNotes = [];
+  let editingMemoryNoteId = null;
+  let memoryRequestVersion = 0;
+  const memorySpaceNames = { kati: "Кати", pixel: "Pixel", finance_auditor: "Финансовый аудитор" };
+  const memoryStatus = message => { const el=$("#memoryStatus"); if(el)el.textContent=message; };
+  const memoryNode = (tag, cls, value) => { const el=document.createElement(tag); if(cls)el.className=cls; if(value!==undefined)el.textContent=value; return el; };
+  const resetMemoryEditor = () => {
+    editingMemoryNoteId=null;
+    if($("#memoryForm"))$("#memoryForm").reset();
+    if($("#memorySave")){$("#memorySave").textContent="Сохранить заметку";$("#memorySave").disabled=!$("#memoryEnabled")?.checked;}
+    if($("#memoryCancelEdit"))$("#memoryCancelEdit").hidden=true;
+  };
+  const renderMemoryNotes = () => {
+    const list=$("#memoryNotes"); if(!list)return;
+    list.replaceChildren();
+    if(!loadedMemoryNotes.length){list.append(memoryNode("div","memory-status","Сохранённых заметок пока нет."));return;}
+    loadedMemoryNotes.forEach(note=>{
+      const card=memoryNode("article","memory-note");
+      const category={project:"Проект",workflow:"Рабочий процесс",preference:"Предпочтение",other:"Другое"}[note.category]||"Заметка";
+      card.append(memoryNode("b","",category),memoryNode("p","",note.content));
+      const actions=memoryNode("div","memory-note-actions");
+      const edit=memoryNode("button","secondary-button","Изменить");edit.type="button";
+      edit.addEventListener("click",()=>{
+        editingMemoryNoteId=note.id;$("#memoryCategory").value=note.category;$("#memoryContent").value=note.content;
+        $("#memorySave").textContent="Сохранить изменения";$("#memorySave").disabled=false;$("#memoryCancelEdit").hidden=false;$("#memoryContent").focus();
+      });
+      const remove=memoryNode("button","secondary-button","Удалить");remove.type="button";
+      remove.addEventListener("click",async()=>{
+        if(!confirm("Удалить эту заметку из памяти "+memorySpaceNames[selectedMemorySpace]+"?"))return;
+        remove.disabled=true;
+        try{await apiRequest("/api/memory/"+selectedMemorySpace+"/notes/"+encodeURIComponent(note.id),{method:"DELETE"});await loadAssistantMemory();}
+        catch(error){memoryStatus("Не удалось удалить заметку: "+error.message);remove.disabled=false;}
+      });
+      actions.append(edit,remove);card.append(actions);list.append(card);
+    });
+  };
+  const loadAssistantMemory = async () => {
+    const enabled=$("#memoryEnabled"),save=$("#memorySave"),clear=$("#memoryClearAll");
+    if(!enabled||!save||!clear)return;
+    const version=++memoryRequestVersion;
+    if(!authSession?.user){enabled.checked=false;enabled.disabled=true;save.disabled=true;clear.disabled=true;loadedMemoryNotes=[];renderMemoryNotes();memoryStatus("Войдите в аккаунт, чтобы управлять памятью.");return;}
+    enabled.disabled=true;save.disabled=true;clear.disabled=true;memoryStatus("Загружаем память "+memorySpaceNames[selectedMemorySpace]+"…");
+    try{
+      const bundle=await apiRequest("/api/memory/"+selectedMemorySpace);
+      if(version!==memoryRequestVersion||!authSession?.user)return;
+      loadedMemoryNotes=Array.isArray(bundle.notes)?bundle.notes:[];
+      enabled.checked=!!bundle.enabled;enabled.disabled=false;save.disabled=!bundle.enabled&&!editingMemoryNoteId;clear.disabled=!loadedMemoryNotes.length;
+      renderMemoryNotes();memoryStatus(bundle.enabled
+        ?"Память включена. Заметок: "+loadedMemoryNotes.length+" из 30 · до 6000 символов."
+        :"Память выключена. Заметки не используются, пока вы не дадите согласие.");
+    }catch(error){
+      if(version!==memoryRequestVersion)return;
+      loadedMemoryNotes=[];renderMemoryNotes();enabled.disabled=true;save.disabled=true;clear.disabled=true;
+      memoryStatus("Не удалось загрузить память: "+error.message);
+    }
+  };
+  $("[data-memory-space]").forEach(button=>button.addEventListener("click",()=>{
+    selectedMemorySpace=button.dataset.memorySpace;
+    $("[data-memory-space]").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));
+    resetMemoryEditor();loadAssistantMemory();
+  }));
+  $("#memoryEnabled")?.addEventListener("change",async event=>{
+    const control=event.currentTarget,desired=control.checked;control.disabled=true;
+    try{
+      await apiRequest("/api/memory/"+selectedMemorySpace+"/consent",{method:"PUT",body:JSON.stringify({enabled:desired})});
+      memoryStatus(desired?"Согласие сохранено. "+memorySpaceNames[selectedMemorySpace]+" теперь может использовать только свои заметки.":"Память отключена. Сохранённые заметки остаются доступны для управления, но не используются.");
+      await loadAssistantMemory();
+    }catch(error){control.checked=!desired;memoryStatus("Не удалось изменить согласие: "+error.message);control.disabled=false;}
+  });
+  $("#memoryForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!authSession?.user)return;
+    const content=$("#memoryContent").value.trim(),category=$("#memoryCategory").value;
+    if(!content){memoryStatus("Введите текст заметки.");return;}
+    const button=$("#memorySave");button.disabled=true;
+    try{
+      const editing=!!editingMemoryNoteId;
+      const path="/api/memory/"+selectedMemorySpace+"/notes"+(editing?"/"+encodeURIComponent(editingMemoryNoteId):"");
+      await apiRequest(path,{method:editing?"PATCH":"POST",body:JSON.stringify({category,content})});
+      resetMemoryEditor();await loadAssistantMemory();memoryStatus(editing?"Заметка обновлена.":"Заметка сохранена.");
+    }catch(error){memoryStatus("Не удалось сохранить заметку: "+error.message);}
+    finally{button.disabled=!$("#memoryEnabled")?.checked;}
+  });
+  $("#memoryCancelEdit")?.addEventListener("click",resetMemoryEditor);
+  $("#memoryClearAll")?.addEventListener("click",async()=>{
+    if(!confirm("Удалить ВСЕ заметки памяти помощника «"+memorySpaceNames[selectedMemorySpace]+"»? Это действие нельзя отменить."))return;
+    const button=$("#memoryClearAll");button.disabled=true;
+    try{const result=await apiRequest("/api/memory/"+selectedMemorySpace,{method:"DELETE"});resetMemoryEditor();await loadAssistantMemory();memoryStatus("Удалено заметок: "+(result.deleted||0)+". Остальные помощники не затронуты.");}
+    catch(error){memoryStatus("Не удалось очистить память: "+error.message);button.disabled=false;}
+  });
+
+  // Pixel has a separate authenticated chat endpoint and a separate short-lived UI history.
+  let pixelChatHistory=[];
+  const pixelAppendMessage=(role,content)=>{
+    const list=$("#pixelChatMessages");if(!list)return;
+    const bubble=memoryNode("div","pixel-chat-bubble"+(role==="user"?" user":""),(role==="user"?"Вы: ":"Pixel: ")+content);
+    list.append(bubble);list.scrollTop=list.scrollHeight;
+  };
+  $("#pixelChatForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!authSession?.user){setAuthMode("login");authGate.hidden=false;$("#pixelChatStatus").textContent="Сначала войдите в аккаунт.";return;}
+    const input=$("#pixelChatInput"),form=event.currentTarget,button=form.querySelector('button[type="submit"]');
+    const message=input.value.trim();if(!message)return;
+    const requestUserId=authSession.user.id,requestVersion=authContextVersion;
+    const current=()=>authSession?.user?.id===requestUserId&&authContextVersion===requestVersion;
+    button.disabled=true;input.disabled=true;input.value="";pixelAppendMessage("user",message);
+    try{
+      const result=await apiRequest("/api/assistants/pixel/chat",{method:"POST",body:JSON.stringify({message,history:pixelChatHistory.slice(-12)})});
+      if(!current())return;
+      pixelChatHistory=[...pixelChatHistory.slice(-11),{role:"user",content:message},{role:"assistant",content:result.reply}].slice(-12);
+      pixelAppendMessage("assistant",result.reply);
+      $("#pixelChatStatus").textContent="Ответ получен · "+result.provider+" / "+result.model+". История этого окна хранится только до перезагрузки страницы.";
+    }catch(error){if(current())$("#pixelChatStatus").textContent="Pixel не смог ответить: "+error.message;}
+    finally{button.disabled=false;input.disabled=false;input.focus();}
+  });
+  $("#pixelNewChat")?.addEventListener("click",()=>{pixelChatHistory=[];if($("#pixelChatMessages"))$("#pixelChatMessages").replaceChildren();$("#pixelChatStatus").textContent="Новый диалог Pixel. История предыдущего окна очищена.";});
+  setTimeout(()=>{loadAssistantMemory();},0);
+
   setTimeout(() => renderAssistantHistory(), 0);
 
 
