@@ -42,7 +42,7 @@ class FinancialReconciliationTests(unittest.TestCase):
         self.assertEqual(item["review_reason"], "stale_matching_reservations")
         self.assertEqual(get.call_count, 2)
         self.assertEqual(get.call_args_list[0].kwargs["params"]["status"], "eq.reserved")
-        self.assertNotIn("status", get.call_args_list[1].kwargs["params"])
+        self.assertEqual(get.call_args_list[1].kwargs["params"]["status"], "in.(reserved,uncertain)")
 
     @patch("app.services.financial_reconciliation_service.httpx.get")
     def test_flags_missing_provider_or_credit_reservation(self, get):
@@ -86,6 +86,30 @@ class FinancialReconciliationTests(unittest.TestCase):
         self.assertEqual(result["items"][0]["review_reason"], "provider_status_mismatch")
         self.assertEqual(result["items"][0]["provider_status"], "settled")
         self.assertEqual(result["items"][0]["credit_status"], "reserved")
+
+
+    @patch("app.services.financial_reconciliation_service.httpx.get")
+    def test_terminal_provider_rows_cannot_fill_open_hold_candidate_window(self, get):
+        credit = [{
+            "quote_id": "live-credit", "user_id": "user-1", "amount_credits": 9,
+            "status": "reserved", "operation_type": "image_generation",
+            "created_at": "2026-12-10T10:00:00+00:00",
+        }]
+        # A real PostgREST query with status=in.(reserved,uncertain) excludes
+        # arbitrarily many old settled/released rows before applying the limit.
+        spend = [{
+            "quote_id": "live-provider", "provider": "gemini", "owner_id": "user-2",
+            "amount_usd": 0.09, "status": "uncertain",
+            "created_at": "2026-12-10T09:00:00+00:00", "note": "timeout",
+        }]
+        get.side_effect = [
+            type("Response", (), {"json": lambda self: credit, "raise_for_status": lambda self: None})(),
+            type("Response", (), {"json": lambda self: spend, "raise_for_status": lambda self: None})(),
+        ]
+        result = list_financial_reconciliation_candidates(self.settings, limit=1)
+        self.assertEqual({row["quote_id"] for row in result["items"]}, {"live-provider"})
+        self.assertEqual(get.call_args_list[1].kwargs["params"]["status"], "in.(reserved,uncertain)")
+        self.assertEqual(get.call_args_list[1].kwargs["params"]["limit"], "1")
 
     def test_rejects_unsafe_bounds(self):
         with self.assertRaises(HTTPException) as short:

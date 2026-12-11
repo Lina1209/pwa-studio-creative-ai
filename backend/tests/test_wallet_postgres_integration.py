@@ -1,16 +1,16 @@
 """End-to-end wallet API test against the isolated PostgreSQL migration database.
 
-The test routes FastAPI wallet operations through the real credit service and SQL
-RPC functions. Only Supabase PostgREST transport, image quote/job persistence,
-provider-spend accounting, media upload, and Gemini itself are stubbed. No
-external provider or Supabase request can be made by this test.
+The test routes FastAPI wallet and combined creative financial operations through
+real PostgreSQL ledger functions. Only Supabase PostgREST transport, image
+quote/job persistence, media upload, and Gemini itself are stubbed. No external
+provider or Supabase request can be made by this test.
 """
 from __future__ import annotations
 
 import os
 import unittest
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi.testclient import TestClient
@@ -94,8 +94,33 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                 payload["p_quote_id"], payload["p_actor_user_id"],
                 payload["p_reason"], payload["p_idempotency_key"],
             )
+        elif function_name == "reserve_creative_job_financials":
+            sql = """
+                select * from public.reserve_creative_job_financials(
+                    %s::uuid, %s::uuid, %s::uuid, %s::uuid, %s::text,
+                    %s::bigint, %s::text, %s::numeric, %s::text, %s::jsonb
+                )
+            """
+            params = (
+                payload["p_owner_id"], payload["p_generation_job_id"],
+                payload["p_quote_id"], payload["p_idempotency_key"],
+                payload["p_provider"], payload["p_estimated_credits"],
+                payload["p_price_version"], payload["p_estimated_cost_usd"],
+                payload["p_operation_type"], __import__("json").dumps(payload["p_operation_snapshot"]),
+            )
+        elif function_name == "finish_creative_job_financials":
+            sql = """
+                select * from public.finish_creative_job_financials(
+                    %s::uuid, %s::text, %s::numeric, %s::text, %s::text
+                )
+            """
+            params = (
+                payload["p_quote_id"], payload["p_status"],
+                payload.get("p_actual_cost_usd"), payload.get("p_note"),
+                payload.get("p_cost_basis", "actual"),
+            )
         else:
-            raise AssertionError("Unexpected credit RPC: " + function_name)
+            raise AssertionError("Unexpected wallet RPC: " + function_name)
 
         with self._connect() as conn:
             conn.execute("set local role service_role")
@@ -158,8 +183,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
     def _reconciliation_get(self, url, *, headers=None, params=None, timeout=None, **kwargs):
         request = httpx.Request("GET", str(url))
         params = params or {}
+        cutoff = params.get("created_at", "lte.").removeprefix("lte.")
         if str(url).rstrip("/").endswith("/credit_reservations"):
-            cutoff = params.get("created_at", "lte.").removeprefix("lte.")
             with self._connect() as conn:
                 rows = conn.execute(
                     """
@@ -172,7 +197,17 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                 ).fetchall()
             return httpx.Response(200, json=jsonable_encoder([dict(row) for row in rows]), request=request)
         if str(url).rstrip("/").endswith("/studio_spend_reservations"):
-            return httpx.Response(200, json=[], request=request)
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    select quote_id, provider, owner_id, amount_usd, status, created_at, note
+                    from public.studio_spend_reservations
+                    where created_at <= %s::timestamptz
+                    order by created_at asc limit %s
+                    """,
+                    (cutoff, int(params.get("limit", 50))),
+                ).fetchall()
+            return httpx.Response(200, json=jsonable_encoder([dict(row) for row in rows]), request=request)
         return httpx.Response(404, json={"message": "unexpected_reconciliation_table"}, request=request)
 
     def test_wallet_api_and_fake_gemini_use_real_postgres_ledger(self):
@@ -195,9 +230,25 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             if method == "POST" and path == "image_generation_quotes":
                 return []
             if method == "POST" and path == "rpc/consume_image_generation_quote":
-                return [{"generation_job_id": JOB_ID, "estimated_cost_usd": 0.067}]
+                body = kwargs.get("body") or {}
+                job_id = str(uuid4())
+                with self._connect() as conn:
+                    conn.execute(
+                        """
+                        insert into public.generation_jobs(
+                            id, owner_id, kind, provider, model, status, prompt, settings,
+                            estimated_cost_usd, currency, confirmation_required, confirmed_at
+                        ) values (
+                            %s::uuid, %s::uuid, 'image', 'gemini', 'gemini-integration-test',
+                            'processing', %s, %s::jsonb, 0.067, 'USD', true, now()
+                        )
+                        """,
+                        (job_id, body["p_owner_id"], body["p_prompt"], __import__("json").dumps({**body["p_settings"], "quote_id": body["p_quote_id"]})),
+                    )
+                return [{"generation_job_id": job_id, "estimated_cost_usd": 0.067}]
             if method == "PATCH" and path == "generation_jobs":
-                return [{"id": JOB_ID}]
+                job_filter = (kwargs.get("params") or {}).get("id", "")
+                return [{"id": job_filter.removeprefix("eq.")}]
             if method == "PATCH" and path == "media_assets":
                 return [{"id": ASSET_ID}]
             raise AssertionError(f"Unexpected image persistence call: {method} {path}")
@@ -215,8 +266,6 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                 patch("app.services.credit_service.httpx.post", side_effect=self._rest_post),
                 patch("app.services.credit_service.httpx.get", side_effect=self._rest_get),
                 patch.object(image_service, "_rest", side_effect=fake_image_rest),
-                patch.object(image_service, "reserve_provider_spend"),
-                patch.object(image_service, "finish_provider_spend"),
                 patch.object(image_service, "generate_gemini_image",
                              return_value=GeneratedImage(b"fake-png-bytes", "image/png", "fake-gemini")) as gemini_stub,
                 patch.object(image_service, "upload_media", return_value={
@@ -328,6 +377,10 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                             "update public.credit_reservations set created_at = now() - interval '1 hour' where quote_id = %s::uuid",
                             (uncertain_quote,),
                         )
+                        conn.execute(
+                            "update public.studio_spend_reservations set created_at = now() - interval '1 hour' where quote_id = %s::uuid",
+                            (uncertain_quote,),
+                        )
                     app.dependency_overrides[get_current_user] = lambda: StudioUser(
                         user_id=OWNER_ID, email="owner@example.invalid", role="admin"
                     )
@@ -343,7 +396,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     candidate = next((row for row in candidates if row["quote_id"] == uncertain_quote), None)
                     self.assertIsNotNone(candidate, reconciliation.text)
                     self.assertEqual(candidate["credit_status"], "reserved")
-                    self.assertEqual(candidate["review_reason"], "missing_provider_reservation")
+                    self.assertEqual(candidate["review_reason"], "provider_outcome_uncertain")
+                    self.assertEqual(candidate["provider_status"], "uncertain")
                     with self._connect() as conn:
                         still_held = conn.execute(
                             "select status from public.credit_reservations where quote_id = %s::uuid",

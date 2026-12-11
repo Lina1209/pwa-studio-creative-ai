@@ -178,5 +178,18 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
         self.assertEqual(client_factory.call_count, 1)
 
 
+
+    def test_rejects_noncanonical_storage_path_segments(self):
+        invalid_paths = (
+            f"{OWNER}/uploads/./clip.mp4",
+            f"{OWNER}/uploads//clip.mp4",
+            f"{OWNER}/uploads/clip.mp4/",
+            f"{OWNER}/uploads/../private/clip.mp4",
+        )
+        for path in invalid_paths:
+            with self.subTest(path=path), self.assertRaises(HTTPException):
+                _safe_path(path, OWNER)
+
+
 if __name__ == "__main__":
     unittest.main()

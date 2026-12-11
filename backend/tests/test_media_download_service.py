@@ -157,5 +157,19 @@ class MediaDownloadTests(unittest.TestCase):
         stream_client.close.assert_called_once()
 
 
+    def test_rejects_noncanonical_storage_path_segments(self):
+        from uuid import UUID
+
+        invalid_paths = (
+            f"{OWNER}/uploads/./private.png",
+            f"{OWNER}/uploads//private.png",
+            f"{OWNER}/uploads/private.png/",
+            f"{OWNER}/uploads/../private/private.png",
+        )
+        for path in invalid_paths:
+            with self.subTest(path=path), self.assertRaises(HTTPException):
+                _storage_path_for_owner(path, UUID(OWNER))
+
+
 if __name__ == "__main__":
     unittest.main()

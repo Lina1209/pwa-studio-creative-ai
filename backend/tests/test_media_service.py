@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.media_service import _public_asset, list_media
+from app.services.media_service import _public_asset, get_media, list_media
 
 OWNER = "11111111-1111-4111-8111-111111111111"
 
@@ -97,6 +97,53 @@ class MediaLibraryQueryTests(unittest.TestCase):
         self.assertNotIn("storage_path", item["metadata"])
         self.assertNotIn("signed_url", item["metadata"])
         self.assertEqual(item["metadata"]["tags"], ["voice"])
+
+    @patch("app.services.media_service.httpx.Client")
+    def test_get_media_is_owner_scoped_and_returns_404_for_foreign_asset(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = []
+        response.raise_for_status.return_value = None
+        client.get.return_value = response
+        client_factory.return_value = client
+
+        with self.assertRaises(HTTPException) as caught:
+            get_media(self.settings, OWNER, "55555555-5555-4555-8555-555555555555")
+
+        self.assertEqual(caught.exception.status_code, 404)
+        params = client.get.call_args.kwargs["params"]
+        self.assertEqual(params["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(params["id"], "eq.55555555-5555-4555-8555-555555555555")
+
+    @patch("app.services.media_service.httpx.Client")
+    def test_get_media_sanitizes_private_storage_fields(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = [{
+            "id": "55555555-5555-4555-8555-555555555555",
+            "file_name": "background.jpg",
+            "file_type": "image/jpeg",
+            "metadata": {
+                "category": "background",
+                "storage_path": "private/user/background.jpg",
+                "signed_url": "https://private.example/signed",
+                "tags": ["studio"],
+            },
+        }]
+        response.raise_for_status.return_value = None
+        client.get.return_value = response
+        client_factory.return_value = client
+
+        item = get_media(self.settings, OWNER, "55555555-5555-4555-8555-555555555555")
+
+        self.assertEqual(item["metadata"]["category"], "background")
+        self.assertEqual(item["metadata"]["tags"], ["studio"])
+        self.assertNotIn("storage_path", item["metadata"])
+        self.assertNotIn("signed_url", item["metadata"])
 
 
 if __name__ == "__main__":
