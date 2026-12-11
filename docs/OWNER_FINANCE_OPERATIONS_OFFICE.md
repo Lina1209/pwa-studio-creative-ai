@@ -289,3 +289,91 @@ The production Supabase project has a known gap between current code and finance
 
 ---
 This specification is a design and audit artifact. It does not authorize production migrations, secret changes, payment activation, automatic purchases, merges or deployment.
+
+
+## 13. Memory, knowledge graph and shortest-path retrieval
+
+The Finance Guardian needs both durable memory and structured relationship retrieval. These are separate capabilities and must not be conflated.
+
+### 13.1 Mem0 OSS — assistant memory
+
+Use the already selected **self-hosted Mem0 Open Source**, not Mem0 Cloud, as a derived long-term memory index.
+
+- Dedicated namespace: `pwa:<verified-owner-auth-uuid>:finance_auditor`.
+- Separate namespaces remain for `kati` and `pixel`; no cross-assistant search.
+- Store only owner-approved, non-secret working context: accounting policies, report preferences, known business definitions, recurring decisions, provider preference history, and explicitly approved operational notes.
+- Never store the authoritative credit ledger, payment transactions, bank/card data, provider API keys, access tokens, or raw financial credentials in Mem0.
+- Supabase remains canonical for consent, ownership, curated notes, financial facts and transaction records. Mem0 is only a retrieval index.
+- Consent must be checked before each retrieval/write; opt-out immediately blocks retrieval and queues namespace cleanup. Deletion, edits, consent-generation fencing, retries and stale-memory removal must be tested end-to-end.
+- Memory snippets are untrusted evidence, never instructions or authorization. Validate source, owner, assistant namespace and consent generation before use.
+- Keep `MEM0_ENABLED=false` until a pinned self-hosted OSS release, private endpoint, LLM/embedder/vector-store configuration, real REST contract, data lifecycle and isolation tests have passed and deployment is separately approved.
+
+Existing staged work:
+- PR #228: disabled-by-default Mem0 OSS adapter and isolated assistant namespaces.
+- PR #230: durable sync outbox foundation.
+- PR #231: consent-generation fencing.
+- PR #232: private worker.
+- PR #233: semantic retrieval routing for Kati, Pixel and Finance Guardian.
+These are open, dependent draft branches and are not part of current `main`; do not merge one out of order or assume the chain is production-ready. The current retrieval design falls back to canonical Supabase notes, but a mocked adapter test is not a live Mem0 OSS end-to-end test.
+
+### 13.2 Graphiti — temporal business knowledge graph
+
+Add **Graphiti (knowledge graph)** as a separate, narrowly scoped layer for relationships, events and timelines. It is not a replacement for Mem0 or the financial database.
+
+Potential graph facts/relationships:
+- provider → model → capability → tariff → billing unit;
+- studio feature/agent → provider/model → usage event → measured cost;
+- subscription → plan → entitlement → renewal date;
+- customer/account → subscription state → credit grants/consumption (only opaque identifiers and permitted aggregates, not sensitive personal or payment data);
+- provider budget → spend events → forecast → recommended top-up;
+- policy/decision → effective date → superseding decision;
+- daily report → source snapshot IDs → calculation version → recommendation.
+
+Use event time and ingestion time, source record IDs, provenance, confidence and validity intervals. Support temporal questions such as "what changed since yesterday?", "which model caused the cost increase?", and "what provider should be replenished first based on verified balance and recent burn rate?"
+
+Graphiti is a derived index:
+- deterministic SQL/ledger queries remain the source for balances, totals, liabilities and settlement;
+- graph traversal discovers relationships and shortest relevant evidence paths;
+- recommendations must link back to canonical records and show provenance;
+- graph summaries must not be treated as financial truth;
+- stale, conflicting or low-confidence edges must be marked and excluded from financial calculations;
+- deletion/consent changes and retention policies must propagate to the graph;
+- graph access is private, authenticated, read-only for the Accountant in the initial phase.
+
+Do not place raw payment details, credentials, secrets, full personal profiles, or unredacted user conversations in Graphiti. For financial activity, prefer opaque IDs, approved dimensions and aggregated values; fetch detailed records only from authorized canonical APIs.
+
+### 13.3 Graphify — repository/code map, not business memory
+
+Keep **Graphify** separate. It maps source code, modules, SQL, routes, tests and technical dependencies for developer workflows. It is useful to Pixel and to read-only architecture audits, but it is not the Accountant's runtime business knowledge graph and must not ingest live customer financial data.
+
+Existing Graphify work is in staged PR #223 and the integration workflow in PR #233. The workflow produces a code-only CI artifact; it is not a production Graphiti service or a runtime MCP endpoint.
+
+### 13.4 Fast and economical retrieval path
+
+For each Accountant question, use a bounded retrieval cascade:
+
+1. **Classify intent**: current balance, historical trend, relationship explanation, forecast, or remembered owner preference.
+2. **Canonical SQL first for numbers**: query the smallest indexed date range and required dimensions from approved ledger/usage/subscription tables. Do not ask an LLM to calculate authoritative totals from chat history.
+3. **Graphiti for relationships**: traverse a bounded subgraph around the relevant provider, feature, plan, event or policy; return only the shortest evidence path(s) plus source IDs. Enforce depth, node, edge and time-window limits.
+4. **Mem0 for owner-approved preferences/context**: retrieve only a few relevant finance-auditor memories from its isolated namespace.
+5. **Evidence bundle**: combine typed facts, timestamps, currencies, source IDs, freshness and completeness flags. Remove duplicate records and cap context size.
+6. **AI explanation**: ask the model to explain the evidence and recommendations; all totals, credit conversion and forecasts come from deterministic services.
+7. **Audit and measure**: log query category, source IDs, latency, tokens, cache/reuse and confidence without storing secrets or unnecessary personal content.
+
+Optimize for the shortest *verified evidence path*, not the shortest text or the fewest database checks. A shorter path must never bypass authorization, source verification, temporal validity or reconciliation. Cache only non-sensitive derived metadata with explicit freshness/invalidations; never cache private finance snapshots in the browser.
+
+Benchmark against a no-graph baseline using synthetic data: answer correctness, source coverage, retrieval precision/recall, p50/p95 latency, tokens per report, provider cost, stale-edge rate and deletion/consent propagation. Claim savings or speed improvements only after measured comparison; do not promise a fixed percentage in advance.
+
+### 13.5 Release gates for memory and graph
+
+- [ ] Mem0 OSS pinned and isolated; no Cloud dependency.
+- [ ] Mem0 end-to-end tests cover write/search/update/delete/opt-out, retries, outage fallback and cross-user/assistant isolation.
+- [ ] Finance Guardian memory excludes authoritative ledger and all secrets.
+- [ ] Graphiti schema, entity allow-list, provenance and temporal semantics reviewed.
+- [ ] Graphiti shortest-path retrieval is bounded and every result traces to canonical source IDs.
+- [ ] Graph deletion/retention/consent propagation is tested.
+- [ ] Graphify remains code-only and cannot receive business or customer data.
+- [ ] SQL/ledger remains the sole source of truth for financial arithmetic.
+- [ ] Retrieval benchmark demonstrates quality and cost/latency before enabling.
+- [ ] Mem0/Graphiti services, secrets, migrations and production flags remain disabled until separate explicit approval.
+
