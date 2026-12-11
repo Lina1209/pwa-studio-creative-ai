@@ -37,3 +37,13 @@
 body.light .media-library-hero{background:linear-gradient(115deg,#ece6ff,#f3f0ff)}body.light .media-library-hero p{color:#716b84}body.light .media-library-stats article,body.light .media-asset-card{background:#fff}body.light .media-search,body.light .media-sort select,body.light .media-view-toggle{background:#fff;color:#4b4561}body.light .media-search input,body.light .media-metadata-form input,body.light .media-metadata-form select,body.light .media-metadata-form textarea{background:#faf9ff;color:#28223c}body.light .media-library-empty,body.light .media-library-loading{background:#fff}
 @media(max-width:1050px){.media-library-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.media-library-hero{align-items:flex-start;flex-direction:column}}
 @media(max-width:720px){.media-library-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.media-library-stats article{min-height:65px;padding:10px}.media-library-toolbar{flex-wrap:wrap}.media-search{flex-basis:100%}.media-sort{flex:1}.media-library-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.media-asset-card{grid-template-rows:112px auto}.media-library-hero{padding:22px 18px}.media-library-hero-actions{width:100%}.media-library-hero-actions>*{flex:1}.media-detail-panel{grid-template-columns:1fr}.media-detail-sheet{grid-column:1;grid-row:1;margin-top:8vh;height:92vh;border-radius:18px 18px 0 0;border:1px solid var(--line);padding:18px}.media-library-grid.is-list .media-asset-card{grid-template-columns:82px minmax(0,1fr);grid-template-rows:78px}}
+
+/* Music composition workspace */
+.music-mode-tabs{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}
+.audio-music-brief [data-music-panel] h4{margin:8px 0 16px;font-size:1.08rem}
+.audio-music-brief [data-music-panel] label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:var(--muted);font-size:.9rem}
+.audio-music-brief input:not([type=checkbox]),.audio-music-brief select,.audio-music-brief textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);padding:11px 13px;font:inherit}
+.audio-music-brief textarea{resize:vertical;line-height:1.55}
+.audio-music-brief .music-consent{display:flex;flex-direction:row;align-items:flex-start;gap:10px}
+.audio-music-brief .music-consent input{margin-top:4px}
+#musicBriefPreview{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;border-radius:12px}
