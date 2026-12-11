@@ -119,13 +119,13 @@ def delete_character(settings: Settings, owner_id: str, character_id: str) -> di
     return {"deleted": True, "id": cid}
 
 
-def list_character_references(settings: Settings, owner_id: str, character_id: str) -> list[dict]:
+def list_character_references(settings: Settings, owner_id: str, character_id: str, *, limit: int = 50, offset: int = 0) -> list[dict]:
     uid = _uuid(owner_id, "account")
     cid = _uuid(character_id, "character")
     _owned_character(settings, uid, cid)
     refs = _request(settings, "GET", "character_media_references", params={
         "select": "asset_id,created_at", "owner_id": f"eq.{uid}",
-        "character_id": f"eq.{cid}", "order": "created_at.asc", "limit": "50",
+        "character_id": f"eq.{cid}", "order": "created_at.asc", "limit": str(limit), "offset": str(offset),
     })
     if not refs:
         return []
