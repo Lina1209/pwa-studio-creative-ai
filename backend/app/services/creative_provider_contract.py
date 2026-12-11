@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_CEILING
 from hashlib import sha256
 import json
+from threading import RLock
 from typing import Protocol
 from uuid import uuid4
 
@@ -137,24 +138,31 @@ class OfflineWallet:
     """In-memory test ledger only; never connected to a real user balance."""
 
     balance_by_owner: dict[str, int] = field(default_factory=dict)
-    reservations: dict[str, int] = field(default_factory=dict)
+    reservations: dict[str, tuple[str, int]] = field(default_factory=dict)
+    _lock: RLock = field(default_factory=RLock, init=False, repr=False, compare=False)
 
     def reserve(self, owner_id: str, reservation_id: str, credits: int) -> None:
-        balance = self.balance_by_owner.get(owner_id, 0)
-        if credits < 0 or balance < credits:
-            raise WorkflowRejected("Insufficient mock credits.")
-        if reservation_id in self.reservations:
-            raise WorkflowRejected("Reservation already exists.")
-        self.balance_by_owner[owner_id] = balance - credits
-        self.reservations[reservation_id] = credits
+        with self._lock:
+            balance = self.balance_by_owner.get(owner_id, 0)
+            if credits < 0 or balance < credits:
+                raise WorkflowRejected("Insufficient mock credits.")
+            if reservation_id in self.reservations:
+                raise WorkflowRejected("Reservation already exists.")
+            self.balance_by_owner[owner_id] = balance - credits
+            self.reservations[reservation_id] = (owner_id, credits)
 
     def release(self, owner_id: str, reservation_id: str) -> int:
         """Return a reservation to the in-memory test balance exactly once."""
-        credits = self.reservations.pop(reservation_id, None)
-        if credits is None:
-            return 0
-        self.balance_by_owner[owner_id] = self.balance_by_owner.get(owner_id, 0) + credits
-        return credits
+        with self._lock:
+            reservation = self.reservations.get(reservation_id)
+            if reservation is None:
+                return 0
+            reservation_owner, credits = reservation
+            if reservation_owner != owner_id:
+                raise WorkflowRejected("Reservation belongs to a different owner.")
+            del self.reservations[reservation_id]
+            self.balance_by_owner[owner_id] = self.balance_by_owner.get(owner_id, 0) + credits
+            return credits
 
 
 class MockCreativeWorkflow:
@@ -165,6 +173,8 @@ class MockCreativeWorkflow:
         self.wallet = wallet or OfflineWallet()
         self.jobs_by_key: dict[tuple[str, str], CreativeJob] = {}
         self.fingerprints_by_key: dict[tuple[str, str], str] = {}
+        self.used_quote_ids: set[str] = set()
+        self._submit_lock = RLock()
 
     @staticmethod
     def _validate(request: CreativeRequest) -> None:
@@ -211,58 +221,67 @@ class MockCreativeWorkflow:
         return quote
 
     def submit(self, request: CreativeRequest, quote: ProviderQuote) -> CreativeJob:
-        self._validate(request)
-        key = (request.owner_id, request.idempotency_key)
-        fingerprint = request.fingerprint()
-        previous = self.jobs_by_key.get(key)
-        if previous:
-            if self.fingerprints_by_key[key] != fingerprint:
-                raise WorkflowRejected("Idempotency key was already used for a different request.")
-            return previous
-        if not quote.verified or quote.expires_at.tzinfo is None or quote.expires_at <= datetime.now(timezone.utc):
-            raise WorkflowRejected("A fresh verified quote is required before reservation.")
-        if (
-            quote.currency != "USD"
-            or not isinstance(quote.amount_usd, Decimal)
-            or not quote.amount_usd.is_finite()
-            or quote.amount_usd < 0
-        ):
-            raise WorkflowRejected("Unsupported or invalid quote.")
-        if not quote.quote_id or not quote.provider or not quote.model or not quote.price_source:
-            raise WorkflowRejected("Quote identity, model, and price provenance are required.")
-        if quote.request_fingerprint != fingerprint:
-            raise WorkflowRejected("Quote does not match this creative request.")
-        # Reject non-mock adapters before touching even the in-memory ledger.
-        if not isinstance(self.provider, MockCreativeProvider):
-            raise WorkflowRejected("This isolated workflow accepts only the offline mock adapter.")
-        if quote.provider != self.provider.provider_name:
-            raise WorkflowRejected("Quote provider does not match the selected adapter.")
-        credits = int((quote.amount_usd / Decimal("0.01")).to_integral_value(rounding=ROUND_CEILING))
-        job_id = str(uuid4())
-        self.wallet.reserve(request.owner_id, job_id, credits)
-        try:
-            result = self.provider.submit(request, quote)
-            if not isinstance(result, dict):
-                raise WorkflowRejected("Mock provider returned an invalid result.")
-            output = result.get("output")
-            if result.get("status") != "completed" or not isinstance(output, dict):
-                raise WorkflowRejected("Mock provider did not return a completed output.")
-        except Exception:
-            # This is only the isolated in-memory prototype. A production workflow
-            # must use durable reservation states and reconciliation, not this rollback.
-            self.wallet.release(request.owner_id, job_id)
-            raise
-        job = CreativeJob(
-            job_id=job_id,
-            owner_id=request.owner_id,
-            idempotency_key=request.idempotency_key,
-            request_fingerprint=fingerprint,
-            status="completed_mock",
-            reserved_credits=credits,
-            provider=quote.provider,
-            model=quote.model,
-            output_asset=output,
-        )
-        self.jobs_by_key[key] = job
-        self.fingerprints_by_key[key] = fingerprint
-        return job
+        # The in-memory prototype serializes idempotency, quote consumption, and
+        # reservation. Production must enforce these invariants transactionally
+        # with durable records and database uniqueness/locking.
+        with self._submit_lock:
+            self._validate(request)
+            key = (request.owner_id, request.idempotency_key)
+            fingerprint = request.fingerprint()
+            previous = self.jobs_by_key.get(key)
+            if previous:
+                if self.fingerprints_by_key[key] != fingerprint:
+                    raise WorkflowRejected("Idempotency key was already used for a different request.")
+                return previous
+            if not quote.verified or quote.expires_at.tzinfo is None or quote.expires_at <= datetime.now(timezone.utc):
+                raise WorkflowRejected("A fresh verified quote is required before reservation.")
+            if (
+                quote.currency != "USD"
+                or not isinstance(quote.amount_usd, Decimal)
+                or not quote.amount_usd.is_finite()
+                or quote.amount_usd < 0
+            ):
+                raise WorkflowRejected("Unsupported or invalid quote.")
+            if not quote.quote_id or not quote.provider or not quote.model or not quote.price_source:
+                raise WorkflowRejected("Quote identity, model, and price provenance are required.")
+            if quote.request_fingerprint != fingerprint:
+                raise WorkflowRejected("Quote does not match this creative request.")
+            if quote.quote_id in self.used_quote_ids:
+                raise WorkflowRejected("Provider quote has already been consumed.")
+            # Reject non-mock adapters before touching even the in-memory ledger.
+            if not isinstance(self.provider, MockCreativeProvider):
+                raise WorkflowRejected("This isolated workflow accepts only the offline mock adapter.")
+            if quote.provider != self.provider.provider_name:
+                raise WorkflowRejected("Quote provider does not match the selected adapter.")
+            credits = int((quote.amount_usd / Decimal("0.01")).to_integral_value(rounding=ROUND_CEILING))
+            job_id = str(uuid4())
+            self.wallet.reserve(request.owner_id, job_id, credits)
+            # Consume the quote before provider submission. A failed provider
+            # call requires a fresh quote for retry; an old quote is never reusable.
+            self.used_quote_ids.add(quote.quote_id)
+            try:
+                result = self.provider.submit(request, quote)
+                if not isinstance(result, dict):
+                    raise WorkflowRejected("Mock provider returned an invalid result.")
+                output = result.get("output")
+                if result.get("status") != "completed" or not isinstance(output, dict):
+                    raise WorkflowRejected("Mock provider did not return a completed output.")
+            except Exception:
+                # Only the isolated in-memory prototype can safely roll back this way.
+                # Production needs durable reservation states and reconciliation.
+                self.wallet.release(request.owner_id, job_id)
+                raise
+            job = CreativeJob(
+                job_id=job_id,
+                owner_id=request.owner_id,
+                idempotency_key=request.idempotency_key,
+                request_fingerprint=fingerprint,
+                status="completed_mock",
+                reserved_credits=credits,
+                provider=quote.provider,
+                model=quote.model,
+                output_asset=output,
+            )
+            self.jobs_by_key[key] = job
+            self.fingerprints_by_key[key] = fingerprint
+            return job
