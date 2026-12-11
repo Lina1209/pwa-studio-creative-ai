@@ -183,8 +183,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
     def _reconciliation_get(self, url, *, headers=None, params=None, timeout=None, **kwargs):
         request = httpx.Request("GET", str(url))
         params = params or {}
+        cutoff = params.get("created_at", "lte.").removeprefix("lte.")
         if str(url).rstrip("/").endswith("/credit_reservations"):
-            cutoff = params.get("created_at", "lte.").removeprefix("lte.")
             with self._connect() as conn:
                 rows = conn.execute(
                     """
