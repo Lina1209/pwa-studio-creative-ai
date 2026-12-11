@@ -210,5 +210,18 @@ class CreativeProviderContractTests(unittest.TestCase):
             workflow.submit(request, quote)
 
 
+    def test_non_finite_quote_amount_fails_closed(self):
+        class NonFiniteQuoteProvider(MockCreativeProvider):
+            def quote(self, request):
+                return replace(
+                    super().quote(request),
+                    amount_usd=Decimal("NaN"),
+                )
+
+        workflow = MockCreativeWorkflow(provider=NonFiniteQuoteProvider())
+        with self.assertRaisesRegex(WorkflowRejected, "invalid provider quote"):
+            workflow.quote(make_request())
+
+
 if __name__ == "__main__":
     unittest.main()
