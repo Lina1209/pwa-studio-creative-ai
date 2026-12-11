@@ -173,6 +173,29 @@ class ImageServiceTests(unittest.TestCase):
             note="provider_completed_storage_or_link_failure_estimated_cost",
         )
 
+    @patch("app.services.image_service.upload_media", side_effect=RuntimeError("storage down"))
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_failed_financial_settlement_is_not_mislabeled_as_settled(
+        self, rest, consume, generate, upload
+    ):
+        from app.services.image_provider import GeneratedImage
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
+        self.finish_patch.side_effect = HTTPException(status_code=503, detail="ledger unavailable")
+        with self.assertRaises(HTTPException):
+            generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        failed = [call.kwargs["body"] for call in rest.call_args_list
+                  if call.kwargs.get("body", {}).get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertTrue(failed[-1]["settings"]["provider_generation_completed"])
+        self.assertEqual(failed[-1]["settings"]["credit_reservation_status"],
+                         "held_for_reconciliation")
+        self.finish_patch.assert_called_once()
+
     @patch("app.services.image_service.generate_gemini_image")
     @patch("app.services.image_service._consume")
     @patch("app.services.image_service._rest", return_value=None)
