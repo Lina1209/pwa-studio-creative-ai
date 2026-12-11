@@ -107,7 +107,7 @@ class FinancialReconciliationTests(unittest.TestCase):
             type("Response", (), {"json": lambda self: spend, "raise_for_status": lambda self: None})(),
         ]
         result = list_financial_reconciliation_candidates(self.settings, limit=1)
-        self.assertEqual({row["quote_id"] for row in result["items"]}, {"live-credit"})
+        self.assertEqual({row["quote_id"] for row in result["items"]}, {"live-provider"})
         self.assertEqual(get.call_args_list[1].kwargs["params"]["status"], "in.(reserved,uncertain)")
         self.assertEqual(get.call_args_list[1].kwargs["params"]["limit"], "1")
 
