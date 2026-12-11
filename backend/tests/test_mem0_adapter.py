@@ -69,9 +69,9 @@ class Mem0AdapterTests(unittest.TestCase):
             [],
         )
         payload = request.call_args.kwargs["json"]
-        self.assertEqual(payload["user_id"], "pwa:" + self.owner + ":pixel")
-        self.assertEqual(payload["agent_id"], "pixel")
-        self.assertEqual(payload["limit"], 8)
+        self.assertEqual(payload["filters"]["user_id"], "pwa:" + self.owner + ":pixel")
+        self.assertEqual(payload["filters"]["agent_id"], "pixel")
+        self.assertEqual(payload["top_k"], 8)
         self.assertEqual(request.call_args.args[:2], (
             "POST", "http://mem0.internal:8888/search"
         ))
