@@ -8,6 +8,13 @@ grant select on table public.studio_financial_controls to service_role;
 revoke update on table public.studio_provider_budgets from service_role;
 grant select on table public.studio_provider_budgets to service_role;
 
+-- Audit history is append-only through the SECURITY DEFINER RPCs; the backend
+-- service role must not be able to manufacture audit entries directly.
+revoke insert on table public.studio_financial_control_events from service_role;
+grant select on table public.studio_financial_control_events to service_role;
+revoke insert on table public.studio_provider_budget_events from service_role;
+grant select on table public.studio_provider_budget_events to service_role;
+
 -- SECURITY DEFINER lets the audited functions perform their narrow writes without
 -- granting the backend a second, unaudited direct UPDATE path.
 create or replace function public.set_studio_financial_controls(
