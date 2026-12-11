@@ -108,7 +108,7 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 36 ]; then
+          if [ "${#migrations[@]}" -ne 37 ]; then
             echo "Expected 37 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
