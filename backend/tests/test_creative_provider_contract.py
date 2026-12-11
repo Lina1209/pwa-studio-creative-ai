@@ -192,6 +192,23 @@ class CreativeProviderContractTests(unittest.TestCase):
         self.assertEqual(workflow.jobs_by_key, {})
 
 
+    def test_non_audio_narration_asset_is_rejected(self):
+        workflow = MockCreativeWorkflow()
+        request = make_request(
+            narration_asset=OwnedAsset("narration-1", "owner-1", "image", "voice")
+        )
+
+        with self.assertRaisesRegex(WorkflowRejected, "must be an audio file"):
+            workflow.quote(request)
+
+    def test_quote_without_price_provenance_fails_closed(self):
+        workflow = MockCreativeWorkflow()
+        request = make_request()
+        quote = replace(workflow.quote(request), price_source="")
+
+        with self.assertRaisesRegex(WorkflowRejected, "price provenance"):
+            workflow.submit(request, quote)
+
 
 if __name__ == "__main__":
     unittest.main()
