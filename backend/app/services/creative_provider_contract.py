@@ -70,6 +70,7 @@ class ProviderQuote:
     verified: bool
     expires_at: datetime
     price_source: str
+    request_fingerprint: str
 
 
 @dataclass
@@ -108,6 +109,7 @@ class MockCreativeProvider:
             verified=True,
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
             price_source="offline_test_fixture",
+            request_fingerprint=request.fingerprint(),
         )
 
     def submit(self, request: CreativeRequest, quote: ProviderQuote) -> dict:
@@ -202,6 +204,8 @@ class MockCreativeWorkflow:
             raise WorkflowRejected("A fresh verified quote is required before reservation.")
         if quote.currency != "USD" or quote.amount_usd < 0:
             raise WorkflowRejected("Unsupported or invalid quote.")
+        if quote.request_fingerprint != fingerprint:
+            raise WorkflowRejected("Quote does not match this creative request.")
         # Reject non-mock adapters before touching even the in-memory ledger.
         if not isinstance(self.provider, MockCreativeProvider):
             raise WorkflowRejected("This isolated workflow accepts only the offline mock adapter.")
