@@ -243,7 +243,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                             'processing', %s, %s::jsonb, 0.067, 'USD', true, now()
                         )
                         """,
-                        (job_id, body["p_owner_id"], body["p_prompt"], __import__("json").dumps(body["p_settings"])),
+                        (job_id, body["p_owner_id"], body["p_prompt"], __import__("json").dumps({**body["p_settings"], "quote_id": body["p_quote_id"]})),
                     )
                 return [{"generation_job_id": job_id, "estimated_cost_usd": 0.067}]
             if method == "PATCH" and path == "generation_jobs":
