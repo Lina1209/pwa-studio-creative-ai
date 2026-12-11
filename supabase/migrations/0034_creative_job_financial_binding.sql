@@ -122,7 +122,7 @@ end; $$;
 create or replace function public.finish_studio_provider_spend(
  p_quote_id uuid,p_status text,p_actual_cost_usd numeric default null,p_note text default null
 ) returns setof public.studio_spend_reservations
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $$
 declare v_row public.studio_spend_reservations%rowtype;
 begin
  if p_quote_id is null or p_status not in ('settled','uncertain','released') then
