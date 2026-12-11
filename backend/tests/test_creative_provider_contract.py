@@ -103,6 +103,7 @@ def test_unverified_quote_fails_closed():
         verified=False,
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=2),
         price_source="fixture",
+        request_fingerprint=request.fingerprint(),
     )
 
     with pytest.raises(WorkflowRejected, match="verified"):
@@ -140,9 +141,21 @@ def test_insufficient_mock_credits_blocks_before_provider_submit():
         verified=True,
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=2),
         price_source="offline_test_fixture",
+        request_fingerprint=request.fingerprint(),
     )
 
     with pytest.raises(WorkflowRejected, match="Insufficient mock credits"):
         workflow.submit(request, quote)
 
     assert wallet.balance_by_owner["owner-1"] == 1
+
+
+
+def test_quote_cannot_be_reused_for_a_different_creative_request():
+    workflow = MockCreativeWorkflow(wallet=OfflineWallet(balance_by_owner={"owner-1": 50}))
+    original = make_request()
+    quote = workflow.quote(original)
+    changed = make_request(narration_text="Изменённый сценарий.")
+
+    with pytest.raises(WorkflowRejected, match="does not match"):
+        workflow.submit(changed, quote)
