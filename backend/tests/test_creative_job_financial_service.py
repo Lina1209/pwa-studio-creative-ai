@@ -73,6 +73,17 @@ class CreativeJobFinancialServiceTests(unittest.TestCase):
         rpc.assert_not_called()
 
     @patch("app.services.creative_job_financial_service._rpc")
+    def test_settlement_can_explicitly_mark_estimated_cost(self, rpc):
+        rpc.return_value = {"quote_id": QUOTE, "status": "settled", "cost_basis": "estimated"}
+        result = finish_creative_job_financials(
+            self.settings, quote_id=QUOTE, status="settled",
+            actual_cost_usd=0.067, cost_basis="estimated",
+            note="Provider reports no exact receipt",
+        )
+        self.assertEqual(result["cost_basis"], "estimated")
+        self.assertEqual(rpc.call_args.args[2]["p_cost_basis"], "estimated")
+
+    @patch("app.services.creative_job_financial_service._rpc")
     def test_release_cannot_include_actual_cost(self, rpc):
         with self.assertRaises(HTTPException) as caught:
             finish_creative_job_financials(
