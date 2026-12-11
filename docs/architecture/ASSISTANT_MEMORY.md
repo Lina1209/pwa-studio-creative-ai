@@ -19,7 +19,7 @@ All routes require a verified Supabase bearer session. The owner is always taken
 - `DELETE /api/memory/{assistant_id}/notes/{note_id}` — delete one owned note.
 - `DELETE /api/memory/{assistant_id}` — delete all notes in only that assistant's namespace.
 
-The chat request rejects client-supplied `memory` data. Kati's chat route loads only Kati notes from the server when Kati memory is enabled. Pixel and finance-auditor notes are never included in Kati's context. `POST /api/assistants/pixel/chat` loads only Pixel notes when Pixel memory is enabled. The same isolated route supports `finance_auditor`; its notes never enter Kati or Pixel context. The Pixel UI keeps the current conversation in page memory only; it is not yet persisted as a separate cloud conversation history.
+The chat request rejects client-supplied `memory` data. Kati's chat route loads only Kati notes from the server when Kati memory is enabled. Pixel and finance-auditor notes are never included in Kati's context. `POST /api/assistants/pixel/chat` loads only Pixel notes when Pixel memory is enabled. The same isolated route supports `finance_auditor` for the studio owner only; backend authorization is derived from the verified owner role. Ordinary creator accounts receive 403 and cannot read, change consent for, or chat with the private finance auditor. Its notes never enter Kati or Pixel context. The Pixel UI keeps the current conversation in page memory only; it is not yet persisted as a separate cloud conversation history.
 
 ## Security boundaries
 
@@ -29,9 +29,10 @@ The chat request rejects client-supplied `memory` data. Kati's chat route loads 
 - Browser roles receive read-only table grants; writes go through authenticated backend routes.
 - RLS is enabled. Direct browser reads are owner-scoped and available only while that assistant's consent is enabled. The backend-only service role powers the authenticated management API so the owner can still inspect/delete their notes after opting out; it never returns another owner's rows.
 - A private database quota ledger serializes per-user, per-assistant limits.
+- The insert trigger locks the existing consent row and re-checks `enabled` before creating a note, closing the check-then-insert race with concurrent opt-out. Editing/deleting already-saved notes remains possible after opt-out; adding new notes does not.
 - Notes are untrusted reference data, serialized as JSON in a user-role context, never promoted to system instructions.
 - Never store passwords, API keys, payment credentials, card data, private keys, or the finance ledger in assistant memory. Financial records and transactions belong in a separate protected ledger.
 
 ## Release gate
 
-Migration `0012_assistant_memories.sql` is repository-only. Do not apply it to the live Supabase project until a disposable migration-chain test, production schema preflight, RLS probes and explicit release approval have passed. No Render deployment or provider calls are part of this change.
+Migration `0012_assistant_memories.sql` is repository-only. Do not apply it to the live Supabase project until a disposable migration-chain test, production schema preflight, RLS probes and explicit release approval have passed. No Render deployment or provider calls are part of this change. The current PR ports the UI controls and Pixel workspace into the current mainline, but it does not activate Mem0 OSS or create the separate Owner Finance Office.
