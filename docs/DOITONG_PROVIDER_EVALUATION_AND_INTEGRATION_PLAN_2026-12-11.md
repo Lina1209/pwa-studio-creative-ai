@@ -142,3 +142,8 @@ Go/no-go recommendation: proceed with a read-only catalog ingestion prototype an
 
 ## Interactive UI prototype
 A standalone, dependency-free prototype is available at `prototypes/doitong-creative-studio.html`. It demonstrates character selection, reusable virtual sets/backgrounds, separate voice selection, text/language/tone inputs, video formats, a step-by-step workflow preview, and a deliberately non-priced estimate placeholder. The action button only assembles a local plan; it makes no network calls and cannot spend provider credits. This is a prototype, not a production page and not connected to authentication, wallet, media library, or providers.
+
+
+## Machine-readable research fixture (not runtime configuration)
+
+A normalized, static candidate catalog is stored at `prototypes/doitong-model-catalog.fixture.json`. It preserves capability, billing unit, published reference price, provenance, and explicit `availability: unverified` / `enabled_for_users: false` flags. Every entry requires a live server-side quote. Missing or unknown pricing must fail closed. The fixture is for design and validation only: it does not register a provider, expose a model in the user interface, or make network calls. Kati's voice profile is deliberately unbound and remains outside this catalog.
