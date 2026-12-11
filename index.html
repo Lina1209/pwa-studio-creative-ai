@@ -322,7 +322,55 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <article><span>🔥</span><b>Эпическая и героическая</b><small>Викинги, битвы, приключения, победа</small></article>
         <article><span>🎷</span><b>Джаз, танго и романтика</b><small>Ритм, страсть, камерные истории</small></article>
       </div>
-      <div class="audio-form-card audio-music-brief"><label for="audioMusicPrompt">Музыкальная идея или описание композиции</label><textarea id="audioMusicPrompt" rows="4" placeholder="Например: эпическая тема с виолончелями, валторнами и мощным хором; нарастание к финалу..."></textarea><div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div><div class="audio-form-row"><label>Длительность<select><option>30 секунд</option><option>1 минута</option><option>2 минуты</option><option>По длительности сцены</option><option>Полная композиция</option></select></label><label>Формат<select><option>Инструментальная</option><option>С вокалом</option><option>Песня с текстом</option><option>Музыкальная тема</option></select></label></div><button class="audio-disabled-action" type="button" disabled>♫ Создать музыку · после подключения провайдера</button></div>
+      <div class="audio-form-card audio-music-brief">
+        <div class="music-mode-tabs" role="tablist" aria-label="Способ создания музыки">
+          <button type="button" class="audio-chip active" data-music-mode="song" aria-selected="true">🎤 Создать песню</button>
+          <button type="button" class="audio-chip" data-music-mode="description" aria-selected="false">♫ Музыка по описанию</button>
+        </div>
+        <section data-music-panel="song">
+          <h4>Песня: от текста до аранжировки</h4>
+          <div class="audio-form-row">
+            <label>Название композиции<input id="musicSongTitle" maxlength="120" placeholder="Название песни"></label>
+            <label>Язык текста<select id="musicSongLanguage"><option value="ru">Русский</option><option value="kk">Казахский</option><option value="en">English</option><option value="other">Другой</option></select></label>
+          </div>
+          <div class="audio-form-row">
+            <label>Источник текста<select id="musicLyricsSource"><option value="own">Мой готовый текст</option><option value="ai">Создать текст с AI</option><option value="co_write">Написать вместе с AI</option></select></label>
+            <label>Стиль / жанр<input id="musicGenre" placeholder="Например: cinematic rock, tango, folk"></label>
+          </div>
+          <label for="musicLyrics">Текст песни</label>
+          <textarea id="musicLyrics" rows="7" maxlength="12000" placeholder="Вставьте свой текст или оставьте поле пустым для создания текста с AI. Можно отметить куплеты, припев и бридж."></textarea>
+          <div class="audio-form-row">
+            <label>Тип вокала<select id="musicVocalType"><option>Женский</option><option>Мужской</option><option>Дуэт</option><option>Хор</option><option>Инструментал без вокала</option></select></label>
+            <label>Манера исполнения<select id="musicVocalStyle"><option>Мягкая и лиричная</option><option>Мощная и эмоциональная</option><option>Уверенная и выразительная</option><option>Шёпот / интимная</option><option>Оперная / академическая</option><option>Рок / экстремальная</option></select></label>
+          </div>
+          <div class="audio-form-row">
+            <label>Темп<input id="musicTempo" type="number" min="40" max="240" placeholder="BPM, например 112"></label>
+            <label>Настроение<input id="musicMood" maxlength="120" placeholder="Эпичное, светлое, тревожное..."></label>
+          </div>
+          <label for="musicArrangement">Аранжировка и инструменты</label>
+          <textarea id="musicArrangement" rows="3" maxlength="3000" placeholder="Вступление, куплеты, припев, бридж, финал; скрипки, ударные, гитары, синтезаторы, хор..."></textarea>
+          <label class="music-consent"><input id="musicOwnVoiceConsent" type="checkbox"> Я подтверждаю, что имею право использовать выбранный голос и даю согласие на его обработку.</label>
+          <label>Голосовой профиль<select id="musicVoiceProfile"><option value="">Выбрать позже</option><option value="own_voice">Мой подтверждённый голос</option><option value="licensed_voice">Разрешённый голосовой профиль</option></select></label>
+          <p class="audio-live-status">Собственный голос подключается только после проверки владения/согласия. Голос Кати не используется как пользовательский музыкальный профиль.</p>
+        </section>
+        <section data-music-panel="description" hidden>
+          <h4>Инструментальная тема или музыка для проекта</h4>
+          <label for="audioMusicPrompt">Опишите звучание, настроение и назначение</label>
+          <textarea id="audioMusicPrompt" rows="5" maxlength="5000" placeholder="Например: эпическая тема с виолончелями, валторнами и мощным хором; постепенное нарастание к финалу. Для трейлера фильма."></textarea>
+          <div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div>
+          <div class="audio-form-row">
+            <label>Звучание<select id="musicDescriptionType"><option>Инструментальная</option><option>С вокалом</option><option>Атмосферная подложка</option><option>Музыкальная тема</option></select></label>
+            <label>Длительность<select id="musicDescriptionLength"><option value="short">Короткий фрагмент</option><option value="long">Полная длинная композиция · подписка</option></select></label>
+          </div>
+        </section>
+        <div class="audio-form-row">
+          <label>Скачивание<select id="musicExportFormat"><option value="mp3">MP3 · стандартное качество</option><option value="wav">WAV · расширенное качество, подписка</option><option value="flac">FLAC · расширенное качество, подписка</option><option value="stems">Отдельные дорожки · подписка</option></select></label>
+          <label>Версии<select id="musicVariants"><option value="1">1 вариант</option><option value="2">2 варианта</option><option value="3">3 варианта</option></select></label>
+        </div>
+        <button class="audio-disabled-action" id="musicBuildBrief" type="button">Собрать задание композиции</button>
+        <pre id="musicBriefPreview" class="audio-live-status" hidden aria-live="polite"></pre>
+        <p class="audio-live-status">Короткие стандартные генерации будут доступны в пробном режиме по правилам гостевых пропусков. Полные песни и длинные композиции — только по подписке. Генерация станет активной после подключения и проверки музыкального провайдера.</p>
+      </div>
     </div>
 
     <div class="audio-panel" id="audio-panel-orchestra" role="tabpanel" aria-labelledby="audio-tab-orchestra" data-audio-panel="orchestra" hidden>
