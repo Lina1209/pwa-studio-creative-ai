@@ -232,5 +232,64 @@ class CreativeProviderContractTests(unittest.TestCase):
             workflow.quote(make_request())
 
 
+    def test_wallet_cannot_release_another_owners_reservation(self):
+        wallet = OfflineWallet(balance_by_owner={"owner-1": 10, "owner-2": 3})
+        wallet.reserve("owner-1", "reservation-1", 7)
+
+        with self.assertRaisesRegex(WorkflowRejected, "different owner"):
+            wallet.release("owner-2", "reservation-1")
+
+        self.assertEqual(wallet.balance_by_owner["owner-1"], 3)
+        self.assertEqual(wallet.balance_by_owner["owner-2"], 3)
+        self.assertEqual(wallet.reservations["reservation-1"], ("owner-1", 7))
+        self.assertEqual(wallet.release("owner-1", "reservation-1"), 7)
+        self.assertEqual(wallet.balance_by_owner["owner-1"], 10)
+
+    def test_quote_is_single_use_across_different_idempotency_keys(self):
+        wallet = OfflineWallet(balance_by_owner={"owner-1": 50})
+        workflow = MockCreativeWorkflow(wallet=wallet)
+        request = make_request()
+        quote = replace(workflow.quote(request), amount_usd=Decimal("0.10"))
+        first = workflow.submit(request, quote)
+        second_request = make_request(idempotency_key="request-002")
+
+        with self.assertRaisesRegex(WorkflowRejected, "already been consumed"):
+            workflow.submit(second_request, quote)
+
+        self.assertEqual(len(workflow.jobs_by_key), 1)
+        self.assertEqual(wallet.balance_by_owner["owner-1"], 40)
+        self.assertEqual(len(wallet.reservations), 1)
+        self.assertEqual(first.status, "completed_mock")
+
+    def test_concurrent_duplicate_submit_is_atomic(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Lock
+
+        class CountingProvider(MockCreativeProvider):
+            def __init__(self):
+                self.calls = 0
+                self.calls_lock = Lock()
+
+            def submit(self, request, quote):
+                with self.calls_lock:
+                    self.calls += 1
+                return super().submit(request, quote)
+
+        provider = CountingProvider()
+        wallet = OfflineWallet(balance_by_owner={"owner-1": 50})
+        workflow = MockCreativeWorkflow(provider=provider, wallet=wallet)
+        request = make_request()
+        quote = replace(workflow.quote(request), amount_usd=Decimal("0.10"))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: workflow.submit(request, quote), range(2)))
+
+        self.assertEqual(results[0].job_id, results[1].job_id)
+        self.assertEqual(provider.calls, 1)
+        self.assertEqual(len(workflow.jobs_by_key), 1)
+        self.assertEqual(wallet.balance_by_owner["owner-1"], 40)
+        self.assertEqual(len(wallet.reservations), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
