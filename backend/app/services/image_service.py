@@ -218,7 +218,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         try:
             finish_creative_job_financials(
                 settings, quote_id=quote_id, status="settled",
-                actual_cost_usd=cost,
+                actual_cost_usd=cost, cost_basis="estimated",
                 note="gemini_image_completed_estimated_cost_not_provider_reported_actual",
             )
         except Exception as settlement_error:
@@ -253,7 +253,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
             if provider_completed:
                 finish_creative_job_financials(
                     settings, quote_id=quote_id, status="settled",
-                    actual_cost_usd=cost,
+                    actual_cost_usd=cost, cost_basis="estimated",
                     note="provider_completed_storage_or_link_failure_estimated_cost",
                 )
             elif definitive_rejection or not provider_call_started:
