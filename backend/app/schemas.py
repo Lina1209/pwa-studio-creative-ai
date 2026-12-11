@@ -25,6 +25,8 @@ class AssistantMemoryNote(BaseModel):
 
 
 class MemoryConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     enabled: bool
 
 
