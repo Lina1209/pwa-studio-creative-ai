@@ -254,6 +254,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         # Gemini does not return a billing receipt in this flow, so completed
         # calls are settled at the documented estimate, never mislabeled as
         # provider-reported actual usage.
+        financial_status = "held_for_reconciliation"
         try:
             if provider_completed:
                 finish_creative_job_financials(
@@ -261,17 +262,20 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                     actual_cost_usd=cost, cost_basis="estimated",
                     note="provider_completed_storage_or_link_failure_estimated_cost",
                 )
+                financial_status = "settled"
             elif definitive_rejection or not provider_call_started:
                 finish_creative_job_financials(
                     settings, quote_id=quote_id, status="released",
                     note=("provider_definitively_rejected_request" if definitive_rejection
                           else "failed_before_provider_call"),
                 )
+                financial_status = "released"
             else:
                 finish_creative_job_financials(
                     settings, quote_id=quote_id, status="uncertain",
                     note="provider_outcome_requires_reconciliation",
                 )
+                financial_status = "held_for_reconciliation"
         except Exception as finalization_error:
             logger.warning("Combined creative financial finalization requires reconciliation: error_type=%s",
                            type(finalization_error).__name__)
@@ -287,8 +291,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                                        else "image_generation_rejected")
         failure_settings = {**job_settings, "quote_id": quote_id,
                             "provider_generation_completed": provider_completed,
-                            "credit_reservation_status": ("settled" if provider_completed else
-                                                           "held_for_reconciliation" if provider_call_started else "released")}
+                            "credit_reservation_status": financial_status}
         if isinstance(asset, dict) and asset.get("id"):
             failure_settings.update({"media_asset_id": asset["id"], "media_link_pending": True})
         _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": error_code,
