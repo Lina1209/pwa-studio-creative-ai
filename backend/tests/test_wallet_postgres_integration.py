@@ -230,6 +230,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             if method == "POST" and path == "image_generation_quotes":
                 return []
             if method == "POST" and path == "rpc/consume_image_generation_quote":
+                body = kwargs.get("body") or {}
                 job_id = str(uuid4())
                 with self._connect() as conn:
                     conn.execute(
@@ -242,7 +243,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                             'processing', %s, %s::jsonb, 0.067, 'USD', true, now()
                         )
                         """,
-                        (job_id, json["p_owner_id"], json["p_prompt"], __import__("json").dumps(json["p_settings"])),
+                        (job_id, body["p_owner_id"], body["p_prompt"], __import__("json").dumps(body["p_settings"])),
                     )
                 return [{"generation_job_id": job_id, "estimated_cost_usd": 0.067}]
             if method == "PATCH" and path == "generation_jobs":
