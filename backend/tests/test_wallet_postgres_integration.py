@@ -60,6 +60,17 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                 """,
                 (USER_A, USER_A),
             )
+            # Paid generation defaults OFF in the migration chain. This isolated
+            # integration fixture explicitly enables Gemini through the audited
+            # RPC so the test can exercise the successful reservation path.
+            conn.execute(
+                """
+                select * from public.update_studio_provider_budget(
+                    'gemini', 5, 50, true, %s::uuid
+                )
+                """,
+                (OWNER_ID,),
+            )
 
     def _db_rpc(self, function_name: str, payload: dict):
         if function_name == "reserve_studio_credits":
