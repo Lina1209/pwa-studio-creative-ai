@@ -77,6 +77,17 @@ class Mem0AdapterTests(unittest.TestCase):
         ))
 
     @patch("app.services.mem0_adapter.httpx.request")
+    def test_search_accepts_raw_list_response_from_oss_server(self, request):
+        class ListResponse(FakeResponse):
+            def json(self):
+                return [{"memory": "Use draft PRs", "metadata": {"source": "pwa_studio_manual_note"}}]
+
+        request.return_value = ListResponse()
+        result = Mem0OssAdapter(self.settings).search(self.owner, "kati", "workflow")
+        self.assertEqual(result[0]["memory"], "Use draft PRs")
+
+
+    @patch("app.services.mem0_adapter.httpx.request")
     def test_update_uses_single_memory_endpoint_and_validated_id(self, request):
         request.return_value = FakeResponse()
         memory_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
