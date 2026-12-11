@@ -44,7 +44,7 @@ create or replace function public.reserve_creative_job_financials(
   p_operation_type text,
   p_operation_snapshot jsonb default '{}'::jsonb
 ) returns setof public.creative_job_financial_links
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $creative_financial$
 declare
   v_job public.generation_jobs%rowtype;
   v_existing public.creative_job_financial_links%rowtype;
@@ -114,7 +114,7 @@ begin
     p_estimated_credits,p_estimated_cost_usd,p_price_version,p_operation_type,p_operation_snapshot,'reserved'
   ) returning * into v_link;
   return next v_link;
-end; $$;
+end; $creative_financial$;
 
 -- Existing provider-spend finalization originally treated "uncertain" as
 -- terminal. Permit an owner reconciliation to move an uncertain spend hold
@@ -166,7 +166,7 @@ create or replace function public.finish_creative_job_financials(
   p_note text default null,
   p_cost_basis text default 'actual'
 ) returns setof public.creative_job_financial_links
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $creative_financial$
 declare
   v_link public.creative_job_financial_links%rowtype;
 begin
@@ -224,7 +224,7 @@ begin
          finalized_at=pg_catalog.now()
    where quote_id=p_quote_id returning * into v_link;
   return next v_link;
-end; $$;
+end; $creative_financial$;
 
 revoke all on function public.reserve_creative_job_financials(uuid,uuid,uuid,uuid,text,bigint,text,numeric,text,jsonb)
   from public,anon,authenticated;
