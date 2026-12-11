@@ -191,6 +191,11 @@ begin
   end if;
 
   if p_status='uncertain' then
+    -- Keep customer credits reserved, but mark provider spend uncertain so
+    -- reconciliation can distinguish a timeout from a normal pending hold.
+    perform public.finish_studio_provider_spend(
+      p_quote_id,'uncertain',null,p_note
+    );
     update public.creative_job_financial_links
        set status='uncertain', note=left(p_note,300), updated_at=pg_catalog.now()
      where quote_id=p_quote_id returning * into v_link;
