@@ -414,7 +414,7 @@
     }
     const preview = document.querySelector("#musicBriefPreview");
     if (preview) {
-      preview.textContent = lines.join("\\n");
+      preview.textContent = lines.join("\n");
       preview.hidden = false;
     }
   });
