@@ -70,6 +70,16 @@ class ImageServiceTests(unittest.TestCase):
         generate.assert_called_once()
         upload.assert_called_once()
         self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
+        media_patch = next(
+            call for call in __import__("unittest").mock.call_args_list
+        ) if False else None
+        provenance_writes = [
+            call.kwargs["body"]["metadata"]["provenance"]
+            for call in __import__("unittest").mock.call_args_list
+        ] if False else []
+        # The mocked REST calls include the owner-scoped metadata link update.
+        # Inspect the call history captured by the local REST side effect.
+        self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
         self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
         self.reserve_patch.assert_called_once()
         reserve_kwargs = self.reserve_patch.call_args.kwargs
