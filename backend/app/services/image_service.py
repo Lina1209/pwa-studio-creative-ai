@@ -9,8 +9,11 @@ from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 from app.services.media_upload_service import upload_media
 from app.services.image_provider import generate_gemini_image, ImageProviderError
-from app.services.provider_budget_service import reserve_provider_spend, finish_provider_spend
-from app.services.credit_service import reserve_credits, finish_credit_reservation, get_credit_balance
+from app.services.credit_service import get_credit_balance
+from app.services.creative_job_financial_service import (
+    reserve_creative_job_financials,
+    finish_creative_job_financials,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -154,44 +157,32 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                     "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime,
                     "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION}
 
-    # Reserve user credits first. If either budget reservation or quote consumption
-    # fails, release the credit hold before any provider request can begin.
-    reserve_credits(
-        settings, user_id=owner_id, quote_id=quote_id, idempotency_key=quote_id,
-        amount_credits=credits, price_version=CREDIT_PRICE_VERSION,
-        operation_type="image_generation",
-        operation_snapshot={"provider": "gemini", "model": settings.gemini_image_model,
-                            "image_size": image_size, "estimated_cost_usd": cost,
-                            "credits": credits, "credit_price_version": CREDIT_PRICE_VERSION},
-    )
-    try:
-        reserve_provider_spend(settings, "gemini", quote_id, owner_id, cost)
-    except Exception:
-        try:
-            finish_credit_reservation(settings, quote_id=quote_id, status="released",
-                                      reason="provider_budget_reservation_failed_before_provider_call")
-        except Exception as release_error:
-            logger.warning("Credit reservation release requires reconciliation: error_type=%s",
-                           type(release_error).__name__)
-        raise
-
-    try:
-        consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
-    except Exception:
-        try:
-            finish_provider_spend(settings, quote_id, "released",
-                                  note="quote_consumption_failed_before_provider_call")
-        except Exception:
-            pass
-        try:
-            finish_credit_reservation(settings, quote_id=quote_id, status="released",
-                                      reason="quote_consumption_failed_before_provider_call")
-        except Exception as release_error:
-            logger.warning("Credit reservation release requires reconciliation: error_type=%s",
-                           type(release_error).__name__)
-        raise
-
+    # Consume the one-time quote to obtain the durable owner-scoped job ID,
+    # then atomically reserve customer credits + provider budget and bind both
+    # ledgers to that job before any paid provider request is made.
+    consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
     job_id = str(consumed["generation_job_id"])
+    try:
+        reserve_creative_job_financials(
+            settings, owner_id=owner_id, generation_job_id=job_id,
+            quote_id=quote_id, idempotency_key=quote_id, provider="gemini",
+            estimated_credits=credits, price_version=CREDIT_PRICE_VERSION,
+            estimated_cost_usd=cost, operation_type="image_generation",
+            operation_snapshot={
+                "provider": "gemini", "model": settings.gemini_image_model,
+                "image_size": image_size, "estimated_cost_usd": cost,
+                "credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
+                "request_fingerprint": fingerprint,
+            },
+        )
+    except Exception:
+        now = datetime.now(timezone.utc).isoformat()
+        _patch_job(settings, owner_id, job_id, {
+            "status": "failed", "error_code": "financial_reservation_failed",
+            "error_message": "Financial reservation could not be confirmed; provider was not called.",
+            "completed_at": now, "updated_at": now,
+        })
+        raise
     provider_call_started = False
     provider_completed = False
     asset = None
@@ -225,17 +216,21 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                                  "media_link_pending": False},
                     "completed_at": now, "updated_at": now}, required=True)
         try:
-            finish_provider_spend(settings, quote_id, "settled", actual_cost_usd=cost,
-                                  note="gemini_image_completed_estimated_cost")
+            finish_creative_job_financials(
+                settings, quote_id=quote_id, status="settled",
+                actual_cost_usd=cost,
+                note="gemini_image_completed_estimated_cost_not_provider_reported_actual",
+            )
         except Exception as settlement_error:
-            logger.warning("Image completed but spend settlement needs reconciliation: error_type=%s",
+            logger.warning("Image completed but combined financial settlement needs reconciliation: error_type=%s",
                            type(settlement_error).__name__)
-        try:
-            finish_credit_reservation(settings, quote_id=quote_id, status="settled",
-                                      reason="gemini_image_generation_completed")
-        except Exception as settlement_error:
-            logger.warning("Image completed but credit settlement needs reconciliation: error_type=%s",
-                           type(settlement_error).__name__)
+            try:
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="uncertain",
+                    note="provider_completed_but_financial_settlement_confirmation_failed",
+                )
+            except Exception:
+                pass
         return {"asset_id": asset["id"], "job_id": job_id, "file_name": asset.get("file_name"),
                 "file_type": asset.get("file_type"), "file_size_bytes": len(generated.content),
                 "provider": "Google Gemini", "model": generated.model, "estimated_cost_usd": cost,
@@ -250,37 +245,31 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         # remain ambiguous and must be reconciled by an owner.
         definitive_rejection = (isinstance(exc, ImageProviderError)
                                 and exc.status_code in {400, 401, 403, 429})
-        if provider_completed:
-            try:
-                finish_credit_reservation(settings, quote_id=quote_id, status="settled",
-                                          reason="provider_completed_storage_or_link_failure")
-            except Exception as settlement_error:
-                logger.warning("Completed provider operation credit settlement requires reconciliation: error_type=%s",
-                               type(settlement_error).__name__)
-        elif definitive_rejection or not provider_call_started:
-            try:
-                finish_credit_reservation(settings, quote_id=quote_id, status="released",
-                                          reason=("provider_definitively_rejected_request" if definitive_rejection
-                                                  else "failed_before_provider_call"))
-            except Exception as release_error:
-                logger.warning("Credit reservation release requires reconciliation: error_type=%s",
-                               type(release_error).__name__)
-        # Once Gemini returned an image, provider spend is settled even if our
-        # subsequent storage/link operation failed. Only ambiguous outcomes stay
-        # reserved for manual reconciliation.
+        # Finalize both customer-credit and provider-spend ledgers together.
+        # Gemini does not return a billing receipt in this flow, so completed
+        # calls are settled at the documented estimate, never mislabeled as
+        # provider-reported actual usage.
         try:
             if provider_completed:
-                finish_provider_spend(settings, quote_id, "settled", actual_cost_usd=cost,
-                                      note="provider_completed_storage_or_link_failure")
-            elif definitive_rejection:
-                finish_provider_spend(settings, quote_id, "released",
-                                      note="provider_definitively_rejected_request")
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="settled",
+                    actual_cost_usd=cost,
+                    note="provider_completed_storage_or_link_failure_estimated_cost",
+                )
+            elif definitive_rejection or not provider_call_started:
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="released",
+                    note=("provider_definitively_rejected_request" if definitive_rejection
+                          else "failed_before_provider_call"),
+                )
             else:
-                finish_provider_spend(settings, quote_id, "uncertain",
-                                      note="provider_outcome_requires_reconciliation")
-        except Exception as spend_error:
-            logger.warning("Provider spend finalization requires reconciliation: error_type=%s",
-                           type(spend_error).__name__)
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="uncertain",
+                    note="provider_outcome_requires_reconciliation",
+                )
+        except Exception as finalization_error:
+            logger.warning("Combined creative financial finalization requires reconciliation: error_type=%s",
+                           type(finalization_error).__name__)
         now = datetime.now(timezone.utc).isoformat()
         provider_code = None
         if isinstance(exc, ImageProviderError):
