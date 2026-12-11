@@ -224,6 +224,12 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(calls[0].kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertEqual(calls[1].kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertEqual(calls[2].kwargs["body"]["generation_job_id"], job_id)
+        provenance = calls[2].kwargs["body"]["metadata"]["provenance"]
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["origin"], "generated")
+        self.assertEqual(provenance["studio"], "image")
+        self.assertEqual(provenance["generation_job_id"], job_id)
+        self.assertFalse(provenance["rights_confirmed"])
         self.assertFalse(calls[3].kwargs["body"]["settings"]["media_link_pending"])
         self.assertEqual(calls[3].kwargs["body"]["status"], "succeeded")
 
@@ -244,6 +250,10 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["idempotency_key"], f"eq.gen-image:{job_id}")
         self.assertEqual(rest.call_args_list[3].kwargs["params"]["or"],
                          f"(generation_job_id.is.null,generation_job_id.eq.{job_id})")
+        recovered_provenance = rest.call_args_list[3].kwargs["body"]["metadata"]["provenance"]
+        self.assertEqual(recovered_provenance["creator_user_id"], OWNER)
+        self.assertEqual(recovered_provenance["origin"], "generated")
+        self.assertEqual(recovered_provenance["generation_job_id"], job_id)
         self.assertEqual(rest.call_args_list[4].kwargs["params"]["settings->>media_asset_id"], "is.null")
 
     @patch("app.services.image_service._rest")
