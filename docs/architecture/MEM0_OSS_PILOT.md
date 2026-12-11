@@ -4,7 +4,7 @@ Status: adapter scaffold only. It is not active in production and does not creat
 
 ## Decision
 
-Use the Mem0 Open Source REST server, self-hosted on a private network. Do not use Mem0 Cloud for this pilot. The backend talks to the OSS REST API (`/memories`, `/search`), never to the Platform `/v1/` API.
+Use the Mem0 Open Source REST server, self-hosted on a private network. Do not use Mem0 Cloud for this pilot. The backend talks to the OSS REST API (`/memories`, `/search`), never to the Platform `/v1/` API. Search uses `filters` plus `top_k`; it accepts the OSS server's raw-list or `{results: [...]}` response shape.
 
 ## Isolation
 
@@ -17,7 +17,7 @@ Assistant IDs are allow-listed: `kati`, `pixel`, `finance_auditor`. The separate
 
 - `MEM0_ENABLED=false` — default; keeps the adapter dormant.
 - `MEM0_BASE_URL` — private HTTPS URL of the self-hosted OSS server.
-- `MEM0_API_KEY` — server-side Mem0 OSS API key; never expose it to the browser or logs.
+- `MEM0_API_KEY` — dedicated admin-scoped Mem0 OSS API key for the backend service. The current OSS bulk-delete route requires admin scope; do not use a personal dashboard key. Keep the key server-only, restrict Mem0 to a private network, and never expose it to the browser or logs.
 
 Do not set these on Render or deploy the service as part of this pilot. No key is required for tests. Do not use Mem0's default OpenAI configuration implicitly: configure a reviewed LLM/embedder pair before running any service. A local Ollama + local embedding/vector-store setup is the privacy-first candidate, subject to model quality and resource benchmarks.
 
@@ -33,4 +33,4 @@ Do not set these on Render or deploy the service as part of this pilot. No key i
 
 ## Current limitation
 
-This pilot introduces an isolated REST adapter and unit tests. It deliberately does not wire Mem0 into Kati chat or automatically mirror Supabase notes yet. That avoids duplicate/stale memories until the complete create/edit/delete/opt-out lifecycle is verified.
+This pilot introduces an isolated REST adapter and unit tests against the current documented request/response contract. The search payload uses `filters` and `top_k` (not the unsupported `limit` field), and the parser tolerates both raw-list and `{results: [...]}` response shapes. It deliberately does not wire Mem0 into Kati chat or automatically mirror Supabase notes yet. That avoids duplicate/stale memories until the complete create/edit/delete/opt-out lifecycle is verified.
