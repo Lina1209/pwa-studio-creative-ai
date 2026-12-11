@@ -453,3 +453,8 @@ The assistant-memory work is being rebuilt from current `main` rather than mergi
 - Migration `0012_assistant_memories.sql` is still repository-only. It has not been applied to production Supabase.
 
 Mem0 OSS, its outbox/worker, Graphiti and semantic retrieval remain separate follow-up work. They must be ported onto the clean mainline after PR #266 passes its full migration and security checks. The old stacked PRs are not a release path.
+
+
+### 15.1 Mem0 OSS adapter clean-mainline follow-up
+
+Draft PR #267 is stacked on #266 and ports the disabled-by-default self-hosted adapter onto the clean branch. The adapter now follows the current OSS request contract: /search uses filters and top_k, not the earlier unsupported limit field; the response parser accepts either a list or a results envelope. Search rows are checked for the exact owner namespace and assistant ID, and update/delete first verify the remote record's scope. The Mem0 bulk-delete route requires an admin-scoped key, so the backend key is documented as a dedicated private service credential; it is not a user key and must never reach the browser. No Mem0 service or credential has been configured.
