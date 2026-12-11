@@ -168,6 +168,12 @@ class MediaUploadTests(unittest.TestCase):
         self.assertEqual(metadata_payload["owner_id"], OWNER)
         self.assertEqual(metadata_payload["storage_path"].split("/")[0], OWNER)
         self.assertEqual(metadata_payload["file_name"], "holiday.png")
+        provenance = metadata_payload["metadata"]["provenance"]
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["created_by_user_id"], OWNER)
+        self.assertEqual(provenance["studio"], "media_library")
+        self.assertEqual(provenance["origin"], "uploaded")
+        self.assertFalse(provenance["rights_confirmed"])
 
     @patch("app.services.media_upload_service.httpx.Client")
     def test_upload_uses_secret_key_without_bearer_for_storage_and_metadata(self, client_factory):
