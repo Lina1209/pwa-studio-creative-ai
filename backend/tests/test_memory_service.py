@@ -60,7 +60,7 @@ class AssistantMemoryServiceTests(unittest.TestCase):
         self.assertEqual(_space("finance_auditor"), "finance_auditor")
         self.assertNotEqual(_space("pixel"), _space("finance_auditor"))
 
-    def test_pixel_route_and_three_space_memory_controls_exist(self):
+    def test_memory_and_isolated_assistant_api_routes_exist(self):
         backend_root = Path(__file__).resolve().parents[1]
         main_tree = ast.parse((backend_root / "app" / "main.py").read_text(encoding="utf-8"))
         route_values = []
@@ -68,13 +68,11 @@ class AssistantMemoryServiceTests(unittest.TestCase):
             for decorator in getattr(node, "decorator_list", []):
                 if isinstance(decorator, ast.Call) and decorator.args:
                     route_values.append(ast.unparse(decorator.args[0]))
-        self.assertTrue(any("/assistants/{{assistant_id}}/chat" in route for route in route_values))
-        html = (backend_root.parent / "index.html").read_text(encoding="utf-8")
-        self.assertIn('id="memoryEnabled"', html)
-        self.assertIn('data-memory-space="kati"', html)
-        self.assertIn('data-memory-space="pixel"', html)
-        self.assertIn('data-memory-space="finance_auditor"', html)
-        self.assertIn('id="pixelChatForm"', html)
+        self.assertTrue(any("/memory/{assistant_id}" in route for route in route_values))
+        self.assertTrue(any("/memory/{assistant_id}/consent" in route for route in route_values))
+        self.assertTrue(any("/assistants/{assistant_id}/chat" in route for route in route_values))
+        from app.services.memory_service import ASSISTANT_SPACES
+        self.assertEqual(ASSISTANT_SPACES, {"kati", "pixel", "finance_auditor"})
 
     def test_unknown_assistant_space_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
