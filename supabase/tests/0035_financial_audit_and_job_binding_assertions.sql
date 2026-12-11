@@ -23,6 +23,28 @@ begin
     raise exception 'service_role_financial_read_access_missing';
   end if;
 
+  if has_table_privilege('service_role','public.studio_financial_control_events','INSERT')
+     or has_table_privilege('service_role','public.studio_provider_budget_events','INSERT') then
+    raise exception 'service_role_can_forge_financial_audit_events';
+  end if;
+  if not has_table_privilege('service_role','public.studio_financial_control_events','SELECT')
+     or not has_table_privilege('service_role','public.studio_provider_budget_events','SELECT') then
+    raise exception 'service_role_financial_audit_read_access_missing';
+  end if;
+
+  -- The audited SECURITY DEFINER functions must still append events even though
+  -- direct service_role INSERT has been revoked.
+  perform * from public.set_studio_financial_controls(v_owner,false,null);
+  perform * from public.update_studio_provider_budget('gemini',6,60,true,v_owner);
+  if not exists (
+    select 1 from public.studio_financial_control_events
+    where actor_user_id=v_owner and action='global_switch_changed'
+  ) then raise exception 'financial_control_rpc_audit_event_missing'; end if;
+  if not exists (
+    select 1 from public.studio_provider_budget_events
+    where actor_user_id=v_owner and provider='gemini'
+  ) then raise exception 'provider_budget_rpc_audit_event_missing'; end if;
+
   foreach v_fn in array array[
     'public.set_studio_financial_controls(uuid,boolean,jsonb)'::regprocedure,
     'public.update_studio_provider_budget(text,numeric,numeric,boolean,uuid)'::regprocedure,
