@@ -194,7 +194,13 @@ class MockCreativeWorkflow:
     def quote(self, request: CreativeRequest) -> ProviderQuote:
         self._validate(request)
         quote = self.provider.quote(request)
-        if not quote.verified or quote.currency != "USD" or quote.amount_usd < 0:
+        if (
+            not quote.verified
+            or quote.currency != "USD"
+            or not isinstance(quote.amount_usd, Decimal)
+            or not quote.amount_usd.is_finite()
+            or quote.amount_usd < 0
+        ):
             raise WorkflowRejected("Unverified or invalid provider quote; generation is blocked.")
         if quote.expires_at.tzinfo is None or quote.expires_at <= datetime.now(timezone.utc):
             raise WorkflowRejected("Provider quote is expired or has an invalid expiry.")
@@ -213,7 +219,12 @@ class MockCreativeWorkflow:
             return previous
         if not quote.verified or quote.expires_at.tzinfo is None or quote.expires_at <= datetime.now(timezone.utc):
             raise WorkflowRejected("A fresh verified quote is required before reservation.")
-        if quote.currency != "USD" or quote.amount_usd < 0:
+        if (
+            quote.currency != "USD"
+            or not isinstance(quote.amount_usd, Decimal)
+            or not quote.amount_usd.is_finite()
+            or quote.amount_usd < 0
+        ):
             raise WorkflowRejected("Unsupported or invalid quote.")
         if not quote.quote_id or not quote.provider or not quote.model or not quote.price_source:
             raise WorkflowRejected("Quote identity, model, and price provenance are required.")
