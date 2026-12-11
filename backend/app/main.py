@@ -466,20 +466,20 @@ def _ensure_memory_space_access(assistant_id: str, user: StudioUser) -> None:
         raise HTTPException(status_code=403, detail="Owner-only finance assistant access is required.")
 
 
-@app.get(f"{settings.api_prefix}/memory/{assistant_id}")
+@app.get(f"{settings.api_prefix}/memory/{{assistant_id}}")
 def assistant_memory(assistant_id: str, user: StudioUser = Depends(get_current_user)):
     _ensure_memory_space_access(assistant_id, user)
     return get_memory_bundle(settings, user.user_id, assistant_id)
 
 
-@app.put(f"{settings.api_prefix}/memory/{assistant_id}/consent")
+@app.put(f"{settings.api_prefix}/memory/{{assistant_id}}/consent")
 def update_assistant_memory_consent(assistant_id: str, payload: MemoryConsentRequest,
                                     user: StudioUser = Depends(get_current_user)):
     _ensure_memory_space_access(assistant_id, user)
     return set_memory_consent(settings, user.user_id, assistant_id, payload.enabled)
 
 
-@app.post(f"{settings.api_prefix}/memory/{assistant_id}/notes", status_code=201)
+@app.post(f"{settings.api_prefix}/memory/{{assistant_id}}/notes", status_code=201)
 def add_assistant_memory_note(assistant_id: str, payload: AssistantMemoryNote,
                               user: StudioUser = Depends(get_current_user)):
     _ensure_memory_space_access(assistant_id, user)
@@ -487,7 +487,7 @@ def add_assistant_memory_note(assistant_id: str, payload: AssistantMemoryNote,
     return create_memory_note(settings, user.user_id, assistant_id, payload.category, payload.content)
 
 
-@app.patch(f"{settings.api_prefix}/memory/{assistant_id}/notes/{note_id}")
+@app.patch(f"{settings.api_prefix}/memory/{{assistant_id}}/notes/{{note_id}}")
 def edit_assistant_memory_note(assistant_id: str, note_id: str, payload: AssistantMemoryNote,
                                user: StudioUser = Depends(get_current_user)):
     _ensure_memory_space_access(assistant_id, user)
@@ -495,14 +495,14 @@ def edit_assistant_memory_note(assistant_id: str, note_id: str, payload: Assista
     return update_memory_note(settings, user.user_id, assistant_id, note_id, payload.category, payload.content)
 
 
-@app.delete(f"{settings.api_prefix}/memory/{assistant_id}/notes/{note_id}")
+@app.delete(f"{settings.api_prefix}/memory/{{assistant_id}}/notes/{{note_id}}")
 def remove_assistant_memory_note(assistant_id: str, note_id: str,
                                  user: StudioUser = Depends(get_current_user)):
     _ensure_memory_space_access(assistant_id, user)
     return delete_memory_note(settings, user.user_id, assistant_id, note_id)
 
 
-@app.delete(f"{settings.api_prefix}/memory/{assistant_id}")
+@app.delete(f"{settings.api_prefix}/memory/{{assistant_id}}")
 def clear_assistant_memory(assistant_id: str, user: StudioUser = Depends(get_current_user)):
     _ensure_memory_space_access(assistant_id, user)
     return delete_all_memory(settings, user.user_id, assistant_id)
@@ -551,7 +551,7 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
 
 
 
-@app.post(f"{settings.api_prefix}/assistants/{assistant_id}/chat", response_model=ChatResponse)
+@app.post(f"{settings.api_prefix}/assistants/{{assistant_id}}/chat", response_model=ChatResponse)
 def assistant_chat(assistant_id: str, payload: ChatRequest,
                    user: StudioUser = Depends(get_current_user)):
     """Dedicated isolated chat route for Pixel and the finance auditor."""
