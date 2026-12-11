@@ -460,20 +460,29 @@ def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(
 
 
 
+def _ensure_memory_space_access(assistant_id: str, user: StudioUser) -> None:
+    # The finance auditor is part of the private owner office, not a public creator assistant.
+    if assistant_id == "finance_auditor" and user.role != "admin":
+        raise HTTPException(status_code=403, detail="Owner-only finance assistant access is required.")
+
+
 @app.get(f"{settings.api_prefix}/memory/{assistant_id}")
 def assistant_memory(assistant_id: str, user: StudioUser = Depends(get_current_user)):
+    _ensure_memory_space_access(assistant_id, user)
     return get_memory_bundle(settings, user.user_id, assistant_id)
 
 
 @app.put(f"{settings.api_prefix}/memory/{assistant_id}/consent")
 def update_assistant_memory_consent(assistant_id: str, payload: MemoryConsentRequest,
                                     user: StudioUser = Depends(get_current_user)):
+    _ensure_memory_space_access(assistant_id, user)
     return set_memory_consent(settings, user.user_id, assistant_id, payload.enabled)
 
 
 @app.post(f"{settings.api_prefix}/memory/{assistant_id}/notes", status_code=201)
 def add_assistant_memory_note(assistant_id: str, payload: AssistantMemoryNote,
                               user: StudioUser = Depends(get_current_user)):
+    _ensure_memory_space_access(assistant_id, user)
     check_content(payload.content)
     return create_memory_note(settings, user.user_id, assistant_id, payload.category, payload.content)
 
@@ -481,6 +490,7 @@ def add_assistant_memory_note(assistant_id: str, payload: AssistantMemoryNote,
 @app.patch(f"{settings.api_prefix}/memory/{assistant_id}/notes/{note_id}")
 def edit_assistant_memory_note(assistant_id: str, note_id: str, payload: AssistantMemoryNote,
                                user: StudioUser = Depends(get_current_user)):
+    _ensure_memory_space_access(assistant_id, user)
     check_content(payload.content)
     return update_memory_note(settings, user.user_id, assistant_id, note_id, payload.category, payload.content)
 
@@ -488,11 +498,13 @@ def edit_assistant_memory_note(assistant_id: str, note_id: str, payload: Assista
 @app.delete(f"{settings.api_prefix}/memory/{assistant_id}/notes/{note_id}")
 def remove_assistant_memory_note(assistant_id: str, note_id: str,
                                  user: StudioUser = Depends(get_current_user)):
+    _ensure_memory_space_access(assistant_id, user)
     return delete_memory_note(settings, user.user_id, assistant_id, note_id)
 
 
 @app.delete(f"{settings.api_prefix}/memory/{assistant_id}")
 def clear_assistant_memory(assistant_id: str, user: StudioUser = Depends(get_current_user)):
+    _ensure_memory_space_access(assistant_id, user)
     return delete_all_memory(settings, user.user_id, assistant_id)
 
 
@@ -544,6 +556,7 @@ def assistant_chat(assistant_id: str, payload: ChatRequest,
                    user: StudioUser = Depends(get_current_user)):
     """Dedicated isolated chat route for Pixel and the finance auditor."""
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    _ensure_memory_space_access(assistant_id, user)
     require_paid_operation(settings, "anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
     assistant_prompts = {
         "pixel": (
