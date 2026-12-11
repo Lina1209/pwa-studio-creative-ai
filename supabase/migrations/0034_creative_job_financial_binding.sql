@@ -4,11 +4,14 @@ create table if not exists public.creative_job_financial_links (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete restrict,
   generation_job_id uuid not null unique references public.generation_jobs(id) on delete restrict,
-  quote_id uuid not null unique,
+  quote_id uuid not null unique references public.credit_reservations(quote_id) on delete restrict,
   idempotency_key uuid not null unique,
   provider text not null check (provider in ('deepseek','openai','anthropic','gemini')),
   estimated_credits bigint not null check (estimated_credits > 0),
   estimated_cost_usd numeric(12,6) not null check (estimated_cost_usd > 0),
+  price_version text not null,
+  operation_type text not null,
+  operation_snapshot jsonb not null default '{}'::jsonb,
   actual_cost_usd numeric(12,6) check (actual_cost_usd is null or actual_cost_usd >= 0),
   status text not null check (status in ('reserved','uncertain','settled','released')),
   note text,
@@ -47,7 +50,7 @@ declare
   v_link public.creative_job_financial_links%rowtype;
 begin
   if p_owner_id is null or p_generation_job_id is null or p_quote_id is null
-     or p_idempotency_key is null or p_provider not in ('deepseek','openai','anthropic','gemini')
+     or p_idempotency_key is null or p_provider is null or p_provider not in ('deepseek','openai','anthropic','gemini')
      or p_estimated_credits is null or p_estimated_credits <= 0
      or p_price_version is null or length(p_price_version)=0
      or p_estimated_cost_usd is null or p_estimated_cost_usd <= 0
@@ -73,7 +76,10 @@ begin
        or v_existing.idempotency_key <> p_idempotency_key
        or v_existing.provider <> p_provider
        or v_existing.estimated_credits <> p_estimated_credits
-       or v_existing.estimated_cost_usd <> p_estimated_cost_usd then
+       or v_existing.estimated_cost_usd <> p_estimated_cost_usd
+       or v_existing.price_version <> p_price_version
+       or v_existing.operation_type <> p_operation_type
+       or v_existing.operation_snapshot <> p_operation_snapshot then
       raise exception 'creative_financial_idempotency_conflict';
     end if;
     if v_existing.status='released' then
@@ -92,10 +98,10 @@ begin
 
   insert into public.creative_job_financial_links(
     owner_id,generation_job_id,quote_id,idempotency_key,provider,
-    estimated_credits,estimated_cost_usd,status
+    estimated_credits,estimated_cost_usd,price_version,operation_type,operation_snapshot,status
   ) values (
     p_owner_id,p_generation_job_id,p_quote_id,p_idempotency_key,p_provider,
-    p_estimated_credits,p_estimated_cost_usd,'reserved'
+    p_estimated_credits,p_estimated_cost_usd,p_price_version,p_operation_type,p_operation_snapshot,'reserved'
   ) returning * into v_link;
   return next v_link;
 end; $$;
@@ -112,7 +118,7 @@ language plpgsql security invoker set search_path='' as $$
 declare
   v_link public.creative_job_financial_links%rowtype;
 begin
-  if p_quote_id is null or p_status not in ('uncertain','settled','released')
+  if p_quote_id is null or p_status is null or p_status not in ('uncertain','settled','released')
      or (p_status='settled' and (p_actual_cost_usd is null or p_actual_cost_usd < 0))
      or (p_status <> 'settled' and p_actual_cost_usd is not null) then
     raise exception 'invalid_creative_financial_finalization';
