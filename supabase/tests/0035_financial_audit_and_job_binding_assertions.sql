@@ -9,8 +9,18 @@ declare
   v_quote uuid;
   v_message text;
   v_fn regprocedure;
+  v_original_paid_enabled boolean;
+  v_original_gemini_enabled boolean;
+  v_original_gemini_daily numeric;
+  v_original_gemini_monthly numeric;
 begin
   insert into auth.users(id) values (v_owner) on conflict do nothing;
+
+  select paid_generation_enabled into v_original_paid_enabled
+    from public.studio_financial_controls where id=true;
+  select enabled,daily_limit_usd,monthly_limit_usd
+    into v_original_gemini_enabled,v_original_gemini_daily,v_original_gemini_monthly
+    from public.studio_provider_budgets where provider='gemini';
 
   if has_table_privilege('service_role','public.studio_financial_controls','UPDATE') then
     raise exception 'service_role_can_bypass_financial_control_audit';
@@ -34,7 +44,7 @@ begin
 
   -- The audited SECURITY DEFINER functions must still append events even though
   -- direct service_role INSERT has been revoked.
-  perform * from public.set_studio_financial_controls(v_owner,false,null);
+  perform * from public.set_studio_financial_controls(v_owner,not v_original_paid_enabled,null);
   perform * from public.update_studio_provider_budget('gemini',6,60,true,v_owner);
   if not exists (
     select 1 from public.studio_financial_control_events
@@ -44,6 +54,12 @@ begin
     select 1 from public.studio_provider_budget_events
     where actor_user_id=v_owner and provider='gemini'
   ) then raise exception 'provider_budget_rpc_audit_event_missing'; end if;
+
+  -- Restore the fixture state so later assertions can verify the safe defaults.
+  perform * from public.set_studio_financial_controls(v_owner,v_original_paid_enabled,null);
+  perform * from public.update_studio_provider_budget(
+    'gemini',v_original_gemini_daily,v_original_gemini_monthly,v_original_gemini_enabled,v_owner
+  );
 
   foreach v_fn in array array[
     'public.set_studio_financial_controls(uuid,boolean,jsonb)'::regprocedure,
