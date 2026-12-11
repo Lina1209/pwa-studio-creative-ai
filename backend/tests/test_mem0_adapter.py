@@ -18,6 +18,17 @@ class FakeResponse:
         return {"results": []}
 
 
+class ScopedMemoryResponse(FakeResponse):
+    def __init__(self, user_id, agent_id):
+        self.user_id = user_id
+        self.agent_id = agent_id
+
+    def json(self):
+        return {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "user_id": self.user_id, "agent_id": self.agent_id,
+                "memory": "Owned memory", "metadata": {}}
+
+
 class Mem0AdapterTests(unittest.TestCase):
     def setUp(self):
         self.owner = "12345678-1234-4234-8234-123456789abc"
@@ -83,14 +94,25 @@ class Mem0AdapterTests(unittest.TestCase):
                 return [{"memory": "Use draft PRs", "metadata": {"source": "pwa_studio_manual_note"}}]
 
         request.return_value = ListResponse()
+        # Search results must carry the exact tenant and assistant identity.
+        request.return_value.json = lambda: [
+            {"memory": "Use draft PRs", "user_id": "pwa:" + self.owner + ":kati",
+             "agent_id": "kati", "metadata": {"source": "pwa_studio_manual_note"}},
+            {"memory": "Foreign note", "user_id": "pwa:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:kati",
+             "agent_id": "kati", "metadata": {}},
+        ]
         result = Mem0OssAdapter(self.settings).search(self.owner, "kati", "workflow")
+        self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["memory"], "Use draft PRs")
 
 
     @patch("app.services.mem0_adapter.httpx.request")
     def test_update_uses_single_memory_endpoint_and_validated_id(self, request):
-        request.return_value = FakeResponse()
         memory_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        request.side_effect = [
+            ScopedMemoryResponse("pwa:" + self.owner + ":kati", "kati"),
+            FakeResponse(),
+        ]
         Mem0OssAdapter(self.settings).update_memory(
             self.owner, "kati", memory_id, "Updated note", {"source_note_id": "note-1"}
         )
@@ -105,12 +127,28 @@ class Mem0AdapterTests(unittest.TestCase):
 
     @patch("app.services.mem0_adapter.httpx.request")
     def test_delete_targets_one_validated_memory_id(self, request):
-        request.return_value = FakeResponse()
         memory_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        request.side_effect = [
+            ScopedMemoryResponse("pwa:" + self.owner + ":pixel", "pixel"),
+            FakeResponse(),
+        ]
         Mem0OssAdapter(self.settings).delete_memory(self.owner, "pixel", memory_id)
         self.assertEqual(request.call_args.args[:2], (
             "DELETE", "http://mem0.internal:8888/memories/" + memory_id
         ))
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_update_rejects_memory_owned_by_another_namespace(self, request):
+        memory_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        request.return_value = ScopedMemoryResponse(
+            "pwa:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:kati", "kati"
+        )
+        with self.assertRaises(HTTPException) as raised:
+            Mem0OssAdapter(self.settings).update_memory(
+                self.owner, "kati", memory_id, "Cross-tenant write"
+            )
+        self.assertEqual(raised.exception.status_code, 404)
+        self.assertEqual(request.call_count, 1)  # GET scope check only; no PUT
 
     @patch("app.services.mem0_adapter.httpx.request")
     def test_delete_targets_only_one_assistant_namespace(self, request):
