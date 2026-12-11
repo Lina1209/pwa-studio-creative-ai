@@ -43,6 +43,7 @@ def list_financial_reconciliation_candidates(
             params={
                 "select": "quote_id,provider,owner_id,amount_usd,status,created_at,note",
                 "created_at": f"lte.{cutoff}",
+                "status": "in.(reserved,uncertain)",
                 "order": "created_at.asc",
                 "limit": str(limit),
             },
@@ -57,10 +58,11 @@ def list_financial_reconciliation_candidates(
 
     credits_by_quote = {str(row["quote_id"]): row for row in credit_rows}
     spend_by_quote = {str(row["quote_id"]): row for row in spend_rows}
-    # Include all provider states for quotes with an open credit hold, so a
-    # settled/released provider row is reported as a cross-ledger mismatch.
-    open_spend_ids = {str(row["quote_id"]) for row in spend_rows
-                      if row.get("status") in {"reserved", "uncertain"}}
+    # The provider query is intentionally restricted to open states. Old settled/
+    # released rows must not consume the bounded candidate window and hide live
+    # holds. A settled provider row paired with a reserved credit row is still
+    # surfaced as a missing provider reservation for manual review.
+    open_spend_ids = {str(row["quote_id"]) for row in spend_rows}
     quote_ids = set(credits_by_quote) | open_spend_ids
     results = []
     for quote_id in quote_ids:
