@@ -54,7 +54,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: pwa_wallet_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Detect complete integration contract files
         id: detect
         shell: bash

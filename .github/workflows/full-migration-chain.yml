@@ -49,7 +49,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: pwa_full_migration_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install PostgreSQL client
         run: |
