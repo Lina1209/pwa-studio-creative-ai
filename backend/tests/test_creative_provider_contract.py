@@ -74,6 +74,15 @@ class CreativeProviderContractTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowRejected, "does not belong"):
             workflow.quote(request)
 
+    def test_non_visual_background_asset_is_rejected(self):
+        workflow = MockCreativeWorkflow()
+        request = make_request(
+            background_asset=OwnedAsset("set-1", "owner-1", "audio", "background")
+        )
+
+        with self.assertRaisesRegex(WorkflowRejected, "must be an image or video"):
+            workflow.quote(request)
+
     def test_non_image_character_reference_is_rejected(self):
         workflow = MockCreativeWorkflow()
         request = make_request(
