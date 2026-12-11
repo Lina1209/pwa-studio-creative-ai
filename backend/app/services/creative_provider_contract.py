@@ -181,8 +181,11 @@ class MockCreativeWorkflow:
             raise WorkflowRejected("Character reference must be an image.")
         if request.background_asset.category != "background":
             raise WorkflowRejected("A background/set asset is required.")
-        if request.narration_asset and request.narration_asset.owner_id != request.owner_id:
-            raise WorkflowRejected("Narration asset does not belong to the authenticated owner.")
+        if request.narration_asset:
+            if request.narration_asset.owner_id != request.owner_id:
+                raise WorkflowRejected("Narration asset does not belong to the authenticated owner.")
+            if request.narration_asset.media_type != "audio":
+                raise WorkflowRejected("Narration asset must be an audio file.")
         if request.output_format not in {"9:16", "16:9", "1:1"}:
             raise WorkflowRejected("Unsupported output format.")
         if request.voice_profile_id and request.voice_profile_id.lower().startswith("kati"):
@@ -212,6 +215,8 @@ class MockCreativeWorkflow:
             raise WorkflowRejected("A fresh verified quote is required before reservation.")
         if quote.currency != "USD" or quote.amount_usd < 0:
             raise WorkflowRejected("Unsupported or invalid quote.")
+        if not quote.quote_id or not quote.provider or not quote.model or not quote.price_source:
+            raise WorkflowRejected("Quote identity, model, and price provenance are required.")
         if quote.request_fingerprint != fingerprint:
             raise WorkflowRejected("Quote does not match this creative request.")
         # Reject non-mock adapters before touching even the in-memory ledger.
