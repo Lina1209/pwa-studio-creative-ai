@@ -81,9 +81,34 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(reserve_kwargs["estimated_cost_usd"], 0.067)
         self.finish_patch.assert_called_once_with(
             self.settings, quote_id="44444444-4444-4444-8444-444444444444",
-            status="settled", actual_cost_usd=0.067,
+            status="settled", actual_cost_usd=0.067, cost_basis="estimated",
             note="gemini_image_completed_estimated_cost_not_provider_reported_actual",
         )
+
+
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_provider_not_called_when_atomic_financial_reservation_fails(
+        self, rest, consume, generate
+    ):
+        from app.services.image_service import reserve_creative_job_financials
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        self.reserve_patch.side_effect = HTTPException(status_code=402, detail="insufficient credits")
+        with self.assertRaises(HTTPException) as caught:
+            generate_and_store_image(
+                self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444",
+            )
+        self.assertEqual(caught.exception.status_code, 402)
+        generate.assert_not_called()
+        self.finish_patch.assert_not_called()
+        failed_jobs = [
+            call.kwargs["body"] for call in rest.call_args_list
+            if call.kwargs.get("body", {}).get("error_code") == "financial_reservation_failed"
+        ]
+        self.assertTrue(failed_jobs)
 
     @patch("app.services.image_service.upload_media")
     @patch("app.services.image_service.generate_gemini_image")
@@ -131,7 +156,7 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(failed[0]["error_code"], "image_storage_error")
         self.finish_patch.assert_called_once_with(
             self.settings, quote_id="44444444-4444-4444-8444-444444444444",
-            status="settled", actual_cost_usd=0.067,
+            status="settled", actual_cost_usd=0.067, cost_basis="estimated",
             note="provider_completed_storage_or_link_failure_estimated_cost",
         )
 
