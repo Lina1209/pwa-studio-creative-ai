@@ -181,6 +181,8 @@ class MockCreativeWorkflow:
             raise WorkflowRejected("Character reference must be an image.")
         if request.background_asset.category != "background":
             raise WorkflowRejected("A background/set asset is required.")
+        if request.background_asset.media_type not in {"image", "video"}:
+            raise WorkflowRejected("A background/set asset must be an image or video.")
         if request.narration_asset:
             if request.narration_asset.owner_id != request.owner_id:
                 raise WorkflowRejected("Narration asset does not belong to the authenticated owner.")
