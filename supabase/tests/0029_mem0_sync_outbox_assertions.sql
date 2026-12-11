@@ -38,6 +38,11 @@ BEGIN
   SELECT count(*) INTO c FROM private.mem0_sync_outbox
     WHERE user_id=u AND assistant_id='kati' AND event_type='upsert_note' AND source_note_id=n;
   IF c <> 1 THEN RAISE EXCEPTION 'note insert did not enqueue one upsert'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM private.mem0_sync_outbox
+     WHERE user_id=u AND assistant_id='kati' AND event_type='upsert_note'
+       AND (payload ? 'content' OR payload ? 'category')
+  ) THEN RAISE EXCEPTION 'outbox must not duplicate note content or category'; END IF;
 
   UPDATE public.assistant_memories SET content='Updated Kati context' WHERE id=n;
   SELECT count(*) INTO c FROM private.mem0_sync_outbox
