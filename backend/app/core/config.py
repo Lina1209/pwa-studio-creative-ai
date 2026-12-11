@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     gemini_image_model: str = "gemini-3.1-flash-image"
     ollama_api_base: str = "http://localhost:11434"
 
+    # Optional private Mem0 OSS service; dormant unless explicitly enabled.
+    mem0_enabled: bool = False
+    mem0_base_url: str | None = None
+    # Dedicated Mem0 OSS admin-scoped API key; backend only, never expose to clients.
+    mem0_api_key: str | None = None
+
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
     supabase_url: str | None = None
     # Server-only key; never expose to frontend or API responses.
