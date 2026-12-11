@@ -8,9 +8,9 @@
   <title>PWA Studio — Creative AI</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=20261126-3">
+  <link rel="stylesheet" href="./styles.css?v=20261211-2">
   <link rel="stylesheet" href="./character-library.css?v=20261208-1">
-  <link rel="stylesheet" href="./media-library.css?v=20261210-1">
+  <link rel="stylesheet" href="./media-library.css?v=20261211-2">
   <script src="https://cdn.tailwindcss.com"></script>
 <style id="assistant-history-styles">
 .assistant-history-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -45,6 +45,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <button class="nav-item" data-view="editor"><span>▤</span> Видеоредактор</button>
         <button class="nav-item" data-view="prompts"><span>⌘</span> Prompt Studio <i>NEW</i></button>
         <button class="nav-item" data-view="library"><span>▧</span> Медиатека</button>
+        <button class="nav-item" data-view="showcase"><span>✦</span> Афиша</button>
         <button class="nav-item" data-view="characters"><span>♙</span> Библиотека персонажей</button>
         <button class="nav-item" data-view="account"><span>♙</span> Личный кабинет</button>
         <button class="nav-item guest-space-nav" data-view="guestspace" id="guestSpaceNav" hidden><span>✧</span> Гостевое пространство</button>
@@ -226,6 +227,27 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           </aside>
         </div>
       </section>
+      <section class="view" id="view-showcase">
+        <div class="page-heading">
+          <div><div class="eyebrow">PWA STUDIO · CREATOR COMMUNITY</div><h1>Творческая <span class="gradient-text">Афиша</span></h1><p>Публикуйте лучшие работы из любой студии, находите авторов и следите за новыми историями.</p></div>
+        </div>
+        <div class="afisha-layout">
+          <section class="panel afisha-composer">
+            <div class="eyebrow">НОВАЯ ПУБЛИКАЦИЯ</div><h2>Подготовить работу к публикации</h2>
+            <label for="afishaTitle">Название</label><input id="afishaTitle" maxlength="140" placeholder="Название вашей работы">
+            <label for="afishaDescription">Описание и история создания</label><textarea id="afishaDescription" rows="5" maxlength="5000" placeholder="Расскажите о работе, идее, музыке, фильме или процессе создания..."></textarea>
+            <label for="afishaAssetRef">ID материала из медиатеки (необязательно)</label><input id="afishaAssetRef" maxlength="80" placeholder="Добавим выбор из медиатеки на следующем этапе">
+            <div class="afisha-privacy-note"><b>Приватность по умолчанию</b><span>Черновик хранится только в этом браузере. Публичная публикация станет доступна после подключения серверной проверки авторства, прав, модерации и приватности.</span></div>
+            <div class="afisha-actions"><button class="primary-button" id="afishaSaveDraft" type="button">Сохранить черновик</button><button class="secondary-button" id="afishaPublish" type="button" disabled>Опубликовать · скоро</button></div>
+            <p id="afishaStatus" class="audio-live-status" role="status" aria-live="polite"></p>
+          </section>
+          <section class="panel afisha-feed">
+            <div class="afisha-feed-heading"><div><div class="eyebrow">ОТКРЫТОЕ ТВОРЧЕСКОЕ ПРОСТРАНСТВО</div><h2>Работы авторов</h2></div><span class="audio-coming">Публикации подключаются</span></div>
+            <div class="afisha-feature-grid"><article><b>♥ Лайки и реакции</b><small>Поддержка и отклик на творчество</small></article><article><b>↗ Подписка на автора</b><small>Новые работы в вашей ленте</small></article><article><b>☷ Комментарии</b><small>Обсуждение с защитой от спама</small></article><article><b>✧ Поддержать автора</b><small>Добровольные чаевые и продвижение</small></article></div>
+            <div id="afishaDraftList" class="afisha-draft-list"><div class="media-library-empty"><span>✦</span><b>Пока нет сохранённых черновиков</b><small>Создайте первую публикацию — она останется приватной.</small></div></div>
+          </section>
+        </div>
+      </section>
       <section class="view" id="view-characters">
         <div class="page-heading character-library-heading">
           <div><div class="eyebrow">CHARACTER LIBRARY · YOUR CREATIVE UNIVERSE</div><h1>Библиотека <span class="gradient-text">персонажей</span></h1><p>Создавайте постоянных героев, храните описание внешности и прикрепляйте приватные изображения-референсы. Персонажи принадлежат только вашему аккаунту.</p></div>
@@ -322,7 +344,56 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <article><span>🔥</span><b>Эпическая и героическая</b><small>Викинги, битвы, приключения, победа</small></article>
         <article><span>🎷</span><b>Джаз, танго и романтика</b><small>Ритм, страсть, камерные истории</small></article>
       </div>
-      <div class="audio-form-card audio-music-brief"><label for="audioMusicPrompt">Музыкальная идея или описание композиции</label><textarea id="audioMusicPrompt" rows="4" placeholder="Например: эпическая тема с виолончелями, валторнами и мощным хором; нарастание к финалу..."></textarea><div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div><div class="audio-form-row"><label>Длительность<select><option>30 секунд</option><option>1 минута</option><option>2 минуты</option><option>По длительности сцены</option><option>Полная композиция</option></select></label><label>Формат<select><option>Инструментальная</option><option>С вокалом</option><option>Песня с текстом</option><option>Музыкальная тема</option></select></label></div><button class="audio-disabled-action" type="button" disabled>♫ Создать музыку · после подключения провайдера</button></div>
+      <div class="audio-form-card audio-music-brief">
+        <div class="music-mode-tabs" role="tablist" aria-label="Способ создания музыки">
+          <button type="button" class="audio-chip active" data-music-mode="song" aria-selected="true">🎤 Создать песню</button>
+          <button type="button" class="audio-chip" data-music-mode="description" aria-selected="false">♫ Музыка по описанию</button>
+        </div>
+        <section data-music-panel="song">
+          <h4>Песня: от текста до аранжировки</h4>
+          <div class="audio-form-row">
+            <label>Название композиции<input id="musicSongTitle" maxlength="120" placeholder="Название песни"></label>
+            <label>Язык текста<select id="musicSongLanguage"><option value="ru">Русский</option><option value="kk">Казахский</option><option value="en">English</option><option value="other">Другой</option></select></label>
+          </div>
+          <div class="audio-form-row">
+            <label>Источник текста<select id="musicLyricsSource"><option value="own">Мой готовый текст</option><option value="ai">Создать текст с AI</option><option value="co_write">Написать вместе с AI</option></select></label>
+            <label>Стиль / жанр<input id="musicGenre" placeholder="Например: cinematic rock, tango, folk"></label>
+          </div>
+          <label for="musicLyrics">Текст песни</label>
+          <textarea id="musicLyrics" rows="7" maxlength="12000" placeholder="Вставьте свой текст или оставьте поле пустым для создания текста с AI. Можно отметить куплеты, припев и бридж."></textarea>
+          <div class="audio-form-row">
+            <label>Тип вокала<select id="musicVocalType"><option>Женский</option><option>Мужской</option><option>Дуэт</option><option>Хор</option><option>Инструментал без вокала</option></select></label>
+            <label>Манера исполнения<select id="musicVocalStyle"><option>Мягкая и лиричная</option><option>Мощная и эмоциональная</option><option>Уверенная и выразительная</option><option>Шёпот / интимная</option><option>Оперная / академическая</option><option>Рок / экстремальная</option></select></label>
+          </div>
+          <div class="audio-form-row">
+            <label>Темп<input id="musicTempo" type="number" min="40" max="240" placeholder="BPM, например 112"></label>
+            <label>Настроение<input id="musicMood" maxlength="120" placeholder="Эпичное, светлое, тревожное..."></label>
+          </div>
+          <label>Длительность песни<select id="musicSongLength"><option value="short">Короткий фрагмент · пробный стандартный режим</option><option value="full">Полная песня · только подписка</option></select></label>
+          <label for="musicArrangement">Аранжировка и инструменты</label>
+          <textarea id="musicArrangement" rows="3" maxlength="3000" placeholder="Вступление, куплеты, припев, бридж, финал; скрипки, ударные, гитары, синтезаторы, хор..."></textarea>
+          <label class="music-consent"><input id="musicOwnVoiceConsent" type="checkbox"> Я подтверждаю, что имею право использовать выбранный голос и даю согласие на его обработку.</label>
+          <label>Голосовой профиль<select id="musicVoiceProfile"><option value="">Выбрать позже</option><option value="own_voice">Мой подтверждённый голос</option><option value="licensed_voice">Разрешённый голосовой профиль</option></select></label>
+          <p class="audio-live-status">Собственный голос подключается только после проверки владения/согласия. Голос Кати не используется как пользовательский музыкальный профиль.</p>
+        </section>
+        <section data-music-panel="description" hidden>
+          <h4>Инструментальная тема или музыка для проекта</h4>
+          <label for="audioMusicPrompt">Опишите звучание, настроение и назначение</label>
+          <textarea id="audioMusicPrompt" rows="5" maxlength="5000" placeholder="Например: эпическая тема с виолончелями, валторнами и мощным хором; постепенное нарастание к финалу. Для трейлера фильма."></textarea>
+          <div class="audio-chip-group" aria-label="Настроение музыки"><button type="button" class="audio-chip">Загадочная</button><button type="button" class="audio-chip">Романтичная</button><button type="button" class="audio-chip">Приключенческая</button><button type="button" class="audio-chip">Тревожная</button><button type="button" class="audio-chip">Спокойная</button><button type="button" class="audio-chip">Вдохновляющая</button></div>
+          <div class="audio-form-row">
+            <label>Звучание<select id="musicDescriptionType"><option>Инструментальная</option><option>С вокалом</option><option>Атмосферная подложка</option><option>Музыкальная тема</option></select></label>
+            <label>Длительность<select id="musicDescriptionLength"><option value="short">Короткий фрагмент</option><option value="long">Полная длинная композиция · подписка</option></select></label>
+          </div>
+        </section>
+        <div class="audio-form-row">
+          <label>Скачивание<select id="musicExportFormat"><option value="mp3">MP3 · стандартное качество</option><option value="wav">WAV · расширенное качество, подписка</option><option value="flac">FLAC · расширенное качество, подписка</option><option value="stems">Отдельные дорожки · подписка</option></select></label>
+          <label>Версии<select id="musicVariants"><option value="1">1 вариант</option><option value="2">2 варианта</option><option value="3">3 варианта</option></select></label>
+        </div>
+        <button class="primary-button music-build-brief-button" id="musicBuildBrief" type="button">Собрать задание композиции</button>
+        <pre id="musicBriefPreview" class="audio-live-status" hidden aria-live="polite"></pre>
+        <p class="audio-live-status">Гостю доступны 3 пробных пропуска суммарно на выбор между подходящими стандартными генерациями всех студий — не три на каждую студию. Короткие музыкальные фрагменты возможны только в проверенных лимитах провайдера; полные песни и длинные видео — по подписке. Подписочные кредиты обновляются через 24 часа после полного исчерпания баланса. Генерация станет активной после подключения и проверки музыкального провайдера.</p>
+      </div>
     </div>
 
     <div class="audio-panel" id="audio-panel-orchestra" role="tabpanel" aria-labelledby="audio-tab-orchestra" data-audio-panel="orchestra" hidden>
@@ -634,11 +705,12 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./supabase-config.js"></script>
-  <script src="./app.js?v=20261126-14" defer></script>
-  <script src="./audio-lab.js?v=20261126-4" defer></script>
+  <script src="./app.js?v=20261211-1" defer></script>
+  <script src="./audio-lab.js?v=20261211-3" defer></script>
   <script src="./media-library.js?v=20261210-1" defer></script>
   <script src="./image-generator-ui.js?v=20261210-2" defer></script>
   <script src="./character-library-ui.js?v=20261208-1" defer></script>
   <script src="./movie-character-link-ui.js?v=20261208-1" defer></script>
+  <script src="./showcase.js?v=20261211-1" defer></script>
 </body>
 </html>

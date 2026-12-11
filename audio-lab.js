@@ -342,6 +342,85 @@
     });
   }
 
+  const musicModeButtons = [...document.querySelectorAll("[data-music-mode]")];
+  const musicPanels = [...document.querySelectorAll("[data-music-panel]")];
+  musicModeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.musicMode;
+      musicModeButtons.forEach((item) => {
+        const active = item === button;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-selected", String(active));
+      });
+      musicPanels.forEach((panel) => {
+        panel.hidden = panel.dataset.musicPanel !== mode;
+      });
+    });
+  });
+
+  const musicBriefButton = document.querySelector("#musicBuildBrief");
+  musicBriefButton?.addEventListener("click", () => {
+    const mode = document.querySelector("[data-music-panel]:not([hidden])")?.dataset.musicPanel || "song";
+    const value = (selector) => document.querySelector(selector)?.value?.trim() || "";
+    const lines = ["PWA STUDIO — MUSIC COMPOSITION BRIEF"];
+    if (mode === "song") {
+      const lyricsSource = value("#musicLyricsSource");
+      const lyrics = value("#musicLyrics");
+      const voiceProfile = value("#musicVoiceProfile");
+      const consent = document.querySelector("#musicOwnVoiceConsent")?.checked === true;
+      if (lyricsSource === "own" && !lyrics) {
+        document.querySelector("#musicLyrics")?.focus();
+        return;
+      }
+      if (voiceProfile && !consent) {
+        const preview = document.querySelector("#musicBriefPreview");
+        if (preview) {
+          preview.hidden = false;
+          preview.textContent = "Для использования собственного голоса подтвердите право на запись и согласие на обработку.";
+        }
+        return;
+      }
+      lines.push("Режим: песня");
+      lines.push("Название: " + (value("#musicSongTitle") || "Без названия"));
+      lines.push("Язык: " + value("#musicSongLanguage"));
+      lines.push("Источник текста: " + lyricsSource);
+      lines.push("Жанр и стиль: " + value("#musicGenre"));
+      lines.push("Текст: " + (lyrics || (lyricsSource === "ai" ? "Создать текст с AI" : "Совместная работа над текстом")));
+      lines.push("Тип вокала: " + value("#musicVocalType"));
+      lines.push("Манера исполнения: " + value("#musicVocalStyle"));
+      lines.push("Темп BPM: " + (value("#musicTempo") || "на усмотрение аранжировки"));
+      lines.push("Длительность: " + value("#musicSongLength"));
+      if (value("#musicSongLength") === "full") lines.push("ДОСТУП: полная песня требует активной подписки.");
+      lines.push("Настроение: " + value("#musicMood"));
+      lines.push("Аранжировка: " + value("#musicArrangement"));
+      lines.push("Голосовой профиль: " + (voiceProfile || "не выбран"));
+      lines.push("Согласие на собственный голос: " + (consent ? "подтверждено" : "не требуется / не подтверждено"));
+    } else {
+      const description = value("#audioMusicPrompt");
+      if (!description) {
+        document.querySelector("#audioMusicPrompt")?.focus();
+        return;
+      }
+      lines.push("Режим: музыка по описанию");
+      lines.push("Описание: " + description);
+      lines.push("Звучание: " + value("#musicDescriptionType"));
+      lines.push("Длительность: " + value("#musicDescriptionLength"));
+      if (value("#musicDescriptionLength") === "long") {
+        lines.push("ДОСТУП: полная длинная композиция требует активной подписки.");
+      }
+    }
+    lines.push("Экспорт: " + value("#musicExportFormat"));
+    lines.push("Количество вариантов: " + value("#musicVariants"));
+    if (["wav", "flac", "stems"].includes(value("#musicExportFormat"))) {
+      lines.push("ДОСТУП: расширенный экспорт требует активной подписки.");
+    }
+    const preview = document.querySelector("#musicBriefPreview");
+    if (preview) {
+      preview.textContent = lines.join("\n");
+      preview.hidden = false;
+    }
+  });
+
   window.addEventListener("beforeunload", () => {
     mediaStream?.getTracks().forEach((track) => track.stop());
     if (recordingTimer) clearInterval(recordingTimer);
