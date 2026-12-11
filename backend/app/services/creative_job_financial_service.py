@@ -91,7 +91,7 @@ def finish_creative_job_financials(
         raise HTTPException(status_code=422, detail="Недопустимый итог финансовой операции.")
     if status == "settled":
         if not isinstance(actual_cost_usd, (int, float)) or isinstance(actual_cost_usd, bool) or actual_cost_usd < 0:
-            raise HTTPException(status_code=422, detail="Для списания нужна подтверждённая стоимость.")
+            raise HTTPException(status_code=422, detail="Для списания нужна стоимость с явно указанным источником: фактическая или оценочная.")
         if cost_basis not in {"actual", "estimated"}:
             raise HTTPException(status_code=422, detail="Неизвестный тип расчётной стоимости.")
     elif actual_cost_usd is not None or cost_basis != "actual":
