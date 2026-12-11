@@ -77,9 +77,8 @@ class Mem0OssAdapter:
             return []
         result = self._request("POST", "/search", payload={
             "query": query[:2000],
-            "user_id": namespace,
-            "agent_id": agent,
-            "limit": max(1, min(int(limit), MAX_RESULTS)),
+            "filters": {"user_id": namespace, "agent_id": agent},
+            "top_k": max(1, min(int(limit), MAX_RESULTS)),
         }) or {}
         rows = result.get("results", []) if isinstance(result, dict) else []
         return [row for row in rows if isinstance(row, dict)]
