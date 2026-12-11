@@ -13,6 +13,7 @@ create table if not exists public.creative_job_financial_links (
   operation_type text not null,
   operation_snapshot jsonb not null default '{}'::jsonb,
   actual_cost_usd numeric(12,6) check (actual_cost_usd is null or actual_cost_usd >= 0),
+  cost_basis text not null default 'actual' check (cost_basis in ('actual','estimated')),
   status text not null check (status in ('reserved','uncertain','settled','released')),
   note text,
   created_at timestamptz not null default now(),
@@ -163,15 +164,17 @@ create or replace function public.finish_creative_job_financials(
   p_quote_id uuid,
   p_status text,
   p_actual_cost_usd numeric default null,
-  p_note text default null
+  p_note text default null,
+  p_cost_basis text default 'actual'
 ) returns setof public.creative_job_financial_links
 language plpgsql security invoker set search_path='' as $$
 declare
   v_link public.creative_job_financial_links%rowtype;
 begin
   if p_quote_id is null or p_status is null or p_status not in ('uncertain','settled','released')
-     or (p_status='settled' and (p_actual_cost_usd is null or p_actual_cost_usd < 0))
-     or (p_status <> 'settled' and p_actual_cost_usd is not null) then
+     or (p_status='settled' and (p_actual_cost_usd is null or p_actual_cost_usd < 0
+                                 or p_cost_basis is null or p_cost_basis not in ('actual','estimated')))
+     or (p_status <> 'settled' and (p_actual_cost_usd is not null or p_cost_basis <> 'actual')) then
     raise exception 'invalid_creative_financial_finalization';
   end if;
 
@@ -181,7 +184,8 @@ begin
 
   if v_link.status in ('settled','released') then
     if v_link.status=p_status
-       and v_link.actual_cost_usd is not distinct from p_actual_cost_usd then
+       and v_link.actual_cost_usd is not distinct from p_actual_cost_usd
+       and v_link.cost_basis = p_cost_basis then
       return next v_link; return;
     end if;
     raise exception 'creative_financial_reservation_already_finalized';
@@ -211,7 +215,7 @@ begin
   end if;
 
   update public.creative_job_financial_links
-     set status=p_status, actual_cost_usd=p_actual_cost_usd,
+     set status=p_status, actual_cost_usd=p_actual_cost_usd, cost_basis=p_cost_basis,
          note=left(p_note,300), updated_at=pg_catalog.now(),
          finalized_at=pg_catalog.now()
    where quote_id=p_quote_id returning * into v_link;
