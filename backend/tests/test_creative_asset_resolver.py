@@ -40,7 +40,7 @@ class CreativeAssetResolverTests(unittest.TestCase):
         self.assertEqual(request.reference_asset.media_type, "image")
         self.assertEqual(request.background_asset.category, "background")
         list_chars.assert_called_once_with(unittest.mock.ANY, OWNER, limit=100, offset=0)
-        list_refs.assert_called_once_with(unittest.mock.ANY, OWNER, CHARACTER)
+        list_refs.assert_called_once_with(unittest.mock.ANY, OWNER, CHARACTER, limit=50, offset=0)
         get_media.assert_called_once_with(unittest.mock.ANY, OWNER, BACKGROUND)
 
     @patch("app.services.creative_asset_resolver.get_media")
