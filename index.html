@@ -45,6 +45,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <button class="nav-item" data-view="editor"><span>▤</span> Видеоредактор</button>
         <button class="nav-item" data-view="prompts"><span>⌘</span> Prompt Studio <i>NEW</i></button>
         <button class="nav-item" data-view="library"><span>▧</span> Медиатека</button>
+        <button class="nav-item" data-view="showcase"><span>✦</span> Афиша</button>
         <button class="nav-item" data-view="characters"><span>♙</span> Библиотека персонажей</button>
         <button class="nav-item" data-view="account"><span>♙</span> Личный кабинет</button>
         <button class="nav-item guest-space-nav" data-view="guestspace" id="guestSpaceNav" hidden><span>✧</span> Гостевое пространство</button>
@@ -224,6 +225,27 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
               <p class="media-detail-status" id="mediaDetailStatus" role="status" aria-live="polite"></p>
             </div>
           </aside>
+        </div>
+      </section>
+      <section class="view" id="view-showcase">
+        <div class="page-heading">
+          <div><div class="eyebrow">PWA STUDIO · CREATOR COMMUNITY</div><h1>Творческая <span class="gradient-text">Афиша</span></h1><p>Публикуйте лучшие работы из любой студии, находите авторов и следите за новыми историями.</p></div>
+        </div>
+        <div class="afisha-layout">
+          <section class="panel afisha-composer">
+            <div class="eyebrow">НОВАЯ ПУБЛИКАЦИЯ</div><h2>Подготовить работу к публикации</h2>
+            <label for="afishaTitle">Название</label><input id="afishaTitle" maxlength="140" placeholder="Название вашей работы">
+            <label for="afishaDescription">Описание и история создания</label><textarea id="afishaDescription" rows="5" maxlength="5000" placeholder="Расскажите о работе, идее, музыке, фильме или процессе создания..."></textarea>
+            <label for="afishaAssetRef">ID материала из медиатеки (необязательно)</label><input id="afishaAssetRef" maxlength="80" placeholder="Добавим выбор из медиатеки на следующем этапе">
+            <div class="afisha-privacy-note"><b>Приватность по умолчанию</b><span>Черновик хранится только в этом браузере. Публичная публикация станет доступна после подключения серверной проверки авторства, прав, модерации и приватности.</span></div>
+            <div class="afisha-actions"><button class="primary-button" id="afishaSaveDraft" type="button">Сохранить черновик</button><button class="secondary-button" id="afishaPublish" type="button" disabled>Опубликовать · скоро</button></div>
+            <p id="afishaStatus" class="audio-live-status" role="status" aria-live="polite"></p>
+          </section>
+          <section class="panel afisha-feed">
+            <div class="afisha-feed-heading"><div><div class="eyebrow">ОТКРЫТОЕ ТВОРЧЕСКОЕ ПРОСТРАНСТВО</div><h2>Работы авторов</h2></div><span class="audio-coming">Публикации подключаются</span></div>
+            <div class="afisha-feature-grid"><article><b>♥ Лайки и реакции</b><small>Поддержка и отклик на творчество</small></article><article><b>↗ Подписка на автора</b><small>Новые работы в вашей ленте</small></article><article><b>☷ Комментарии</b><small>Обсуждение с защитой от спама</small></article><article><b>✧ Поддержать автора</b><small>Добровольные чаевые и продвижение</small></article></div>
+            <div id="afishaDraftList" class="afisha-draft-list"><div class="media-library-empty"><span>✦</span><b>Пока нет сохранённых черновиков</b><small>Создайте первую публикацию — она останется приватной.</small></div></div>
+          </section>
         </div>
       </section>
       <section class="view" id="view-characters">
@@ -688,5 +710,6 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./image-generator-ui.js?v=20261210-2" defer></script>
   <script src="./character-library-ui.js?v=20261208-1" defer></script>
   <script src="./movie-character-link-ui.js?v=20261208-1" defer></script>
+  <script src="./showcase.js?v=20261211-1" defer></script>
 </body>
 </html>
