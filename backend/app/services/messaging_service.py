@@ -1,10 +1,11 @@
 import httpx
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
+from app.services.rate_limit_service import consume_community_rate_limit
 
 
 def _request(settings: Settings, method: str, table: str, *, params=None, payload=None, prefer="return=representation"):
@@ -70,13 +71,7 @@ def send_message(settings: Settings, sender_id: str, recipient_id: str, body: st
     })
     if blocked:
         raise HTTPException(status_code=403, detail="Messaging is unavailable for this user pair.")
-    recent = _request(settings, "GET", "direct_messages", params={
-        "select": "id", "sender_id": f"eq.{sender_id}",
-        "created_at": f"gte.{(datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()}",
-        "limit": "21",
-    })
-    if len(recent) >= 20:
-        raise HTTPException(status_code=429, detail="Please wait before sending more messages.")
+    consume_community_rate_limit(settings, sender_id, "direct_message")
     thread = _get_or_create_thread(settings, sender_id, recipient_id)
     rows = _request(settings, "POST", "direct_messages",
         params={"select": "id,thread_id,sender_id,recipient_id,body,read_at,created_at"},

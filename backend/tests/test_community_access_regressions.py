@@ -77,13 +77,16 @@ class CommunityAccessRegressionTests(unittest.TestCase):
         self.assertEqual(request.call_count, 1)
         self.assertEqual(request.call_args.args[2], "user_blocks")
 
+    @patch("app.services.messaging_service.consume_community_rate_limit")
     @patch("app.services.messaging_service._request")
-    def test_message_send_enforces_per_minute_limit(self, request):
-        request.side_effect = [[], [{"id": str(i)} for i in range(20)]]
+    def test_message_send_uses_atomic_per_minute_limit(self, request, limiter):
+        request.return_value = []
+        limiter.side_effect = HTTPException(status_code=429, detail="rate limited")
         with self.assertRaises(HTTPException) as caught:
             send_message(self._settings(), OWNER, OTHER, "hello")
         self.assertEqual(caught.exception.status_code, 429)
-        self.assertEqual(request.call_count, 2)
+        limiter.assert_called_once_with(self._settings(), OWNER, "direct_message")
+        self.assertEqual(request.call_count, 1)
 
 
 if __name__ == "__main__":

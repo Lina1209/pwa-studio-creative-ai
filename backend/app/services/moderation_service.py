@@ -4,6 +4,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
+from app.services.rate_limit_service import consume_community_rate_limit
 
 
 def _request(settings: Settings, method: str, table: str, *, params=None, payload=None):
@@ -30,6 +31,7 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
 
 
 def create_user_report(settings: Settings, reporter_user_id: str, payload):
+    consume_community_rate_limit(settings, reporter_user_id, "report_submission")
     rows = _request(
         settings,
         "POST",
