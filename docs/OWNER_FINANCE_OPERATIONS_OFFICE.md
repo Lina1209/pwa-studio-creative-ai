@@ -377,3 +377,64 @@ Benchmark against a no-graph baseline using synthetic data: answer correctness, 
 - [ ] Retrieval benchmark demonstrates quality and cost/latency before enabling.
 - [ ] Mem0/Graphiti services, secrets, migrations and production flags remain disabled until separate explicit approval.
 
+
+
+## 14. Mem0 / assistant-memory integration audit (2026-12-11)
+
+This section records a source-level review of the staged PR chain. It is not a production-readiness approval.
+
+### 14.1 Dependency topology is stale and must be rebuilt
+
+The current stack is:
+
+`#225 → #228 → #230 → #231 → #232 → #233 → #265`
+
+- PR #225 targets the old branch `feature/media-library-live-video-workspace-2026-12-10`, not current `main`.
+- That base branch was associated with PR #235, which was closed as superseded by #237; #237 was itself closed as superseded by #239. PR #239 is the final media/studio integration merged into `main`.
+- The old base branch currently compares as 126 commits ahead and 5 behind `main`. This is a stale, divergent history, not a clean parent for a new mainline feature.
+- PR #224 was merged into the old feature branch, not directly into `main`.
+- PR #228 is based on the #225 head; #230 on #228; #231 on #230; #232 on #231; #233 on #232; and #265 on #233.
+- All these PRs are still open drafts, except the historical parent PRs noted above. Do not merge this stack directly or one PR at a time.
+
+**Required remediation:** rebuild the assistant-memory feature as a clean branch from the current `main`, first reconciling the intended #225 memory UI/API/migration changes against the post-#239 mainline. Then port the Mem0 adapter, outbox, consent fencing, worker and retrieval in dependency order. Preserve the existing production media implementation; do not reintroduce an older snapshot of the media branch.
+
+### 14.2 Confirmed Mem0 OSS API direction
+
+The adapter uses the self-hosted OSS route family (`POST /memories`, `GET /memories`, `DELETE /memories`, `POST /search`) and the `X-API-Key` header. This matches the current official self-hosted REST API documentation; it is not the Mem0 Platform API. Keep the OSS and hosted Platform contracts explicitly separate.
+
+Before release, pin the exact self-hosted Mem0 OSS image/version (prefer immutable digest), its bundled LLM/embedder/vector-store configuration, and its auth mode. Add integration contract tests against that exact private server release. Current adapter tests mostly mock HTTP responses and do not prove a real OSS server accepts every request and returns the expected response envelope.
+
+### 14.3 Findings requiring fixes or additional tests
+
+1. **Consent race in retrieval — fixed in follow-up PR #265, pending CI.** The #233 retrieval code checked consent before the Mem0 request but did not re-check after the network response. An opt-out during an in-flight request could therefore leave stale memory in the assistant context. The outage fallback also needed a fresh consent check. PR #265 adds post-response and pre-fallback checks and regression tests for both races. It remains a draft stacked on #233.
+2. **Canonical namespace rebuild is capped at 1,000 notes.** The worker's `_sync_namespace` reads one page with `limit=1000`; it does not follow PostgREST pagination. A larger account can remain only partially synchronized. Implement bounded pagination (stable keyset or range paging), enforce a maximum total work budget, and make incomplete sync explicit rather than marking it complete.
+3. **Remote reconciliation completeness is unproven.** The adapter's `list_memories` accepts one response page only. Confirm the pinned OSS server's list behavior and add pagination/continuation handling if the server can truncate results.
+4. **No real-server contract test.** Unit tests use fake HTTP responses and a fake worker adapter. Add a disposable private Mem0 OSS integration job that verifies authenticated add → list → search → update → delete, metadata preservation, namespace isolation, and delete-by-namespace behavior.
+5. **Consent checks are bounded race mitigation, not a database transaction spanning a remote HTTP call.** Keep generation-specific remote namespaces and post-response checks. Document that in-flight requests may have reached the private Mem0 server before opt-out; the user-facing guarantee must be that no stale result is accepted into a subsequent assistant context and old-generation data is deleted asynchronously with monitored retries.
+6. **Outbox operational controls need an owner view.** Expose counts by pending/retry/dead, oldest age, attempt distribution, last successful sync and safe error codes. Do not expose note payloads or provider credentials. Dead-letter replay must be an audited, owner-only operation and must re-check current consent generation.
+7. **Sync size and context limits need a coherent policy.** The assistant context is capped at 8 items / 6,000 characters, while the canonical note table limits each note to 300 characters and 30 notes. The worker must still sync every eligible note, not only the retrieval window.
+
+### 14.4 Validation status observed
+
+- PR #228: backend unit-test workflow succeeded.
+- PR #230: backend, Kati checks and outbox migration contract succeeded.
+- PR #231: backend, Kati checks, outbox contract and consent-fencing contract succeeded.
+- PR #232: backend and worker RPC contract succeeded.
+- PR #233: backend, worker RPC contract and Graphify audit succeeded on its recorded head.
+- PR #265: backend unit tests and Graphify audit were in progress at the time of this review; do not call them passed until a completed successful run is confirmed.
+
+These are GitHub CI results, not live Supabase, live Mem0, two-account isolation, or production end-to-end tests.
+
+### 14.5 Safe integration order
+
+1. Rebase/port the #225 memory feature onto current `main`; verify its schema prerequisites and ensure it does not regress the merged #239 media/studio baseline.
+2. Pin and contract-test a private Mem0 OSS server release.
+3. Add the adapter and versioned namespace contract.
+4. Add the outbox migration and trigger contract.
+5. Add consent-generation fencing and stale-event tests.
+6. Add worker RPCs, pagination, leases, retry/dead-letter monitoring and idempotent reconciliation.
+7. Add retrieval with pre-request and post-response consent checks, source provenance validation, bounded context and canonical fallback.
+8. Run the complete migration chain in disposable PostgreSQL and full backend/UI/security tests.
+9. Only after review, obtain separate explicit approval for each production migration, private Mem0 deployment/secrets, activation flag and deployment.
+
+No Mem0 service or key is configured by this audit. `MEM0_ENABLED` remains false by default. No production migrations, provider calls, merges or deployments are performed by this section.
