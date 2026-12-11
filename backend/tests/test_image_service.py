@@ -57,7 +57,9 @@ class ImageServiceTests(unittest.TestCase):
         generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
         upload.return_value = {"id": "33333333-3333-4333-8333-333333333333",
                                "file_name": "generated.png", "file_type": "image/png", "metadata": {}}
+        rest_calls = []
         def rest(settings, method, path, **kwargs):
+            rest_calls.append((method, path, kwargs))
             if path == "generation_jobs":
                 return [{"id": "22222222-2222-4222-8222-222222222222"}]
             if path == "media_assets":
@@ -70,16 +72,17 @@ class ImageServiceTests(unittest.TestCase):
         generate.assert_called_once()
         upload.assert_called_once()
         self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
-        media_patch = next(
-            call for call in __import__("unittest").mock.call_args_list
-        ) if False else None
-        provenance_writes = [
-            call.kwargs["body"]["metadata"]["provenance"]
-            for call in __import__("unittest").mock.call_args_list
-        ] if False else []
-        # The mocked REST calls include the owner-scoped metadata link update.
-        # Inspect the call history captured by the local REST side effect.
-        self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
+        provenance = next(
+            kwargs["body"]["metadata"]["provenance"]
+            for method, path, kwargs in rest_calls
+            if path == "media_assets" and method == "PATCH"
+        )
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["created_by_user_id"], OWNER)
+        self.assertEqual(provenance["studio"], "image")
+        self.assertEqual(provenance["origin"], "generated")
+        self.assertEqual(provenance["generation_job_id"], "22222222-2222-4222-8222-222222222222")
+        self.assertFalse(provenance["rights_confirmed"])
         self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
         self.reserve_patch.assert_called_once()
         reserve_kwargs = self.reserve_patch.call_args.kwargs
