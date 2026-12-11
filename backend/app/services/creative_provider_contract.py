@@ -148,6 +148,14 @@ class OfflineWallet:
         self.balance_by_owner[owner_id] = balance - credits
         self.reservations[reservation_id] = credits
 
+    def release(self, owner_id: str, reservation_id: str) -> int:
+        """Return a reservation to the in-memory test balance exactly once."""
+        credits = self.reservations.pop(reservation_id, None)
+        if credits is None:
+            return 0
+        self.balance_by_owner[owner_id] = self.balance_by_owner.get(owner_id, 0) + credits
+        return credits
+
 
 class MockCreativeWorkflow:
     """Runs the full character → voice → set → quote → reserve → mock job path."""
@@ -214,10 +222,18 @@ class MockCreativeWorkflow:
         credits = int((quote.amount_usd / Decimal("0.01")).to_integral_value(rounding=ROUND_CEILING))
         job_id = str(uuid4())
         self.wallet.reserve(request.owner_id, job_id, credits)
-        result = self.provider.submit(request, quote)
-        output = result.get("output")
-        if result.get("status") != "completed" or not isinstance(output, dict):
-            raise WorkflowRejected("Mock provider did not return a completed output.")
+        try:
+            result = self.provider.submit(request, quote)
+            if not isinstance(result, dict):
+                raise WorkflowRejected("Mock provider returned an invalid result.")
+            output = result.get("output")
+            if result.get("status") != "completed" or not isinstance(output, dict):
+                raise WorkflowRejected("Mock provider did not return a completed output.")
+        except Exception:
+            # This is only the isolated in-memory prototype. A production workflow
+            # must use durable reservation states and reconciliation, not this rollback.
+            self.wallet.release(request.owner_id, job_id)
+            raise
         job = CreativeJob(
             job_id=job_id,
             owner_id=request.owner_id,
