@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from dataclasses import replace
 import unittest
 
 from app.services.creative_provider_contract import (
     CharacterSelection,
     CreativeRequest,
+    MockCreativeProvider,
     MockCreativeWorkflow,
     OfflineWallet,
     OwnedAsset,
@@ -153,6 +155,42 @@ class CreativeProviderContractTests(unittest.TestCase):
 
         with self.assertRaisesRegex(WorkflowRejected, "does not match"):
             workflow.submit(changed, quote)
+
+
+    def test_provider_exception_releases_mock_reservation(self):
+        class FailingProvider(MockCreativeProvider):
+            def submit(self, request, quote):
+                raise RuntimeError("simulated offline provider failure")
+
+        wallet = OfflineWallet(balance_by_owner={"owner-1": 20})
+        workflow = MockCreativeWorkflow(provider=FailingProvider(), wallet=wallet)
+        request = make_request()
+        quote = replace(workflow.quote(request), amount_usd=Decimal("0.10"))
+
+        with self.assertRaisesRegex(RuntimeError, "simulated offline provider failure"):
+            workflow.submit(request, quote)
+
+        self.assertEqual(wallet.balance_by_owner["owner-1"], 20)
+        self.assertEqual(wallet.reservations, {})
+        self.assertEqual(workflow.jobs_by_key, {})
+
+    def test_invalid_provider_result_releases_mock_reservation(self):
+        class IncompleteProvider(MockCreativeProvider):
+            def submit(self, request, quote):
+                return {"status": "failed", "output": None}
+
+        wallet = OfflineWallet(balance_by_owner={"owner-1": 20})
+        workflow = MockCreativeWorkflow(provider=IncompleteProvider(), wallet=wallet)
+        request = make_request()
+        quote = replace(workflow.quote(request), amount_usd=Decimal("0.10"))
+
+        with self.assertRaisesRegex(WorkflowRejected, "completed output"):
+            workflow.submit(request, quote)
+
+        self.assertEqual(wallet.balance_by_owner["owner-1"], 20)
+        self.assertEqual(wallet.reservations, {})
+        self.assertEqual(workflow.jobs_by_key, {})
+
 
 
 if __name__ == "__main__":
