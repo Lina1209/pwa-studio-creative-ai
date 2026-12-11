@@ -57,7 +57,9 @@ class ImageServiceTests(unittest.TestCase):
         generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
         upload.return_value = {"id": "33333333-3333-4333-8333-333333333333",
                                "file_name": "generated.png", "file_type": "image/png", "metadata": {}}
+        rest_calls = []
         def rest(settings, method, path, **kwargs):
+            rest_calls.append((method, path, kwargs))
             if path == "generation_jobs":
                 return [{"id": "22222222-2222-4222-8222-222222222222"}]
             if path == "media_assets":
@@ -70,6 +72,17 @@ class ImageServiceTests(unittest.TestCase):
         generate.assert_called_once()
         upload.assert_called_once()
         self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
+        provenance = next(
+            kwargs["body"]["metadata"]["provenance"]
+            for method, path, kwargs in rest_calls
+            if path == "media_assets" and method == "PATCH"
+        )
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["created_by_user_id"], OWNER)
+        self.assertEqual(provenance["studio"], "image")
+        self.assertEqual(provenance["origin"], "generated")
+        self.assertEqual(provenance["generation_job_id"], "22222222-2222-4222-8222-222222222222")
+        self.assertFalse(provenance["rights_confirmed"])
         self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
         self.reserve_patch.assert_called_once()
         reserve_kwargs = self.reserve_patch.call_args.kwargs
@@ -160,6 +173,29 @@ class ImageServiceTests(unittest.TestCase):
             note="provider_completed_storage_or_link_failure_estimated_cost",
         )
 
+    @patch("app.services.image_service.upload_media", side_effect=RuntimeError("storage down"))
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_failed_financial_settlement_is_not_mislabeled_as_settled(
+        self, rest, consume, generate, upload
+    ):
+        from app.services.image_provider import GeneratedImage
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
+        self.finish_patch.side_effect = HTTPException(status_code=503, detail="ledger unavailable")
+        with self.assertRaises(HTTPException):
+            generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        failed = [call.kwargs["body"] for call in rest.call_args_list
+                  if call.kwargs.get("body", {}).get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertTrue(failed[-1]["settings"]["provider_generation_completed"])
+        self.assertEqual(failed[-1]["settings"]["credit_reservation_status"],
+                         "held_for_reconciliation")
+        self.finish_patch.assert_called_once()
+
     @patch("app.services.image_service.generate_gemini_image")
     @patch("app.services.image_service._consume")
     @patch("app.services.image_service._rest", return_value=None)
@@ -211,6 +247,12 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(calls[0].kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertEqual(calls[1].kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertEqual(calls[2].kwargs["body"]["generation_job_id"], job_id)
+        provenance = calls[2].kwargs["body"]["metadata"]["provenance"]
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["origin"], "generated")
+        self.assertEqual(provenance["studio"], "image")
+        self.assertEqual(provenance["generation_job_id"], job_id)
+        self.assertFalse(provenance["rights_confirmed"])
         self.assertFalse(calls[3].kwargs["body"]["settings"]["media_link_pending"])
         self.assertEqual(calls[3].kwargs["body"]["status"], "succeeded")
 
@@ -231,6 +273,10 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["idempotency_key"], f"eq.gen-image:{job_id}")
         self.assertEqual(rest.call_args_list[3].kwargs["params"]["or"],
                          f"(generation_job_id.is.null,generation_job_id.eq.{job_id})")
+        recovered_provenance = rest.call_args_list[3].kwargs["body"]["metadata"]["provenance"]
+        self.assertEqual(recovered_provenance["creator_user_id"], OWNER)
+        self.assertEqual(recovered_provenance["origin"], "generated")
+        self.assertEqual(recovered_provenance["generation_job_id"], job_id)
         self.assertEqual(rest.call_args_list[4].kwargs["params"]["settings->>media_asset_id"], "is.null")
 
     @patch("app.services.image_service._rest")
