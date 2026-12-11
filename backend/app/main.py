@@ -12,6 +12,10 @@ from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
+from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
+from app.services.provider_budget_service import list_provider_budgets, update_provider_budget, list_provider_spend_reservations
+from app.services.credit_service import get_credit_balance, list_credit_ledger, expire_credit_lots, refund_credit_reservation
+from app.services.financial_reconciliation_service import list_financial_reconciliation_candidates
 from app.services.moderation_service import create_user_report, list_user_reports, review_user_report, create_suspension, list_suspensions, revoke_suspension, ensure_user_not_suspended
 from app.services.notification_service import list_notifications, mark_notification_read, mark_all_notifications_read, create_notification
 from app.services.messaging_service import list_conversations, send_message, list_messages, mark_conversation_read, block_user, unblock_user, list_blocked_users, edit_message, delete_message_for_self, ensure_target_not_owner
@@ -170,6 +174,7 @@ def recover_image_request(job_id: UUID, user: StudioUser = Depends(get_current_u
 @app.post(f"{settings.api_prefix}/generation/image/estimate")
 def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "gemini")
     check_content(payload.prompt)
     return estimate_image(settings, user.user_id, payload.prompt, payload.aspect_ratio, payload.image_size,
                           payload.reference_image_base64, payload.reference_image_mime)
@@ -178,6 +183,7 @@ def estimate_image_request(payload: ImageEstimateRequest, user: StudioUser = Dep
 @app.post(f"{settings.api_prefix}/generation/image", status_code=201)
 def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "gemini")
     check_content(payload.prompt)
     if not payload.confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Gemini перед запуском.")
@@ -218,6 +224,79 @@ def health():
 @app.get(f"{settings.api_prefix}/auth/me")
 def auth_me(user: StudioUser = Depends(get_current_user)):
     return {"id": user.user_id, "email": user.email, "role": user.role}
+
+
+@app.get(f"{settings.api_prefix}/credits/balance")
+def credits_balance(user: StudioUser = Depends(get_current_user)):
+    return get_credit_balance(settings, user.user_id)
+
+
+@app.get(f"{settings.api_prefix}/credits/ledger")
+def credits_ledger(limit: int = 50, offset: int = 0,
+                   user: StudioUser = Depends(get_current_user)):
+    return list_credit_ledger(settings, user.user_id, limit=limit, offset=offset)
+
+
+
+@app.post(f"{settings.api_prefix}/admin/credits/expire")
+def admin_expire_credits(payload: dict | None = None, user: StudioUser = Depends(require_admin)):
+    batch_size = (payload or {}).get("batch_size", 100)
+    return expire_credit_lots(settings, batch_size=batch_size)
+
+
+@app.post(f"{settings.api_prefix}/admin/credits/refunds")
+def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_admin)):
+    try:
+        quote_id = str(UUID(str(payload.get("quote_id"))))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Укажите корректный quote_id операции.") from exc
+    return refund_credit_reservation(
+        settings, quote_id=quote_id, actor_user_id=user.user_id,
+        reason=payload.get("reason", ""),
+        idempotency_key=payload.get("idempotency_key", ""),
+    )
+
+
+@app.get(f"{settings.api_prefix}/admin/financial-controls")
+def admin_financial_controls(user: StudioUser = Depends(require_admin)):
+    return get_controls(settings)
+
+
+@app.patch(f"{settings.api_prefix}/admin/financial-controls")
+def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_admin)):
+    return update_controls(settings, user.user_id, payload)
+
+
+@app.get(f"{settings.api_prefix}/admin/provider-budgets")
+def admin_provider_budgets(user: StudioUser = Depends(require_admin)):
+    return list_provider_budgets(settings)
+
+
+@app.get(f"{settings.api_prefix}/admin/provider-spend")
+def admin_provider_spend(provider: str | None = None, status: str | None = None,
+                         limit: int = 50, offset: int = 0,
+                         user: StudioUser = Depends(require_admin)):
+    return list_provider_spend_reservations(settings, provider=provider, status=status,
+                                            limit=limit, offset=offset)
+
+@app.get(f"{settings.api_prefix}/admin/financial-reconciliation")
+def admin_financial_reconciliation(
+    stale_after_minutes: int = 15,
+    limit: int = 50,
+    user: StudioUser = Depends(require_admin),
+):
+    """Read-only list of stale credit/provider holds; never mutates balances."""
+    return list_financial_reconciliation_candidates(
+        settings, stale_after_minutes=stale_after_minutes, limit=limit
+    )
+
+
+@app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
+def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_admin)):
+    if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
+        raise HTTPException(status_code=422, detail="Provide daily_limit_usd, monthly_limit_usd and enabled.")
+    return update_provider_budget(settings, provider, user.user_id,
+        payload["daily_limit_usd"], payload["monthly_limit_usd"], payload["enabled"])
 
 
 @app.get(f"{settings.api_prefix}/admin/me")
@@ -381,6 +460,7 @@ def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
@@ -405,10 +485,12 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
             for turn in payload.history[-20:]
         )
         messages.append({"role": "user", "content": payload.message})
-        result = ask_ai(settings, messages)
+        result = ask_ai(settings, messages, user.user_id)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
                         provider=settings.ai_provider, result=result)
         return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model)
+    except HTTPException:
+        raise
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
@@ -418,6 +500,7 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
 @app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse)
 def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
     check_content(payload.idea)
     system = (
         "You are an expert prompt engineer for creative AI tools. "
@@ -434,10 +517,12 @@ def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current
         result = ask_ai(settings, [
             {"role": "system", "content": system},
             {"role": "user", "content": request},
-        ])
+        ], user.user_id)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="prompts",
                         provider=settings.ai_provider, result=result)
         return PromptResponse(prompt=result.text, provider=settings.ai_provider, model=result.actual_model)
+    except HTTPException:
+        raise
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:

@@ -1,16 +1,32 @@
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-import base64, binascii, io, json
+import base64, binascii, io, json, logging
 from uuid import UUID, uuid4
 import httpx
 from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 from app.services.media_upload_service import upload_media
+from app.services.authorship_policy import build_asset_provenance
 from app.services.image_provider import generate_gemini_image, ImageProviderError
+from app.services.credit_service import get_credit_balance
+from app.services.creative_job_financial_service import (
+    reserve_creative_job_financials,
+    finish_creative_job_financials,
+)
+
+logger = logging.getLogger(__name__)
 
 IMAGE_PRICES_USD = {"1K": 0.067, "2K": 0.101}
+CREDIT_USD_UNIT = 0.01
+CREDIT_PRICE_VERSION = "usd-cent-v1"
+
+
+def _image_credit_price(estimated_cost_usd: float) -> int:
+    # Round up so a fractional cent never underfunds a provider operation.
+    from decimal import Decimal, ROUND_CEILING
+    return int((Decimal(str(estimated_cost_usd)) / Decimal(str(CREDIT_USD_UNIT))).to_integral_value(rounding=ROUND_CEILING))
 REFERENCE_MIMES = {"image/png", "image/jpeg", "image/webp"}
 
 def _headers(settings, content_type=None, prefer=None):
@@ -45,9 +61,10 @@ def _reference(value, mime):
         raise HTTPException(status_code=413, detail="Reference image exceeds 5 MiB.")
     return data, mime, sha256(data).hexdigest()
 
-def _fingerprint(prompt, ratio, size, model, ref_hash, cost):
+def _fingerprint(prompt, ratio, size, model, ref_hash, cost, credits):
     basis = {"prompt": prompt.strip(), "aspect_ratio": ratio, "image_size": size,
-             "model": model, "reference_sha256": ref_hash, "estimated_cost_usd": cost}
+             "model": model, "reference_sha256": ref_hash, "estimated_cost_usd": cost,
+             "credit_price_version": CREDIT_PRICE_VERSION, "credits": credits}
     return sha256(json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio: str, image_size: str,
@@ -60,7 +77,10 @@ def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio:
     ref, ref_mime, ref_hash = _reference(reference_image_base64, reference_image_mime)
     cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if ref else 0), 5)
     quote_id = str(uuid4())
-    fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost)
+    credits = _image_credit_price(cost)
+    balance = get_credit_balance(settings, owner_id)
+    credits_sufficient = balance["available_credits"] >= credits
+    fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost, credits)
     try:
         _rest(settings, "POST", "image_generation_quotes", body={
             "quote_id": quote_id, "owner_id": owner_id, "request_fingerprint": fingerprint,
@@ -71,12 +91,17 @@ def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio:
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=503, detail="Could not save the image quote.") from exc
     return {"quote_id": quote_id, "provider": "Google Gemini", "model": settings.gemini_image_model,
-            "currency": "USD", "estimated_cost_usd": cost, "image_size": image_size,
+            "currency": "USD", "estimated_cost_usd": cost, "estimated_credits": credits,
+            "credit_price_version": CREDIT_PRICE_VERSION, "credit_usd_unit": CREDIT_USD_UNIT,
+            "image_size": image_size,
             "aspect_ratio": aspect_ratio, "provider_configured": bool(settings.gemini_api_key),
             "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
             "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
+            "available_credits": balance["available_credits"],
+            "credits_sufficient": credits_sufficient,
             "can_generate": bool(settings.gemini_api_key and settings.gemini_api_tier.strip().lower() == "paid"
-                                  and settings.supabase_url and settings.supabase_service_role_key),
+                                  and settings.supabase_url and settings.supabase_service_role_key
+                                  and credits_sufficient),
             "reference_image_attached": bool(ref), "expires_in_seconds": 600}
 
 def _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings):
@@ -127,14 +152,43 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
     if not settings.gemini_api_key or settings.gemini_api_tier.strip().lower() != "paid":
         raise HTTPException(status_code=503, detail="Gemini paid API tier is not verified on the server.")
     cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if ref else 0), 5)
-    fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost)
+    credits = _image_credit_price(cost)
+    fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost, credits)
     job_settings = {"provider": "gemini", "aspect_ratio": aspect_ratio, "image_size": image_size,
-                    "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime}
+                    "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime,
+                    "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION}
+
+    # Consume the one-time quote to obtain the durable owner-scoped job ID,
+    # then atomically reserve customer credits + provider budget and bind both
+    # ledgers to that job before any paid provider request is made.
     consumed = _consume(settings, owner_id, quote_id, fingerprint, prompt, job_settings)
     job_id = str(consumed["generation_job_id"])
+    try:
+        reserve_creative_job_financials(
+            settings, owner_id=owner_id, generation_job_id=job_id,
+            quote_id=quote_id, idempotency_key=quote_id, provider="gemini",
+            estimated_credits=credits, price_version=CREDIT_PRICE_VERSION,
+            estimated_cost_usd=cost, operation_type="image_generation",
+            operation_snapshot={
+                "provider": "gemini", "model": settings.gemini_image_model,
+                "image_size": image_size, "estimated_cost_usd": cost,
+                "credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
+                "request_fingerprint": fingerprint,
+            },
+        )
+    except Exception:
+        now = datetime.now(timezone.utc).isoformat()
+        _patch_job(settings, owner_id, job_id, {
+            "status": "failed", "error_code": "financial_reservation_failed",
+            "error_message": "Financial reservation could not be confirmed; provider was not called.",
+            "completed_at": now, "updated_at": now,
+        })
+        raise
+    provider_call_started = False
     provider_completed = False
     asset = None
     try:
+        provider_call_started = True
         generated = generate_gemini_image(settings, prompt, aspect_ratio=aspect_ratio, image_size=image_size,
                                           reference_image=ref, reference_image_mime=ref_mime)
         provider_completed = True
@@ -143,15 +197,19 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         asset = upload_media(settings, owner_id, io.BytesIO(generated.content),
                              f"generated-{job_id}.{ext}", generated.mime_type,
                              idempotency_key=f"gen-image:{job_id}")
-        # Persist asset ID on the job first so a failed metadata link can be repaired.
         _patch_job(settings, owner_id, job_id, {"settings": {**job_settings, "quote_id": quote_id,
                     "media_asset_id": asset["id"], "media_link_pending": True}}, required=True)
         metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
         linked_rows = _rest(settings, "PATCH", "media_assets",
               params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
               body={"generation_job_id": job_id, "metadata": {**metadata, "source": "gemini_image",
+                    "provenance": build_asset_provenance(
+                        owner_id, "image", "generated", generation_job_id=job_id,
+                        rights_confirmed=False,
+                    ),
                     "model": generated.model, "prompt": prompt.strip(), "aspect_ratio": aspect_ratio,
                     "image_size": image_size, "estimated_cost_usd": cost,
+                    "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
                     "reference_image_sha256": ref_hash}}, prefer="return=representation")
         if not isinstance(linked_rows, list) or not any(
             isinstance(row, dict) and str(row.get("id")) == str(asset["id"]) for row in linked_rows
@@ -162,12 +220,65 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                     "settings": {**job_settings, "quote_id": quote_id, "media_asset_id": asset["id"],
                                  "media_link_pending": False},
                     "completed_at": now, "updated_at": now}, required=True)
+        try:
+            finish_creative_job_financials(
+                settings, quote_id=quote_id, status="settled",
+                actual_cost_usd=cost, cost_basis="estimated",
+                note="gemini_image_completed_estimated_cost_not_provider_reported_actual",
+            )
+        except Exception as settlement_error:
+            logger.warning("Image completed but combined financial settlement needs reconciliation: error_type=%s",
+                           type(settlement_error).__name__)
+            try:
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="uncertain",
+                    note="provider_completed_but_financial_settlement_confirmation_failed",
+                )
+            except Exception:
+                pass
         return {"asset_id": asset["id"], "job_id": job_id, "file_name": asset.get("file_name"),
                 "file_type": asset.get("file_type"), "file_size_bytes": len(generated.content),
                 "provider": "Google Gemini", "model": generated.model, "estimated_cost_usd": cost,
+                "credits_charged": credits, "credit_price_version": CREDIT_PRICE_VERSION,
                 "reference_image_used": bool(ref),
                 "message": "Image generated and saved to your private media library."}
     except Exception as exc:
+        # A completed provider response is chargeable even if storage subsequently
+        # fails. An ambiguous provider timeout keeps credits reserved for owner review.
+        # A definitive provider rejection (invalid request/auth/rate limit) did
+        # not produce an image, so release both holds. Transport errors and 5xx
+        # remain ambiguous and must be reconciled by an owner.
+        definitive_rejection = (isinstance(exc, ImageProviderError)
+                                and exc.status_code in {400, 401, 403, 429})
+        # Finalize both customer-credit and provider-spend ledgers together.
+        # Gemini does not return a billing receipt in this flow, so completed
+        # calls are settled at the documented estimate, never mislabeled as
+        # provider-reported actual usage.
+        financial_status = "held_for_reconciliation"
+        try:
+            if provider_completed:
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="settled",
+                    actual_cost_usd=cost, cost_basis="estimated",
+                    note="provider_completed_storage_or_link_failure_estimated_cost",
+                )
+                financial_status = "settled"
+            elif definitive_rejection or not provider_call_started:
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="released",
+                    note=("provider_definitively_rejected_request" if definitive_rejection
+                          else "failed_before_provider_call"),
+                )
+                financial_status = "released"
+            else:
+                finish_creative_job_financials(
+                    settings, quote_id=quote_id, status="uncertain",
+                    note="provider_outcome_requires_reconciliation",
+                )
+                financial_status = "held_for_reconciliation"
+        except Exception as finalization_error:
+            logger.warning("Combined creative financial finalization requires reconciliation: error_type=%s",
+                           type(finalization_error).__name__)
         now = datetime.now(timezone.utc).isoformat()
         provider_code = None
         if isinstance(exc, ImageProviderError):
@@ -179,7 +290,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         error_code = provider_code or ("image_storage_error" if not isinstance(exc, HTTPException)
                                        else "image_generation_rejected")
         failure_settings = {**job_settings, "quote_id": quote_id,
-                            "provider_generation_completed": provider_completed}
+                            "provider_generation_completed": provider_completed,
+                            "credit_reservation_status": financial_status}
         if isinstance(asset, dict) and asset.get("id"):
             failure_settings.update({"media_asset_id": asset["id"], "media_link_pending": True})
         _patch_job(settings, owner_id, job_id, {"status": "failed", "error_code": error_code,
@@ -265,7 +377,18 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
           params={"id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_uuid}",
                   "or": f"(generation_job_id.is.null,generation_job_id.eq.{job_uuid})"},
           body={"generation_job_id": str(job_uuid),
-                "metadata": {**metadata, "source": metadata.get("source", "gemini_image")},
+                "metadata": {
+                    **metadata,
+                    "source": "gemini_image",
+                    # Upload initially stamps origin=uploaded. Once the durable
+                    # generation job and completed upload ledger prove this is
+                    # generated output, recovery must repair provenance as well
+                    # as the foreign-key link.
+                    "provenance": build_asset_provenance(
+                        str(owner_uuid), "image", "generated",
+                        generation_job_id=str(job_uuid), rights_confirmed=False,
+                    ),
+                },
           }, prefer="return=representation")
     if not isinstance(linked_rows, list) or not linked_rows:
         raise HTTPException(status_code=409, detail="The image link changed concurrently; retry recovery.")

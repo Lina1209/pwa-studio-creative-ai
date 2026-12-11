@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
+from app.services.authorship_policy import build_asset_provenance
 
 logger = logging.getLogger(__name__)
 BUCKET = "studio-media"
@@ -316,6 +317,10 @@ def upload_media(settings: Settings, owner_id: str, file_obj: BinaryIO, file_nam
                             "size_bytes": size,
                             "category": category,
                             "moderation_status": "pending",
+                            "provenance": build_asset_provenance(
+                                str(verified_owner), "media_library", "uploaded",
+                                rights_confirmed=False,
+                            ),
                         },
                     },
                     headers={**_headers(settings, "application/json"), "Prefer": "resolution=ignore-duplicates,return=representation"},

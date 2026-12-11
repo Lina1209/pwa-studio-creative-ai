@@ -13,12 +13,35 @@ class ImageServiceTests(unittest.TestCase):
         self.settings = Settings(gemini_api_key="server-test", gemini_api_tier="paid",
             gemini_image_model="gemini-test", supabase_url="https://example.supabase.co",
             supabase_service_role_key="sb_secret_test")
+        self.reserve_patch = patch("app.services.image_service.reserve_creative_job_financials").start()
+        self.finish_patch = patch("app.services.image_service.finish_creative_job_financials").start()
+        self.balance_patch = patch("app.services.image_service.get_credit_balance",
+                                   return_value={"available_credits": 100, "reserved_credits": 0}).start()
+
+    def tearDown(self):
+        patch.stopall()
+
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_estimate_disables_generation_when_credit_balance_is_insufficient(self, rest):
+        self.balance_patch.stop()
+        with patch("app.services.image_service.get_credit_balance",
+                   return_value={"available_credits": 6, "reserved_credits": 0}):
+            quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
+        self.assertEqual(quote["estimated_credits"], 7)
+        self.assertEqual(quote["available_credits"], 6)
+        self.assertFalse(quote["credits_sufficient"])
+        self.assertFalse(quote["can_generate"])
+        rest.assert_called_once()
 
     @patch("app.services.image_service._rest", return_value=None)
     def test_estimate_persists_uuid_quote_with_expiry(self, rest):
         quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
         UUID(quote["quote_id"])
         self.assertEqual(quote["estimated_cost_usd"], 0.067)
+        self.assertEqual(quote["estimated_credits"], 7)
+        self.assertEqual(quote["credit_price_version"], "usd-cent-v1")
+        self.assertTrue(quote["credits_sufficient"])
+        self.assertEqual(quote["available_credits"], 100)
         payload = rest.call_args.kwargs["body"]
         self.assertEqual(payload["owner_id"], OWNER)
         self.assertEqual(payload["model"], "gemini-test")
@@ -34,7 +57,9 @@ class ImageServiceTests(unittest.TestCase):
         generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
         upload.return_value = {"id": "33333333-3333-4333-8333-333333333333",
                                "file_name": "generated.png", "file_type": "image/png", "metadata": {}}
+        rest_calls = []
         def rest(settings, method, path, **kwargs):
+            rest_calls.append((method, path, kwargs))
             if path == "generation_jobs":
                 return [{"id": "22222222-2222-4222-8222-222222222222"}]
             if path == "media_assets":
@@ -47,7 +72,56 @@ class ImageServiceTests(unittest.TestCase):
         generate.assert_called_once()
         upload.assert_called_once()
         self.assertEqual(upload.call_args.kwargs["idempotency_key"], "gen-image:22222222-2222-4222-8222-222222222222")
+        provenance = next(
+            kwargs["body"]["metadata"]["provenance"]
+            for method, path, kwargs in rest_calls
+            if path == "media_assets" and method == "PATCH"
+        )
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["created_by_user_id"], OWNER)
+        self.assertEqual(provenance["studio"], "image")
+        self.assertEqual(provenance["origin"], "generated")
+        self.assertEqual(provenance["generation_job_id"], "22222222-2222-4222-8222-222222222222")
+        self.assertFalse(provenance["rights_confirmed"])
         self.assertEqual(result["asset_id"], "33333333-3333-4333-8333-333333333333")
+        self.reserve_patch.assert_called_once()
+        reserve_kwargs = self.reserve_patch.call_args.kwargs
+        self.assertEqual(reserve_kwargs["owner_id"], OWNER)
+        self.assertEqual(reserve_kwargs["generation_job_id"], "22222222-2222-4222-8222-222222222222")
+        self.assertEqual(reserve_kwargs["quote_id"], "44444444-4444-4444-8444-444444444444")
+        self.assertEqual(reserve_kwargs["idempotency_key"], "44444444-4444-4444-8444-444444444444")
+        self.assertEqual(reserve_kwargs["estimated_credits"], 7)
+        self.assertEqual(reserve_kwargs["estimated_cost_usd"], 0.067)
+        self.finish_patch.assert_called_once_with(
+            self.settings, quote_id="44444444-4444-4444-8444-444444444444",
+            status="settled", actual_cost_usd=0.067, cost_basis="estimated",
+            note="gemini_image_completed_estimated_cost_not_provider_reported_actual",
+        )
+
+
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_provider_not_called_when_atomic_financial_reservation_fails(
+        self, rest, consume, generate
+    ):
+        from app.services.image_service import reserve_creative_job_financials
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        self.reserve_patch.side_effect = HTTPException(status_code=402, detail="insufficient credits")
+        with self.assertRaises(HTTPException) as caught:
+            generate_and_store_image(
+                self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444",
+            )
+        self.assertEqual(caught.exception.status_code, 402)
+        generate.assert_not_called()
+        self.finish_patch.assert_not_called()
+        failed_jobs = [
+            call.kwargs["body"] for call in rest.call_args_list
+            if call.kwargs.get("body", {}).get("error_code") == "financial_reservation_failed"
+        ]
+        self.assertTrue(failed_jobs)
 
     @patch("app.services.image_service.upload_media")
     @patch("app.services.image_service.generate_gemini_image")
@@ -62,6 +136,10 @@ class ImageServiceTests(unittest.TestCase):
                 generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
                     image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         self.assertEqual(caught.exception.status_code, 429)
+        self.finish_patch.assert_called_once_with(
+            self.settings, quote_id="44444444-4444-4444-8444-444444444444",
+            status="released", note="provider_definitively_rejected_request",
+        )
         upload.assert_not_called()
         failed = [call.kwargs["body"] for call in rest.call_args_list
                   if call.kwargs.get("body", {}).get("status") == "failed"]
@@ -89,6 +167,58 @@ class ImageServiceTests(unittest.TestCase):
         self.assertNotIn("actual_cost_usd", failed[0])
         self.assertTrue(failed[0]["settings"]["provider_generation_completed"])
         self.assertEqual(failed[0]["error_code"], "image_storage_error")
+        self.finish_patch.assert_called_once_with(
+            self.settings, quote_id="44444444-4444-4444-8444-444444444444",
+            status="settled", actual_cost_usd=0.067, cost_basis="estimated",
+            note="provider_completed_storage_or_link_failure_estimated_cost",
+        )
+
+    @patch("app.services.image_service.upload_media", side_effect=RuntimeError("storage down"))
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_failed_financial_settlement_is_not_mislabeled_as_settled(
+        self, rest, consume, generate, upload
+    ):
+        from app.services.image_provider import GeneratedImage
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
+        self.finish_patch.side_effect = HTTPException(status_code=503, detail="ledger unavailable")
+        with self.assertRaises(HTTPException):
+            generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        failed = [call.kwargs["body"] for call in rest.call_args_list
+                  if call.kwargs.get("body", {}).get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertTrue(failed[-1]["settings"]["provider_generation_completed"])
+        self.assertEqual(failed[-1]["settings"]["credit_reservation_status"],
+                         "held_for_reconciliation")
+        self.finish_patch.assert_called_once()
+
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service._rest", return_value=None)
+    def test_ambiguous_provider_503_keeps_credit_and_spend_reservations(
+        self, rest, consume, generate
+    ):
+        from app.services.image_provider import ImageProviderError
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        generate.side_effect = ImageProviderError("provider unavailable", status_code=503)
+        with self.assertRaises(HTTPException) as caught:
+            generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
+        self.assertEqual(caught.exception.status_code, 503)
+        self.finish_patch.assert_called_once_with(
+            self.settings, quote_id="44444444-4444-4444-8444-444444444444",
+            status="uncertain", note="provider_outcome_requires_reconciliation",
+        )
+        failed = [call.kwargs["body"] for call in rest.call_args_list
+                  if call.kwargs.get("body", {}).get("status") == "failed"]
+        self.assertTrue(failed)
+        self.assertEqual(failed[0]["settings"]["credit_reservation_status"],
+                         "held_for_reconciliation")
 
     @patch("app.services.image_service._rest", return_value=None)
     def test_required_job_patch_fails_closed_when_no_row_is_confirmed(self, rest):
@@ -117,6 +247,12 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(calls[0].kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertEqual(calls[1].kwargs["params"]["owner_id"], f"eq.{OWNER}")
         self.assertEqual(calls[2].kwargs["body"]["generation_job_id"], job_id)
+        provenance = calls[2].kwargs["body"]["metadata"]["provenance"]
+        self.assertEqual(provenance["creator_user_id"], OWNER)
+        self.assertEqual(provenance["origin"], "generated")
+        self.assertEqual(provenance["studio"], "image")
+        self.assertEqual(provenance["generation_job_id"], job_id)
+        self.assertFalse(provenance["rights_confirmed"])
         self.assertFalse(calls[3].kwargs["body"]["settings"]["media_link_pending"])
         self.assertEqual(calls[3].kwargs["body"]["status"], "succeeded")
 
@@ -137,6 +273,10 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(rest.call_args_list[1].kwargs["params"]["idempotency_key"], f"eq.gen-image:{job_id}")
         self.assertEqual(rest.call_args_list[3].kwargs["params"]["or"],
                          f"(generation_job_id.is.null,generation_job_id.eq.{job_id})")
+        recovered_provenance = rest.call_args_list[3].kwargs["body"]["metadata"]["provenance"]
+        self.assertEqual(recovered_provenance["creator_user_id"], OWNER)
+        self.assertEqual(recovered_provenance["origin"], "generated")
+        self.assertEqual(recovered_provenance["generation_job_id"], job_id)
         self.assertEqual(rest.call_args_list[4].kwargs["params"]["settings->>media_asset_id"], "is.null")
 
     @patch("app.services.image_service._rest")
@@ -187,6 +327,8 @@ class ImageServiceTests(unittest.TestCase):
             generate_and_store_image(self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
                 image_size="1K", quote_id="44444444-4444-4444-8444-444444444444")
         generate.assert_not_called()
+        self.reserve_patch.assert_not_called()
+        self.finish_patch.assert_not_called()
 
     @patch("app.services.image_service.generate_gemini_image")
     def test_malformed_quote_id_is_rejected_before_provider_call(self, generate):

@@ -12,6 +12,14 @@ on:
       - "supabase/tests/security_write_permission_probe.sql"
       - "supabase/tests/0026_media_upload_assertions.sql"
       - "supabase/tests/0027_image_generation_quote_assertions.sql"
+      - "supabase/tests/0031_credit_expiry_refund_assertions.sql"
+      - "supabase/tests/0032_credit_idempotency_assertions.sql"
+      - "supabase/tests/0033_credit_refund_idempotency_assertions.sql"
+      - "supabase/tests/0034_creative_job_financial_binding_assertions.sql"
+      - "supabase/tests/0035_financial_audit_and_job_binding_assertions.sql"
+      - "backend/tests/test_wallet_postgres_integration.py"
+      - "backend/tests/test_wallet_jwt_api_integration.py"
+      - "backend/requirements.txt"
       - ".github/workflows/full-migration-chain.yml"
 
 permissions:
@@ -99,8 +107,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 27 ]; then
-            echo "Expected 27 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 35 ]; then
+            echo "Expected 35 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -141,6 +149,132 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0026_media_upload_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0027_image_generation_quote_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0031_credit_expiry_refund_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0032_credit_idempotency_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0033_credit_refund_idempotency_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0034_creative_job_financial_binding_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0035_financial_audit_and_job_binding_assertions.sql
+
+      - name: Set up Python for backend integration
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend and PostgreSQL integration dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt "psycopg[binary]>=3.2,<4"
+
+      - name: Exercise wallet API against the migrated isolated PostgreSQL database
+        working-directory: backend
+        env:
+          WALLET_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pwa_full_migration_test
+        run: python -m unittest discover -s tests -p 'test_wallet_*_integration.py' -v
+
+      - name: Stress concurrent credit reservations against one balance
+        shell: bash
+        run: |
+          set -euo pipefail
+          user_id="94000000-0000-0000-0000-000000000001"
+          actor_id="94000000-0000-0000-0000-000000000002"
+          psql -v ON_ERROR_STOP=1 <<SQL
+          INSERT INTO auth.users(id) VALUES ('$user_id'), ('$actor_id') ON CONFLICT DO NOTHING;
+          SELECT * FROM public.grant_studio_credits(
+            '$user_id', 'admin_adjustment', 10, NULL,
+            'ci-concurrency-source-001', '$actor_id', 'ci-concurrency-grant-001'
+          );
+          SQL
+
+          set +e
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.reserve_studio_credits('$user_id','94000000-0000-0000-0000-000000000011','94000000-0000-0000-0000-000000000021',7,'ci-v1','image','{}'::jsonb);" >/tmp/reserve-a.log 2>&1 &
+          pid_a=$!
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.reserve_studio_credits('$user_id','94000000-0000-0000-0000-000000000012','94000000-0000-0000-0000-000000000022',7,'ci-v1','image','{}'::jsonb);" >/tmp/reserve-b.log 2>&1 &
+          pid_b=$!
+          wait "$pid_a"; rc_a=$?
+          wait "$pid_b"; rc_b=$?
+          set -e
+
+          if { [ "$rc_a" -eq 0 ] && [ "$rc_b" -eq 0 ]; } || { [ "$rc_a" -ne 0 ] && [ "$rc_b" -ne 0 ]; }; then
+            echo "Expected exactly one of two competing 7-credit reservations to succeed."
+            cat /tmp/reserve-a.log /tmp/reserve-b.log
+            exit 1
+          fi
+          if ! grep -q "insufficient_credits" /tmp/reserve-a.log /tmp/reserve-b.log; then
+            echo "The losing request must fail specifically for insufficient credits."
+            cat /tmp/reserve-a.log /tmp/reserve-b.log
+            exit 1
+          fi
+
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $body$
+          DECLARE v_lot public.credit_lots%rowtype; v_res_count integer; v_ledger_count integer;
+          BEGIN
+            SELECT * INTO v_lot FROM public.credit_lots
+              WHERE user_id='94000000-0000-0000-0000-000000000001'
+                AND source_ref='ci-concurrency-source-001';
+            SELECT count(*) INTO v_res_count FROM public.credit_reservations
+              WHERE user_id='94000000-0000-0000-0000-000000000001' AND status='reserved';
+            SELECT count(*) INTO v_ledger_count FROM public.credit_ledger
+              WHERE user_id='94000000-0000-0000-0000-000000000001' AND entry_type='reserve';
+            IF v_lot.remaining_credits <> 10 OR v_lot.reserved_credits <> 7
+               OR v_res_count <> 1 OR v_ledger_count <> 1 THEN
+              RAISE EXCEPTION 'concurrent_credit_reservation_invariant_failed';
+            END IF;
+          END
+          $body$;
+          SQL
+          echo "PASS: one reservation won; balance and immutable ledger remained consistent."
+
+          # Two different settled reservations deliberately compete for one refund key.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.credit_reservations(
+            user_id, quote_id, idempotency_key, amount_credits, price_version,
+            operation_type, operation_snapshot, status, finalized_at
+          ) VALUES
+            ('94000000-0000-0000-0000-000000000001',
+             '94000000-0000-0000-0000-000000000031',
+             '94000000-0000-0000-0000-000000000041', 5, 'ci-v1',
+             'image', '{}'::jsonb, 'settled', now()),
+            ('94000000-0000-0000-0000-000000000001',
+             '94000000-0000-0000-0000-000000000032',
+             '94000000-0000-0000-0000-000000000042', 6, 'ci-v1',
+             'image', '{}'::jsonb, 'settled', now());
+          SQL
+
+          set +e
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.refund_studio_credit_reservation('94000000-0000-0000-0000-000000000031','94000000-0000-0000-0000-000000000002','Concurrent test refund','ci-refund-race-key-001');" >/tmp/refund-a.log 2>&1 &
+          refund_a=$!
+          psql -v ON_ERROR_STOP=1 -c "SELECT * FROM public.refund_studio_credit_reservation('94000000-0000-0000-0000-000000000032','94000000-0000-0000-0000-000000000002','Concurrent test refund','ci-refund-race-key-001');" >/tmp/refund-b.log 2>&1 &
+          refund_b=$!
+          wait "$refund_a"; refund_rc_a=$?
+          wait "$refund_b"; refund_rc_b=$?
+          set -e
+
+          if { [ "$refund_rc_a" -eq 0 ] && [ "$refund_rc_b" -eq 0 ]; } || { [ "$refund_rc_a" -ne 0 ] && [ "$refund_rc_b" -ne 0 ]; }; then
+            echo "Expected exactly one competing refund to succeed."
+            cat /tmp/refund-a.log /tmp/refund-b.log
+            exit 1
+          fi
+          if ! grep -q "credit_refund_conflict" /tmp/refund-a.log /tmp/refund-b.log; then
+            echo "The losing refund must return the explicit idempotency conflict."
+            cat /tmp/refund-a.log /tmp/refund-b.log
+            exit 1
+          fi
+
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $body$
+          DECLARE v_refunds integer; v_ledger integer;
+          BEGIN
+            SELECT count(*) INTO v_refunds FROM public.credit_refunds
+              WHERE idempotency_key='ci-refund-race-key-001';
+            SELECT count(*) INTO v_ledger FROM public.credit_ledger
+              WHERE idempotency_key='refund:ci-refund-race-key-001';
+            IF v_refunds <> 1 OR v_ledger <> 1 THEN
+              RAISE EXCEPTION 'concurrent_refund_idempotency_invariant_failed';
+            END IF;
+          END
+          $body$;
+          SQL
+          echo "PASS: competing refunds serialized; only one compensation and ledger entry exist."
 
       - name: Probe authenticated client write permissions (expected findings)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_write_permission_probe.sql
