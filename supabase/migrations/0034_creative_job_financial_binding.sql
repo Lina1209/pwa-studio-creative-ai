@@ -59,8 +59,13 @@ begin
     raise exception 'invalid_creative_financial_reservation';
   end if;
 
+  -- Serialize both quote reuse and idempotency-key reuse, including requests
+  -- that race with different keys for the same quote.
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended('creative-job:' || p_idempotency_key::text, 41)
+    pg_catalog.hashtextextended('creative-quote:' || p_quote_id::text, 42)
+  );
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('creative-idempotency:' || p_idempotency_key::text, 43)
   );
 
   select * into v_job from public.generation_jobs
@@ -68,7 +73,11 @@ begin
   if not found then raise exception 'creative_generation_job_not_found'; end if;
 
   select * into v_existing from public.creative_job_financial_links
-   where quote_id=p_quote_id or idempotency_key=p_idempotency_key;
+   where quote_id=p_quote_id;
+  if not found then
+    select * into v_existing from public.creative_job_financial_links
+     where idempotency_key=p_idempotency_key;
+  end if;
   if found then
     if v_existing.owner_id <> p_owner_id
        or v_existing.generation_job_id <> p_generation_job_id
@@ -105,6 +114,48 @@ begin
   ) returning * into v_link;
   return next v_link;
 end; $$;
+
+-- Existing provider-spend finalization originally treated "uncertain" as
+-- terminal. Permit an owner reconciliation to move an uncertain spend hold
+-- to settled or released, while preserving strict replay behavior.
+create or replace function public.finish_studio_provider_spend(
+ p_quote_id uuid,p_status text,p_actual_cost_usd numeric default null,p_note text default null
+) returns setof public.studio_spend_reservations
+language plpgsql security invoker set search_path=''
+as $
+declare v_row public.studio_spend_reservations%rowtype;
+begin
+ if p_quote_id is null or p_status not in ('settled','uncertain','released') then
+   raise exception 'invalid_spend_status';
+ end if;
+ if p_status='settled' and (p_actual_cost_usd is null or p_actual_cost_usd < 0) then
+   raise exception 'actual_cost_required';
+ end if;
+ if p_status <> 'settled' and p_actual_cost_usd is not null then
+   raise exception 'actual_cost_not_allowed';
+ end if;
+ select * into v_row from public.studio_spend_reservations
+  where quote_id=p_quote_id for update;
+ if not found then raise exception 'spend_reservation_not_found'; end if;
+ if v_row.status in ('settled','released') then
+   if v_row.status=p_status and v_row.actual_cost_usd is not distinct from p_actual_cost_usd then
+     return next v_row; return;
+   end if;
+   raise exception 'spend_reservation_already_finalized';
+ end if;
+ if v_row.status='uncertain' and p_status='uncertain' then
+   if v_row.actual_cost_usd is not distinct from p_actual_cost_usd then
+     return next v_row; return;
+   end if;
+   raise exception 'spend_reservation_uncertain_conflict';
+ end if;
+ update public.studio_spend_reservations set status=p_status,
+   actual_cost_usd=p_actual_cost_usd,
+   settled_at=case when p_status='settled' then pg_catalog.now() else null end,
+   note=left(p_note,300)
+ where quote_id=p_quote_id returning * into v_row;
+ return next v_row;
+end; $;
 
 -- "uncertain" deliberately keeps both underlying reservations open. The owner
 -- can later reconcile and finalize as settled or released without double charging.
