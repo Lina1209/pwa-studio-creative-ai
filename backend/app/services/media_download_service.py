@@ -21,6 +21,10 @@ MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
 def _storage_path_for_owner(value: object, owner_id: UUID) -> str:
     if not isinstance(value, str) or not value or "\\" in value:
         raise HTTPException(status_code=404, detail="Media asset not found.")
+    # Validate the raw segments before PurePosixPath normalizes "." and repeated slashes.
+    raw_parts = value.split("/")
+    if any(part in {"", ".", ".."} for part in raw_parts):
+        raise HTTPException(status_code=404, detail="Media asset not found.")
     path = PurePosixPath(value)
     parts = path.parts
     if path.is_absolute() or len(parts) < 3 or parts[0] != str(owner_id):
