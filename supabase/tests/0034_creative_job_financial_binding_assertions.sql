@@ -22,6 +22,23 @@ begin
     raise exception 'creative_job_finalization_rpc_signature_missing';
   end if;
 
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.oid=to_regprocedure('public.reserve_creative_job_financials(uuid,uuid,uuid,uuid,text,bigint,text,numeric,text,jsonb)')
+      and p.prosecdef=true
+      and coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=%'
+  ) then
+    raise exception 'creative_job_reservation_rpc_must_be_secure_definer_with_fixed_search_path';
+  end if;
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.oid=to_regprocedure('public.finish_creative_job_financials(uuid,text,numeric,text,text)')
+      and p.prosecdef=true
+      and coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=%'
+  ) then
+    raise exception 'creative_job_finalization_rpc_must_be_secure_definer_with_fixed_search_path';
+  end if;
+
   if not has_function_privilege(
     'service_role',
     'public.reserve_creative_job_financials(uuid,uuid,uuid,uuid,text,bigint,text,numeric,text,jsonb)',
