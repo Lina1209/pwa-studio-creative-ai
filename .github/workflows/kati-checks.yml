@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - name: Настроить Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Установить минимальные зависимости для тестов авторизации
