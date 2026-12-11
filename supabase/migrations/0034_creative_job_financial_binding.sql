@@ -155,7 +155,7 @@ begin
    note=left(p_note,300)
  where quote_id=p_quote_id returning * into v_row;
  return next v_row;
-end; $;
+end; $$;
 
 -- "uncertain" deliberately keeps both underlying reservations open. The owner
 -- can later reconcile and finalize as settled or released without double charging.
