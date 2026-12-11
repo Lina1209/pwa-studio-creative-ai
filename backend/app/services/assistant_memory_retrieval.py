@@ -56,18 +56,30 @@ def retrieve_assistant_memory_context(
     if not getattr(settings, "mem0_enabled", False):
         return canonical_fallback()
 
+    version: int | None = None
+
+    def guard() -> None:
+        if version is None:
+            raise ConsentChanged("memory_consent_not_verified")
+        current_enabled, current_version = _consent_state(settings, user_id, assistant_id)
+        if not current_enabled or current_version != version:
+            raise ConsentChanged("memory_consent_changed")
+
+    def fallback_if_consent_is_current() -> list[dict[str, str]]:
+        # A Mem0 outage must not turn an earlier consent check into a stale
+        # authorization for canonical-memory fallback.
+        guard()
+        return canonical_fallback()
+
     try:
-        enabled, version = _consent_state(settings, user_id, assistant_id)
+        enabled, current_version = _consent_state(settings, user_id, assistant_id)
         if not enabled:
             return []
+        version = current_version
+
         adapter = Mem0OssAdapter(settings)
         if not adapter.ready:
-            return canonical_fallback()
-
-        def guard():
-            current_enabled, current_version = _consent_state(settings, user_id, assistant_id)
-            if not current_enabled or current_version != version:
-                raise ConsentChanged("memory_consent_changed")
+            return fallback_if_consent_is_current()
 
         rows = adapter.search(
             user_id, assistant_id, query,
@@ -75,6 +87,7 @@ def retrieve_assistant_memory_context(
             consent_version=version,
             before_request=guard,
         )
+
         accepted: list[dict[str, str]] = []
         total_chars = 0
         for row in rows:
@@ -99,16 +112,32 @@ def retrieve_assistant_memory_context(
             total_chars += len(content)
             if len(accepted) >= MAX_CONTEXT_ITEMS:
                 break
+
+        # Re-check AFTER the remote response and immediately before returning
+        # remote context. Consent may have been revoked while the request ran.
+        guard()
+        if accepted:
+            return accepted
+
         # A newly enabled namespace may not have finished its outbox sync yet.
-        # Use canonical notes until Mem0 has matching indexed records.
-        return accepted if accepted else canonical_fallback()
+        # Canonical fallback is permitted only while the same consent generation
+        # is still active.
+        return fallback_if_consent_is_current()
     except ConsentChanged:
-        # Never fall back to canonical notes after a concurrent opt-out.
+        # Never return remote or canonical memory after a concurrent opt-out.
         return []
     except (HTTPException, httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
-        logger.warning("Mem0 retrieval unavailable for %s; using canonical memory: %s", assistant_id, type(exc).__name__)
+        logger.warning(
+            "Mem0 retrieval unavailable for %s; checking consent before fallback: %s",
+            assistant_id, type(exc).__name__,
+        )
         try:
-            return canonical_fallback()
-        except HTTPException as fallback_error:
-            logger.warning("Canonical assistant memory unavailable: %s", fallback_error.status_code)
+            return fallback_if_consent_is_current()
+        except ConsentChanged:
+            return []
+        except (HTTPException, httpx.HTTPError, ValueError, TypeError, KeyError) as consent_error:
+            logger.warning(
+                "Memory consent could not be re-verified for %s: %s",
+                assistant_id, type(consent_error).__name__,
+            )
             return []

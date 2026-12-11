@@ -26,6 +26,11 @@ BEGIN
   IF old_upsert_version <> 0 THEN
     RAISE EXCEPTION 'upsert event missing consent generation';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM private.mem0_sync_outbox
+     WHERE user_id=u AND assistant_id='kati' AND event_type='upsert_note'
+       AND source_note_id=n AND (payload ? 'content' OR payload ? 'category')
+  ) THEN RAISE EXCEPTION 'fenced outbox must not duplicate note content or category'; END IF;
 
   UPDATE public.assistant_memory_settings SET enabled=false
    WHERE user_id=u AND assistant_id='kati';
