@@ -89,6 +89,20 @@ class CharacterMediaApiOwnershipTests(unittest.TestCase):
         self.assertNotIn("storage_path", response.json())
         self.assertNotIn("signed_url", response.json().get("metadata", {}))
 
+    @patch.object(main, "preview_media", return_value={"url": "https://private.example/preview"})
+    def test_media_preview_route_uses_authenticated_owner(self, preview_mock):
+        response = self.client.get(f"/api/media/{ASSET}/preview?owner_id={USER_B}")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(preview_mock.call_args.args[1:], (USER_A, ASSET, None))
+
+    @patch.object(main, "download_media", return_value={"url": "https://private.example/download"})
+    def test_media_download_route_uses_authenticated_owner(self, download_mock):
+        response = self.client.post(f"/api/media/{ASSET}/download?owner_id={USER_B}")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(download_mock.call_args.args[1:], (USER_A, ASSET))
+
 
 if __name__ == "__main__":
     unittest.main()
