@@ -374,7 +374,18 @@ def recover_image_media_link(settings: Settings, owner_id: str, job_id: str):
           params={"id": f"eq.{asset_uuid}", "owner_id": f"eq.{owner_uuid}",
                   "or": f"(generation_job_id.is.null,generation_job_id.eq.{job_uuid})"},
           body={"generation_job_id": str(job_uuid),
-                "metadata": {**metadata, "source": metadata.get("source", "gemini_image")},
+                "metadata": {
+                    **metadata,
+                    "source": "gemini_image",
+                    # Upload initially stamps origin=uploaded. Once the durable
+                    # generation job and completed upload ledger prove this is
+                    # generated output, recovery must repair provenance as well
+                    # as the foreign-key link.
+                    "provenance": build_asset_provenance(
+                        str(owner_uuid), "image", "generated",
+                        generation_job_id=str(job_uuid), rights_confirmed=False,
+                    ),
+                },
           }, prefer="return=representation")
     if not isinstance(linked_rows, list) or not linked_rows:
         raise HTTPException(status_code=409, detail="The image link changed concurrently; retry recovery.")
