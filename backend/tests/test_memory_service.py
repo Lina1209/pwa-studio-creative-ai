@@ -68,9 +68,9 @@ class AssistantMemoryServiceTests(unittest.TestCase):
             for decorator in getattr(node, "decorator_list", []):
                 if isinstance(decorator, ast.Call) and decorator.args:
                     route_values.append(ast.unparse(decorator.args[0]))
-        self.assertTrue(any("/memory/{assistant_id}" in route for route in route_values))
-        self.assertTrue(any("/memory/{assistant_id}/consent" in route for route in route_values))
-        self.assertTrue(any("/assistants/{assistant_id}/chat" in route for route in route_values))
+        self.assertTrue(any("/memory/{{assistant_id}}" in route for route in route_values))
+        self.assertTrue(any("/memory/{{assistant_id}}/consent" in route for route in route_values))
+        self.assertTrue(any("/assistants/{{assistant_id}}/chat" in route for route in route_values))
         main_source = (backend_root / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn('assistant_id == "finance_auditor" and user.role != "admin"', main_source)
         html = (backend_root.parent / "index.html").read_text(encoding="utf-8")
