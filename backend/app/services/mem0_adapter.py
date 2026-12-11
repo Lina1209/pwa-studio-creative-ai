@@ -81,29 +81,45 @@ class Mem0OssAdapter:
             "top_k": max(1, min(int(limit), MAX_RESULTS)),
         }) or {}
         rows = result.get("results", []) if isinstance(result, dict) else result if isinstance(result, list) else []
-        return [row for row in rows if isinstance(row, dict)]
+        # Search filters are a query optimization, not an authorization boundary.
+        # Validate the immutable owner + assistant fields on every returned row.
+        return [
+            row for row in rows
+            if isinstance(row, dict)
+            and row.get("user_id") == namespace
+            and row.get("agent_id") == agent
+        ]
+
+    def _assert_memory_scope(self, namespace: str, agent: str, memory_uuid: str) -> None:
+        if not self.ready:
+            return
+        row = self._request("GET", f"/memories/{memory_uuid}")
+        if not isinstance(row, dict) or row.get("user_id") != namespace or row.get("agent_id") != agent:
+            raise HTTPException(status_code=404, detail="Memory item not found.")
 
     def update_memory(self, user_id: str, assistant_id: str, memory_id: str, text: str, metadata: dict | None = None) -> dict | None:
-        _namespace(user_id, assistant_id)
+        namespace, agent = _namespace(user_id, assistant_id)
         try:
             memory_uuid = str(UUID(memory_id))
         except (ValueError, TypeError, AttributeError) as exc:
             raise HTTPException(status_code=404, detail="Memory item not found.") from exc
         if not self.ready:
             return None
+        self._assert_memory_scope(namespace, agent, memory_uuid)
         payload = {"text": text}
         if metadata is not None:
             payload["metadata"] = metadata
         return self._request("PUT", f"/memories/{memory_uuid}", payload=payload)
 
     def delete_memory(self, user_id: str, assistant_id: str, memory_id: str) -> dict | None:
-        _namespace(user_id, assistant_id)
+        namespace, agent = _namespace(user_id, assistant_id)
         try:
             memory_uuid = str(UUID(memory_id))
         except (ValueError, TypeError, AttributeError) as exc:
             raise HTTPException(status_code=404, detail="Memory item not found.") from exc
         if not self.ready:
             return None
+        self._assert_memory_scope(namespace, agent, memory_uuid)
         return self._request("DELETE", f"/memories/{memory_uuid}")
 
     def delete_namespace(self, user_id: str, assistant_id: str) -> dict | None:
