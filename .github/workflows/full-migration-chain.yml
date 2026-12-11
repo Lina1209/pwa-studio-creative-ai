@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/**"
+      - "supabase/tests/0012_assistant_memory_assertions.sql"
       - "supabase/tests/0022_legacy_character_fixture.sql"
       - "supabase/tests/0022_legacy_character_assertions.sql"
       - "supabase/tests/security_write_permission_probe.sql"
@@ -74,6 +75,11 @@ jobs:
           LANGUAGE sql
           STABLE
           AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+          CREATE FUNCTION auth.role()
+          RETURNS text
+          LANGUAGE sql
+          STABLE
+          AS $$ SELECT nullif(current_setting('request.jwt.claim.role', true), '') $$;
           GRANT USAGE ON SCHEMA auth TO authenticated;
           GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
           CREATE TABLE storage.buckets (
@@ -108,8 +114,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 37 ]; then
-            echo "Expected 37 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 38 ]; then
+            echo "Expected 38 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -145,8 +151,9 @@ jobs:
             fi
           done
 
-      - name: Assert legacy preservation, canonical aliases, RLS and references
+      - name: Assert assistant memory consent, quota and legacy preservation
         run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0012_assistant_memory_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0026_media_upload_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0027_image_generation_quote_assertions.sql
