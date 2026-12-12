@@ -45,9 +45,31 @@ class OwnerAccessDependencyTests(unittest.TestCase):
             auth.require_owner_finance(owner)
         self.assertEqual(error.exception.status_code, 403)
 
-    def test_owner_with_aal2_can_pass_finance_step_up_dependency(self):
-        owner = StudioUser(OWNER_ID, "owner@example.com", "admin", "aal2")
+    @patch("app.services.auth.time.time", return_value=2_000_000_000)
+    def test_owner_with_recent_aal2_second_factor_can_access_finance(self, clock):
+        owner = StudioUser(OWNER_ID, "owner@example.com", "admin", "aal2", 1_999_999_900)
         self.assertIs(auth.require_owner_finance(owner), owner)
+
+    @patch("app.services.auth.time.time", return_value=2_000_000_000)
+    def test_stale_mfa_proof_is_rejected(self, clock):
+        owner = StudioUser(OWNER_ID, "owner@example.com", "admin", "aal2", 1_999_999_000)
+        with self.assertRaises(HTTPException) as error:
+            auth.require_owner_finance(owner)
+        self.assertEqual(error.exception.status_code, 403)
+
+    @patch("app.services.auth.time.time", return_value=2_000_000_000)
+    def test_future_mfa_proof_outside_clock_skew_is_rejected(self, clock):
+        owner = StudioUser(OWNER_ID, "owner@example.com", "admin", "aal2", 2_000_000_100)
+        with self.assertRaises(HTTPException) as error:
+            auth.require_owner_finance(owner)
+        self.assertEqual(error.exception.status_code, 403)
+
+    @patch("app.services.auth.time.time", return_value=2_000_000_000)
+    def test_aal2_without_second_factor_timestamp_is_rejected(self, clock):
+        owner = StudioUser(OWNER_ID, "owner@example.com", "admin", "aal2")
+        with self.assertRaises(HTTPException) as error:
+            auth.require_owner_finance(owner)
+        self.assertEqual(error.exception.status_code, 403)
 
     def test_generic_admin_without_owner_uuid_match_is_denied(self):
         generic_admin = StudioUser(CREATOR_ID, "admin@example.com", "admin", "aal2")
