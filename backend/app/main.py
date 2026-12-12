@@ -470,9 +470,9 @@ def owner_accountant_briefing(
             "accountant": "Finance Guardian",
             "message": "AI-бухгалтер подготовлен в архитектуре, но запуск отключён до проверки финансовых миграций и источников.",
             "integrations": {
-                "mem0": "dormant" if not settings.mem0_enabled else "configured",
-                "graphiti": "dormant" if not settings.graphiti_enabled else "configured",
-                "graphify": "index_not_configured" if not settings.graphify_index_path else "index_configured",
+                "mem0": "ready_read_only" if Mem0OssAdapter(settings).ready else "dormant_pending_sync_worker",
+                "graphiti": "ready" if GraphitiMcpAdapter(settings).ready else "dormant_private_server_not_configured",
+                "graphify": search_graphify_index(settings.graphify_index_path, "owner finance", limit=1)["status"],
             },
         }
     snapshot = collect_owner_finance_snapshot(settings)
