@@ -1091,6 +1091,9 @@ const movieHistoryStyle = document.createElement("style");
         ["Зарезервировано кредитов", Number(totals.reserved_credits || 0).toLocaleString("ru-RU")],
         ["AI-токены за 7 дней", Number(totals.ai_tokens_7d || 0).toLocaleString("ru-RU")]
       ];
+      Object.entries(data.credit_flows_month || {}).forEach(([kind,amount]) => {
+        values.push(["Кредиты · " + kind, Number(amount || 0).toLocaleString("ru-RU") + " кредитов"]);
+      });
       values.forEach(([label,value]) => {
         const card = document.createElement("article");
         const title = document.createElement("span"); title.textContent = label;
