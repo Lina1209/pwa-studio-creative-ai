@@ -73,6 +73,12 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         "provider,daily_limit_usd,monthly_limit_usd,enabled,updated_at",
         extra={"order": "provider.asc"},
     )
+    controls = _read(
+        settings, "studio_financial_controls",
+        "paid_generation_enabled,provider_enabled,updated_at",
+        limit=1,
+        extra={"id": "eq.true"},
+    )
     lots = _read(
         settings, "credit_lots",
         "lot_type,remaining_credits,reserved_credits,expires_at,created_at",
@@ -92,6 +98,7 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         name for name, rows in (
             ("provider_spend_reservations", spend),
             ("provider_budgets", budgets),
+            ("financial_controls", controls),
             ("credit_lots", lots),
             ("ai_usage", usage),
         ) if rows is None
@@ -119,12 +126,20 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         }
 
     budgets_by_provider = {str(row.get("provider")): row for row in budgets}
+    if not budgets_by_provider:
+        recommendations_seed = [{
+            "severity": "warning",
+            "title": "Лимиты провайдеров не настроены",
+            "detail": "В канонической таблице нет бюджетов провайдеров. Не считать это нулевым расходом или разрешением на генерацию.",
+        }]
+    else:
+        recommendations_seed = []
     provider_items = []
     total_today = ZERO
     total_month = ZERO
     total_open = ZERO
     total_tokens = 0
-    recommendations = []
+    recommendations = list(recommendations_seed)
 
     for provider in PROVIDERS:
         daily = monthly = weekly = held = ZERO
@@ -237,6 +252,11 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         "provider_balances": {"status": "unverified", "items": []},
         "revenue": {"status": "not_connected"},
         "subscriptions": {"status": "not_connected"},
+        "financial_controls": {
+            "paid_generation_enabled": controls[0].get("paid_generation_enabled") if controls else None,
+            "provider_enabled": controls[0].get("provider_enabled") if controls else None,
+            "updated_at": controls[0].get("updated_at") if controls else None,
+        },
         "recommendations": recommendations,
         "limitations": [
             "Таблицы ограничены последними 1000 строками; при достижении лимита отчёт должен быть помечен как частичный.",
