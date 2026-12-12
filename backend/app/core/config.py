@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
     graphiti_enabled: bool = False
     graphiti_mcp_url: str | None = None
     graphiti_api_key: str | None = None
-    graphify_index_path: str | None = None
+    graphify_index_path: str | None = str(Path(__file__).resolve().parents[2] / "data" / "graphify-runtime-index.json.gz.b64")
 
     model_config = SettingsConfigDict(
         env_file=".env",
