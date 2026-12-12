@@ -18,6 +18,7 @@ class StudioUser:
     user_id: str
     email: str | None
     role: str
+    assurance_level: str | None = None
 
 
 @lru_cache
@@ -90,10 +91,29 @@ def get_current_user(
     else:
         owner_email = (settings.owner_email or "").strip().lower()
         role = "admin" if email and owner_email and email == owner_email else "creator"
-    return StudioUser(user_id=user_id, email=email, role=role)
+    assurance = claims.get("aal")
+    assurance_level = assurance if assurance in {"aal1", "aal2"} else None
+    return StudioUser(user_id=user_id, email=email, role=role, assurance_level=assurance_level)
 
 
 def require_admin(user: StudioUser = Depends(get_current_user)) -> StudioUser:
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Administrator access is required.")
+    return user
+
+
+
+def require_owner_workspace(user: StudioUser = Depends(get_current_user)) -> StudioUser:
+    """Require the immutable configured owner UUID; email/admin fallback is not enough."""
+    settings = get_settings()
+    configured_owner_id = _canonical_user_id((settings.owner_user_id or "").strip())
+    if configured_owner_id is None or user.user_id != configured_owner_id:
+        raise HTTPException(status_code=403, detail="Owner workspace access is required.")
+    return user
+
+
+def require_owner_finance(user: StudioUser = Depends(require_owner_workspace)) -> StudioUser:
+    """Require a fresh Supabase MFA assurance level before private finance access."""
+    if user.assurance_level != "aal2":
+        raise HTTPException(status_code=403, detail="Complete a fresh MFA verification to access the Finance Office.")
     return user
