@@ -60,6 +60,53 @@ begin
     null;
   end;
 
+
+  -- Expired leases and stale claim tokens must be rejected before any audit/mutation.
+  insert into private.mem0_sync_outbox(
+    user_id,assistant_id,event_type,source_note_id,payload,status,claim_token,locked_until
+  ) values(
+    v_owner_id,'kati','upsert_note',v_note_id,
+    jsonb_build_object('consent_version',8),
+    'processing',v_claim,now()-interval '1 second'
+  ) returning id into v_event_id;
+  begin
+    perform public.mem0_gateway_authorize_event(
+      v_event_id,v_claim,v_owner_id,'kati','upsert',v_note_id,8,null
+    );
+    raise exception 'Expired Mem0 queue lease unexpectedly authorized.';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  update private.mem0_sync_outbox set locked_until=now()+interval '5 minutes'
+   where id=v_event_id;
+  begin
+    perform public.mem0_gateway_authorize_event(
+      v_event_id,gen_random_uuid(),v_owner_id,'kati','upsert',v_note_id,8,null
+    );
+    raise exception 'Stale Mem0 claim token unexpectedly authorized.';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform public.mem0_gateway_authorize_event(
+      v_event_id,v_claim,v_owner_id,'pixel','upsert',v_note_id,8,null
+    );
+    raise exception 'Cross-assistant Mem0 event unexpectedly authorized.';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform public.mem0_gateway_authorize_event(
+      v_event_id,v_claim,v_owner_id,'kati','delete_note',v_note_id,8,null
+    );
+    raise exception 'Mismatched event operation unexpectedly authorized.';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   if has_function_privilege('authenticated',
       'public.mem0_gateway_authorize_event(bigint,uuid,uuid,text,text,uuid,bigint,bigint)',
       'EXECUTE') then
