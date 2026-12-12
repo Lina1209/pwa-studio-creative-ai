@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const source = fs.readFileSync(path.resolve(__dirname, "../../app.js"), "utf8");
+const backend = fs.readFileSync(path.resolve(__dirname, "../../backend/app/main.py"), "utf8");
 
 test("owner workspace loads its health snapshot only through the protected API", () => {
   const start = source.indexOf('const loadOwnerWorkspace = async () =>');
@@ -18,8 +19,8 @@ test("owner workspace loads its health snapshot only through the protected API",
 });
 
 test("owner health rendering clearly distinguishes configuration from live reachability", () => {
-  assert.match(source, /provider_reachability/);
-  assert.match(source, /database_connectivity/);
+  assert.match(backend, /"provider_reachability": "not_probed"/);
+  assert.match(backend, /"database_connectivity": "not_probed"/);
   assert.match(source, /внешние сервисы не проверялись/);
   assert.match(source, /проверка не выполнялась/);
 });
