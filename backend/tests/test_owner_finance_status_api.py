@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -65,6 +66,13 @@ class OwnerFinanceStatusApiTests(unittest.TestCase):
                     main.settings, OWNER, "owner.finance.read", "finance_controls"
                 )
                 read_controls.assert_called_once_with(main.settings)
+
+    @patch("app.services.auth.get_settings", return_value=SimpleNamespace(owner_finance_execution_enabled=False))
+    def test_financial_mutation_endpoint_is_closed_by_default(self, get_settings):
+        response = self.client.post("/api/admin/credits/expire", json={})
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("disabled", response.json()["detail"].lower())
+        self.audit_mock.assert_not_called()
 
     def test_missing_mfa_gate_blocks_finance_status(self):
         main.app.dependency_overrides[require_owner_finance] = lambda: (
