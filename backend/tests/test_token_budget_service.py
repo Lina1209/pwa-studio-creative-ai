@@ -49,7 +49,7 @@ class TokenBudgetTests(unittest.TestCase):
 
     @patch("app.services.token_budget_service.finish_provider_spend")
     def test_settles_from_actual_tokens(self,finish):
-        reservation={"quote_id":"quote","input_rate":budget.Decimal("0.30"),"output_rate":budget.Decimal("1.20")}
+        reservation={"quote_id":"quote","input_rate":budget.Decimal("0.30"),"output_rate":budget.Decimal("1.20"),"reserved_credits":1}
         class Result:
             input_tokens=1000
             output_tokens=100
