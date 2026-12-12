@@ -44,6 +44,9 @@ class Mem0AdapterTests(unittest.TestCase):
         other, _ = _namespace("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "kati")
         self.assertEqual((ka, pa), ("kati", "pixel"))
         self.assertEqual(len({kati, pixel, other}), 3)
+        old_generation, _ = _namespace(self.owner, "kati", 0)
+        new_generation, _ = _namespace(self.owner, "kati", 1)
+        self.assertNotEqual(old_generation, new_generation)
 
     def test_invalid_owner_and_assistant_are_rejected(self):
         with self.assertRaises(HTTPException):
@@ -114,9 +117,12 @@ class Mem0AdapterTests(unittest.TestCase):
             ScopedMemoryResponse("pwa:" + self.owner + ":kati:v0", "kati"),
             FakeResponse(),
         ]
+        guard_calls = []
         Mem0OssAdapter(self.settings).update_memory(
-            self.owner, "kati", memory_id, "Updated note", {"source_note_id": "note-1"}
+            self.owner, "kati", memory_id, "Updated note", {"source_note_id": "note-1"},
+            before_request=lambda: guard_calls.append("checked"),
         )
+        self.assertEqual(guard_calls, ["checked", "checked"])
         self.assertEqual(request.call_args.args[:2], (
             "PUT", "http://mem0.internal:8888/memories/" + memory_id
         ))
