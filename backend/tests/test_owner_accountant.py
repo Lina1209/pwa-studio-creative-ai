@@ -136,14 +136,16 @@ class OwnerAccountantServiceTests(unittest.TestCase):
             path = Path(folder) / "graph.json"
             path.write_text(json.dumps({
                 "nodes": [
-                    {"name":"provider_budget_service","path":"backend/app/services/provider_budget_service.py","summary":"budget reserve"},
-                    {"name":"image_service","path":"backend/app/services/image_service.py","summary":"image generation"}
-                ]
+                    {"id":"budget","label":"provider_budget_service","source_file":"backend/app/services/provider_budget_service.py","community_name":"provider budgets"},
+                    {"id":"image","label":"image_service","source_file":"backend/app/services/image_service.py","community_name":"image generation"}
+                ],
+                "links": [{"source":"budget","target":"image","relation":"calls"}]
             }), encoding="utf-8")
             result = search_graphify_index(str(path), "provider budget")
             self.assertEqual(result["status"], "available")
             self.assertEqual(len(result["nodes"]), 1)
             self.assertEqual(result["nodes"][0]["name"], "provider_budget_service")
+            self.assertEqual(result["edges"][0]["relation"], "calls")
 
 
 if __name__ == "__main__":
