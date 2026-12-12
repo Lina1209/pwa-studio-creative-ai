@@ -24,7 +24,7 @@ class Mem0GatewayClientTests(unittest.TestCase):
     def test_gateway_url_must_match_exact_pinned_authority(self):
         for url in ("http://mem0-gateway.internal","https://attacker.example","https://mem0-gateway.internal:9443","https://user:secret@mem0-gateway.internal","https://mem0-gateway.internal/path","https://mem0-gateway.internal/?next=attacker"):
             with self.subTest(url=url):
-                self.assertFalse(Mem0GatewayClient(settings(mem0_gateway_url=url)).ready)
+                with self.assertRaises(HTTPException): Mem0GatewayClient(settings(mem0_gateway_url=url))
         with self.assertRaises(HTTPException): Mem0GatewayClient(settings(mem0_gateway_allowed_authority=None))
     def test_batch_bounds_reject_boolean_and_out_of_range_values(self):
         for limit,lease in [(True,60),(0,60),(51,60),(1,9),(1,601)]:
