@@ -10,7 +10,7 @@ Separate service; never expose to browsers or the public internet.
 - Routes accept identifiers and claim data only. They reject extra fields, caller note text, arbitrary Mem0 IDs and arbitrary upstream paths.
 - Never log request bodies, note text, credentials, certificates or raw provider responses.
 
-Required gateway environment: MEM0_GATEWAY_ENABLED=true, MEM0_GATEWAY_TLS_CERT, MEM0_GATEWAY_TLS_KEY, MEM0_GATEWAY_CLIENT_CA, SUPABASE_URL, SUPABASE_ALLOWED_HOST, SUPABASE_SERVICE_ROLE_KEY, MEM0_BASE_URL, MEM0_ALLOWED_AUTHORITY, MEM0_API_KEY. The configured Supabase hostname and exact Mem0 authority must match the allowlisted values; userinfo, query strings, fragments and Mem0 base paths are rejected.
+Required gateway environment: MEM0_GATEWAY_ENABLED=true, MEM0_GATEWAY_TLS_CERT, MEM0_GATEWAY_TLS_KEY, MEM0_GATEWAY_CLIENT_CA, SUPABASE_URL, SUPABASE_ALLOWED_AUTHORITY, SUPABASE_SERVICE_ROLE_KEY, MEM0_BASE_URL, MEM0_ALLOWED_AUTHORITY, MEM0_API_KEY. The configured exact Supabase and Mem0 authorities must match the allowlisted values; userinfo, query strings, fragments and Mem0 base paths are rejected.
 
 Apply 0041_mem0_gateway_authorization.sql only after a separate approved production migration plan. Keep the gateway disabled until deployment and security review are explicitly approved.
 
