@@ -13,6 +13,9 @@ ALLOWED_ACTIONS = {
     "owner.workspace.read",
     "owner.finance.read",
     "owner.finance.accountant.chat",
+    "owner.moderation.read",
+    "owner.moderation.manage",
+    "owner.users.read",
 }
 ALLOWED_RESOURCES = {
     "workspace_summary",
@@ -22,6 +25,9 @@ ALLOWED_RESOURCES = {
     "finance_report",
     "finance_recommendation",
     "accountant_chat",
+    "moderation_reports",
+    "moderation_suspensions",
+    "owner_user_directory",
 }
 
 
