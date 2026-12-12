@@ -25,7 +25,7 @@
    <div id="sfContent"></div><div class="sf-footer"><small>Локальное редактирование внутри проекта · облачная синхронизация использует существующий механизм проекта, если он доступен.</small><button type="button" class="primary-button" id="sfSave">Сохранить в проект</button></div>`;
    panel.querySelector(".sf-close").onclick=()=>panel.hidden=true;
    $("#sfProject",panel).onchange=e=>{activeId=e.target.value;render(panel);};
-   panel.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{panel.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));drawTab(panel,b.dataset.tab);});
+   panel.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{collect(panel);panel.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));drawTab(panel,b.dataset.tab);});
    $("#sfSave",panel).onclick=()=>save(panel);
    $("#sfExport",panel).onclick=()=>download(core.exportProject(bridge().getProject(activeId)),"showfactory-"+activeId+".json","application/json");
    $("#sfImport",panel).onchange=async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>1024*1024){status(panel,"Файл больше 1 МБ.",true);return;}try{state=core.importProject(await file.text());drawTab(panel,"bible");status(panel,"Импортирован черновик. Нажмите «Сохранить в проект».");}catch(err){status(panel,err.message,true);}e.target.value="";};
@@ -63,5 +63,5 @@
  function download(content,name,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  document.addEventListener("click",e=>{const b=e.target.closest("#showFactoryOpen");if(b)open();});
  document.addEventListener("input",e=>{const panel=$("#showFactoryPanel");if(!panel||panel.hidden)return;if(e.target.matches("[data-char]")){const x=state.characters[Number(e.target.dataset.char)];if(x)x[e.target.dataset.key]=e.target.value;}if(e.target.matches("[data-scene]")){const x=state.scenes[Number(e.target.dataset.scene)];if(x)x[e.target.dataset.key]=e.target.value;}});
- document.addEventListener("DOMContentLoaded",mount);setTimeout(mount,0);setInterval(mount,1500);
+ document.addEventListener("DOMContentLoaded",mount);setTimeout(mount,0);
 })();
