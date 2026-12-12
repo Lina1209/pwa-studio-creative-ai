@@ -1,0 +1,44 @@
+import importlib.util
+from pathlib import Path
+import unittest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+ROOT=Path(__file__).resolve().parents[2]
+SPEC=importlib.util.spec_from_file_location("private_mem0_gateway",ROOT/"gateway"/"app.py")
+MODULE=importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+class GatewayTests(unittest.TestCase):
+    def env(self,**extra):
+        data={"MEM0_GATEWAY_ENABLED":"true","MEM0_GATEWAY_TLS_CERT":"/cert","MEM0_GATEWAY_TLS_KEY":"/key","MEM0_GATEWAY_CLIENT_CA":"/ca","SUPABASE_URL":"https://db.example","SUPABASE_SERVICE_ROLE_KEY":"synthetic","MEM0_BASE_URL":"https://mem0.internal","MEM0_API_KEY":"synthetic-admin"}
+        data.update(extra)
+        return data
+    def test_gateway_requires_explicit_enablement_and_all_credentials(self):
+        self.assertFalse(MODULE.Gateway(self.env(MEM0_GATEWAY_ENABLED="false")).ready)
+        self.assertFalse(MODULE.Gateway(self.env(MEM0_API_KEY="")).ready)
+        self.assertTrue(MODULE.Gateway(self.env()).ready)
+    def test_gateway_requires_https_for_supabase_and_mem0(self):
+        self.assertFalse(MODULE.Gateway(self.env(MEM0_BASE_URL="http://mem0.internal")).ready)
+        self.assertFalse(MODULE.Gateway(self.env(SUPABASE_URL="http://db.example")).ready)
+    def test_worker_payload_models_reject_note_text_and_mem0_ids(self):
+        base={"event_id":1,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","owner_id":"12345678-1234-4234-8234-123456789abc","assistant_id":"kati","note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","consent_generation":1}
+        for key in ("content","text","memory_id","mem0_memory_id","upstream_url"):
+            with self.subTest(key=key), self.assertRaises(ValidationError):
+                MODULE.Upsert(**{**base,key:"not-allowed"})
+    def test_gateway_authorization_fails_closed_on_rpc_denial(self):
+        g=MODULE.Gateway(self.env())
+        g.rpc=lambda *_args,**_kwargs: {"authorized":False}
+        body=MODULE.Upsert(event_id=1,claim_token="dddddddd-dddd-4ddd-8ddd-dddddddddddd",owner_id="12345678-1234-4234-8234-123456789abc",assistant_id="kati",note_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",consent_generation=1)
+        with self.assertRaises(HTTPException) as err:
+            g.authorize(body,"upsert",body.note_id,1)
+        self.assertEqual(err.exception.status_code,403)
+    def test_gateway_verifies_tenant_and_source_before_remote_mutation(self):
+        g=MODULE.Gateway(self.env())
+        g.memreq=lambda *_args,**_kwargs: {"id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","user_id":"pwa:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:kati:v1","agent_id":"kati","metadata":{"source_note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","consent_version":1}}
+        body=MODULE.Upsert(event_id=1,claim_token="dddddddd-dddd-4ddd-8ddd-dddddddddddd",owner_id="12345678-1234-4234-8234-123456789abc",assistant_id="kati",note_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",consent_generation=1)
+        with self.assertRaises(HTTPException) as err:
+            g.verify(body,1,body.note_id,"cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+        self.assertEqual(err.exception.status_code,404)
+
+if __name__=="__main__": unittest.main()
