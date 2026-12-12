@@ -10,6 +10,7 @@
     ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.publishableKey)
     : null;
   let authSession = null;
+  let ownerFinanceMfaPending = null;
   let authContextVersion = 0;
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
@@ -36,6 +37,10 @@
     if (nextUserId !== assistantUserId) {
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
       const ownerWorkspacePanel = $("#ownerWorkspacePanel"); if (ownerWorkspacePanel) ownerWorkspacePanel.hidden = true;
+      ownerFinanceMfaPending = null;
+      const financeMfaPanel = $("#ownerFinanceMfaPanel"); if (financeMfaPanel) financeMfaPanel.hidden = true;
+      const financeMfaSecret = $("#ownerFinanceTotpSecret"); if (financeMfaSecret) financeMfaSecret.textContent = "";
+      const financeMfaQr = $("#ownerFinanceTotpQr"); if (financeMfaQr) financeMfaQr.removeAttribute("src");
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
       const notificationBadge = $("#notificationUnread"); if (notificationBadge) notificationBadge.hidden = true;
