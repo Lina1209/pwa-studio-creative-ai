@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 from app.services.owner_accountant_service import collect_owner_finance_snapshot
 from app.services.graphiti_adapter import GraphitiMcpAdapter, _group
 from app.services.graphify_index_service import search_graphify_index
@@ -75,6 +75,21 @@ class OwnerAccountantServiceTests(unittest.TestCase):
         self.assertFalse(report["financial_controls"]["paid_generation_enabled"])
         self.assertEqual(report["revenue"]["status"], "not_connected")
         self.assertEqual(report["providers"][0]["provider_balance"], "unverified")
+
+    def test_disabled_accountant_returns_release_gates_without_financial_values(self):
+        owner = StudioUser(
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "owner@example.com", "admin", "aal2", 2_000_000_000
+        )
+        with patch.object(main.settings, "owner_accountant_enabled", False), \
+             patch.object(main, "audit_owner_access") as audit:
+            result = main.owner_accountant_briefing(Response(), owner)
+        self.assertEqual(result["status"], "disabled")
+        self.assertNotIn("totals", result)
+        self.assertEqual(result["release_gates"]["financial_mutations"], "disabled_by_default")
+        self.assertTrue(result["recommendations"])
+        self.assertEqual(result["integrations"]["graphify"], "available")
+        audit.assert_called_once()
 
     def test_accountant_routes_require_fresh_owner_finance_dependency(self):
         expected = {
