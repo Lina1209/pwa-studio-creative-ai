@@ -1,6 +1,6 @@
 # PWA Studio — Owner Cabinet, Work Area & Finance Office Architecture
 
-**Status:** architecture and implementation contract; documentation-only draft.
+**Status:** architecture and implementation contract; partial implementation in PR #275 draft branch (not merged or deployed).
 **Baseline inspected:** `main` at `5c9348d5ab0835dff066a36811143863682db432`.
 **Scope:** owner experience comparable in completeness to a subscriber's personal workspace, a distinct owner work area, a separate private accounting office, and the owner-only AI Accountant.
 
@@ -292,13 +292,26 @@ The sample is a contract illustration only; no live values are implied. Avoid nu
 
 ## 12. Known current gaps
 
-As of the inspected main baseline:
-- Current personal account contains profile, personal asset tiles, notifications, community, messaging, reports and a moderation panel.
-- It does not yet contain the full subscriber-style membership/usage dashboard.
-- It does not yet contain a dedicated Owner Work Area page.
-- Finance endpoints exist in an earlier admin-oriented shape, but they do not constitute the complete Finance Office.
-- Dedicated owner-finance permissions, step-up MFA, daily Accountant report scheduler and verified DeepSeek/Claude balance integrations are not confirmed implemented.
-- Payment gateway, subscriptions, automated renewals, revenue dashboard and automatic provider top-ups are not confirmed live.
-- The production finance migration gap documented in `docs/OWNER_FINANCE_OPERATIONS_OFFICE.md` remains a hard release gate.
+As of the PR #275 draft branch (not merged or deployed):
 
-**Never describe these proposed pages, endpoints or reports as live until their implementation is merged, deployed and verified against the correct production systems.**
+Implemented in this draft:
+- Immutable configured owner UUID authorization, separate from generic admin access.
+- Audited owner workspace summary endpoint and a compact owner overview inside the personal account view.
+- Owner-only moderation API routes, with access audit before the moderation service is called.
+- Fresh MFA step-up for finance routes: AAL2 plus a recent TOTP/phone AMR timestamp.
+- Finance readiness endpoint only; it returns no ledger, provider balance or revenue values.
+- Existing finance admin endpoints are owner-finance gated, audited before access/action, and marked private/no-store.
+- A bounded owner directory API and UI that display only profiles users explicitly made public and listed; no email, private bio or hidden profile data is returned.
+- Regression tests for owner authorization, MFA freshness, audit failure, directory filtering, safe DOM rendering and account switching.
+
+Still incomplete:
+- Full subscriber-style membership/usage dashboard and authoritative subscription/guest/creator entitlements.
+- Operational dashboard metrics for activity, services, queues, releases, incidents and live provider health.
+- A dedicated Finance Office with canonical read-only ledger snapshots, reconciliation drill-downs, provider balances/quotas, tariff data and reports.
+- Daily AI Accountant scheduling, verified DeepSeek/Claude balance integrations and forecast accuracy tracking.
+- Payment gateway, subscriptions, automated renewals, revenue dashboard, refunds through a payment provider and automatic provider top-ups.
+- Live two-account authorization testing and live verification of the owner audit path.
+
+The production finance migration gap documented in `docs/OWNER_FINANCE_OPERATIONS_OFFICE.md` remains a hard release gate. CI is isolated validation and does not prove live production state.
+
+**Never describe proposed pages, endpoints or reports as live until implementation is merged, deployed and verified against the correct production systems.**
