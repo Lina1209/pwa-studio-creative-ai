@@ -647,6 +647,20 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
               <b class="owner-state locked">Готовится · без доступа к платежам</b>
             </article>
           </div>
+          <section class="owner-directory panel" aria-labelledby="ownerDirectoryTitle">
+            <div class="owner-directory-heading">
+              <div><h3 id="ownerDirectoryTitle">Каталог публичных профилей</h3>
+                <p>Здесь отображаются только профили, которые сами включили публичность и показ в каталоге. Закрытые профили и адреса почты не раскрываются.</p></div>
+            </div>
+            <form id="ownerDirectorySearchForm" class="owner-directory-search" role="search">
+              <label class="sr-only" for="ownerDirectoryQuery">Поиск по имени или имени пользователя</label>
+              <input id="ownerDirectoryQuery" type="search" maxlength="40" minlength="2" placeholder="Имя или @username">
+              <button class="secondary-button" type="submit">Найти</button>
+            </form>
+            <p id="ownerDirectoryStatus" class="owner-directory-status" role="status" aria-live="polite">Каталог загружается после проверки доступа владельца.</p>
+            <div id="ownerDirectoryList" class="owner-directory-list"></div>
+            <button class="secondary-button" id="ownerDirectoryMore" type="button" hidden>Показать ещё</button>
+          </section>
           <section class="owner-finance-mfa panel" id="ownerFinanceMfaPanel" hidden aria-labelledby="ownerFinanceMfaTitle">
             <h3 id="ownerFinanceMfaTitle">Защищённый вход в финансовый офис</h3>
             <p id="ownerFinanceMfaStatus" role="status" aria-live="polite">Финансовые данные остаются закрытыми.</p>
