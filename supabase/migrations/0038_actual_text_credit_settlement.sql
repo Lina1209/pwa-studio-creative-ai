@@ -47,8 +47,9 @@ begin
   for v_alloc in
     select a.lot_id,a.credits
       from public.credit_reservation_allocations a
+      join public.credit_lots l on l.id=a.lot_id
      where a.reservation_id=v_res.id
-     order by a.lot_id
+     order by l.expires_at asc nulls last, l.created_at asc, l.id asc
   loop
     v_consume := least(v_remaining,v_alloc.credits);
     update public.credit_lots
