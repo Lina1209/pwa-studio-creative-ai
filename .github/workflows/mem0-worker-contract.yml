@@ -5,6 +5,8 @@ on:
       - "backend/app/services/mem0_worker.py"
       - "backend/tests/test_mem0_worker.py"
       - "supabase/migrations/0040_mem0_worker_rpc.sql"
+      - "supabase/migrations/0041_mem0_gateway_authorization.sql"
+      - "supabase/tests/0041_mem0_gateway_authorization_assertions.sql"
       - "supabase/tests/0040_mem0_worker_rpc_assertions.sql"
       - ".github/workflows/mem0-worker-contract.yml"
 permissions:
@@ -64,3 +66,5 @@ jobs:
           psql -h localhost -U postgres -d pwa_test -v ON_ERROR_STOP=1 -f supabase/migrations/0039_mem0_consent_fencing.sql
           psql -h localhost -U postgres -d pwa_test -v ON_ERROR_STOP=1 -f supabase/migrations/0040_mem0_worker_rpc.sql
           psql -h localhost -U postgres -d pwa_test -v ON_ERROR_STOP=1 -f supabase/tests/0040_mem0_worker_rpc_assertions.sql
+          psql -h localhost -U postgres -d pwa_test -v ON_ERROR_STOP=1 -f supabase/migrations/0041_mem0_gateway_authorization.sql
+          psql -h localhost -U postgres -d pwa_test -v ON_ERROR_STOP=1 -f supabase/tests/0041_mem0_gateway_authorization_assertions.sql
