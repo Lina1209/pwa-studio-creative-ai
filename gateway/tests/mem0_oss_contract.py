@@ -143,7 +143,9 @@ def run():
     gateway.map_del=original_map_del
     deleted=gateway.delete_note(delete_body)
     require(deleted["outcome"]=="deleted","delete-note retry after mapping crash failed")
-    require(not gateway.remote(a,1),"delete-note left tenant A item behind")
+    aremote=gateway.remote(a,1)
+    require(not [x for x in aremote if x.get("metadata",{}).get("source_note_id")==str(NOTE_A)],"delete-note left the selected tenant A item behind")
+    require(len([x for x in aremote if x.get("metadata",{}).get("source_note_id")==str(NOTE_C)])==1,"delete-note damaged an unrelated note in tenant A")
     require(len(gateway.remote(b,1))==1,"tenant A deletion affected tenant B")
     generation_body=DeleteGeneration(event_id=4,claim_token=CLAIM,owner_id=OWNER_B,assistant_id="kati",target_generation=1,event_generation=2)
     original_rpc=gateway.rpc
