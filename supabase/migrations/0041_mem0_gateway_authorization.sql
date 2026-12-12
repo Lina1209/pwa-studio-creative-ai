@@ -65,14 +65,15 @@ begin
     select * into setting from public.assistant_memory_settings
      where user_id=p_owner_id and assistant_id=p_assistant_id;
     if not found or setting.enabled is not true or setting.mem0_consent_version <> p_consent_generation then
-      raise exception 'Mem0 consent is no longer active.' using errcode='42501';
-    end if;
-    select * into note from public.assistant_memories
-     where id=p_source_note_id and user_id=p_owner_id and assistant_id=p_assistant_id;
-    if not found then
       result := result || jsonb_build_object('stale',true);
     else
-      result := result || jsonb_build_object('note_id',note.id,'note_content',note.content,'category',note.category);
+      select * into note from public.assistant_memories
+       where id=p_source_note_id and user_id=p_owner_id and assistant_id=p_assistant_id;
+      if not found then
+        result := result || jsonb_build_object('stale',true);
+      else
+        result := result || jsonb_build_object('note_id',note.id,'note_content',note.content,'category',note.category);
+      end if;
     end if;
   elsif p_operation = 'reconcile' then
     if q.event_type <> 'sync_namespace' or q.source_note_id is not null
@@ -82,7 +83,7 @@ begin
     select * into setting from public.assistant_memory_settings
      where user_id=p_owner_id and assistant_id=p_assistant_id;
     if not found or setting.enabled is not true or setting.mem0_consent_version <> p_consent_generation then
-      raise exception 'Mem0 consent is no longer active.' using errcode='42501';
+      result := result || jsonb_build_object('stale',true);
     end if;
   elsif p_operation = 'delete_note' then
     if q.event_type <> 'delete_note' or q.source_note_id is distinct from p_source_note_id
@@ -92,12 +93,13 @@ begin
     select * into setting from public.assistant_memory_settings
      where user_id=p_owner_id and assistant_id=p_assistant_id;
     if not found or setting.enabled is not true or setting.mem0_consent_version <> p_consent_generation then
-      raise exception 'Mem0 consent is no longer active.' using errcode='42501';
+      result := result || jsonb_build_object('stale',true);
+    else
+      select m.mem0_memory_id into mapped from private.mem0_memory_map m
+       where m.user_id=p_owner_id and m.assistant_id=p_assistant_id
+         and m.source_note_id=p_source_note_id and m.consent_version=p_consent_generation;
+      result := result || jsonb_build_object('mapped_memory_id',mapped);
     end if;
-    select m.mem0_memory_id into mapped from private.mem0_memory_map m
-     where m.user_id=p_owner_id and m.assistant_id=p_assistant_id
-       and m.source_note_id=p_source_note_id and m.consent_version=p_consent_generation;
-    result := result || jsonb_build_object('mapped_memory_id',mapped);
   else
     event_generation := (q.payload->>'consent_version')::bigint;
     target_generation := (q.payload->>'target_consent_version')::bigint;
