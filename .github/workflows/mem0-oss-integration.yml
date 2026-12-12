@@ -1,0 +1,112 @@
+name: Pinned Mem0 OSS REST integration
+on:
+  push:
+    branches:
+      - "feature/**"
+    paths:
+      - "gateway/**"
+      - ".github/workflows/mem0-oss-integration.yml"
+  pull_request:
+    paths:
+      - "gateway/**"
+      - ".github/workflows/mem0-oss-integration.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mem0-oss-rest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned Mem0 OSS source
+        uses: actions/checkout@v4
+        with:
+          repository: mem0ai/mem0
+          ref: 50d6f4435b39a94fcc410fc25b45e237849d3bc5
+          path: mem0-upstream
+      - name: Install gateway integration test dependencies
+        run: python -m pip install "httpx>=0.27,<1.0" "fastapi>=0.115,<1.0" "pydantic>=2.8,<3.0"
+      - name: Build exact pinned Mem0 OSS REST image
+        run: docker build -f mem0-upstream/server/dev.Dockerfile -t mem0-oss-pinned mem0-upstream
+      - name: Create isolated network and database
+        run: |
+          docker network create mem0-it
+          docker run -d --name mem0-it-postgres --network mem0-it --network-alias postgres \
+            -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=synthetic-postgres-password \
+            -e POSTGRES_DB=postgres -v "$GITHUB_WORKSPACE/mem0-upstream/server/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro" \
+            pgvector/pgvector:pg17
+          for i in $(seq 1 60); do
+            docker exec mem0-it-postgres pg_isready -U postgres -d postgres && break
+            sleep 2
+          done
+          docker run -d --name mem0-it-embeddings --network mem0-it --network-alias mock-openai \
+            -v "$GITHUB_WORKSPACE/gateway/tests/mock_openai.py:/tmp/mock_openai.py:ro" \
+            python:3.12-slim python /tmp/mock_openai.py
+      - name: Start pinned Mem0 OSS server without paid providers
+        run: |
+          docker run -d --name mem0-it-server --network mem0-it -p 18888:8000 \
+            -e POSTGRES_HOST=postgres -e POSTGRES_PORT=5432 -e POSTGRES_DB=postgres \
+            -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=synthetic-postgres-password \
+            -e APP_DB_NAME=mem0_app -e HISTORY_DB_PATH=/tmp/mem0-history.db \
+            -e AUTH_DISABLED=false -e JWT_SECRET=synthetic-jwt-secret-for-ci-only \
+            -e ADMIN_API_KEY=synthetic-mem0-admin-key-for-ci-only \
+            -e OPENAI_API_KEY=synthetic-openai-key -e OPENAI_BASE_URL=http://mock-openai:8000/v1 \
+            -e MEM0_TELEMETRY=false \
+            mem0-oss-pinned sh -c "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"
+      - name: Exercise gateway REST contract against the real pinned Mem0 server
+        env:
+          MEM0_TEST_ADMIN_KEY: synthetic-mem0-admin-key-for-ci-only
+          MEM0_TEST_URL: http://127.0.0.1:18888
+        run: python gateway/tests/mem0_oss_contract.py
+      - name: Build gateway and verify mutual TLS listener
+        run: |
+          docker build -f gateway/Dockerfile -t pwa-mem0-gateway .
+          CERT_DIR="$RUNNER_TEMP/mem0-gateway-certs"
+          mkdir -p "$CERT_DIR"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" -subj "/CN=synthetic-mem0-worker-ca" -days 1
+          openssl req -newkey rsa:2048 -nodes -keyout "$CERT_DIR/server.key" -out "$CERT_DIR/server.csr" -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n" > "$CERT_DIR/server.ext"
+          openssl x509 -req -in "$CERT_DIR/server.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/server.crt" -days 1 -extfile "$CERT_DIR/server.ext"
+          openssl req -newkey rsa:2048 -nodes -keyout "$CERT_DIR/client.key" -out "$CERT_DIR/client.csr" -subj "/CN=mem0-worker-ci"
+          printf "extendedKeyUsage=clientAuth\n" > "$CERT_DIR/client.ext"
+          openssl x509 -req -in "$CERT_DIR/client.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/client.crt" -days 1 -extfile "$CERT_DIR/client.ext"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$CERT_DIR/untrusted-ca.key" -out "$CERT_DIR/untrusted-ca.crt" -subj "/CN=untrusted-ci-ca" -days 1
+          openssl req -newkey rsa:2048 -nodes -keyout "$CERT_DIR/untrusted-client.key" -out "$CERT_DIR/untrusted-client.csr" -subj "/CN=untrusted-worker"
+          openssl x509 -req -in "$CERT_DIR/untrusted-client.csr" -CA "$CERT_DIR/untrusted-ca.crt" -CAkey "$CERT_DIR/untrusted-ca.key" -CAcreateserial -out "$CERT_DIR/untrusted-client.crt" -days 1 -extfile "$CERT_DIR/client.ext"
+          chmod 644 "$CERT_DIR"/*.key "$CERT_DIR"/*.crt
+          docker run -d --name mem0-gateway-mtls -p 18443:8443 \
+            -v "$CERT_DIR:/certs:ro" \
+            -e MEM0_GATEWAY_ENABLED=false \
+            -e MEM0_GATEWAY_TLS_CERT=/certs/server.crt \
+            -e MEM0_GATEWAY_TLS_KEY=/certs/server.key \
+            -e MEM0_GATEWAY_CLIENT_CA=/certs/ca.crt \
+            pwa-mem0-gateway
+          for i in $(seq 1 30); do
+            if curl -ksS https://localhost:18443/internal/health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          if curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" https://localhost:18443/internal/health >/dev/null 2>&1; then
+            echo "Gateway accepted a TLS client without a certificate" >&2
+            exit 1
+          fi
+          if curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" \
+            --cert "$CERT_DIR/untrusted-client.crt" --key "$CERT_DIR/untrusted-client.key" \
+            https://localhost:18443/internal/health >/dev/null 2>&1; then
+            echo "Gateway accepted a client certificate signed by an untrusted CA" >&2
+            exit 1
+          fi
+          curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" \
+            --cert "$CERT_DIR/client.crt" --key "$CERT_DIR/client.key" \
+            https://localhost:18443/internal/health | grep -q '"ok":false'
+      - name: Collect container logs on failure
+        if: failure()
+        run: |
+          docker logs mem0-it-postgres || true
+          docker logs mem0-it-embeddings || true
+          docker logs mem0-it-server || true
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f mem0-gateway-mtls mem0-it-server mem0-it-embeddings mem0-it-postgres || true
+          docker network rm mem0-it || true
