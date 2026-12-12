@@ -71,6 +71,9 @@ jobs:
           openssl req -newkey rsa:2048 -nodes -keyout "$CERT_DIR/client.key" -out "$CERT_DIR/client.csr" -subj "/CN=mem0-worker-ci"
           printf "extendedKeyUsage=clientAuth\n" > "$CERT_DIR/client.ext"
           openssl x509 -req -in "$CERT_DIR/client.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/client.crt" -days 1 -extfile "$CERT_DIR/client.ext"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$CERT_DIR/untrusted-ca.key" -out "$CERT_DIR/untrusted-ca.crt" -subj "/CN=untrusted-ci-ca" -days 1
+          openssl req -newkey rsa:2048 -nodes -keyout "$CERT_DIR/untrusted-client.key" -out "$CERT_DIR/untrusted-client.csr" -subj "/CN=untrusted-worker"
+          openssl x509 -req -in "$CERT_DIR/untrusted-client.csr" -CA "$CERT_DIR/untrusted-ca.crt" -CAkey "$CERT_DIR/untrusted-ca.key" -CAcreateserial -out "$CERT_DIR/untrusted-client.crt" -days 1 -extfile "$CERT_DIR/client.ext"
           chmod 644 "$CERT_DIR"/*.key "$CERT_DIR"/*.crt
           docker run -d --name mem0-gateway-mtls -p 18443:8443 \
             -v "$CERT_DIR:/certs:ro" \
@@ -85,6 +88,12 @@ jobs:
           done
           if curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" https://localhost:18443/internal/health >/dev/null 2>&1; then
             echo "Gateway accepted a TLS client without a certificate" >&2
+            exit 1
+          fi
+          if curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" \
+            --cert "$CERT_DIR/untrusted-client.crt" --key "$CERT_DIR/untrusted-client.key" \
+            https://localhost:18443/internal/health >/dev/null 2>&1; then
+            echo "Gateway accepted a client certificate signed by an untrusted CA" >&2
             exit 1
           fi
           curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" \
