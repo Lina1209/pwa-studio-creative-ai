@@ -37,7 +37,7 @@ class Gateway:
         self.cert=e.get("MEM0_GATEWAY_TLS_CERT")
         self.key=e.get("MEM0_GATEWAY_TLS_KEY")
         self.ca=e.get("MEM0_GATEWAY_CLIENT_CA")
-        self.ready=bool(self.enabled and self.db and self.dbkey and self.mem.startswith("http") and self.memkey and self.cert and self.key and self.ca)
+        self.ready=bool(self.enabled and self.db.startswith("https://") and self.dbkey and self.mem.startswith("https://") and self.memkey and self.cert and self.key and self.ca)
     def check(self):
         if not self.ready: raise HTTPException(503,"Memory gateway is disabled or not configured.")
     def dbreq(self,method,path,params=None,payload=None):
