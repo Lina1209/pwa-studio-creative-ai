@@ -20,7 +20,7 @@ begin
   ) values(
     v_owner_id,'kati','upsert_note',v_note_id,
     jsonb_build_object('consent_version',7),
-    'processing',claim,now()+interval '5 minutes'
+    'processing',v_claim,now()+interval '5 minutes'
   ) returning id into v_event_id;
 
   result := public.mem0_gateway_authorize_event(
