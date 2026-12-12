@@ -172,7 +172,7 @@ If provider balance cannot be verified through an official API, display **Не �
 - Accountant may read only the finance snapshot API after owner authorization.
 - It may draft recommendations but cannot execute purchases, top-ups, refunds, payment capture, tariff changes or credit grants.
 - No payment credentials, API keys, raw secrets, card data or full transaction PII enter the model prompt.
-- Mem0/Graphiti memory is not a financial ledger. Do not place transactions, provider balances, payment records or sensitive customer data in assistant memory. Only non-sensitive owner preferences and reporting conventions may be remembered after explicit consent.
+- Mem0 is optional semantic memory for non-sensitive owner preferences and reporting conventions. Graphiti is a separate temporal graph for approved decisions, incidents and recommendation outcomes. Graphify is a static code-structure index produced by CI, not temporal memory or a live MCP server. None is a financial ledger. Never place transactions, provider balances, payment records, secrets or sensitive customer data in assistant memory.
 - Accountant chat, memory and reports are all owner-only and separately audited.
 
 ## 7. Canonical accounting model
@@ -236,7 +236,7 @@ The sample is a contract illustration only; no live values are implied. Avoid nu
 ## 10. Delivery plan
 
 ### Stage 1 — Finish assistant foundation
-- Complete clean-mainline assistant-memory foundation, Mem0 adapter, outbox, consent fencing, private worker and retrieval safety.
+- Port isolated Supabase memory foundation, Kati/Pixel/Finance Guardian namespaces, dormant Mem0 OSS adapter, optional Graphiti MCP adapter and Graphify index reader. Finish Mem0 outbox, consent fencing, private worker and end-to-end sync lifecycle before enabling external memory services.
 - Pin and test the exact private Mem0 OSS version with synthetic data.
 - Keep Mem0 disabled until separate production approvals and privacy review.
 
@@ -261,7 +261,7 @@ The sample is a contract illustration only; no live values are implied. Avoid nu
 ### Stage 5 — AI Accountant
 - Build report compiler from canonical deterministic snapshots.
 - Add owner-only chat with read-only tools and redacted context.
-- Add daily schedule only after a private scheduler and delivery preferences are approved.
+- Add daily schedule only after a private scheduler, verified delivery preferences and report retention controls are approved.
 - Track report completeness, recommendation outcomes and forecast accuracy.
 
 ### Stage 6 — separately approved actions
@@ -299,22 +299,31 @@ The sample is a contract illustration only; no live values are implied. Avoid nu
 As of the PR #275 draft branch (not merged or deployed):
 
 Implemented in this draft:
-- Immutable configured owner UUID authorization, separate from generic admin access.
-- Audited owner workspace summary endpoint and a compact owner overview inside the personal account view.
-- Owner-only moderation API routes, with access audit before the moderation service is called.
-- Fresh MFA step-up for finance routes: AAL2 plus a recent TOTP/phone AMR timestamp.
-- Finance readiness endpoint only; it returns no ledger, provider balance or revenue values.
-- Existing finance read endpoints are owner-finance gated, audited before access and marked private/no-store. Financial mutation endpoints additionally require `OWNER_FINANCE_EXECUTION_ENABLED`, which defaults to `false`.
-- A bounded owner directory API and UI that display only profiles users explicitly made public and listed; no email, private bio or hidden profile data is returned.
-- Regression tests for owner authorization, MFA freshness, audit failure, directory filtering, safe DOM rendering and account switching.
+- Immutable configured owner UUID authorization, separate from generic admin access; legacy /api/admin/me uses the same owner gate.
+- Audited owner workspace summary endpoint and owner overview UI.
+- Owner-only moderation API routes, with access audit before moderation service calls.
+- Fresh MFA step-up for Finance Office: AAL2 plus a recent TOTP/phone AMR timestamp.
+- Finance readiness endpoint; it does not disclose financial values before the release gate.
+- Existing finance read endpoints are owner-MFA gated, audited before access and marked private/no-store. Financial mutation endpoints additionally require OWNER_FINANCE_EXECUTION_ENABLED=false by default.
+- Bounded public-profile directory API and UI; private profiles, private bios and email addresses are excluded.
+- Deterministic read-only accountant snapshot compiler for provider spend, budgets, open holds, credit liabilities and AI token telemetry. It keeps revenue, subscriptions and provider balances explicitly unverified/not connected.
+- Owner-only AI Accountant briefing and chat routes, gated by OWNER_ACCOUNTANT_ENABLED=false by default, fresh MFA, audit-before-read, provider spend controls and redacted bounded context.
+- Separate memory namespaces for Kati, Pixel and Finance Guardian; explicit consent, server-derived user identity and private quota foundation.
+- Dormant self-hosted Mem0 OSS REST adapter, optional Graphiti MCP adapter, and a bounded Graphify JSON index reader. All external knowledge services remain disabled by default.
+- Kati chat reads only Kati memory when consent is enabled; Pixel chat reads only Pixel memory; Finance Guardian memory and chat require owner UUID + fresh MFA.
+- Owner Finance UI includes accountant panel, recommendations, briefing status, explicit memory consent/notes and read-only chat.
+- Regression tests cover access gates, memory isolation, untrusted context, deterministic totals, unknown sources, optional knowledge adapters and safe DOM output.
 
 Still incomplete:
+- Production migrations 0012 and 0028–0035/0037 have not been applied; schema-dependent financial and memory features remain dormant in production.
+- Mem0 sync outbox, consent-generation fencing and a private worker are not yet merged into this PR; Mem0 is not actively synchronizing Supabase notes.
+- Graphiti MCP server is not provisioned or connected; its adapter is disabled by default.
+- Graphify is currently a CI code-graph artifact; a trusted runtime JSON index has not yet been configured for Finance Guardian.
+- Daily accountant scheduler, report delivery preferences and forecast-accuracy history.
 - Full subscriber-style membership/usage dashboard and authoritative subscription/guest/creator entitlements.
-- Operational dashboard metrics for activity, services, queues, releases, incidents and live provider health.
-- A dedicated Finance Office with canonical read-only ledger snapshots, reconciliation drill-downs, provider balances/quotas, tariff data and reports.
-- Daily AI Accountant scheduling, verified DeepSeek/Claude balance integrations and forecast accuracy tracking.
-- Payment gateway, subscriptions, automated renewals, revenue dashboard, refunds through a payment provider and automatic provider top-ups.
-- Live two-account authorization testing and live verification of the owner audit path.
+- Operational metrics for activity, queues, releases, incidents and live provider health.
+- Verified DeepSeek/Claude provider-balance APIs, payment gateway, subscriptions, automated renewals, revenue dashboard, payment refunds and provider top-ups.
+- Live two-account authorization testing and live verification of owner audit paths.
 
 The production finance migration gap documented in `docs/OWNER_FINANCE_OPERATIONS_OFFICE.md` remains a hard release gate. CI is isolated validation and does not prove live production state.
 
