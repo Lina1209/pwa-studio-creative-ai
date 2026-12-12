@@ -1,0 +1,64 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from app import main
+from app.services.auth import StudioUser, require_owner_finance
+
+
+OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+
+class OwnerFinanceStatusApiTests(unittest.TestCase):
+    def setUp(self):
+        self.owner = StudioUser(
+            user_id=OWNER,
+            email="owner@example.com",
+            role="admin",
+            assurance_level="aal2",
+            mfa_verified_at=2_000_000_000,
+        )
+        main.app.dependency_overrides[require_owner_finance] = lambda: self.owner
+        self.audit = patch.object(main, "audit_owner_access")
+        self.audit_mock = self.audit.start()
+        self.addCleanup(self.audit.stop)
+        self.client = TestClient(main.app)
+        self.addCleanup(self.client.close)
+        self.addCleanup(main.app.dependency_overrides.clear)
+
+    def test_finance_status_requires_gate_audits_and_never_exposes_financial_data(self):
+        response = self.client.get("/api/owner/finance/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "private, no-store")
+        self.assertEqual(response.headers["pragma"], "no-cache")
+        body = response.json()
+        self.assertEqual(body["status"], "locked")
+        self.assertFalse(body["data_available"])
+        self.assertEqual(body["reason"], "approved_finance_schema_rollout_required")
+        self.assertEqual(body["accountant"]["status"], "not_enabled")
+        self.assertNotIn("balance", body)
+        self.assertNotIn("revenue", body)
+        self.audit_mock.assert_called_once_with(
+            main.settings, OWNER, "owner.finance.read", "finance_summary"
+        )
+
+    def test_audit_failure_blocks_finance_status(self):
+        self.audit_mock.side_effect = HTTPException(
+            status_code=503, detail="Owner access audit is unavailable."
+        )
+        response = self.client.get("/api/owner/finance/status")
+        self.assertEqual(response.status_code, 503)
+
+    def test_missing_mfa_gate_blocks_finance_status(self):
+        main.app.dependency_overrides[require_owner_finance] = lambda: (
+            (_ for _ in ()).throw(HTTPException(status_code=403, detail="Fresh MFA required"))
+        )
+        response = self.client.get("/api/owner/finance/status")
+        self.assertEqual(response.status_code, 403)
+        self.audit_mock.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
