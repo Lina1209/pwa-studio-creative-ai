@@ -33,7 +33,7 @@ class Gateway:
         e=env or os.environ
         self.db=(e.get("SUPABASE_URL") or "").rstrip("/")
         self.dbkey=e.get("SUPABASE_SERVICE_ROLE_KEY")
-        self.db_allowed_host=(e.get("SUPABASE_ALLOWED_HOST") or "").lower()
+        self.db_allowed_authority=(e.get("SUPABASE_ALLOWED_AUTHORITY") or "").lower()
         self.mem=(e.get("MEM0_BASE_URL") or "").rstrip("/")
         self.mem_allowed_authority=(e.get("MEM0_ALLOWED_AUTHORITY") or "").lower()
         self.memkey=e.get("MEM0_API_KEY")
@@ -46,7 +46,7 @@ class Gateway:
         self.ready=bool(
             self.enabled and self.dbkey and self.memkey and self.cert and self.key and self.ca
             and db_parts.scheme=="https" and db_parts.hostname
-            and db_parts.netloc.lower()==self.db_allowed_host
+            and db_parts.netloc.lower()==self.db_allowed_authority
             and not db_parts.username and not db_parts.password and not db_parts.query and not db_parts.fragment
             and mem_parts.scheme=="https" and mem_parts.netloc.lower()==self.mem_allowed_authority
             and not mem_parts.username and not mem_parts.password and not mem_parts.query and not mem_parts.fragment
