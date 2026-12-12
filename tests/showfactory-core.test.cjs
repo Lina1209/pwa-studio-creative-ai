@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const core = require("../../showfactory-core.js");
+const core = require("../showfactory-core.js");
 
 test("creates a versioned empty Show Bible", () => {
   const value = core.createDefault();
