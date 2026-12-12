@@ -39,8 +39,6 @@
       const ownerWorkspacePanel = $("#ownerWorkspacePanel"); if (ownerWorkspacePanel) ownerWorkspacePanel.hidden = true;
       ownerFinanceMfaPending = null;
       const financeMfaPanel = $("#ownerFinanceMfaPanel"); if (financeMfaPanel) financeMfaPanel.hidden = true;
-      const financeMfaSecret = $("#ownerFinanceTotpSecret"); if (financeMfaSecret) financeMfaSecret.textContent = "";
-      const financeMfaQr = $("#ownerFinanceTotpQr"); if (financeMfaQr) financeMfaQr.removeAttribute("src");
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
       const notificationBadge = $("#notificationUnread"); if (notificationBadge) notificationBadge.hidden = true;
@@ -902,32 +900,19 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
       const allFactors = [...(factorsData?.totp || []), ...(factorsData?.phone || [])];
       const verifiedFactors = allFactors.filter(factor => factor?.status === "verified");
-      let factorId = verifiedFactors.find(factor => factor?.factor_type === "totp" || factor?.factorType === "totp")?.id
+      const factorId = verifiedFactors.find(factor => factor?.factor_type === "totp" || factor?.factorType === "totp")?.id
         || verifiedFactors[0]?.id;
-      if (!factorId && allFactors.length) {
-        setOwnerFinanceMfaMessage("Найден незавершённый фактор MFA. Завершите или удалите его в настройках безопасности аккаунта, затем повторите. Студия ничего автоматически не удаляет.", true);
+      if (!factorId) {
+        setOwnerFinanceMfaMessage(
+          allFactors.length
+            ? "Найден незавершённый фактор MFA. Завершите или удалите его в настройках безопасности аккаунта, затем повторите. Студия ничего автоматически не удаляет."
+            : "Для финансового доступа сначала включите и подтвердите MFA в настройках безопасности аккаунта. Эта кнопка не создаёт новый фактор и не меняет настройки безопасности.",
+          true
+        );
         return;
       }
-      if (!factorId) {
-        const {data: enrolled, error: enrollError} = await supabaseClient.auth.mfa.enroll({
-          factorType: "totp",
-          friendlyName: "PWA Studio Finance Office",
-        });
-        if (enrollError) throw enrollError;
-        if (version !== authContextVersion || authSession?.user?.id !== userId) return;
-        factorId = enrolled?.id;
-        if (!factorId || !enrolled?.totp?.qr_code || !enrolled?.totp?.secret) {
-          throw new Error("MFA enrollment response was incomplete");
-        }
-        const qr = $("#ownerFinanceTotpQr");
-        const secret = $("#ownerFinanceTotpSecret");
-        if (qr) qr.src = enrolled.totp.qr_code;
-        if (secret) secret.textContent = enrolled.totp.secret;
-        if (setup) setup.hidden = false;
-        setOwnerFinanceMfaMessage("Настройте приложение-аутентификатор, затем введите полученный одноразовый код.");
-      } else {
-        setOwnerFinanceMfaMessage("Отправляем запрос подтверждения на выбранный фактор…");
-      }
+      if (setup) setup.hidden = true;
+      setOwnerFinanceMfaMessage("Отправляем запрос подтверждения на выбранный фактор…");
       const {data: challenge, error: challengeError} = await supabaseClient.auth.mfa.challenge({factorId});
       if (challengeError) throw challengeError;
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
@@ -972,12 +957,6 @@ const movieHistoryStyle = document.createElement("style");
       if (pending.version !== authContextVersion || authSession?.user?.id !== pending.userId) return;
       if (refreshed?.session) authSession = refreshed.session;
       ownerFinanceMfaPending = null;
-      const setup = $("#ownerFinanceTotpSetup");
-      if (setup) setup.hidden = true;
-      const secret = $("#ownerFinanceTotpSecret");
-      if (secret) secret.textContent = "";
-      const qr = $("#ownerFinanceTotpQr");
-      if (qr) qr.removeAttribute("src");
       setOwnerFinanceMfaMessage("MFA подтверждена. Проверяем право доступа к финансовому офису…");
       const financeStatus = await apiRequest("/api/owner/finance/status");
       if (pending.version !== authContextVersion || authSession?.user?.id !== pending.userId) return;
