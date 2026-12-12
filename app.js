@@ -909,7 +909,6 @@ const movieHistoryStyle = document.createElement("style");
         );
         return;
       }
-      if (setup) setup.hidden = true;
       setOwnerFinanceMfaMessage("Отправляем запрос подтверждения на выбранный фактор…");
       const {data: challenge, error: challengeError} = await supabaseClient.auth.mfa.challenge({factorId});
       if (challengeError) throw challengeError;
