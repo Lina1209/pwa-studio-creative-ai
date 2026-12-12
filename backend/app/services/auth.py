@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from functools import lru_cache
+import time
 from uuid import UUID
 
 import jwt
@@ -19,6 +20,7 @@ class StudioUser:
     email: str | None
     role: str
     assurance_level: str | None = None
+    mfa_verified_at: int | None = None
 
 
 @lru_cache
@@ -93,7 +95,25 @@ def get_current_user(
         role = "admin" if email and owner_email and email == owner_email else "creator"
     assurance = claims.get("aal")
     assurance_level = assurance if isinstance(assurance, str) and assurance in {"aal1", "aal2"} else None
-    return StudioUser(user_id=user_id, email=email, role=role, assurance_level=assurance_level)
+    # Supabase places the authentication methods reference in `amr`.
+    # Only an actual second-factor method timestamp can satisfy the finance step-up.
+    amr = claims.get("amr")
+    mfa_timestamps = []
+    if isinstance(amr, list):
+        for item in amr:
+            if not isinstance(item, dict) or item.get("method") not in {"totp", "phone"}:
+                continue
+            timestamp = item.get("timestamp")
+            if isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool):
+                mfa_timestamps.append(int(timestamp))
+    mfa_verified_at = max(mfa_timestamps) if mfa_timestamps else None
+    return StudioUser(
+        user_id=user_id,
+        email=email,
+        role=role,
+        assurance_level=assurance_level,
+        mfa_verified_at=mfa_verified_at,
+    )
 
 
 def require_admin(user: StudioUser = Depends(get_current_user)) -> StudioUser:
@@ -112,8 +132,22 @@ def require_owner_workspace(user: StudioUser = Depends(get_current_user)) -> Stu
     return user
 
 
+FINANCE_MFA_MAX_AGE_SECONDS = 10 * 60
+FINANCE_MFA_CLOCK_SKEW_SECONDS = 30
+
+
 def require_owner_finance(user: StudioUser = Depends(require_owner_workspace)) -> StudioUser:
-    """Require a fresh Supabase MFA assurance level before private finance access."""
-    if user.assurance_level != "aal2":
-        raise HTTPException(status_code=403, detail="Complete a fresh MFA verification to access the Finance Office.")
+    """Require AAL2 plus a second-factor proof from the last ten minutes."""
+    now = int(time.time())
+    verified_at = user.mfa_verified_at
+    if (
+        user.assurance_level != "aal2"
+        or verified_at is None
+        or verified_at > now + FINANCE_MFA_CLOCK_SKEW_SECONDS
+        or now - verified_at > FINANCE_MFA_MAX_AGE_SECONDS
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Complete a fresh MFA verification to access the Finance Office.",
+        )
     return user
