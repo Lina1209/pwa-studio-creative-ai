@@ -1339,6 +1339,22 @@ const movieHistoryStyle = document.createElement("style");
       return false;
     }
   };
+  // ShowFactory bridge: extend the canonical movie project instead of creating a parallel data store.
+  window.PWAStudioShowFactoryBridge = {
+    listProjects() { return movieRead().map(({id,name,genre,updatedAt})=>({id,name,genre,updatedAt})); },
+    getProject(projectId) { return movieRead().find(project=>project.id===projectId) || null; },
+    save(projectId, showFactory) {
+      const projects=movieRead();
+      const project=projects.find(item=>item.id===projectId);
+      if(!project) throw new Error("Проект фильма не найден. Обновите список проектов.");
+      addMovieVersion(project);
+      project.showFactory=showFactory;
+      project.updatedAt=new Date().toISOString();
+      if(!movieWrite(projects)) throw new Error("Не удалось сохранить ShowFactory в проекте.");
+      renderMovieProjects();
+      return project;
+    }
+  };
   const movieId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "movie-" + Date.now() + "-" + Math.random().toString(36).slice(2,9);
   const movieSnapshot = project => { const copy={...project}; delete copy.versions; return copy; };
   const addMovieVersion = project => {
