@@ -151,3 +151,17 @@ def require_owner_finance(user: StudioUser = Depends(require_owner_workspace)) -
             detail="Complete a fresh MFA verification to access the Finance Office.",
         )
     return user
+
+
+
+def require_owner_finance_execution(
+    user: StudioUser = Depends(require_owner_finance),
+) -> StudioUser:
+    """Keep all financial mutations disabled until a separately approved rollout."""
+    settings = get_settings()
+    if not settings.owner_finance_execution_enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="Financial execution is disabled pending a separate owner-approved release.",
+        )
+    return user
