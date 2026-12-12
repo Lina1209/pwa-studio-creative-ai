@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     owner_user_id: str | None = None
     # Transitional fallback for deployments that have not configured owner_user_id.
     owner_email: str | None = None
+    # Explicitly disabled by default; enabling financial mutations requires a separate release approval.
+    owner_finance_execution_enabled: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",
