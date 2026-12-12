@@ -244,7 +244,7 @@ class Mem0OutboxWorker:
             except Mem0WorkerError:
                 continue
             self.adapter.delete_memory(
-                user_id, assistant_id, memory_id, before_request=guard
+                user_id, assistant_id, memory_id, consent_version=version, before_request=guard
             )
             self._map_delete(user_id, assistant_id, orphan_note_id, version)
         return "namespace_synced"
@@ -275,7 +275,7 @@ class Mem0OutboxWorker:
                     memory_ids.add(self._uuid(row["id"]))
         for memory_id in sorted(memory_ids):
             self.adapter.delete_memory(
-                user_id, assistant_id, memory_id, before_request=guard
+                user_id, assistant_id, memory_id, consent_version=version, before_request=guard
             )
         self._map_delete(user_id, assistant_id, note_id, version)
         return "note_deleted"
