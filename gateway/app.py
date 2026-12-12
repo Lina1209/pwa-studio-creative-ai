@@ -100,14 +100,14 @@ class Gateway:
         else:
             result=self.authorize(b,"upsert",note,g)
         return None if result.get("stale") is True else result
-    def upsert_remote(self,b,note,content,category,g):
+    def upsert_remote(self,b,note,content,category,g,remote_cache=None):
         live=self.ensure_current(b,g,note)
         if live is None: return False
         if not isinstance(b,Reconcile):
             content=live.get("note_content")
             category=live.get("category")
             if not isinstance(content,str) or not content.strip() or not isinstance(category,str): return False
-        rows=self.remote(b,g)
+        rows=remote_cache if remote_cache is not None else self.remote(b,g)
         matches=[x for x in rows if isinstance(x.get("metadata"),dict) and x["metadata"].get("source_note_id")==str(note) and x["metadata"].get("consent_version")==g]
         meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
         if matches:
@@ -181,9 +181,10 @@ class Gateway:
             cursor=UUID(str(page[-1]["id"]))
             if len(page)<250:break
         keep=set()
+        remote_cache=self.remote(b,b.consent_generation)
         for n in notes:
             nid=UUID(str(n["id"])); keep.add(str(nid))
-            if not self.upsert_remote(b,nid,n["content"],n["category"],b.consent_generation):
+            if not self.upsert_remote(b,nid,n["content"],n["category"],b.consent_generation,remote_cache=remote_cache):
                 return {"accepted":True,"outcome":"stale"}
         for x in self.remote(b,b.consent_generation):
             m=x.get("metadata"); source=m.get("source_note_id") if isinstance(m,dict) else None
