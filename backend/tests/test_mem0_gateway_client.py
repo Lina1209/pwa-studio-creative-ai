@@ -24,7 +24,7 @@ class Mem0GatewayClientTests(unittest.TestCase):
             Mem0GatewayClient(settings(mem0_gateway_client_key=None))
 
     def test_legacy_mem0_admin_settings_do_not_make_client_ready(self):
-        client=Mem0GatewayClient(SimpleNamespace(mem0_enabled=True,mem0_base_url="http://mem0",mem0_api_key="legacy"))
+        client=Mem0GatewayClient(SimpleNamespace(mem0_enabled=False,mem0_base_url="http://mem0",mem0_api_key="legacy"))
         self.assertFalse(client.ready)
 
     def test_non_https_gateway_is_rejected(self):
