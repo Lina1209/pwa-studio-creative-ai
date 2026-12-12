@@ -1053,6 +1053,20 @@ const movieHistoryStyle = document.createElement("style");
     if (ask) ask.disabled = true;
     try {
       const data = await apiRequest("/api/owner/finance/accountant/briefing");
+      const integrations = $("#ownerAccountantIntegrations");
+      if (integrations) {
+        const state = data.integrations || {};
+        const label = value => ({
+          ready: "подключён",
+          ready_read_only: "доступен поиск, синхронизация ещё не включена",
+          dormant_pending_sync_worker: "ожидает безопасную синхронизацию",
+          dormant_private_server_not_configured: "ожидает приватный сервер",
+          available: "подключён (статический индекс)",
+          unavailable: "индекс недоступен",
+          not_configured: "не настроен"
+        }[value] || value || "неизвестно");
+        integrations.textContent = "Mem0: " + label(state.mem0) + " · Graphiti: " + label(state.graphiti) + " · Graphify: " + label(state.graphify);
+      }
       if (data.status === "disabled") {
         status.textContent = data.message || "AI-бухгалтер подготовлен, но пока отключён до проверки финансовых источников.";
         return;
