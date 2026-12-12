@@ -205,5 +205,26 @@ class Mem0AdapterTests(unittest.TestCase):
             Mem0OssAdapter(settings)
 
 
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_list_requests_explicit_cap_and_fails_closed_on_full_page(self, request):
+        class FullPage(FakeResponse):
+            def json(self):
+                return {"results": [
+                    {"id": str(i), "user_id": "pwa:" + self_owner + ":kati:v0",
+                     "agent_id": "kati", "metadata": {}}
+                    for i in range(1000)
+                ]}
+
+        self_owner = self.owner
+        request.return_value = FullPage()
+        with self.assertRaises(HTTPException) as raised:
+            Mem0OssAdapter(self.settings).list_memories(self.owner, "kati")
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertEqual(request.call_args.args[:2], (
+            "GET", "http://mem0.internal:8888/memories"
+        ))
+        self.assertEqual(request.call_args.kwargs["params"]["top_k"], 1000)
+
+
 if __name__ == "__main__":
     unittest.main()
