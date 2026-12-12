@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # Private gateway mTLS client identity. Mem0 admin key remains gateway-only.
     mem0_enabled: bool = False
     mem0_gateway_url: str | None = None
+    mem0_gateway_allowed_authority: str | None = None
     mem0_gateway_client_cert: str | None = None
     mem0_gateway_client_key: str | None = None
     mem0_gateway_ca_bundle: str | None = None
