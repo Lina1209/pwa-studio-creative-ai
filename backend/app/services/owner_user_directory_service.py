@@ -16,12 +16,16 @@ _SEARCH_RE = re.compile(r"^[a-z0-9а-яё_. -]+$", re.IGNORECASE)
 def list_owner_user_profiles(
     settings: Settings, *, query: str | None = None, limit: int = 30, offset: int = 0
 ) -> dict:
-    """Return only profile fields needed for owner review, with bounded pagination."""
+    """Return only explicitly public/listed profile fields, with bounded pagination."""
     if limit < 1 or limit > 100 or offset < 0 or offset > 10000:
         raise HTTPException(status_code=422, detail="Invalid user directory pagination.")
 
     params: dict[str, str] = {
-        "select": "user_id,username,display_name,bio,visibility,show_in_directory,avatar_path,created_at,updated_at",
+        "select": "user_id,username,display_name,visibility,show_in_directory,created_at",
+        # The owner directory is a convenience view of profiles users chose to publish.
+        # Private or unlisted profiles must remain undiscoverable here too.
+        "visibility": "eq.public",
+        "show_in_directory": "eq.true",
         "order": "created_at.desc,user_id.asc",
         "limit": str(limit + 1),
         "offset": str(offset),
