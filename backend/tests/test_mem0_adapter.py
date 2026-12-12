@@ -44,6 +44,9 @@ class Mem0AdapterTests(unittest.TestCase):
         other, _ = _namespace("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "kati")
         self.assertEqual((ka, pa), ("kati", "pixel"))
         self.assertEqual(len({kati, pixel, other}), 3)
+        old_generation, _ = _namespace(self.owner, "kati", 0)
+        new_generation, _ = _namespace(self.owner, "kati", 1)
+        self.assertNotEqual(old_generation, new_generation)
 
     def test_invalid_owner_and_assistant_are_rejected(self):
         with self.assertRaises(HTTPException):
@@ -62,7 +65,8 @@ class Mem0AdapterTests(unittest.TestCase):
             request.call_args.args[:2],
             ("POST", "http://mem0.internal:8888/memories"),
         )
-        self.assertEqual(payload["user_id"], "pwa:" + self.owner + ":kati")
+        self.assertEqual(payload["user_id"], "pwa:" + self.owner + ":kati:v0")
+        self.assertEqual(payload["metadata"]["consent_version"], 0)
         self.assertEqual(payload["agent_id"], "kati")
         self.assertFalse(payload["infer"])
         self.assertEqual(payload["metadata"]["source_note_id"], "note-123")
@@ -80,7 +84,7 @@ class Mem0AdapterTests(unittest.TestCase):
             [],
         )
         payload = request.call_args.kwargs["json"]
-        self.assertEqual(payload["filters"]["user_id"], "pwa:" + self.owner + ":pixel")
+        self.assertEqual(payload["filters"]["user_id"], "pwa:" + self.owner + ":pixel:v0")
         self.assertEqual(payload["filters"]["agent_id"], "pixel")
         self.assertEqual(payload["top_k"], 8)
         self.assertEqual(request.call_args.args[:2], (
@@ -96,9 +100,9 @@ class Mem0AdapterTests(unittest.TestCase):
         request.return_value = ListResponse()
         # Search results must carry the exact tenant and assistant identity.
         request.return_value.json = lambda: [
-            {"memory": "Use draft PRs", "user_id": "pwa:" + self.owner + ":kati",
+            {"memory": "Use draft PRs", "user_id": "pwa:" + self.owner + ":kati:v0",
              "agent_id": "kati", "metadata": {"source": "pwa_studio_manual_note"}},
-            {"memory": "Foreign note", "user_id": "pwa:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:kati",
+            {"memory": "Foreign note", "user_id": "pwa:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:kati:v0",
              "agent_id": "kati", "metadata": {}},
         ]
         result = Mem0OssAdapter(self.settings).search(self.owner, "kati", "workflow")
@@ -110,12 +114,15 @@ class Mem0AdapterTests(unittest.TestCase):
     def test_update_uses_single_memory_endpoint_and_validated_id(self, request):
         memory_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         request.side_effect = [
-            ScopedMemoryResponse("pwa:" + self.owner + ":kati", "kati"),
+            ScopedMemoryResponse("pwa:" + self.owner + ":kati:v0", "kati"),
             FakeResponse(),
         ]
+        guard_calls = []
         Mem0OssAdapter(self.settings).update_memory(
-            self.owner, "kati", memory_id, "Updated note", {"source_note_id": "note-1"}
+            self.owner, "kati", memory_id, "Updated note", {"source_note_id": "note-1"},
+            before_request=lambda: guard_calls.append("checked"),
         )
+        self.assertEqual(guard_calls, ["checked", "checked"])
         self.assertEqual(request.call_args.args[:2], (
             "PUT", "http://mem0.internal:8888/memories/" + memory_id
         ))
@@ -129,7 +136,7 @@ class Mem0AdapterTests(unittest.TestCase):
     def test_delete_targets_one_validated_memory_id(self, request):
         memory_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
         request.side_effect = [
-            ScopedMemoryResponse("pwa:" + self.owner + ":pixel", "pixel"),
+            ScopedMemoryResponse("pwa:" + self.owner + ":pixel:v0", "pixel"),
             FakeResponse(),
         ]
         Mem0OssAdapter(self.settings).delete_memory(self.owner, "pixel", memory_id)
@@ -160,7 +167,7 @@ class Mem0AdapterTests(unittest.TestCase):
         self.assertEqual(
             request.call_args.kwargs["params"],
             {
-                "user_id": "pwa:" + self.owner + ":finance_auditor",
+                "user_id": "pwa:" + self.owner + ":finance_auditor:v0",
                 "agent_id": "finance_auditor",
             },
         )
@@ -196,6 +203,27 @@ class Mem0AdapterTests(unittest.TestCase):
         )
         with self.assertRaises(HTTPException):
             Mem0OssAdapter(settings)
+
+
+    @patch("app.services.mem0_adapter.httpx.request")
+    def test_list_requests_explicit_cap_and_fails_closed_on_full_page(self, request):
+        class FullPage(FakeResponse):
+            def json(self):
+                return {"results": [
+                    {"id": str(i), "user_id": "pwa:" + self_owner + ":kati:v0",
+                     "agent_id": "kati", "metadata": {}}
+                    for i in range(1000)
+                ]}
+
+        self_owner = self.owner
+        request.return_value = FullPage()
+        with self.assertRaises(HTTPException) as raised:
+            Mem0OssAdapter(self.settings).list_memories(self.owner, "kati")
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertEqual(request.call_args.args[:2], (
+            "GET", "http://mem0.internal:8888/memories"
+        ))
+        self.assertEqual(request.call_args.kwargs["params"]["top_k"], 1000)
 
 
 if __name__ == "__main__":
