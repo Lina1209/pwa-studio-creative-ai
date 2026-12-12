@@ -1,0 +1,33 @@
+name: ShowFactory tests
+on:
+  pull_request:
+    paths:
+      - "showfactory*.js"
+      - "showfactory*.css"
+      - "tests/showfactory-core.test.cjs"
+      - "app.js"
+      - "index.html"
+      - ".github/workflows/showfactory-tests.yml"
+  push:
+    branches:
+      - "feature/showfactory-integrated-workbench-2026-12-12"
+    paths:
+      - "showfactory*.js"
+      - "tests/showfactory-core.test.cjs"
+      - "app.js"
+      - "index.html"
+jobs:
+  showfactory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check showfactory.js
+          node --check showfactory-core.js
+      - name: Run ShowFactory core tests
+        run: node --test tests/showfactory-core.test.cjs
