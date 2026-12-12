@@ -26,7 +26,7 @@ Only these fixed operations are allowed:
 | `POST /internal/v1/memory-namespaces:reconcile` | event ID, claim token, owner UUID, assistant ID, generation, bounded cursor | claim/lease/consent; canonical note page and remote namespace scope |
 | `POST /internal/v1/memory-notes:delete` | event ID, claim token, owner UUID, assistant ID, note UUID, generation | claim/lease; mapping and immutable source-note ID belong to this exact tenant generation |
 | `POST /internal/v1/memory-namespaces:delete-generation` | event ID, claim token, owner UUID, assistant ID, target generation, event generation | event is a valid opt-out generation transition; only the target old generation can be deleted |
-| `POST /internal/v1/memory-search` | authenticated user identity, assistant ID, bounded query, generation | verified caller-to-owner binding, assistant entitlement, current consent, result filtering |
+| Search | Deferred: no worker route is exposed for search until a separate user-authenticated identity/entitlement contract is implemented. |
 
 Note text must never be accepted from the worker for upsert. The gateway retrieves it from the canonical database after validating the queue event. The worker must not be allowed to select an arbitrary Mem0 memory ID for update/delete.
 
