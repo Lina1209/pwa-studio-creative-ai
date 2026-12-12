@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import gzip
+import io
 import json
 from pathlib import Path
 
@@ -24,7 +25,9 @@ def search_graphify_index(path: str | None, query: str, *, limit: int = MAX_RESU
             return {"status": "unavailable", "nodes": [], "edges": []}
         raw = index_path.read_bytes()
         if index_path.name.endswith(".b64"):
-            raw = gzip.decompress(base64.b64decode(raw, validate=True))
+            compressed = base64.b64decode(raw, validate=True)
+            with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as stream:
+                raw = stream.read(MAX_INDEX_BYTES + 1)
         if len(raw) > MAX_INDEX_BYTES:
             return {"status": "unavailable", "nodes": [], "edges": []}
         payload = json.loads(raw.decode("utf-8"))
