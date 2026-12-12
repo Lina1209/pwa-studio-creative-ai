@@ -37,6 +37,8 @@ def _rpc(settings: Settings, name: str, payload: dict):
             raise HTTPException(status_code=409, detail="Возврат возможен только после подтверждённого списания.") from exc
         if "credit_reservation_not_found" in body:
             raise HTTPException(status_code=404, detail="Операция с таким номером не найдена.") from exc
+        if "credit_actual_settlement_conflict" in body or "actual_credit_cost_exceeds_reservation" in body:
+            raise HTTPException(status_code=409, detail="Фактическое списание не совпадает с подтверждённым резервом.") from exc
         raise HTTPException(status_code=503, detail="Не удалось подтвердить операцию с кредитами.") from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="Кошелёк кредитов недоступен; операция остановлена.") from exc
@@ -151,6 +153,10 @@ def settle_credit_reservation_actual(settings: Settings, *, quote_id: str,
         raise HTTPException(status_code=422, detail="Фактическое списание должно быть целым неотрицательным числом.")
     if not isinstance(reason, str) or len(reason) > 200:
         raise HTTPException(status_code=422, detail="Некорректное основание списания.")
+    try:
+        quote_id = str(UUID(quote_id))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=422, detail="Некорректный quote_id.") from exc
     return _rpc(settings, "settle_studio_credit_reservation_actual", {
         "p_quote_id": quote_id, "p_actual_credits": actual_credits, "p_reason": reason,
     })
