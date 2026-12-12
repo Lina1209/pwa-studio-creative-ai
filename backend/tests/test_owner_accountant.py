@@ -130,6 +130,14 @@ class OwnerAccountantServiceTests(unittest.TestCase):
         self.assertFalse(adapter.ready)
         self.assertEqual(adapter.search_facts("12345678-1234-4234-8234-123456789abc", "finance_auditor", "budget"), [])
 
+    def test_bundled_graphify_index_loads_from_compressed_read_only_artifact(self):
+        from app.core.config import Settings
+        settings = Settings()
+        result = search_graphify_index(settings.graphify_index_path, "owner accountant", limit=8)
+        self.assertEqual(result["status"], "available")
+        self.assertTrue(any("owner_accountant" in item["path"] for item in result["nodes"]))
+        self.assertTrue(result["edges"])
+
     def test_graphify_index_is_optional_bounded_and_read_only(self):
         self.assertEqual(search_graphify_index(None, "finance")["status"], "not_configured")
         with tempfile.TemporaryDirectory() as folder:
