@@ -1087,6 +1087,7 @@ const movieHistoryStyle = document.createElement("style");
         ["Расходы сегодня", formatOwnerUsd(totals.actual_spend_today_usd)],
         ["Расходы за месяц", formatOwnerUsd(totals.actual_spend_month_usd)],
         ["Открытые резервы", formatOwnerUsd(totals.open_provider_reservations_usd)],
+        ["Зависшие резервы >15 мин", Number(totals.stale_provider_reservations_over_15m || 0).toLocaleString("ru-RU")],
         ["Кредитные обязательства", Number(totals.credit_liability_credits || 0).toLocaleString("ru-RU") + " кредитов"],
         ["Зарезервировано кредитов", Number(totals.reserved_credits || 0).toLocaleString("ru-RU")],
         ["AI-токены за 7 дней", Number(totals.ai_tokens_7d || 0).toLocaleString("ru-RU")]
