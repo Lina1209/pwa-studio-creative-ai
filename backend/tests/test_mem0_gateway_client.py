@@ -50,4 +50,5 @@ class Mem0GatewayClientTests(unittest.TestCase):
     def test_gateway_client_does_not_send_anything_when_authority_pin_is_missing(self,post):
         with self.assertRaises(HTTPException): Mem0GatewayClient(settings(mem0_gateway_allowed_authority=None))
         post.assert_not_called()
-\nif __name__=="__main__": unittest.main()
+
+if __name__=="__main__": unittest.main()
