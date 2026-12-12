@@ -336,6 +336,54 @@ def owner_workspace_summary(
         },
     }
 
+@app.get(f"{settings.api_prefix}/owner/workspace/health")
+def owner_workspace_health(
+    response: Response,
+    user: StudioUser = Depends(require_owner_workspace),
+):
+    """Audited configuration snapshot; deliberately does not probe external services."""
+    audit_owner_access(settings, user.user_id, "owner.workspace.read", "workspace_health")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+
+    provider = (settings.ai_provider or "").strip().lower()
+    provider_credentials = {
+        "openai": bool(settings.openai_api_key),
+        "deepseek": bool(settings.deepseek_api_key),
+        "anthropic": bool(settings.anthropic_api_key),
+        "claude": bool(settings.anthropic_api_key),
+        "ollama": bool(settings.ollama_api_base),
+    }
+    active_provider_configured = provider_credentials.get(provider, False)
+    return {
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "source": "backend_runtime_configuration",
+        "freshness": "fresh",
+        "completeness": "partial",
+        "value_kind": "measured",
+        "platform": {
+            "service": settings.app_name,
+            "environment": settings.app_env,
+            "api_process": "responding",
+            "authentication_configured": bool(settings.supabase_url),
+            "audit_store_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
+            "usage_telemetry_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
+        },
+        "ai": {
+            "configured_provider": provider or "unknown",
+            "active_provider_credentials_configured": active_provider_configured,
+            "gemini_image_credentials_configured": bool(settings.gemini_api_key),
+            "provider_reachability": "not_probed",
+        },
+        "dependencies": {
+            "database_connectivity": "not_probed",
+            "queue_health": "not_available",
+            "worker_health": "not_available",
+        },
+        "notice": "Наличие конфигурации не подтверждает доступность провайдера или базы данных. Внешние проверки в этом снимке не выполнялись.",
+    }
+
+
 @app.get(f"{settings.api_prefix}/owner/finance/status")
 def owner_finance_status(
     response: Response,
