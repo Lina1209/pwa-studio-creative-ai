@@ -151,3 +151,11 @@ def require_owner_finance(user: StudioUser = Depends(require_owner_workspace)) -
             detail="Complete a fresh MFA verification to access the Finance Office.",
         )
     return user
+
+
+def require_owner_finance_execute(user: StudioUser = Depends(require_owner_finance)) -> StudioUser:
+    """Fail closed: no finance write workflow is enabled in the current release."""
+    raise HTTPException(
+        status_code=403,
+        detail="Financial execution is disabled until a separately approved, audited workflow is implemented.",
+    )
