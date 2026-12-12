@@ -1,8 +1,8 @@
 -- Worker RPC contract: run after the complete migration chain including 0038/0039.
 DO $worker_rpc_assertions$
 DECLARE
-  u uuid := '93800000-0000-0000-0000-000000000001';
-  n uuid := '93800000-0000-0000-0000-000000000002';
+  u uuid := '93900000-0000-0000-0000-000000000001';
+  n uuid := '93900000-0000-0000-0000-000000000002';
   m0 uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   m2 uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   mapped uuid; cleared integer; claimed jsonb; event_id bigint; token uuid; renewed boolean;
