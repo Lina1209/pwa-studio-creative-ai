@@ -103,4 +103,18 @@ class GatewayTests(unittest.TestCase):
             g.verify(body,1,body.note_id,"cccccccc-cccc-4ccc-8ccc-cccccccccccc")
         self.assertEqual(err.exception.status_code,404)
 
+
+    def test_gateway_upstream_requests_ignore_ambient_proxy_environment(self):
+        from unittest.mock import patch
+        class Response:
+            content=b"[]"
+            def raise_for_status(self): return None
+            def json(self): return []
+        g=MODULE.Gateway(self.env())
+        with patch("private_mem0_gateway.httpx.request",return_value=Response()) as request:
+            g.dbreq("GET","assistant_memories")
+            self.assertIs(request.call_args.kwargs["trust_env"],False)
+            g.memreq("GET","/memories")
+            self.assertIs(request.call_args.kwargs["trust_env"],False)
+
 if __name__=="__main__": unittest.main()
