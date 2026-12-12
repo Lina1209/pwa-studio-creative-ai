@@ -10,6 +10,8 @@ from fastapi import HTTPException
 from app.services.owner_accountant_service import collect_owner_finance_snapshot
 from app.services.graphiti_adapter import GraphitiMcpAdapter, _group
 from app.services.graphify_index_service import search_graphify_index
+from app import main
+from app.services.auth import require_owner_finance, require_owner_workspace, require_admin
 
 
 class FakeResponse:
@@ -73,6 +75,32 @@ class OwnerAccountantServiceTests(unittest.TestCase):
         self.assertFalse(report["financial_controls"]["paid_generation_enabled"])
         self.assertEqual(report["revenue"]["status"], "not_connected")
         self.assertEqual(report["providers"][0]["provider_balance"], "unverified")
+
+    def test_accountant_routes_require_fresh_owner_finance_dependency(self):
+        expected = {
+            ("/api/owner/finance/accountant/briefing", "GET"),
+            ("/api/owner/finance/accountant/chat", "POST"),
+        }
+        found = set()
+        for route in main.app.routes:
+            path = getattr(route, "path", None)
+            methods = getattr(route, "methods", set()) or set()
+            for method in methods:
+                if (path, method) in expected:
+                    found.add((path, method))
+                    dependencies = {item.call for item in route.dependant.dependencies}
+                    self.assertIn(require_owner_finance, dependencies)
+                    self.assertNotIn(require_admin, dependencies)
+        self.assertEqual(found, expected)
+
+    def test_pixel_chat_is_owner_uuid_only_not_generic_admin(self):
+        route = next(
+            route for route in main.app.routes
+            if getattr(route, "path", None) == "/api/assistants/pixel/chat"
+        )
+        dependencies = {item.call for item in route.dependant.dependencies}
+        self.assertIn(require_owner_workspace, dependencies)
+        self.assertNotIn(require_admin, dependencies)
 
     def test_graphiti_group_is_bound_to_verified_owner_and_assistant(self):
         owner = "12345678-1234-4234-8234-123456789abc"
