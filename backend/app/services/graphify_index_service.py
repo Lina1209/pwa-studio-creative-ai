@@ -5,6 +5,8 @@ small, bounded query surface only when a trusted artifact path is configured.
 """
 from __future__ import annotations
 
+import base64
+import gzip
 import json
 from pathlib import Path
 
@@ -20,7 +22,12 @@ def search_graphify_index(path: str | None, query: str, *, limit: int = MAX_RESU
     try:
         if not index_path.is_file() or index_path.stat().st_size > MAX_INDEX_BYTES:
             return {"status": "unavailable", "nodes": [], "edges": []}
-        payload = json.loads(index_path.read_text(encoding="utf-8"))
+        raw = index_path.read_bytes()
+        if index_path.name.endswith(".b64"):
+            raw = gzip.decompress(base64.b64decode(raw, validate=True))
+        if len(raw) > MAX_INDEX_BYTES:
+            return {"status": "unavailable", "nodes": [], "edges": []}
+        payload = json.loads(raw.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {"status": "unavailable", "nodes": [], "edges": []}
     if not isinstance(payload, dict) or not isinstance(payload.get("nodes"), list):
