@@ -9,6 +9,22 @@ DECLARE
   v_spend bigint;
   v_release bigint;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    WHERE p.oid='public.settle_studio_credit_reservation_actual(uuid,bigint,text)'::regprocedure
+      AND p.prosecdef=true
+      AND pg_catalog.pg_get_functiondef(p.oid) ILIKE '%set search_path=%'
+  ) THEN
+    RAISE EXCEPTION 'text_credit_settlement_rpc_security_definer_or_search_path_missing';
+  END IF;
+  IF has_function_privilege('anon',
+       'public.settle_studio_credit_reservation_actual(uuid,bigint,text)','EXECUTE')
+     OR has_function_privilege('authenticated',
+       'public.settle_studio_credit_reservation_actual(uuid,bigint,text)','EXECUTE')
+     OR NOT has_function_privilege('service_role',
+       'public.settle_studio_credit_reservation_actual(uuid,bigint,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'text_credit_settlement_rpc_grants_invalid';
+  END IF;
   INSERT INTO auth.users(id) VALUES (v_user) ON CONFLICT DO NOTHING;
   PERFORM * FROM public.grant_studio_credits(
     v_user,'admin_adjustment',10,NULL,'text-settle-test-source-001',
