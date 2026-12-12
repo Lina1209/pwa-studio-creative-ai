@@ -1,12 +1,14 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import sys
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 ROOT=Path(__file__).resolve().parents[2]
 SPEC=importlib.util.spec_from_file_location("private_mem0_gateway",ROOT/"gateway"/"app.py")
 MODULE=importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name]=MODULE
 SPEC.loader.exec_module(MODULE)
 
 class GatewayTests(unittest.TestCase):
