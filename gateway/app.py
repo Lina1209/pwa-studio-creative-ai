@@ -4,7 +4,8 @@ from uuid import UUID
 from typing import Literal
 from urllib.parse import urlsplit
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 class Strict(BaseModel):
@@ -45,7 +46,7 @@ class Gateway:
         self.ready=bool(
             self.enabled and self.dbkey and self.memkey and self.cert and self.key and self.ca
             and db_parts.scheme=="https" and db_parts.hostname
-            and db_parts.hostname.lower()==self.db_allowed_host
+            and db_parts.netloc.lower()==self.db_allowed_host
             and not db_parts.username and not db_parts.password and not db_parts.query and not db_parts.fragment
             and mem_parts.scheme=="https" and mem_parts.netloc.lower()==self.mem_allowed_authority
             and not mem_parts.username and not mem_parts.password and not mem_parts.query and not mem_parts.fragment
@@ -205,6 +206,12 @@ class Gateway:
 
 gateway=Gateway()
 app=FastAPI(title="Private Mem0 Gateway",docs_url=None,redoc_url=None,openapi_url=None)
+
+@app.middleware("http")
+async def require_tls_transport(request: Request, call_next):
+    if request.scope.get("scheme") != "https":
+        return JSONResponse(status_code=421,content={"detail":"Mutual TLS transport is required."})
+    return await call_next(request)
 @app.get("/internal/health")
 def health(): return {"ok":gateway.ready}
 @app.post("/internal/v1/memory-notes:upsert")
