@@ -343,12 +343,14 @@ def submit_report(payload: ReportCreateRequest, user: StudioUser = Depends(get_c
 
 
 @app.get(f"{settings.api_prefix}/admin/reports", response_model=list[ReportListItem])
-def admin_reports(user: StudioUser = Depends(require_admin)):
+def admin_reports(user: StudioUser = Depends(require_owner_workspace)):
+    audit_owner_access(settings, user.user_id, "owner.moderation.read", "moderation_reports")
     return list_user_reports(settings)
 
 
 @app.patch(f"{settings.api_prefix}/admin/reports/{{report_id}}")
-def review_report(report_id: str, payload: ReportReviewRequest, user: StudioUser = Depends(require_admin)):
+def review_report(report_id: str, payload: ReportReviewRequest, user: StudioUser = Depends(require_owner_workspace)):
+    audit_owner_access(settings, user.user_id, "owner.moderation.manage", "moderation_reports")
     result = review_user_report(settings, report_id, user.user_id, payload)
     try:
         status_label = {"reviewing": "взята в работу", "resolved": "рассмотрена", "rejected": "отклонена"}.get(payload.status, payload.status)
@@ -472,7 +474,8 @@ def remove_user_block(payload: UserBlockRequest, user: StudioUser = Depends(get_
 
 
 @app.post(f"{settings.api_prefix}/admin/suspensions", response_model=SuspensionResponse, status_code=201)
-def suspend_user(payload: SuspensionCreateRequest, user: StudioUser = Depends(require_admin)):
+def suspend_user(payload: SuspensionCreateRequest, user: StudioUser = Depends(require_owner_workspace)):
+    audit_owner_access(settings, user.user_id, "owner.moderation.manage", "moderation_suspensions")
     if payload.user_id == user.user_id:
         raise HTTPException(status_code=400, detail="Administrators cannot suspend their own account.")
     ensure_target_not_owner(settings, payload.user_id)
@@ -480,12 +483,14 @@ def suspend_user(payload: SuspensionCreateRequest, user: StudioUser = Depends(re
 
 
 @app.get(f"{settings.api_prefix}/admin/suspensions")
-def admin_suspensions(user: StudioUser = Depends(require_admin)):
+def admin_suspensions(user: StudioUser = Depends(require_owner_workspace)):
+    audit_owner_access(settings, user.user_id, "owner.moderation.read", "moderation_suspensions")
     return list_suspensions(settings)
 
 
 @app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
-def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
+def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_owner_workspace)):
+    audit_owner_access(settings, user.user_id, "owner.moderation.manage", "moderation_suspensions")
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
 
 
