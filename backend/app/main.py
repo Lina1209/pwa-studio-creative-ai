@@ -394,7 +394,7 @@ def owner_workspace_health(
         },
         "ai": {
             "configured_provider": provider or "unknown",
-            "active_provider_credentials_configured": active_provider_configured,
+            "active_provider_configuration_present": active_provider_configured,
             "gemini_image_credentials_configured": bool(settings.gemini_api_key),
             "provider_reachability": "not_probed",
         },
