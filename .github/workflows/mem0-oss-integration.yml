@@ -1,5 +1,11 @@
 name: Pinned Mem0 OSS REST integration
 on:
+  push:
+    branches:
+      - "feature/**"
+    paths:
+      - "gateway/**"
+      - ".github/workflows/mem0-oss-integration.yml"
   pull_request:
     paths:
       - "gateway/**"
