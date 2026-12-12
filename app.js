@@ -1068,6 +1068,13 @@ const movieHistoryStyle = document.createElement("style");
         integrations.textContent = "Mem0: " + label(state.mem0) + " · Graphiti: " + label(state.graphiti) + " · Graphify: " + label(state.graphify);
       }
       if (data.status === "disabled") {
+        (data.recommendations || []).forEach(item => {
+          const card = document.createElement("article");
+          card.className = "owner-accountant-recommendation " + String(item.severity || "info");
+          const title = document.createElement("strong"); title.textContent = item.title || "Рекомендация";
+          const detail = document.createElement("p"); detail.textContent = item.detail || "";
+          card.append(title,detail); recommendations.append(card);
+        });
         status.textContent = data.message || "AI-бухгалтер подготовлен, но пока отключён до проверки финансовых источников.";
         return;
       }
