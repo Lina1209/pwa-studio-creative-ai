@@ -275,6 +275,9 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             with (
                 patch("app.main.settings", settings),
                 patch("app.services.auth.get_settings", return_value=settings),
+                # Owner audit fail-closed behavior is covered in dedicated tests;
+                # this integration focuses on the real PostgreSQL credit ledger.
+                patch("app.main.audit_owner_access"),
                 patch("app.main.ensure_user_not_suspended"),
                 patch("app.main.require_paid_operation"),
                 patch("app.services.credit_service.httpx.post", side_effect=self._rest_post),
