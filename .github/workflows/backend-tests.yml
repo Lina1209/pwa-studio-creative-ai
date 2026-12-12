@@ -14,6 +14,10 @@ on:
       - "image-generator-ui.js"
       - "movie-character-link-ui.js"
       - "tests/frontend/image-generator-wallet.spec.js"
+      - "showfactory.js"
+      - "showfactory-core.js"
+      - "showfactory.css"
+      - "tests/frontend/showfactory-workbench.spec.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
@@ -29,6 +33,10 @@ on:
       - "character-library-ui.js"
       - "image-generator-ui.js"
       - "movie-character-link-ui.js"
+      - "showfactory.js"
+      - "showfactory-core.js"
+      - "showfactory.css"
+      - "tests/frontend/showfactory-workbench.spec.js"
       - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 
@@ -62,6 +70,8 @@ jobs:
           node --check ../character-library-ui.js
           node --check ../image-generator-ui.js
           node --check ../movie-character-link-ui.js
+          node --check ../showfactory.js
+          node --check ../showfactory-core.js
 
   image-wallet-browser:
     runs-on: ubuntu-latest
@@ -77,4 +87,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run isolated browser tests
-        run: npx playwright test tests/frontend/image-generator-wallet.spec.js
+        run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js
