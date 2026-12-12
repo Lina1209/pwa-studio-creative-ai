@@ -42,7 +42,7 @@ Graphiti episodes should contain a redacted summary and source reference, not a 
 - Supabase memory foundation: migration 0012 is included in the PR and full-chain CI; it has not been applied to production.
 - Mem0 outbox/worker: not yet implemented in this PR. Therefore the adapter is not yet safe to activate for automatic note synchronization.
 - Graphiti MCP adapter: experimental client and owner/assistant group scoping are present; disabled by default and not connected to a deployed private server.
-- Graphify reader: bounded JSON artifact reader is present; no runtime artifact path is configured. The existing Graphify workflow remains a CI audit artifact.
+- Graphify reader: bounded reader supports native Graphify graph.json schema. A compact, compressed owner-architecture index is bundled under backend/data and loaded read-only by Finance Guardian; refresh it from the Graphify CI artifact when relevant code changes.
 - Accountant: briefing/chat routes and UI are present but gated by OWNER_ACCOUNTANT_ENABLED=false; the financial snapshot compiler remains blocked until production finance schema is verified.
 
 ## Activation gates
