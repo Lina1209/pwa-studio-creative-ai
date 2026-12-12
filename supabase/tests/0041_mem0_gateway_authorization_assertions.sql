@@ -7,6 +7,7 @@ declare
   v_event_id bigint;
   result jsonb;
 begin
+  insert into auth.users(id) values(v_owner_id) on conflict(id) do nothing;
   insert into public.assistant_memory_settings(user_id,assistant_id,enabled,mem0_consent_version)
   values(v_owner_id,'kati',true,7)
   on conflict(user_id,assistant_id) do update
