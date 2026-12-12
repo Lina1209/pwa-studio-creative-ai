@@ -24,3 +24,15 @@ test("API errors preserve HTTP status for owner access-denied handling", () => {
   const apiRequest = source.slice(start, end === -1 ? undefined : end + "return data;\n  };".length);
   assert.match(apiRequest, /error\.status\s*=\s*response\.status/);
 });
+
+test("owner directory renders public profile fields as text, never injected HTML", () => {
+  const start = source.indexOf("const loadOwnerDirectory = async");
+  const end = source.indexOf('$("#ownerDirectorySearchForm")', start);
+  assert.notEqual(start, -1, "owner directory loader must exist");
+  assert.notEqual(end, -1, "owner directory search binding must follow loader");
+  const flow = source.slice(start, end);
+  assert.match(flow, /apiRequest\("\/api\/owner\/users\?/);
+  assert.match(flow, /name\.textContent\s*=\s*item\.display_name/);
+  assert.match(flow, /handle\.textContent\s*=/);
+  assert.doesNotMatch(flow, /innerHTML/);
+});
