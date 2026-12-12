@@ -73,6 +73,7 @@ class OwnerAccountantServiceTests(unittest.TestCase):
         self.assertEqual(report["totals"]["available_credits"], 900)
         self.assertEqual(report["totals"]["ai_tokens_7d"], 200)
         self.assertEqual(report["credit_flows_7d"]["refund"], 25)
+        self.assertNotIn("user_id", json.dumps(report))
         self.assertEqual(report["provider_balances"]["status"], "unverified")
         self.assertFalse(report["financial_controls"]["paid_generation_enabled"])
         self.assertEqual(report["revenue"]["status"], "not_connected")
