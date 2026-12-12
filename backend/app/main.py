@@ -505,11 +505,18 @@ def owner_accountant_chat(
     memory_notes = []
     graph_facts = []
     mem0_notes = []
+    memory_enabled = False
     try:
-        memory_notes = list_enabled_memory_notes(settings, user.user_id, "finance_auditor")
+        memory_bundle = get_memory_bundle(settings, user.user_id, "finance_auditor")
+        memory_enabled = memory_bundle.get("enabled") is True
+        if memory_enabled:
+            memory_notes = [
+                {"category": row["category"], "content": row["content"]}
+                for row in memory_bundle.get("notes", [])
+            ]
     except HTTPException as memory_error:
         logger.warning("Finance accountant memory unavailable: %s", memory_error.status_code)
-    if memory_notes:
+    if memory_enabled:
         if Mem0OssAdapter(settings).ready:
             try:
                 mem0_notes = Mem0OssAdapter(settings).search(
