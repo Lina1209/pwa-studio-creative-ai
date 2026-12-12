@@ -41,6 +41,22 @@ class OwnerWorkspaceApiTests(unittest.TestCase):
             main.settings, OWNER, "owner.workspace.read", "workspace_summary"
         )
 
+    def test_legacy_admin_identity_route_is_owner_only_and_audited(self):
+        route = next(
+            route for route in main.app.routes
+            if getattr(route, "path", None) == "/api/admin/me"
+        )
+        dependencies = {item.call for item in route.dependant.dependencies}
+        from app.services.auth import require_admin
+        self.assertIn(require_owner_workspace, dependencies)
+        self.assertNotIn(require_admin, dependencies)
+        response = self.client.get("/api/admin/me")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "private, no-store")
+        self.audit_mock.assert_called_once_with(
+            main.settings, OWNER, "owner.workspace.read", "workspace_summary"
+        )
+
     def test_audit_failure_blocks_owner_summary(self):
         self.audit_mock.side_effect = HTTPException(
             status_code=503, detail="Owner access audit is unavailable."
