@@ -92,7 +92,7 @@ def get_current_user(
         owner_email = (settings.owner_email or "").strip().lower()
         role = "admin" if email and owner_email and email == owner_email else "creator"
     assurance = claims.get("aal")
-    assurance_level = assurance if assurance in {"aal1", "aal2"} else None
+    assurance_level = assurance if isinstance(assurance, str) and assurance in {"aal1", "aal2"} else None
     return StudioUser(user_id=user_id, email=email, role=role, assurance_level=assurance_level)
 
 
