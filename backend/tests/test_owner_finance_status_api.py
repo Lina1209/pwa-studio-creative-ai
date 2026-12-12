@@ -51,6 +51,19 @@ class OwnerFinanceStatusApiTests(unittest.TestCase):
         response = self.client.get("/api/owner/finance/status")
         self.assertEqual(response.status_code, 503)
 
+    def test_legacy_finance_read_audits_before_loading_financial_data(self):
+        with patch.object(main, "get_controls", return_value={}) as read_controls:
+            with patch.object(main, "audit_owner_access") as audit:
+                def verify_audit_precedes_read(*args):
+                    self.assertEqual(read_controls.call_count, 0)
+                audit.side_effect = verify_audit_precedes_read
+                response = self.client.get("/api/admin/financial-controls")
+                self.assertEqual(response.status_code, 200)
+                audit.assert_called_once_with(
+                    main.settings, OWNER, "owner.finance.read", "finance_controls"
+                )
+                read_controls.assert_called_once_with(main.settings)
+
     def test_missing_mfa_gate_blocks_finance_status(self):
         main.app.dependency_overrides[require_owner_finance] = lambda: (
             (_ for _ in ()).throw(HTTPException(status_code=403, detail="Fresh MFA required"))
