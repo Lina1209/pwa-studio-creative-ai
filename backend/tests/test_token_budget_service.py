@@ -12,7 +12,9 @@ class TokenBudgetTests(unittest.TestCase):
         self.credit_reserve_patch = patch("app.services.token_budget_service.reserve_credits").start()
         self.credit_release_patch = patch("app.services.token_budget_service.finish_credit_reservation").start()
         self.credit_settle_patch = patch("app.services.token_budget_service.settle_credit_reservation_actual").start()
-        self.addCleanup(patch.stopall)
+        self.addCleanup(self.credit_reserve_patch.stop)
+        self.addCleanup(self.credit_release_patch.stop)
+        self.addCleanup(self.credit_settle_patch.stop)
 
     @patch("app.services.token_budget_service.reserve_provider_spend")
     @patch("app.services.token_budget_service.token_counter",return_value=1000)
