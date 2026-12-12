@@ -15,6 +15,7 @@ on:
       - "movie-character-link-ui.js"
       - "tests/frontend/image-generator-wallet.spec.js"
       - "tests/frontend/owner-finance-mfa-regression.test.js"
+      - "tests/frontend/owner-workspace-auth-regression.test.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
@@ -31,6 +32,7 @@ on:
       - "image-generator-ui.js"
       - "movie-character-link-ui.js"
       - "tests/frontend/owner-finance-mfa-regression.test.js"
+      - "tests/frontend/owner-workspace-auth-regression.test.js"
       - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 
@@ -66,6 +68,8 @@ jobs:
           node --check ../movie-character-link-ui.js
       - name: Run owner finance MFA regression tests
         run: node --test ../tests/frontend/owner-finance-mfa-regression.test.js
+      - name: Run owner workspace regression tests
+        run: node --test ../tests/frontend/owner-workspace-auth-regression.test.js
 
   image-wallet-browser:
     runs-on: ubuntu-latest
