@@ -86,7 +86,7 @@ declare
 begin
   -- Browser JWT writes must be owner-bound. The server API may use service_role
   -- only after its bearer token has been verified and user_id derived server-side.
-  if coalesce(auth.role(), '') <> 'service_role'
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role'
      and auth.uid() is distinct from coalesce(new.user_id, old.user_id)
      and not (tg_op = 'DELETE' and auth.uid() is null) then
     raise exception 'Assistant memory owner does not match the authenticated user.'
