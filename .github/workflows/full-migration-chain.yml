@@ -150,6 +150,9 @@ jobs:
             fi
           done
 
+      - name: Assert assistant memory consent, quota and legacy preservation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0012_assistant_memory_assertions.sql
+
       - name: Assert legacy preservation, canonical aliases, RLS and references
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0022_legacy_character_assertions.sql
