@@ -1,7 +1,8 @@
 from uuid import UUID, uuid4
+from datetime import datetime, timezone
 import logging
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
@@ -9,7 +10,8 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
-from app.services.auth import StudioUser, get_current_user, require_admin
+from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace
+from app.services.owner_access_audit_service import audit_owner_access
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
@@ -303,6 +305,36 @@ def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser 
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
 
+
+@app.get(f"{settings.api_prefix}/owner/workspace/summary")
+def owner_workspace_summary(
+    response: Response,
+    user: StudioUser = Depends(require_owner_workspace),
+):
+    """Small, audited owner landing snapshot; finance remains separately gated."""
+    # Audit must succeed before any owner-only information is returned.
+    audit_owner_access(settings, user.user_id, "owner.workspace.read", "workspace_summary")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+    return {
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "owner": {"id": user.user_id, "email": user.email},
+        "platform": {
+            "service": settings.app_name,
+            "environment": settings.app_env,
+            "api_status": "ok",
+            "authentication_configured": bool(settings.supabase_url),
+        },
+        "workspaces": {
+            "personal_account": {"status": "available"},
+            "moderation": {"status": "available"},
+            "finance_office": {
+                "status": "locked",
+                "reason": "security_and_production_rollout_required",
+            },
+            "ai_accountant": {"status": "not_enabled"},
+        },
+    }
 
 
 @app.post(f"{settings.api_prefix}/reports", response_model=ReportResponse, status_code=201)
