@@ -11,7 +11,7 @@ from app.services.owner_accountant_service import collect_owner_finance_snapshot
 from app.services.graphiti_adapter import GraphitiMcpAdapter, _group
 from app.services.graphify_index_service import search_graphify_index
 from app import main
-from app.services.auth import require_owner_finance, require_owner_workspace, require_admin
+from app.services.auth import StudioUser, require_owner_finance, require_owner_workspace, require_admin
 
 
 class FakeResponse:
@@ -92,6 +92,21 @@ class OwnerAccountantServiceTests(unittest.TestCase):
                     self.assertIn(require_owner_finance, dependencies)
                     self.assertNotIn(require_admin, dependencies)
         self.assertEqual(found, expected)
+
+    def test_finance_memory_access_requires_owner_mfa_and_is_audited(self):
+        owner = StudioUser(
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "owner@example.com", "admin", "aal2", 2_000_000_000
+        )
+        with patch.object(main, "require_owner_workspace") as owner_gate, \
+             patch.object(main, "require_owner_finance") as mfa_gate, \
+             patch.object(main, "audit_owner_access") as audit:
+            main._owner_memory_access("finance_auditor", owner)
+            owner_gate.assert_called_once_with(owner)
+            mfa_gate.assert_called_once_with(owner)
+            audit.assert_called_once_with(
+                main.settings, owner.user_id, "owner.finance.read", "accountant_memory"
+            )
 
     def test_pixel_chat_is_owner_uuid_only_not_generic_admin(self):
         route = next(
