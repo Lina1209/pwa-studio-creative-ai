@@ -252,10 +252,17 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
       $("#accountRole").textContent = data.role === "admin" ? "Владелец студии" : "Автор";
       panel.hidden = data.role !== "admin";
-      if (data.role === "admin") { loadAdminWorkspace(); loadOwnerWorkspace(); }
-      else { const ownerPanel = $("#ownerWorkspacePanel"); if (ownerPanel) ownerPanel.hidden = true; }
+      if (data.role === "admin") loadAdminWorkspace();
+      // Owner access is determined only by the backend OWNER_USER_ID gate.
+      // Do not couple it to the legacy /auth/me admin/email role.
+      loadOwnerWorkspace();
     } catch {
-      if (version === authContextVersion && authSession?.user?.id === userId) { panel.hidden = true; const ownerPanel = $("#ownerWorkspacePanel"); if (ownerPanel) ownerPanel.hidden = true; }
+      if (version === authContextVersion && authSession?.user?.id === userId) {
+        panel.hidden = true;
+        // A failure in the legacy role endpoint must not suppress the independent
+        // owner UUID check; ordinary users remain hidden after the backend returns 403.
+        loadOwnerWorkspace();
+      }
     }
   };
   const apiRequest = async (path, options = {}) => {
