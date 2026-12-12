@@ -16,6 +16,20 @@ The worker is a private service component. It is not mounted as a public API rou
 ## Private execution
 The service can be invoked by a private scheduler only after a pinned self-hosted Mem0 OSS deployment, migration approval, secret provisioning and explicit activation. The API has no public worker trigger.
 
+
+## Upstream Mem0 OSS API contract review
+
+The adapter was checked against the self-hosted OSS REST API documentation and the upstream server implementation at source commit `50d6f4435b39a94fcc410fc25b45e237849d3bc5`. This is a source-level compatibility review, **not** a tested/pinned deployment version.
+
+- OSS paths are unprefixed: `/memories` and `/search`, not the hosted Platform `/v1/*` paths.
+- Programmatic authentication uses `X-API-Key`.
+- Create uses `messages`, `user_id`, `agent_id`, `metadata`, and `infer`; search accepts `filters` plus `top_k`; update accepts `text` and `metadata`.
+- `GET /memories` accepts `user_id`, `agent_id`, and `top_k`. The inspected server caps `top_k` at 1,000 and exposes no cursor/offset pagination on this route. A namespace rebuild must not claim complete remote reconciliation when the server may have truncated the result set.
+- `DELETE /memories/{memory_id}` uses the authenticated-user guard, while namespace-wide `DELETE /memories` uses an admin guard. The worker therefore needs a dedicated, backend-only Mem0 key that is authorized for the admin-guarded operation; a generic per-user key must not be assumed to work.
+- The worker now passes the active consent generation when deleting individual remote memories, including orphan cleanup. Regression tests cover generation 2 rather than only the default generation 0.
+
+Before activation, pin an immutable Mem0 OSS image digest/version and run synthetic-data integration tests against that exact image. Verify list response shape and truncation behavior, create/update/delete semantics, and that the dedicated key can perform the admin-guarded namespace deletion. Keep Mem0 disabled until these checks pass.
+
 ## Remaining gates
 - Add real Mem0 OSS contract tests against a pinned image/version using synthetic fixtures.
 - Add multi-process concurrency, retry ordering, crash-window, namespace deletion and pagination boundary tests.
