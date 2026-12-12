@@ -96,6 +96,13 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> 
         raise
     content = response.choices[0].message.content
     if not isinstance(content, str) or not content.strip():
+        # The provider may have accepted and billed the request despite returning
+        # an unusable body. Keep both reservations held for reconciliation.
+        try:
+            settle_text_request(settings, reservation, failed=True)
+        except Exception as settlement_error:
+            logger.warning("Empty AI response financial hold needs reconciliation: error_type=%s",
+                           type(settlement_error).__name__)
         raise RuntimeError("The AI provider returned an empty response.")
 
     usage = getattr(response, "usage", None)
