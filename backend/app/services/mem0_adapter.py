@@ -10,6 +10,7 @@ from fastapi import HTTPException
 ASSISTANT_SPACES = {"kati", "pixel", "finance_auditor"}
 TIMEOUT_SECONDS = 5.0
 MAX_RESULTS = 8
+MAX_LIST_RESULTS = 1000
 
 
 def _namespace(user_id: str, assistant_id: str, consent_version: int = 0) -> tuple[str, str]:
@@ -86,7 +87,7 @@ class Mem0OssAdapter:
         if not self.ready:
             return []
         result = self._request("GET", "/memories", params={
-            "user_id": namespace, "agent_id": agent,
+            "user_id": namespace, "agent_id": agent, "top_k": MAX_LIST_RESULTS,
         }, before_request=before_request)
         if isinstance(result, list):
             rows = result
@@ -94,6 +95,13 @@ class Mem0OssAdapter:
             rows = result.get("results", result.get("memories", []))
         else:
             rows = []
+        # The inspected OSS endpoint has a hard 1,000-row ceiling and no cursor.
+        # A full page may be truncated, so never treat it as a complete namespace.
+        if len(rows) >= MAX_LIST_RESULTS:
+            raise HTTPException(
+                status_code=503,
+                detail="Mem0 namespace exceeds the safe reconciliation limit.",
+            )
         # Search/list filters are optimizations only; enforce immutable tenant scope.
         return [
             row for row in rows
