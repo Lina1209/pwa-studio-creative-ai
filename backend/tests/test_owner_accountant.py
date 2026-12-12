@@ -59,8 +59,8 @@ class OwnerAccountantServiceTests(unittest.TestCase):
             ]),
             FakeResponse([{"provider":"deepseek","daily_limit_usd":"5","monthly_limit_usd":"50","enabled":True}]),
             FakeResponse([{"paid_generation_enabled":False,"provider_enabled":{"deepseek":False},"updated_at":"2026-12-12T10:00:00Z"}]),
-            FakeResponse([{"lot_type":"purchased","remaining_credits":1000,"reserved_credits":100,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
             FakeResponse([{"entry_type":"refund","amount_credits":25,"created_at":"2026-12-12T11:00:00Z"}]),
+            FakeResponse([{"lot_type":"purchased","remaining_credits":1000,"reserved_credits":100,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
             FakeResponse([{"provider":"deepseek","total_tokens":200,"created_at":"2026-12-12T11:00:00Z"}]),
         ]
         report = collect_owner_finance_snapshot(self.settings, now=self.now)
@@ -147,8 +147,8 @@ class OwnerAccountantServiceTests(unittest.TestCase):
             FakeResponse(spend_rows),
             FakeResponse([{"provider":"deepseek","daily_limit_usd":"5","monthly_limit_usd":"50","enabled":True}]),
             FakeResponse([{"paid_generation_enabled":False,"provider_enabled":{},"updated_at":"2026-12-12T10:00:00Z"}]),
-            FakeResponse([{"lot_type":"purchased","remaining_credits":1000,"reserved_credits":0,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
             FakeResponse([]),
+            FakeResponse([{"lot_type":"purchased","remaining_credits":1000,"reserved_credits":0,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
             FakeResponse([{"provider":"custom-provider","total_tokens":5,"created_at":"2026-12-12T11:00:00Z"}]),
         ]
         report = collect_owner_finance_snapshot(self.settings, now=self.now)
@@ -163,8 +163,8 @@ class OwnerAccountantServiceTests(unittest.TestCase):
                 FakeResponse([{"provider":"deepseek","amount_usd":cost,"actual_cost_usd":cost,"status":"settled","created_at":"2026-12-12T10:00:00Z"}]),
                 FakeResponse([{"provider":"deepseek","daily_limit_usd":"5","monthly_limit_usd":"50","enabled":True}]),
                 FakeResponse([{"paid_generation_enabled":False,"provider_enabled":{},"updated_at":"2026-12-12T10:00:00Z"}]),
-                FakeResponse([{"lot_type":"purchased","remaining_credits":100,"reserved_credits":0,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
                 FakeResponse([]),
+                FakeResponse([{"lot_type":"purchased","remaining_credits":100,"reserved_credits":0,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
                 FakeResponse([]),
             ]
             report = collect_owner_finance_snapshot(self.settings, now=self.now)
@@ -188,7 +188,7 @@ class OwnerAccountantServiceTests(unittest.TestCase):
     def test_bundled_graphify_index_loads_from_compressed_read_only_artifact(self):
         from app.core.config import Settings
         settings = Settings()
-        result = search_graphify_index(settings.graphify_index_path, "owner accountant", limit=8)
+        result = search_graphify_index(settings.graphify_index_path, "owner_accountant_service", limit=8)
         self.assertEqual(result["status"], "available")
         self.assertTrue(any("owner_accountant" in item["path"] for item in result["nodes"]))
         self.assertTrue(result["edges"])
