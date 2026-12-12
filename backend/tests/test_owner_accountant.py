@@ -132,6 +132,24 @@ class OwnerAccountantServiceTests(unittest.TestCase):
         self.assertIn(require_owner_workspace, dependencies)
         self.assertNotIn(require_admin, dependencies)
 
+    @patch("app.services.owner_accountant_service.httpx.get")
+    def test_unknown_provider_and_truncated_journal_are_explicit(self, get):
+        spend_rows = [
+            {"provider":"custom-provider","amount_usd":"0.1","actual_cost_usd":"0.1","status":"settled","created_at":"2026-12-12T10:00:00Z"}
+            for _ in range(1000)
+        ]
+        get.side_effect = [
+            FakeResponse(spend_rows),
+            FakeResponse([{"provider":"deepseek","daily_limit_usd":"5","monthly_limit_usd":"50","enabled":True}]),
+            FakeResponse([{"paid_generation_enabled":False,"provider_enabled":{},"updated_at":"2026-12-12T10:00:00Z"}]),
+            FakeResponse([{"lot_type":"purchased","remaining_credits":1000,"reserved_credits":0,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
+            FakeResponse([{"provider":"custom-provider","total_tokens":5,"created_at":"2026-12-12T11:00:00Z"}]),
+        ]
+        report = collect_owner_finance_snapshot(self.settings, now=self.now)
+        self.assertIn("provider_spend_reservations", report["truncated_sources"])
+        self.assertEqual(report["confidence"], 0.75)
+        self.assertIn("custom-provider", {row["provider"] for row in report["providers"]})
+
     def test_graphiti_group_is_bound_to_verified_owner_and_assistant(self):
         owner = "12345678-1234-4234-8234-123456789abc"
         self.assertEqual(_group(owner, "finance_auditor"), "pwa:" + owner + ":finance_auditor")
