@@ -73,11 +73,13 @@ class OwnerAccessAuditTests(unittest.TestCase):
     def test_unlisted_action_or_resource_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
             audit_owner_access(
-                self.settings, OWNER, "owner.finance.execute", "credit_refund"
+                self.settings, OWNER, "owner.finance.unknown", "finance_summary"
             )
         self.assertEqual(error.exception.status_code, 400)
 
-    def test_finance_execution_audit_is_allowlisted(self):
+    @patch("app.services.owner_access_audit_service.httpx.post")
+    def test_finance_execution_audit_is_allowlisted(self, post):
+        post.return_value = FakeResponse()
         result = audit_owner_access(
             self.settings, OWNER, "owner.finance.execute", "credit_refund"
         )
