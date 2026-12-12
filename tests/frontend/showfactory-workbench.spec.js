@@ -16,6 +16,7 @@ async function openShowFactory(page) {
       save: (id, value) => {
         if (id !== project.id) throw new Error("unknown project");
         project.showFactory = structuredClone(value);
+        window.__savedShowFactory = project.showFactory;
         return project;
       }
     };
@@ -53,9 +54,9 @@ test("Character Lock and scene blocking can be added and saved", async ({ page }
   await page.locator('[data-scene="0"][data-key="camera"]').fill("Общий план, затем крупный");
   await page.locator("#sfSave").click();
   await expect(page.locator("#sfStatus")).toContainText("сохранён в проекте");
-  const saved = await page.evaluate(() => {
-    // The test bridge stores the canonical project in this closure; inspect through a test-only accessor.
-    return window.__savedShowFactory || null;
-  });
-  expect(saved).toBeNull();
+  const saved = await page.evaluate(() => window.__savedShowFactory);
+  expect(saved.characters[0].name).toBe("Алиса");
+  expect(saved.characters[0].appearanceLock).toContain("зелёные глаза");
+  expect(saved.scenes[0].title).toBe("Встреча у ворот");
+  expect(saved.scenes[0].camera).toContain("крупный");
 });
