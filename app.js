@@ -1024,6 +1024,10 @@ const movieHistoryStyle = document.createElement("style");
       }
       setOwnerFinanceMfaMessage("Подтверждение прошло успешно. Финансовая зона пока закрыта до отдельного согласованного запуска учётной схемы.");
       if ($("#ownerFinanceMfaVerifyForm")) $("#ownerFinanceMfaVerifyForm").hidden = true;
+      const accountantPanel = $("#ownerAccountantPanel");
+      if (accountantPanel) accountantPanel.hidden = false;
+      await loadOwnerAccountantBriefing();
+      await loadOwnerAccountantMemory();
     } catch (error) {
       if (pending.version !== authContextVersion || authSession?.user?.id !== pending.userId) return;
       setOwnerFinanceMfaMessage(error.status === 403
@@ -1033,6 +1037,130 @@ const movieHistoryStyle = document.createElement("style");
       if (submit) submit.disabled = false;
     }
   });
+  const formatOwnerUsd = value => {
+    const number = Number(value);
+    return Number.isFinite(number) ? new Intl.NumberFormat("ru-RU", {style:"currency",currency:"USD",maximumFractionDigits:2}).format(number) : "не подтверждено";
+  };
+  const loadOwnerAccountantBriefing = async () => {
+    const status = $("#ownerAccountantStatus");
+    const metrics = $("#ownerAccountantMetrics");
+    const recommendations = $("#ownerAccountantRecommendations");
+    const ask = $("#ownerAccountantAsk");
+    if (!status) return;
+    status.textContent = "Запрашиваем защищённую сводку…";
+    if (metrics) { metrics.hidden = true; metrics.replaceChildren(); }
+    if (recommendations) recommendations.replaceChildren();
+    if (ask) ask.disabled = true;
+    try {
+      const data = await apiRequest("/api/owner/finance/accountant/briefing");
+      if (data.status === "disabled") {
+        status.textContent = data.message || "AI-бухгалтер подготовлен, но пока отключён до проверки финансовых источников.";
+        return;
+      }
+      if (data.status !== "available") {
+        status.textContent = "Сводка пока неполная: отсутствуют источники " + (data.missing_sources || []).join(", ") + ". Неизвестные значения не заменяются нулями.";
+        return;
+      }
+      const totals = data.totals || {};
+      const values = [
+        ["Расходы сегодня", formatOwnerUsd(totals.actual_spend_today_usd)],
+        ["Расходы за месяц", formatOwnerUsd(totals.actual_spend_month_usd)],
+        ["Открытые резервы", formatOwnerUsd(totals.open_provider_reservations_usd)],
+        ["Кредитные обязательства", Number(totals.credit_liability_credits || 0).toLocaleString("ru-RU") + " кредитов"],
+        ["Зарезервировано кредитов", Number(totals.reserved_credits || 0).toLocaleString("ru-RU")],
+        ["AI-токены за 7 дней", Number(totals.ai_tokens_7d || 0).toLocaleString("ru-RU")]
+      ];
+      values.forEach(([label,value]) => {
+        const card = document.createElement("article");
+        const title = document.createElement("span"); title.textContent = label;
+        const strong = document.createElement("b"); strong.textContent = value;
+        card.append(title,strong); metrics.append(card);
+      });
+      metrics.hidden = false;
+      (data.recommendations || []).forEach(item => {
+        const card = document.createElement("article");
+        card.className = "owner-accountant-recommendation " + String(item.severity || "info");
+        const title = document.createElement("strong"); title.textContent = item.title || "Рекомендация";
+        const detail = document.createElement("p"); detail.textContent = item.detail || "";
+        card.append(title,detail); recommendations.append(card);
+      });
+      const limitations = $("#ownerAccountantLimitations");
+      if (limitations) limitations.textContent = (data.limitations || []).join(" · ");
+      status.textContent = "Сводка обновлена " + (data.as_of ? formatAdminDate(data.as_of) : "сейчас") + ". Данные частичные; выручка, подписки и балансы провайдеров не подтверждены.";
+      if (ask) ask.disabled = false;
+    } catch (error) {
+      status.textContent = error.status === 403
+        ? "Доступ закрыт: повторите подтверждение MFA."
+        : "Не удалось получить сводку. Финансовые данные остаются закрытыми.";
+    }
+  };
+  const loadOwnerAccountantMemory = async () => {
+    const status = $("#ownerAccountantMemoryStatus");
+    const list = $("#ownerAccountantMemoryNotes");
+    const checkbox = $("#ownerAccountantMemoryEnabled");
+    if (!status || !list) return;
+    list.replaceChildren();
+    try {
+      const data = await apiRequest("/api/memory/finance_auditor");
+      if (checkbox) checkbox.checked = data.enabled === true;
+      (data.notes || []).forEach(note => {
+        const card = document.createElement("article");
+        const text = document.createElement("p"); text.textContent = note.content || "";
+        const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "Удалить";
+        remove.addEventListener("click", async () => {
+          try { await apiRequest("/api/memory/finance_auditor/notes/" + encodeURIComponent(note.id), {method:"DELETE"}); await loadOwnerAccountantMemory(); }
+          catch { status.textContent = "Не удалось удалить заметку."; }
+        });
+        card.append(text,remove); list.append(card);
+      });
+      status.textContent = data.enabled ? "Память включена. Сохраняются только ваши заметки и предпочтения." : "Память выключена. Сохранённые заметки не используются в ответах.";
+      const form = $("#ownerAccountantMemoryForm");
+      if (form) form.hidden = !data.enabled;
+    } catch {
+      status.textContent = "Хранилище памяти пока недоступно. Миграция памяти ещё не применена к production.";
+      if (checkbox) checkbox.checked = false;
+      const form = $("#ownerAccountantMemoryForm"); if (form) form.hidden = true;
+    }
+  };
+  $("#ownerAccountantRefresh")?.addEventListener("click", loadOwnerAccountantBriefing);
+  $("#ownerAccountantMemoryEnabled")?.addEventListener("change", async event => {
+    const checkbox = event.currentTarget;
+    checkbox.disabled = true;
+    try {
+      await apiRequest("/api/memory/finance_auditor/consent", {method:"PUT", body:JSON.stringify({enabled:checkbox.checked})});
+      await loadOwnerAccountantMemory();
+    } catch {
+      checkbox.checked = !checkbox.checked;
+      $("#ownerAccountantMemoryStatus").textContent = "Не удалось изменить согласие. Настройка не применена.";
+    } finally { checkbox.disabled = false; }
+  });
+  $("#ownerAccountantMemoryForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const content = $("#ownerAccountantMemoryContent").value.trim();
+    if (!content) return;
+    try {
+      await apiRequest("/api/memory/finance_auditor/notes", {method:"POST",body:JSON.stringify({category:$("#ownerAccountantMemoryCategory").value,content})});
+      $("#ownerAccountantMemoryContent").value = "";
+      await loadOwnerAccountantMemory();
+    } catch (error) {
+      $("#ownerAccountantMemoryStatus").textContent = error.message || "Не удалось сохранить заметку.";
+    }
+  });
+  $("#ownerAccountantChatForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const question = $("#ownerAccountantQuestion").value.trim();
+    const answer = $("#ownerAccountantAnswer");
+    const button = $("#ownerAccountantAsk");
+    if (!question || !answer || !button || button.disabled) return;
+    button.disabled = true; answer.textContent = "Бухгалтер анализирует подтверждённые данные…";
+    try {
+      const data = await apiRequest("/api/owner/finance/accountant/chat", {method:"POST",body:JSON.stringify({message:question})});
+      answer.textContent = data.reply || "Ответ не получен.";
+    } catch (error) {
+      answer.textContent = error.message || "AI-бухгалтер пока недоступен.";
+    } finally { button.disabled = false; }
+  });
+
   $("#ownerWorkspaceRefresh")?.addEventListener("click", loadOwnerWorkspace);
   $("#ownerOpenModeration")?.addEventListener("click", () => {
     $("#adminPanel")?.scrollIntoView({behavior:"smooth", block:"start"});
