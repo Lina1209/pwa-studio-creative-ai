@@ -63,13 +63,13 @@ Stale upsert/reconcile/delete-note generations are acknowledged as safely stale 
 1. Complete synthetic CI and inspect the private gateway code.
 2. Pin and run the exact Mem0 OSS image in an isolated private network; exercise real CRUD, response formats, retry and crash windows.
 3. Provision a dedicated worker mTLS CA/certificate, gateway TLS certificate, private network and exact egress allowlists.
-4. Review/apply migrations 0038–0041 only in a separately approved production maintenance window, with the exact intended Supabase project and a rollback plan.
+4. Review/apply migrations 0038–0042 only in a separately approved production maintenance window, with the exact intended Supabase project and a rollback plan.
 5. Deploy the gateway separately and keep it disabled; deploy the thin worker with only mTLS material, never service-role or Mem0 admin credentials.
 6. Run synthetic two-tenant tests and explicit opt-in/opt-out/delete verification before any user data is synchronized.
 7. Keep MEM0_ENABLED=false until a separate production-readiness review and explicit approval.
 
 ## Current implementation status
 
-The feature branch now contains the thin mTLS worker trigger, gateway-owned outbox claim/process/settlement, a separate FastAPI gateway service, mTLS-only container entrypoint, exact upstream authority pins, generation-fenced authorization/audit migration 0041, and synthetic tests. The legacy direct Mem0 adapter is a hard-disabled import guard.
+The feature branch now contains the thin mTLS worker trigger, gateway-owned outbox claim/process/settlement, a separate FastAPI gateway service, mTLS-only container entrypoint, exact upstream authority pins, generation-fenced authorization/audit migration 0041, outbox content minimization migration 0042, and synthetic tests. The legacy direct Mem0 adapter is a hard-disabled import guard.
 
 CI has passed for the gateway worker contract and synthetic SQL contract on recent branch commits; full migration-chain and backend/container checks are being re-run after the latest changes. No real Mem0 OSS integration test, certificate provisioning, private deployment, production migration, Render deployment, user-data sync or paid service call has been performed. Mem0 remains disabled.
