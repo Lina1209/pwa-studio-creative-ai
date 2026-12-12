@@ -872,6 +872,7 @@ const movieHistoryStyle = document.createElement("style");
         const stamp = data?.as_of ? formatAdminDate(data.as_of) : "время не указано";
         asOf.textContent = "Состояние проверено: " + stamp + ". Бухгалтерия пока закрыта и не получает финансовые данные.";
       }
+      loadOwnerDirectory(true);
     } catch (error) {
       if (version !== authContextVersion) return;
       panel.hidden = true;
@@ -880,6 +881,58 @@ const movieHistoryStyle = document.createElement("style");
         : "Не удалось проверить доступ владельца. Данные не показаны.";
     }
   };
+  let ownerDirectoryOffset = 0;
+  const loadOwnerDirectory = async (reset = true) => {
+    const list = $("#ownerDirectoryList");
+    const status = $("#ownerDirectoryStatus");
+    const more = $("#ownerDirectoryMore");
+    if (!list || !status || !authSession?.user) return;
+    const version = authContextVersion;
+    if (reset) {
+      ownerDirectoryOffset = 0;
+      list.replaceChildren();
+    }
+    if (more) more.disabled = true;
+    status.textContent = "Загружаем только публичные профили…";
+    try {
+      const params = new URLSearchParams({limit:"20", offset:String(ownerDirectoryOffset)});
+      const query = ($("#ownerDirectoryQuery")?.value || "").trim();
+      if (query) params.set("q", query);
+      const data = await apiRequest("/api/owner/users?" + params.toString());
+      if (version !== authContextVersion || !authSession?.user) return;
+      const items = Array.isArray(data?.items) ? data.items : [];
+      items.forEach(item => {
+        const card = document.createElement("article");
+        card.className = "owner-directory-item";
+        const name = document.createElement("strong");
+        name.textContent = item.display_name || item.username || "Профиль";
+        const handle = document.createElement("span");
+        handle.textContent = item.username ? "@" + item.username : "";
+        const visibility = document.createElement("small");
+        visibility.textContent = "Публичный профиль · " + (item.created_at ? formatAdminDate(item.created_at) : "дата не указана");
+        card.append(name, handle, visibility);
+        list.append(card);
+      });
+      ownerDirectoryOffset += items.length;
+      status.textContent = items.length
+        ? "Показано публичных профилей: " + ownerDirectoryOffset + "."
+        : (reset ? "Подходящих публичных профилей не найдено." : "Больше профилей нет.");
+      if (more) {
+        more.hidden = !data?.has_more;
+        more.disabled = false;
+      }
+    } catch (error) {
+      if (version !== authContextVersion) return;
+      status.textContent = "Не удалось загрузить каталог. " + (error.status === 403 ? "Доступ не подтверждён." : "Повторите попытку позже.");
+      if (more) { more.hidden = true; more.disabled = false; }
+    }
+  };
+  $("#ownerDirectorySearchForm")?.addEventListener("submit", event => {
+    event.preventDefault();
+    loadOwnerDirectory(true);
+  });
+  $("#ownerDirectoryMore")?.addEventListener("click", () => loadOwnerDirectory(false));
+
   const setOwnerFinanceMfaMessage = (message, isError = false) => {
     const status = $("#ownerFinanceMfaStatus");
     if (status) {
