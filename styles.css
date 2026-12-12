@@ -397,6 +397,18 @@ body.light .owner-workspace-card{background:#fff;border-color:#e4deef}
 @media(max-width:720px){.owner-workspace{padding:17px}.owner-workspace-grid{grid-template-columns:1fr}.owner-workspace-card p{min-height:0}}
 
 
+.owner-directory{margin-top:16px;padding:18px}
+.owner-directory h3{font:700 14px Manrope;margin:0 0 6px}
+.owner-directory-heading p{font-size:10px;line-height:1.7;color:#a29bb5;margin:0}
+.owner-directory-search{display:flex;gap:8px;margin:12px 0}
+.owner-directory-search input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#100e1d;color:var(--text)}
+.owner-directory-status{font-size:10px;color:#b4abc8}
+.owner-directory-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.owner-directory-item{display:grid;gap:4px;padding:11px;border:1px solid var(--line);border-radius:10px;background:#171528;min-width:0}
+.owner-directory-item strong{font-size:11px;overflow-wrap:anywhere}
+.owner-directory-item span,.owner-directory-item small{font-size:9px;color:#a29bb5;overflow-wrap:anywhere}
+.owner-directory>button{margin-top:10px}
+body.light .owner-directory-item{background:#fff}
 .owner-finance-mfa{margin-top:16px;padding:18px;border-color:#8e6ff24d;background:linear-gradient(145deg,#201b35,#151323)}
 .owner-finance-mfa[hidden]{display:none}
 .owner-finance-mfa h3{font:700 14px Manrope;margin:0 0 8px}
