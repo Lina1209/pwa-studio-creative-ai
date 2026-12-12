@@ -136,6 +136,10 @@ Never trust a browser-supplied user ID, email, role, account type or permission.
 - Short idle timeout; sign-out/session revocation invalidates the office.
 - No finance snapshots in localStorage, IndexedDB, service-worker cache, public HTML, analytics or client-side error reports.
 
+### 5.4 Financial execution kill switch
+
+All financial mutations remain disabled by default through the server-side `OWNER_FINANCE_EXECUTION_ENABLED` setting (`owner_finance_execution_enabled`, default `false`). Read-only finance access and financial execution use separate dependencies. Enabling this flag is a separate release decision; it does not by itself satisfy the required preview, explicit confirmation, fresh MFA, idempotency, append-only audit and post-action read-back controls. Do not enable it until those controls and the production migration state have been reviewed and explicitly approved.
+
 ## 6. AI Accountant / Finance Guardian
 
 The Accountant is a private owner-only assistant embedded inside Finance Office, not a public chat tab.
@@ -300,7 +304,7 @@ Implemented in this draft:
 - Owner-only moderation API routes, with access audit before the moderation service is called.
 - Fresh MFA step-up for finance routes: AAL2 plus a recent TOTP/phone AMR timestamp.
 - Finance readiness endpoint only; it returns no ledger, provider balance or revenue values.
-- Existing finance admin endpoints are owner-finance gated, audited before access/action, and marked private/no-store.
+- Existing finance read endpoints are owner-finance gated, audited before access and marked private/no-store. Financial mutation endpoints additionally require `OWNER_FINANCE_EXECUTION_ENABLED`, which defaults to `false`.
 - A bounded owner directory API and UI that display only profiles users explicitly made public and listed; no email, private bio or hidden profile data is returned.
 - Regression tests for owner authorization, MFA freshness, audit failure, directory filtering, safe DOM rendering and account switching.
 
