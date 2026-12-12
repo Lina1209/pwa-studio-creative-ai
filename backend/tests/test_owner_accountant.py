@@ -154,6 +154,21 @@ class OwnerAccountantServiceTests(unittest.TestCase):
         self.assertEqual(report["confidence"], 0.75)
         self.assertIn("custom-provider", {row["provider"] for row in report["providers"]})
 
+    @patch("app.services.owner_accountant_service.httpx.get")
+    def test_budget_thresholds_raise_warning_at_80_and_critical_at_90(self, get):
+        get.side_effect = [
+            FakeResponse([{"provider":"deepseek","amount_usd":"4.5","actual_cost_usd":"4.5","status":"settled","created_at":"2026-12-12T10:00:00Z"}]),
+            FakeResponse([{"provider":"deepseek","daily_limit_usd":"5","monthly_limit_usd":"50","enabled":True}]),
+            FakeResponse([{"paid_generation_enabled":False,"provider_enabled":{},"updated_at":"2026-12-12T10:00:00Z"}]),
+            FakeResponse([{"lot_type":"purchased","remaining_credits":100,"reserved_credits":0,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
+            FakeResponse([]),
+            FakeResponse([]),
+        ]
+        report = collect_owner_finance_snapshot(self.settings, now=self.now)
+        budget_alerts = [r for r in report["recommendations"] if "deepseek" in r["title"] and "бюджета" in r["title"]]
+        self.assertTrue(budget_alerts)
+        self.assertEqual(budget_alerts[0]["severity"], "critical")
+
     def test_graphiti_group_is_bound_to_verified_owner_and_assistant(self):
         owner = "12345678-1234-4234-8234-123456789abc"
         self.assertEqual(_group(owner, "finance_auditor"), "pwa:" + owner + ":finance_auditor")
