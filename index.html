@@ -638,7 +638,8 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <article class="owner-workspace-card owner-workspace-locked">
               <span>▣</span><h3>Финансы и бухгалтерия</h3>
               <p>Отдельная защищённая зона: доходы, расходы, кредиты, провайдеры, тарифы, сверка и отчёты.</p>
-              <b class="owner-state locked">Закрыто до завершения защищённого запуска</b>
+              <b class="owner-state locked">Данные закрыты до согласованного запуска учёта</b>
+              <button class="secondary-button" id="ownerFinanceOpen" type="button">Проверить MFA-доступ</button>
             </article>
             <article class="owner-workspace-card owner-workspace-locked">
               <span>◈</span><h3>AI-бухгалтер</h3>
@@ -646,6 +647,22 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
               <b class="owner-state locked">Готовится · без доступа к платежам</b>
             </article>
           </div>
+          <section class="owner-finance-mfa panel" id="ownerFinanceMfaPanel" hidden aria-labelledby="ownerFinanceMfaTitle">
+            <h3 id="ownerFinanceMfaTitle">Защищённый вход в финансовый офис</h3>
+            <p id="ownerFinanceMfaStatus" role="status" aria-live="polite">Финансовые данные остаются закрытыми.</p>
+            <div id="ownerFinanceTotpSetup" hidden>
+              <p>Добавьте приложение-аутентификатор и отсканируйте QR-код. Секрет показывается только здесь и не сохраняется в студии.</p>
+              <img id="ownerFinanceTotpQr" alt="QR-код для настройки приложения-аутентификатора">
+              <p>Если QR-код не сканируется, введите ключ вручную:</p>
+              <code id="ownerFinanceTotpSecret"></code>
+            </div>
+            <form id="ownerFinanceMfaVerifyForm" hidden>
+              <label for="ownerFinanceMfaCode">Одноразовый код из приложения или SMS</label>
+              <input id="ownerFinanceMfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" minlength="6" maxlength="8" required>
+              <button class="primary-button" type="submit">Подтвердить и проверить доступ</button>
+            </form>
+            <div id="ownerFinanceStatusResult" hidden></div>
+          </section>
           <p class="owner-workspace-meta" id="ownerWorkspaceAsOf"></p>
         </section>
       </section>
