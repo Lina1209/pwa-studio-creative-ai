@@ -35,6 +35,17 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as err:
             g.authorize(body,"upsert",body.note_id,1)
         self.assertEqual(err.exception.status_code,403)
+    def test_missing_remote_item_is_treated_as_idempotent_delete(self):
+        g=MODULE.Gateway(self.env())
+        body=MODULE.DeleteNote(event_id=1,claim_token="dddddddd-dddd-4ddd-8ddd-dddddddddddd",owner_id="12345678-1234-4234-8234-123456789abc",assistant_id="kati",note_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",consent_generation=1)
+        g.authorize=lambda *_args,**_kwargs: {"authorized":True,"mapped_memory_id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc"}
+        g.remote=lambda *_args,**_kwargs: []
+        g.verify=lambda *_args,**_kwargs: False
+        deleted=[]
+        g.map_del=lambda *_args,**_kwargs: deleted.append(True)
+        result=g.delete_note(body)
+        self.assertEqual(result,{"accepted":True,"outcome":"deleted"})
+        self.assertEqual(deleted,[True])
     def test_gateway_verifies_tenant_and_source_before_remote_mutation(self):
         g=MODULE.Gateway(self.env())
         g.memreq=lambda *_args,**_kwargs: {"id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","user_id":"pwa:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:kati:v1","agent_id":"kati","metadata":{"source_note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","consent_version":1}}
