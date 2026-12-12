@@ -38,6 +38,16 @@ begin
     raise exception 'Gateway authorization audit event is missing.';
   end if;
 
+  update public.assistant_memory_settings
+     set enabled=false, mem0_consent_version=8
+   where user_id=v_owner_id and assistant_id='kati';
+  result := public.mem0_gateway_authorize_event(
+    v_event_id,v_claim,v_owner_id,'kati','upsert',v_note_id,7,null
+  );
+  if result->>'stale' <> 'true' then
+    raise exception 'Stale consent generation was not safely skipped.';
+  end if;
+
   begin
     perform public.mem0_gateway_authorize_event(
       v_event_id,v_claim,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
