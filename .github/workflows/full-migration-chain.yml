@@ -18,6 +18,7 @@ on:
       - "supabase/tests/0034_creative_job_financial_binding_assertions.sql"
       - "supabase/tests/0035_financial_audit_and_job_binding_assertions.sql"
       - "supabase/tests/0037_finance_safe_defaults_assertions.sql"
+      - "supabase/tests/0038_actual_text_credit_settlement_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
@@ -108,8 +109,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 37 ]; then
-            echo "Expected 37 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 38 ]; then
+            echo "Expected 38 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -156,6 +157,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0034_creative_job_financial_binding_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0035_financial_audit_and_job_binding_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0037_finance_safe_defaults_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0038_actual_text_credit_settlement_assertions.sql
 
       - name: Set up Python for backend integration
         uses: actions/setup-python@v5
