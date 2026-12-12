@@ -83,21 +83,36 @@ class Gateway:
             result=self.authorize(b,"reconcile",gen=g)
         else:
             result=self.authorize(b,"upsert",note,g)
-        return result.get("stale") is not True
+        return None if result.get("stale") is True else result
     def upsert_remote(self,b,note,content,category,g):
-        if not self.ensure_current(b,g,note): return False
+        live=self.ensure_current(b,g,note)
+        if live is None: return False
+        if not isinstance(b,Reconcile):
+            content=live.get("note_content")
+            category=live.get("category")
+            if not isinstance(content,str) or not content.strip() or not isinstance(category,str): return False
         rows=self.remote(b,g)
         matches=[x for x in rows if isinstance(x.get("metadata"),dict) and x["metadata"].get("source_note_id")==str(note) and x["metadata"].get("consent_version")==g]
         meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
         if matches:
             matches.sort(key=lambda x:str(x.get("id",""))); mid=matches[0].get("id")
             self.verify(b,g,note,mid)
-            if not self.ensure_current(b,g,note): return False
+            live=self.ensure_current(b,g,note)
+            if live is None: return False
+            if not isinstance(b,Reconcile):
+                content=live.get("note_content"); category=live.get("category")
+                if not isinstance(content,str) or not content.strip() or not isinstance(category,str): return False
+                meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
             self.memreq("PUT",f"/memories/{mid}",payload={"text":content,"metadata":meta})
             for dup in matches[1:]:
                 self.verify(b,g,note,dup.get("id")); self.memreq("DELETE",f"/memories/{dup['id']}")
         else:
-            if not self.ensure_current(b,g,note): return False
+            live=self.ensure_current(b,g,note)
+            if live is None: return False
+            if not isinstance(b,Reconcile):
+                content=live.get("note_content"); category=live.get("category")
+                if not isinstance(content,str) or not content.strip() or not isinstance(category,str): return False
+                meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
             out=self.memreq("POST","/memories",payload={"messages":[{"role":"user","content":content}],"user_id":self.ns(b,g),"agent_id":b.assistant_id,"metadata":meta,"infer":False})
             rr=out.get("results",[]) if isinstance(out,dict) else []
             mid=rr[0].get("id") if rr and isinstance(rr[0],dict) else out.get("id") if isinstance(out,dict) else None
