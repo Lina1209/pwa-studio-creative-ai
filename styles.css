@@ -374,3 +374,78 @@ body.light .nature-sound-hero{background:#edf6ef;color:#263c30}
 .afisha-draft-card button{justify-self:start}
 @media(max-width:900px){.afisha-layout{grid-template-columns:1fr}}
 @media(max-width:520px){.afisha-composer,.afisha-feed{padding:16px}.afisha-feature-grid{grid-template-columns:1fr}.afisha-feed-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Owner work area — private landing cards, finance remains locked until backend release gates pass. */
+.owner-workspace{margin-top:18px;padding:22px}
+.owner-workspace[hidden]{display:none}
+.owner-workspace h2{font:800 20px Manrope;margin:4px 0 6px}
+.owner-workspace .notification-heading p{font-size:10px;line-height:1.7;color:#a29bb5}
+.owner-workspace-status{padding:10px 12px;border-radius:10px;background:#8e6ff214;color:#c5b4f5;font-size:10px}
+.owner-workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.owner-workspace-card{padding:17px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#1b1930,#141323)}
+.owner-workspace-card>span{font-size:21px}
+.owner-workspace-card h3{margin:9px 0 6px;font:700 13px Manrope}
+.owner-workspace-card p{min-height:45px;font-size:10px;line-height:1.7;color:#a29bb5}
+.owner-state{display:inline-block;margin-top:7px;font-size:9px}
+.owner-state.available{color:#8edbb5}
+.owner-state.locked{color:#d9b77d}
+.owner-workspace-locked{opacity:.82}
+.owner-workspace-card button{margin-top:7px}
+.owner-workspace-meta{margin:12px 0 0;color:#827b98;font-size:9px}
+body.light .owner-workspace-card{background:#fff;border-color:#e4deef}
+@media(max-width:720px){.owner-workspace{padding:17px}.owner-workspace-grid{grid-template-columns:1fr}.owner-workspace-card p{min-height:0}}
+
+
+.owner-directory{margin-top:16px;padding:18px}
+.owner-directory h3{font:700 14px Manrope;margin:0 0 6px}
+.owner-directory-heading p{font-size:10px;line-height:1.7;color:#a29bb5;margin:0}
+.owner-directory-search{display:flex;gap:8px;margin:12px 0}
+.owner-directory-search input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#100e1d;color:var(--text)}
+.owner-directory-status{font-size:10px;color:#b4abc8}
+.owner-directory-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.owner-directory-item{display:grid;gap:4px;padding:11px;border:1px solid var(--line);border-radius:10px;background:#171528;min-width:0}
+.owner-directory-item strong{font-size:11px;overflow-wrap:anywhere}
+.owner-directory-item span,.owner-directory-item small{font-size:9px;color:#a29bb5;overflow-wrap:anywhere}
+.owner-directory>button{margin-top:10px}
+body.light .owner-directory-item{background:#fff}
+.owner-finance-mfa{margin-top:16px;padding:18px;border-color:#8e6ff24d;background:linear-gradient(145deg,#201b35,#151323)}
+.owner-finance-mfa[hidden]{display:none}
+.owner-finance-mfa h3{font:700 14px Manrope;margin:0 0 8px}
+.owner-finance-mfa p{font-size:10px;line-height:1.7;color:#b4abc8}
+.owner-finance-mfa form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-top:12px}
+.owner-finance-mfa label{display:block;width:100%;font-size:10px;color:#d7d0e5}
+.owner-finance-mfa input{max-width:220px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#100e1d;color:var(--text);letter-spacing:.25em}
+.owner-finance-mfa button{margin-top:8px}
+body.light .owner-finance-mfa{background:#fff;border-color:#e4deef}
+body.light .owner-finance-mfa input{background:#fff;color:#211b32}
+
+.owner-accountant{margin-top:16px;padding:18px}
+.owner-accountant[hidden]{display:none}
+.owner-accountant h3{font:800 16px Manrope;margin:4px 0}
+.owner-accountant h4{font:700 12px Manrope;margin:0 0 8px}
+.owner-accountant-heading p,.owner-accountant-memory>p{font-size:10px;line-height:1.7;color:#a29bb5}
+.owner-accountant-status{padding:10px 12px;border-radius:9px;background:#8e6ff214;font-size:10px;color:#c5b4f5}
+.owner-accountant-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.owner-accountant-metrics article{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#171528}
+.owner-accountant-metrics span{font-size:9px;color:#a29bb5}
+.owner-accountant-metrics b{font-size:13px;overflow-wrap:anywhere}
+.owner-accountant-recommendations{display:grid;gap:8px;margin:12px 0}
+.owner-accountant-recommendation{padding:11px;border:1px solid var(--line);border-radius:10px}
+.owner-accountant-recommendation strong{font-size:10px}
+.owner-accountant-recommendation p{font-size:10px;line-height:1.6;color:#aaa3ba;margin:5px 0 0}
+.owner-accountant-recommendation.warning,.owner-accountant-recommendation.critical{border-color:#d9a65b66}
+.owner-accountant-limitations{font-size:9px;color:#a29bb5;line-height:1.6}
+.owner-accountant-memory,.owner-accountant-chat{margin-top:15px;padding-top:14px;border-top:1px solid var(--line)}
+.owner-accountant-consent{display:flex;gap:8px;align-items:center;font-size:10px;margin:10px 0}
+.owner-accountant-memory-form,.owner-accountant-chat form{display:grid;gap:8px}
+.owner-accountant-memory-form textarea,.owner-accountant-chat textarea{width:100%;min-height:68px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#100e1d;color:var(--text)}
+.owner-accountant-memory-form select{padding:9px;border:1px solid var(--line);border-radius:9px;background:#100e1d;color:var(--text)}
+.owner-accountant-memory-notes{display:grid;gap:7px;margin-top:8px}
+.owner-accountant-memory-notes article{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:9px;border:1px solid var(--line);border-radius:9px}
+.owner-accountant-memory-notes p{font-size:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.owner-accountant-answer{margin-top:10px;padding:12px;border-radius:10px;background:#171528;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.7}
+body.light .owner-accountant-metrics article,body.light .owner-accountant-answer{background:#fff}
+@media(max-width:620px){.owner-accountant-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-accountant-memory-notes article{flex-direction:column}}
+
+.owner-accountant-integrations{font-size:9px;color:#a29bb5;line-height:1.6;margin:6px 0 12px}

@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,6 +33,18 @@ class Settings(BaseSettings):
     owner_user_id: str | None = None
     # Transitional fallback for deployments that have not configured owner_user_id.
     owner_email: str | None = None
+    # Explicitly disabled by default; enabling financial mutations requires a separate release approval.
+    owner_finance_execution_enabled: bool = False
+    owner_accountant_enabled: bool = False
+
+    # Optional private memory/knowledge services. All remain dormant by default.
+    mem0_enabled: bool = False
+    mem0_base_url: str | None = None
+    mem0_api_key: str | None = None
+    graphiti_enabled: bool = False
+    graphiti_mcp_url: str | None = None
+    graphiti_api_key: str | None = None
+    graphify_index_path: str | None = str(Path(__file__).resolve().parents[2] / "data" / "graphify-runtime-index.json.gz.b64")
 
     model_config = SettingsConfigDict(
         env_file=".env",

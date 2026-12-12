@@ -30,3 +30,11 @@ services:
         sync: false
       - key: OWNER_EMAIL
         sync: false
+      - key: OWNER_ACCOUNTANT_ENABLED
+        value: "false"
+      - key: OWNER_FINANCE_EXECUTION_ENABLED
+        value: "false"
+      - key: MEM0_ENABLED
+        value: "false"
+      - key: GRAPHITI_ENABLED
+        value: "false"

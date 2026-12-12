@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/**"
+      - "supabase/tests/0012_assistant_memory_assertions.sql"
       - "supabase/tests/0022_legacy_character_fixture.sql"
       - "supabase/tests/0022_legacy_character_assertions.sql"
       - "supabase/tests/security_write_permission_probe.sql"
@@ -21,6 +22,10 @@ on:
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
+      - "backend/app/services/memory_service.py"
+      - "backend/app/services/mem0_adapter.py"
+      - "backend/app/services/graphiti_adapter.py"
+      - "backend/app/services/owner_accountant_service.py"
       - ".github/workflows/full-migration-chain.yml"
 
 permissions:
@@ -108,8 +113,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 37 ]; then
-            echo "Expected 37 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 38 ]; then
+            echo "Expected 38 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -144,6 +149,9 @@ jobs:
               echo "::endgroup::"
             fi
           done
+
+      - name: Assert assistant memory consent, quota and legacy preservation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/0012_assistant_memory_assertions.sql
 
       - name: Assert legacy preservation, canonical aliases, RLS and references
         run: |

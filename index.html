@@ -617,6 +617,96 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <div id="adminSuspensionsList" class="admin-list"><div class="admin-empty">Загрузка ограничений…</div></div>
           </section>
         </div>
+        <section class="owner-workspace panel" id="ownerWorkspacePanel" hidden>
+          <div class="notification-heading">
+            <div><div class="eyebrow">PWA STUDIO · OWNER AREA</div><h2>Рабочая зона владельца</h2>
+              <p>Личное пространство владельца и управление работой студии — отдельно от закрытой бухгалтерии.</p></div>
+            <button class="secondary-button" id="ownerWorkspaceRefresh" type="button">↻ Обновить</button>
+          </div>
+          <p class="owner-workspace-status" id="ownerWorkspaceStatus" role="status" aria-live="polite">Проверяем доступ владельца…</p>
+          <div class="owner-workspace-grid">
+            <article class="owner-workspace-card">
+              <span>✦</span><h3>Мой аккаунт</h3>
+              <p>Ваши фильмы, персонажи, медиатека, голоса, уведомления и сообщество остаются доступны как в кабинете подписчика.</p>
+              <b class="owner-state available">Личное пространство доступно</b>
+            </article>
+            <article class="owner-workspace-card">
+              <span>🛡</span><h3>Сообщество и модерация</h3>
+              <p>Жалобы и ограничения доступа. Личные проекты пользователей здесь не открываются.</p>
+              <button class="secondary-button" id="ownerOpenModeration" type="button">Открыть модерацию</button>
+            </article>
+            <article class="owner-workspace-card owner-workspace-locked">
+              <span>▣</span><h3>Финансы и бухгалтерия</h3>
+              <p>Отдельная защищённая зона: доходы, расходы, кредиты, провайдеры, тарифы, сверка и отчёты.</p>
+              <b class="owner-state locked">Данные закрыты до согласованного запуска учёта</b>
+              <button class="secondary-button" id="ownerFinanceOpen" type="button">Проверить MFA-доступ</button>
+            </article>
+            <article class="owner-workspace-card owner-workspace-locked">
+              <span>◈</span><h3>AI-бухгалтер</h3>
+              <p>Ежедневные отчёты, прогнозы и рекомендации. Все расчёты будут основаны на подтверждённых финансовых данных.</p>
+              <b class="owner-state locked">Готовится · без доступа к платежам</b>
+            </article>
+          </div>
+          <section class="owner-directory panel" aria-labelledby="ownerDirectoryTitle">
+            <div class="owner-directory-heading">
+              <div><h3 id="ownerDirectoryTitle">Каталог публичных профилей</h3>
+                <p>Здесь отображаются только профили, которые сами включили публичность и показ в каталоге. Закрытые профили и адреса почты не раскрываются.</p></div>
+            </div>
+            <form id="ownerDirectorySearchForm" class="owner-directory-search" role="search">
+              <label class="sr-only" for="ownerDirectoryQuery">Поиск по имени или имени пользователя</label>
+              <input id="ownerDirectoryQuery" type="search" maxlength="40" minlength="2" placeholder="Имя или @username">
+              <button class="secondary-button" type="submit">Найти</button>
+            </form>
+            <p id="ownerDirectoryStatus" class="owner-directory-status" role="status" aria-live="polite">Каталог загружается после проверки доступа владельца.</p>
+            <div id="ownerDirectoryList" class="owner-directory-list"></div>
+            <button class="secondary-button" id="ownerDirectoryMore" type="button" hidden>Показать ещё</button>
+          </section>
+          <section class="owner-finance-mfa panel" id="ownerFinanceMfaPanel" hidden aria-labelledby="ownerFinanceMfaTitle">
+            <h3 id="ownerFinanceMfaTitle">Защищённый вход в финансовый офис</h3>
+            <p id="ownerFinanceMfaStatus" role="status" aria-live="polite">Финансовые данные остаются закрытыми.</p>
+            <form id="ownerFinanceMfaVerifyForm" hidden>
+              <label for="ownerFinanceMfaCode">Одноразовый код из приложения или SMS</label>
+              <input id="ownerFinanceMfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" minlength="6" maxlength="8" required>
+              <button class="primary-button" type="submit">Подтвердить и проверить доступ</button>
+            </form>
+            <div id="ownerFinanceStatusResult" hidden></div>
+          </section>
+          <section class="owner-accountant panel" id="ownerAccountantPanel" hidden aria-labelledby="ownerAccountantTitle">
+            <div class="owner-accountant-heading">
+              <div><div class="eyebrow">PRIVATE FINANCE GUARDIAN</div><h3 id="ownerAccountantTitle">AI-бухгалтер и помощник владельца</h3>
+                <p>Сводки, рекомендации, предупреждения, уточнения и объяснения. Только чтение и анализ — без права проводить платежи или менять настройки.</p></div>
+              <button class="secondary-button" id="ownerAccountantRefresh" type="button">Обновить сводку</button>
+            </div>
+            <p id="ownerAccountantStatus" class="owner-accountant-status" role="status" aria-live="polite">Проверяем доступность финансовых источников…</p>
+            <p id="ownerAccountantIntegrations" class="owner-accountant-integrations">Проверяем память и техническую карту…</p>
+            <div id="ownerAccountantMetrics" class="owner-accountant-metrics" hidden></div>
+            <div id="ownerAccountantRecommendations" class="owner-accountant-recommendations"></div>
+            <p id="ownerAccountantLimitations" class="owner-accountant-limitations"></p>
+            <section class="owner-accountant-memory" aria-labelledby="ownerAccountantMemoryTitle">
+              <h4 id="ownerAccountantMemoryTitle">Память Finance Guardian</h4>
+              <p>Можно сохранить только ваши несекретные предпочтения, формат отчётов и рабочие договорённости. Не сохраняем балансы, платежи, ключи и клиентские финансовые записи.</p>
+              <label class="owner-accountant-consent"><input id="ownerAccountantMemoryEnabled" type="checkbox"> Разрешить отдельную память бухгалтера</label>
+              <form id="ownerAccountantMemoryForm" class="owner-accountant-memory-form">
+                <select id="ownerAccountantMemoryCategory" aria-label="Категория заметки">
+                  <option value="preference">Предпочтение</option><option value="workflow">Рабочий процесс</option><option value="project">Проект</option><option value="other">Другое</option>
+                </select>
+                <textarea id="ownerAccountantMemoryContent" maxlength="300" placeholder="Например: ежедневную сводку показывать сначала кратко, затем детали." required></textarea>
+                <button class="secondary-button" type="submit">Сохранить заметку</button>
+              </form>
+              <p id="ownerAccountantMemoryStatus" role="status" aria-live="polite"></p>
+              <div id="ownerAccountantMemoryNotes" class="owner-accountant-memory-notes"></div>
+            </section>
+            <section class="owner-accountant-chat" aria-labelledby="ownerAccountantChatTitle">
+              <h4 id="ownerAccountantChatTitle">Спросить бухгалтера</h4>
+              <form id="ownerAccountantChatForm">
+                <textarea id="ownerAccountantQuestion" maxlength="4000" placeholder="Например: какие расходы требуют внимания и какие данные ещё нужно подключить?" required></textarea>
+                <button class="primary-button" type="submit" id="ownerAccountantAsk" disabled>Получить анализ</button>
+              </form>
+              <div id="ownerAccountantAnswer" class="owner-accountant-answer" role="status" aria-live="polite"></div>
+            </section>
+          </section>
+          <p class="owner-workspace-meta" id="ownerWorkspaceAsOf"></p>
+        </section>
       </section>
 
       <section class="view" id="view-rules">
