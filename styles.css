@@ -447,3 +447,5 @@ body.light .owner-finance-mfa input{background:#fff;color:#211b32}
 .owner-accountant-answer{margin-top:10px;padding:12px;border-radius:10px;background:#171528;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.7}
 body.light .owner-accountant-metrics article,body.light .owner-accountant-answer{background:#fff}
 @media(max-width:620px){.owner-accountant-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-accountant-memory-notes article{flex-direction:column}}
+
+.owner-accountant-integrations{font-size:9px;color:#a29bb5;line-height:1.6;margin:6px 0 12px}
