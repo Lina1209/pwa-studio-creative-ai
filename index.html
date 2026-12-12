@@ -617,6 +617,37 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <div id="adminSuspensionsList" class="admin-list"><div class="admin-empty">Загрузка ограничений…</div></div>
           </section>
         </div>
+        <section class="owner-workspace panel" id="ownerWorkspacePanel" hidden>
+          <div class="notification-heading">
+            <div><div class="eyebrow">PWA STUDIO · OWNER AREA</div><h2>Рабочая зона владельца</h2>
+              <p>Личное пространство владельца и управление работой студии — отдельно от закрытой бухгалтерии.</p></div>
+            <button class="secondary-button" id="ownerWorkspaceRefresh" type="button">↻ Обновить</button>
+          </div>
+          <p class="owner-workspace-status" id="ownerWorkspaceStatus" role="status" aria-live="polite">Проверяем доступ владельца…</p>
+          <div class="owner-workspace-grid">
+            <article class="owner-workspace-card">
+              <span>✦</span><h3>Мой аккаунт</h3>
+              <p>Ваши фильмы, персонажи, медиатека, голоса, уведомления и сообщество остаются доступны как в кабинете подписчика.</p>
+              <b class="owner-state available">Личное пространство доступно</b>
+            </article>
+            <article class="owner-workspace-card">
+              <span>🛡</span><h3>Сообщество и модерация</h3>
+              <p>Жалобы и ограничения доступа. Личные проекты пользователей здесь не открываются.</p>
+              <button class="secondary-button" id="ownerOpenModeration" type="button">Открыть модерацию</button>
+            </article>
+            <article class="owner-workspace-card owner-workspace-locked">
+              <span>▣</span><h3>Финансы и бухгалтерия</h3>
+              <p>Отдельная защищённая зона: доходы, расходы, кредиты, провайдеры, тарифы, сверка и отчёты.</p>
+              <b class="owner-state locked">Закрыто до завершения защищённого запуска</b>
+            </article>
+            <article class="owner-workspace-card owner-workspace-locked">
+              <span>◈</span><h3>AI-бухгалтер</h3>
+              <p>Ежедневные отчёты, прогнозы и рекомендации. Все расчёты будут основаны на подтверждённых финансовых данных.</p>
+              <b class="owner-state locked">Готовится · без доступа к платежам</b>
+            </article>
+          </div>
+          <p class="owner-workspace-meta" id="ownerWorkspaceAsOf"></p>
+        </section>
       </section>
 
       <section class="view" id="view-rules">
