@@ -10,7 +10,7 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
-from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace
+from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance
 from app.services.owner_access_audit_service import audit_owner_access
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
@@ -335,6 +335,25 @@ def owner_workspace_summary(
             "ai_accountant": {"status": "not_enabled"},
         },
     }
+
+@app.get(f"{settings.api_prefix}/owner/finance/status")
+def owner_finance_status(
+    response: Response,
+    user: StudioUser = Depends(require_owner_finance),
+):
+    """MFA-gated readiness only; no ledger or provider financial data is read."""
+    audit_owner_access(settings, user.user_id, "owner.finance.read", "finance_summary")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+    return {
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "status": "locked",
+        "data_available": False,
+        "reason": "approved_finance_schema_rollout_required",
+        "accountant": {"status": "not_enabled"},
+        "message": "Финансовые данные пока не подключены. После отдельного согласованного запуска схемы бухгалтерия станет доступна.",
+    }
+
 
 
 @app.post(f"{settings.api_prefix}/reports", response_model=ReportResponse, status_code=201)
