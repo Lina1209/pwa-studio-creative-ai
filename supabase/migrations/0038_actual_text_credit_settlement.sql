@@ -30,6 +30,10 @@ begin
    for update;
   if not found then raise exception 'credit_reservation_not_found'; end if;
 
+  if v_res.operation_type <> 'text_generation' then
+    raise exception 'credit_reservation_operation_mismatch';
+  end if;
+
   if v_res.status='settled' then
     if v_res.settled_credits is not distinct from p_actual_credits then
       return next v_res; return;
