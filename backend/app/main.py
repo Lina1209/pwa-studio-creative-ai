@@ -474,6 +474,22 @@ def owner_accountant_briefing(
                 "graphiti": "ready" if GraphitiMcpAdapter(settings).ready else "dormant_private_server_not_configured",
                 "graphify": search_graphify_index(settings.graphify_index_path, "owner finance", limit=1)["status"],
             },
+            "release_gates": {
+                "accountant_chat": "disabled_by_default",
+                "financial_mutations": "disabled_by_default",
+                "production_finance_schema": "requires_separately_approved_live_verification",
+                "daily_reports": "not_scheduled",
+                "mem0_sync_worker": "not_implemented",
+                "graphiti_server": "not_provisioned",
+            },
+            "recommendations": [
+                {"severity":"blocker","title":"Не включать финансовое исполнение","detail":"OWNER_FINANCE_EXECUTION_ENABLED должен оставаться false до проверки миграций, двухаккаунтного доступа, MFA, аудита, идемпотентности и read-back."},
+                {"severity":"warning","title":"Сначала подтвердить финансовую схему","detail":"Проверить production миграции и канонические источники. Пока они не подтверждены, сводки не должны подменять неизвестные значения нулями."},
+                {"severity":"warning","title":"Подключить Mem0 только после синхронизации","detail":"Нужны outbox, consent-generation fencing, повторные попытки и гарантированное удаление после отзыва согласия."},
+                {"severity":"info","title":"Graphify уже доступен как локальная карта кода","detail":"Бухгалтер может использовать компактную статическую карту архитектуры; её нужно обновлять после значимых изменений кода."},
+                {"severity":"info","title":"Graphiti требует приватного сервера","detail":"Temporal graph остаётся отключённым, пока не настроен защищённый MCP endpoint и не проверена изоляция групп."},
+                {"severity":"info","title":"Ежедневная рассылка ещё не настроена","detail":"Нужны приватный scheduler, выбор владельца по доставке и политика хранения отчётов."}
+            ],
         }
     snapshot = collect_owner_finance_snapshot(settings)
     snapshot["accountant"] = "Finance Guardian"
