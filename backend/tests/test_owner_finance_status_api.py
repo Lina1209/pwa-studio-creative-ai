@@ -59,6 +59,8 @@ class OwnerFinanceStatusApiTests(unittest.TestCase):
                 audit.side_effect = verify_audit_precedes_read
                 response = self.client.get("/api/admin/financial-controls")
                 self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers["cache-control"], "private, no-store")
+                self.assertEqual(response.headers["pragma"], "no-cache")
                 audit.assert_called_once_with(
                     main.settings, OWNER, "owner.finance.read", "finance_controls"
                 )
