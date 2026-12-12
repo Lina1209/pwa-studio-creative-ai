@@ -27,6 +27,9 @@ class DeleteNote(Common):
 class DeleteGeneration(Common):
     target_generation:int=Field(ge=0)
     event_generation:int=Field(ge=1)
+class ProcessBatch(Strict):
+    limit:int=Field(ge=1,le=50)
+    lease_seconds:int=Field(ge=10,le=600)
 
 class Gateway:
     def __init__(self,env=None):
@@ -203,6 +206,68 @@ class Gateway:
         self.memreq("DELETE","/memories",params={"user_id":self.ns(b,b.target_generation),"agent_id":b.assistant_id},allow_404=True)
         self.rpc("mem0_clear_generation_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_consent_version":b.target_generation})
         return {"accepted":True,"outcome":"generation_deleted"}
+    @staticmethod
+    def event_generation(payload,key):
+        value=payload.get(key)
+        if isinstance(value,bool) or not isinstance(value,int) or value<0:
+            raise ValueError("invalid_event_generation")
+        return value
+    def process_event(self,event):
+        if not isinstance(event,dict): raise ValueError("invalid_claimed_event")
+        event_id=event.get("id")
+        if isinstance(event_id,bool) or not isinstance(event_id,int) or event_id<=0: raise ValueError("invalid_event_id")
+        claim=UUID(str(event.get("claim_token")))
+        owner=UUID(str(event.get("user_id")))
+        assistant=event.get("assistant_id")
+        if assistant not in {"kati","pixel","finance_auditor"}: raise ValueError("invalid_assistant_space")
+        payload=event.get("payload") if isinstance(event.get("payload"),dict) else {}
+        common={"event_id":event_id,"claim_token":claim,"owner_id":owner,"assistant_id":assistant}
+        kind=event.get("event_type")
+        if kind=="upsert_note":
+            body=Upsert(**common,note_id=UUID(str(event.get("source_note_id"))),consent_generation=self.event_generation(payload,"consent_version"))
+            return self.upsert(body).get("outcome","upserted")
+        if kind=="sync_namespace":
+            body=Reconcile(**common,consent_generation=self.event_generation(payload,"consent_version"),cursor=None)
+            return self.reconcile(body).get("outcome","reconciled")
+        if kind=="delete_note":
+            body=DeleteNote(**common,note_id=UUID(str(event.get("source_note_id"))),consent_generation=self.event_generation(payload,"consent_version"))
+            return self.delete_note(body).get("outcome","deleted")
+        if kind=="delete_namespace":
+            body=DeleteGeneration(**common,target_generation=self.event_generation(payload,"target_consent_version"),event_generation=self.event_generation(payload,"consent_version"))
+            if body.target_generation+1!=body.event_generation: raise ValueError("invalid_delete_generation")
+            return self.delete_generation(body).get("outcome","generation_deleted")
+        raise ValueError("unknown_event_type")
+    def process_batch(self,body):
+        self.check()
+        claimed=self.rpc("mem0_claim_sync_events",{"p_limit":body.limit,"p_lease_seconds":body.lease_seconds})
+        if not isinstance(claimed,list): raise HTTPException(503,"Queue claim response is invalid.")
+        completed=retried=stale=0
+        outcomes={}
+        for event in claimed:
+            if not isinstance(event,dict):
+                retried+=1
+                continue
+            event_id=event.get("id")
+            token=event.get("claim_token")
+            try:
+                outcome=self.process_event(event)
+                done=self.rpc("mem0_complete_sync_event",{"p_event_id":event_id,"p_claim_token":token})
+                if done is True:
+                    completed+=1
+                    outcomes[outcome]=outcomes.get(outcome,0)+1
+                else:
+                    stale+=1
+            except Exception as exc:
+                try:
+                    code=("gateway_authorization_denied" if isinstance(exc,HTTPException) and exc.status_code==403
+                          else "mem0_gateway_unavailable" if isinstance(exc,HTTPException) and exc.status_code>=500
+                          else "invalid_event_payload" if isinstance(exc,(ValueError,TypeError,KeyError))
+                          else "worker_error")
+                    self.rpc("mem0_fail_sync_event",{"p_event_id":event_id,"p_claim_token":token,"p_error_code":code})
+                except Exception:
+                    pass
+                retried+=1
+        return {"accepted":True,"claimed":len(claimed),"completed":completed,"retried":retried,"stale_claims":stale,"outcomes":outcomes}
 
 gateway=Gateway()
 app=FastAPI(title="Private Mem0 Gateway",docs_url=None,redoc_url=None,openapi_url=None)
@@ -214,11 +279,5 @@ async def require_tls_transport(request: Request, call_next):
     return await call_next(request)
 @app.get("/internal/health")
 def health(): return {"ok":gateway.ready}
-@app.post("/internal/v1/memory-notes:upsert")
-def upsert(b:Upsert): return gateway.upsert(b)
-@app.post("/internal/v1/memory-namespaces:reconcile")
-def reconcile(b:Reconcile): return gateway.reconcile(b)
-@app.post("/internal/v1/memory-notes:delete")
-def delete_note(b:DeleteNote): return gateway.delete_note(b)
-@app.post("/internal/v1/memory-namespaces:delete-generation")
-def delete_generation(b:DeleteGeneration): return gateway.delete_generation(b)
+@app.post("/internal/v1/worker/process-batch")
+def process_batch(b:ProcessBatch): return gateway.process_batch(b)
