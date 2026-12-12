@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import main
-from app.services.auth import StudioUser, require_owner_finance
+from app.services.auth import StudioUser, require_admin, require_owner_finance
 
 
 OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -58,6 +58,29 @@ class OwnerFinanceStatusApiTests(unittest.TestCase):
         response = self.client.get("/api/owner/finance/status")
         self.assertEqual(response.status_code, 403)
         self.audit_mock.assert_not_called()
+
+
+    def test_all_financial_admin_routes_require_owner_finance_not_legacy_admin(self):
+        protected_paths = {
+            "/api/admin/credits/expire",
+            "/api/admin/credits/refunds",
+            "/api/admin/financial-controls",
+            "/api/admin/provider-budgets",
+            "/api/admin/provider-spend",
+            "/api/admin/financial-reconciliation",
+            "/api/admin/provider-budgets/{provider}",
+        }
+        routes = {
+            route.path: route
+            for route in main.app.routes
+            if getattr(route, "path", None) in protected_paths
+        }
+        self.assertEqual(set(routes), protected_paths)
+        for path, route in routes.items():
+            dependency_calls = {dependency.call for dependency in route.dependant.dependencies}
+            with self.subTest(path=path):
+                self.assertIn(require_owner_finance, dependency_calls)
+                self.assertNotIn(require_admin, dependency_calls)
 
 
 if __name__ == "__main__":
