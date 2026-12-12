@@ -1057,11 +1057,11 @@ const movieHistoryStyle = document.createElement("style");
       if (integrations) {
         const state = data.integrations || {};
         const label = value => ({
-          ready: "подключён",
-          ready_read_only: "доступен поиск, синхронизация ещё не включена",
+          ready: "настройки готовы; соединение не проверено",
+          ready_read_only: "endpoint настроен; поиск не проверен, синхронизация выключена",
           dormant_pending_sync_worker: "ожидает безопасную синхронизацию",
           dormant_private_server_not_configured: "ожидает приватный сервер",
-          available: "подключён (статический индекс)",
+          available: "статический индекс доступен",
           unavailable: "индекс недоступен",
           not_configured: "не настроен"
         }[value] || value || "неизвестно");
