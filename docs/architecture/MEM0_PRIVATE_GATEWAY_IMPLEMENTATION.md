@@ -18,11 +18,11 @@ The worker does not send event IDs, claim tokens, owner UUIDs, note UUIDs, note 
 
 ## Credential and network boundary
 
-- Worker holds only its dedicated mTLS client certificate/key and the gateway CA bundle.
+- Worker holds only its dedicated mTLS client certificate/key, gateway CA bundle and exact `MEM0_GATEWAY_ALLOWED_AUTHORITY` pin. Missing/mismatched pins fail closed.
 - Worker runtime must not receive SUPABASE_SERVICE_ROLE_KEY or MEM0_API_KEY.
 - Gateway alone holds Supabase service-role access and the Mem0 administrator key.
 - Uvicorn requires client certificates signed by a dedicated worker-only CA; the container command enforces CERT_REQUIRED. The app also rejects non-HTTPS requests.
-- Gateway egress is pinned to an exact Supabase authority and exact Mem0 authority. No arbitrary host, userinfo, query, fragment, Mem0 base path, redirect, generic proxy or caller-supplied upstream URL is accepted.
+- Gateway egress is pinned to an exact Supabase authority and exact Mem0 authority. No arbitrary host, userinfo, query, fragment, Mem0 base path, redirect, generic proxy or caller-supplied upstream URL is accepted. Both worker and gateway clients disable ambient proxy variables; worker redirects are disabled and its bounded request timeout is 120 seconds.
 - Mem0 listens only on a private network; ingress is restricted to the gateway.
 - No public gateway route, browser access, request-body logging, note-text logging, or credential logging.
 
@@ -54,15 +54,17 @@ Stale upsert/reconcile/delete-note generations are acknowledged as safely stale 
 - worker batch trigger rejects out-of-range controls and has no event/content/remote-ID fields;
 - gateway rejects plain HTTP, wrong upstream host, extra payload fields and invalid tenant/event claims;
 - cross-owner, cross-assistant, stale claim, expired lease and stale consent checks fail closed or are safely skipped only when stale;
-- retry after remote mutation but before mapping update is idempotent;
+- retry after remote upsert/create but before mapping update is idempotent and does not duplicate the remote item;
+- retry after remote item deletion but before mapping cleanup is idempotent;
+- retry after namespace deletion but before mapping cleanup is idempotent;
 - remote 404 after delete does not leave a permanently stuck outbox event;
 - no note text, keys, certificates or raw provider response in logs.
 
 ## Safe rollout sequence
 
 1. Complete synthetic CI and inspect the private gateway code.
-2. Pin and run the exact Mem0 OSS image in an isolated private network; exercise real CRUD, response formats, retry and crash windows.
-3. Provision a dedicated worker mTLS CA/certificate, gateway TLS certificate, private network and exact egress allowlists.
+2. Pin and run the exact Mem0 OSS image in an isolated private network; exercise real CRUD, response formats, retry and remote-side-effect crash windows. (This synthetic CI gate is now passing.)
+3. Provision a dedicated worker mTLS CA/certificate, gateway TLS certificate, private network and exact egress allowlists; validate certificate rotation and revocation.
 4. Review/apply migrations 0038–0042 only in a separately approved production maintenance window, with the exact intended Supabase project and a rollback plan.
 5. Deploy the gateway separately and keep it disabled; deploy the thin worker with only mTLS material, never service-role or Mem0 admin credentials.
 6. Run synthetic two-tenant tests and explicit opt-in/opt-out/delete verification before any user data is synchronized.
@@ -72,4 +74,4 @@ Stale upsert/reconcile/delete-note generations are acknowledged as safely stale 
 
 The feature branch now contains the thin mTLS worker trigger, gateway-owned outbox claim/process/settlement, a separate FastAPI gateway service, mTLS-only container entrypoint, exact upstream authority pins, generation-fenced authorization/audit migration 0041, outbox content minimization migration 0042, and synthetic tests. The legacy direct Mem0 adapter is a hard-disabled import guard.
 
-Exact-head CI passed on e4a23d29cae970acd64dd84a485e470db3d3999c: pinned Mem0 OSS REST integration, worker RPC contract, full isolated migration chain, backend unit/browser tests and Graphify audit. The Mem0 OSS integration test uses only synthetic tenants/notes and a local deterministic embeddings stub; no paid model is called. No production certificate provisioning, private deployment, production migration, Render deployment, user-data sync or paid service call has been performed. Mem0 remains disabled.
+Exact functional CI head `b63d950d121cc79970c3c2c9a9f59306642050a4` passed: pinned Mem0 OSS REST integration, including injected failures after remote upsert, item deletion and namespace deletion but before mapping writes; mTLS listener rejects clients without a certificate; worker RPC contract; full isolated migration chain; backend unit/browser tests; and Graphify audit. The Mem0 integration uses synthetic tenants/notes, isolated pgvector and a local deterministic embeddings stub; no paid model is called. Production process-kill/lease-expiry tests against the live Supabase queue, certificate provisioning/rotation, private deployment, production migration, Render deployment, user-data sync and paid service calls remain unperformed. Mem0 remains disabled.
