@@ -10,7 +10,7 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
-from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance
+from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance, require_owner_finance_execution
 from app.services.owner_access_audit_service import audit_owner_access
 from app.services.owner_user_directory_service import list_owner_user_profiles
 from app.services.content_safety import check_content
@@ -247,7 +247,7 @@ def credits_ledger(limit: int = 50, offset: int = 0,
 
 
 @app.post(f"{settings.api_prefix}/admin/credits/expire")
-def admin_expire_credits(response: Response, payload: dict | None = None, user: StudioUser = Depends(require_owner_finance)):
+def admin_expire_credits(response: Response, payload: dict | None = None, user: StudioUser = Depends(require_owner_finance_execution)):
     audit_owner_access(settings, user.user_id, "owner.finance.execute", "credit_expiry")
     _set_private_no_store(response)
     batch_size = (payload or {}).get("batch_size", 100)
@@ -255,7 +255,7 @@ def admin_expire_credits(response: Response, payload: dict | None = None, user: 
 
 
 @app.post(f"{settings.api_prefix}/admin/credits/refunds")
-def admin_refund_credits(response: Response, payload: dict, user: StudioUser = Depends(require_owner_finance)):
+def admin_refund_credits(response: Response, payload: dict, user: StudioUser = Depends(require_owner_finance_execution)):
     try:
         quote_id = str(UUID(str(payload.get("quote_id"))))
     except (TypeError, ValueError) as exc:
@@ -277,7 +277,7 @@ def admin_financial_controls(response: Response, user: StudioUser = Depends(requ
 
 
 @app.patch(f"{settings.api_prefix}/admin/financial-controls")
-def change_admin_financial_controls(response: Response, payload: dict, user: StudioUser = Depends(require_owner_finance)):
+def change_admin_financial_controls(response: Response, payload: dict, user: StudioUser = Depends(require_owner_finance_execution)):
     audit_owner_access(settings, user.user_id, "owner.finance.execute", "finance_controls")
     _set_private_no_store(response)
     return update_controls(settings, user.user_id, payload)
@@ -315,7 +315,7 @@ def admin_financial_reconciliation(
 
 
 @app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
-def change_admin_provider_budget(response: Response, provider: str, payload: dict, user: StudioUser = Depends(require_owner_finance)):
+def change_admin_provider_budget(response: Response, provider: str, payload: dict, user: StudioUser = Depends(require_owner_finance_execution)):
     audit_owner_access(settings, user.user_id, "owner.finance.execute", "provider_budget")
     _set_private_no_store(response)
     if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
