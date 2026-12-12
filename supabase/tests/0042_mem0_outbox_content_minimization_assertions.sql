@@ -13,7 +13,7 @@ begin
   values(v_owner,'pixel',true)
   on conflict(user_id,assistant_id) do update set enabled=true;
   insert into public.assistant_memories(id,user_id,assistant_id,category,content)
-  values(v_note,v_owner,'pixel','private-category','synthetic private note');
+  values(v_note,v_owner,'pixel','preference','synthetic private note');
   select payload into v_payload from private.mem0_sync_outbox
    where user_id=v_owner and assistant_id='pixel' and event_type='upsert_note'
      and source_note_id=v_note order by id desc limit 1;
