@@ -59,6 +59,37 @@ jobs:
           MEM0_TEST_ADMIN_KEY: synthetic-mem0-admin-key-for-ci-only
           MEM0_TEST_URL: http://127.0.0.1:18888
         run: python gateway/tests/mem0_oss_contract.py
+      - name: Build gateway and verify mutual TLS listener
+        run: |
+          docker build -f gateway/Dockerfile -t pwa-mem0-gateway .
+          CERT_DIR="$RUNNER_TEMP/mem0-gateway-certs"
+          mkdir -p "$CERT_DIR"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" -subj "/CN=synthetic-mem0-worker-ca" -days 1
+          openssl req -newkey rsa:2048 -nodes -keyout "$CERT_DIR/server.key" -out "$CERT_DIR/server.csr" -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n" > "$CERT_DIR/server.ext"
+          openssl x509 -req -in "$CERT_DIR/server.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/server.crt" -days 1 -extfile "$CERT_DIR/server.ext"
+          openssl req -newkey rsa:2048 -nodes -keyout "$CERT_DIR/client.key" -out "$CERT_DIR/client.csr" -subj "/CN=mem0-worker-ci"
+          printf "extendedKeyUsage=clientAuth\n" > "$CERT_DIR/client.ext"
+          openssl x509 -req -in "$CERT_DIR/client.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/client.crt" -days 1 -extfile "$CERT_DIR/client.ext"
+          chmod 644 "$CERT_DIR"/*.key "$CERT_DIR"/*.crt
+          docker run -d --name mem0-gateway-mtls -p 18443:8443 \
+            -v "$CERT_DIR:/certs:ro" \
+            -e MEM0_GATEWAY_ENABLED=false \
+            -e MEM0_GATEWAY_TLS_CERT=/certs/server.crt \
+            -e MEM0_GATEWAY_TLS_KEY=/certs/server.key \
+            -e MEM0_GATEWAY_CLIENT_CA=/certs/ca.crt \
+            pwa-mem0-gateway
+          for i in $(seq 1 30); do
+            if curl -ksS https://localhost:18443/internal/health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          if curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" https://localhost:18443/internal/health >/dev/null 2>&1; then
+            echo "Gateway accepted a TLS client without a certificate" >&2
+            exit 1
+          fi
+          curl --silent --show-error --fail --cacert "$CERT_DIR/ca.crt" \
+            --cert "$CERT_DIR/client.crt" --key "$CERT_DIR/client.key" \
+            https://localhost:18443/internal/health | grep -q '"ok":false'
       - name: Collect container logs on failure
         if: failure()
         run: |
@@ -68,5 +99,5 @@ jobs:
       - name: Cleanup
         if: always()
         run: |
-          docker rm -f mem0-it-server mem0-it-embeddings mem0-it-postgres || true
+          docker rm -f mem0-gateway-mtls mem0-it-server mem0-it-embeddings mem0-it-postgres || true
           docker network rm mem0-it || true
