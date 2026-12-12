@@ -78,44 +78,61 @@ class Gateway:
         self.rpc("mem0_set_memory_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_source_note_id":str(note),"p_mem0_memory_id":mid,"p_consent_version":g})
     def map_del(self,b,note,g):
         self.rpc("mem0_delete_memory_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_source_note_id":str(note),"p_consent_version":g})
+    def ensure_current(self,b,g,note=None):
+        if isinstance(b,Reconcile):
+            result=self.authorize(b,"reconcile",gen=g)
+        else:
+            result=self.authorize(b,"upsert",note,g)
+        return result.get("stale") is not True
     def upsert_remote(self,b,note,content,category,g):
+        if not self.ensure_current(b,g,note): return False
         rows=self.remote(b,g)
         matches=[x for x in rows if isinstance(x.get("metadata"),dict) and x["metadata"].get("source_note_id")==str(note) and x["metadata"].get("consent_version")==g]
         meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
         if matches:
             matches.sort(key=lambda x:str(x.get("id",""))); mid=matches[0].get("id")
             self.verify(b,g,note,mid)
+            if not self.ensure_current(b,g,note): return False
             self.memreq("PUT",f"/memories/{mid}",payload={"text":content,"metadata":meta})
             for dup in matches[1:]:
                 self.verify(b,g,note,dup.get("id")); self.memreq("DELETE",f"/memories/{dup['id']}")
         else:
+            if not self.ensure_current(b,g,note): return False
             out=self.memreq("POST","/memories",payload={"messages":[{"role":"user","content":content}],"user_id":self.ns(b,g),"agent_id":b.assistant_id,"metadata":meta,"infer":False})
             rr=out.get("results",[]) if isinstance(out,dict) else []
             mid=rr[0].get("id") if rr and isinstance(rr[0],dict) else out.get("id") if isinstance(out,dict) else None
         if not isinstance(mid,str): raise HTTPException(503,"Memory store returned no stable identifier.")
         self.map_set(b,note,mid,g)
+        return True
     def upsert(self,b):
         a=self.authorize(b,"upsert",b.note_id,b.consent_generation)
         if a.get("stale"): return {"accepted":True,"outcome":"stale"}
         text=a.get("note_content"); category=a.get("category")
         if not isinstance(text,str) or not text.strip() or not isinstance(category,str): raise HTTPException(503,"Canonical note unavailable.")
-        self.upsert_remote(b,b.note_id,text,category,b.consent_generation)
+        if not self.upsert_remote(b,b.note_id,text,category,b.consent_generation):
+            return {"accepted":True,"outcome":"stale"}
         return {"accepted":True,"outcome":"upserted"}
     def delete_note(self,b):
-        a=self.authorize(b,"delete_note",b.note_id,b.consent_generation); ids=set()
+        a=self.authorize(b,"delete_note",b.note_id,b.consent_generation)
+        if a.get("stale"): return {"accepted":True,"outcome":"stale"}
+        ids=set()
         if a.get("mapped_memory_id"): ids.add(str(a["mapped_memory_id"]))
         for x in self.remote(b,b.consent_generation):
             m=x.get("metadata")
             if isinstance(m,dict) and m.get("source_note_id")==str(b.note_id) and x.get("id"): ids.add(str(x["id"]))
         for mid in ids:
+            latest=self.authorize(b,"delete_note",b.note_id,b.consent_generation)
+            if latest.get("stale"): return {"accepted":True,"outcome":"stale"}
             self.verify(b,b.consent_generation,b.note_id,mid); self.memreq("DELETE",f"/memories/{mid}")
         self.map_del(b,b.note_id,b.consent_generation)
         return {"accepted":True,"outcome":"deleted"}
     def reconcile(self,b):
-        self.authorize(b,"reconcile",gen=b.consent_generation)
+        initial=self.authorize(b,"reconcile",gen=b.consent_generation)
+        if initial.get("stale"): return {"accepted":True,"outcome":"stale"}
         notes=[]; cursor=b.cursor
         while True:
-            self.authorize(b,"reconcile",gen=b.consent_generation)
+            live=self.authorize(b,"reconcile",gen=b.consent_generation)
+            if live.get("stale"): return {"accepted":True,"outcome":"stale"}
             p={"select":"id,category,content","user_id":f"eq.{b.owner_id}","assistant_id":f"eq.{b.assistant_id}","order":"id.asc","limit":"250"}
             if cursor:p["id"]=f"gt.{cursor}"
             page=self.dbreq("GET","assistant_memories",params=p)
@@ -127,12 +144,16 @@ class Gateway:
             if len(page)<250:break
         keep=set()
         for n in notes:
-            nid=UUID(str(n["id"])); keep.add(str(nid)); self.upsert_remote(b,nid,n["content"],n["category"],b.consent_generation)
+            nid=UUID(str(n["id"])); keep.add(str(nid))
+            if not self.upsert_remote(b,nid,n["content"],n["category"],b.consent_generation):
+                return {"accepted":True,"outcome":"stale"}
         for x in self.remote(b,b.consent_generation):
             m=x.get("metadata"); source=m.get("source_note_id") if isinstance(m,dict) else None
             if source and source not in keep:
                 try:nid=UUID(str(source))
                 except ValueError:continue
+                live=self.authorize(b,"reconcile",gen=b.consent_generation)
+                if live.get("stale"): return {"accepted":True,"outcome":"stale"}
                 self.verify(b,b.consent_generation,nid,x.get("id")); self.memreq("DELETE",f"/memories/{x['id']}"); self.map_del(b,nid,b.consent_generation)
         return {"accepted":True,"outcome":"reconciled","notes":len(notes)}
     def delete_generation(self,b):
