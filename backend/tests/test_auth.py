@@ -55,6 +55,28 @@ class AuthVerificationTests(unittest.TestCase):
         user = auth.get_current_user(self.credentials)
         self.assertEqual(user.role, "admin")
 
+    def test_recent_totp_timestamp_is_extracted_from_amr(self):
+        self.decode_mock.return_value.update({
+            "aal": "aal2",
+            "amr": [
+                {"method": "totp", "timestamp": 1_999_999_900},
+                {"method": "password", "timestamp": 1_999_999_800},
+            ],
+        })
+        user = auth.get_current_user(self.credentials)
+        self.assertEqual(user.assurance_level, "aal2")
+        self.assertEqual(user.mfa_verified_at, 1_999_999_900)
+
+    def test_password_only_amr_does_not_count_as_mfa(self):
+        self.decode_mock.return_value.update({
+            "aal": "aal2",
+            "amr": [{"method": "password", "timestamp": 1_999_999_900}],
+        })
+        user = auth.get_current_user(self.credentials)
+        self.assertEqual(user.assurance_level, "aal2")
+        self.assertIsNone(user.mfa_verified_at)
+
+
     def test_non_authenticated_jwt_role_is_rejected(self):
         self.decode_mock.return_value["role"] = "service_role"
         with self.assertRaises(HTTPException) as error:
