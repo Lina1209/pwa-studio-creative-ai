@@ -54,10 +54,10 @@ class OwnerUserDirectoryTests(unittest.TestCase):
         self.assertTrue(result["has_more"])
         self.assertEqual(result["offset"], 4)
         self.assertEqual(mocked_get.call_args.kwargs["params"]["limit"], "3")
-        self.assertEqual(
-            mocked_get.call_args.kwargs["params"]["select"],
-            "user_id,username,display_name,bio,visibility,show_in_directory,avatar_path,created_at,updated_at",
-        )
+        params = mocked_get.call_args.kwargs["params"]
+        self.assertEqual(params["select"], "user_id,username,display_name,visibility,show_in_directory,created_at")
+        self.assertEqual(params["visibility"], "eq.public")
+        self.assertEqual(params["show_in_directory"], "eq.true")
 
 
 if __name__ == "__main__":
