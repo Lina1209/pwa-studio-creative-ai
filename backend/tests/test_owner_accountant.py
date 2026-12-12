@@ -40,7 +40,7 @@ class OwnerAccountantServiceTests(unittest.TestCase):
     def test_missing_canonical_source_is_unknown_not_zero(self, get):
         get.side_effect = [
             FakeResponse([], 404), FakeResponse([], 404), FakeResponse([], 404),
-            FakeResponse([], 404), FakeResponse([], 404),
+            FakeResponse([], 404), FakeResponse([], 404), FakeResponse([], 404),
         ]
         report = collect_owner_finance_snapshot(self.settings, now=self.now)
         self.assertEqual(report["status"], "not_ready")
@@ -60,6 +60,7 @@ class OwnerAccountantServiceTests(unittest.TestCase):
             FakeResponse([{"provider":"deepseek","daily_limit_usd":"5","monthly_limit_usd":"50","enabled":True}]),
             FakeResponse([{"paid_generation_enabled":False,"provider_enabled":{"deepseek":False},"updated_at":"2026-12-12T10:00:00Z"}]),
             FakeResponse([{"lot_type":"purchased","remaining_credits":1000,"reserved_credits":100,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
+            FakeResponse([{"entry_type":"refund","amount_credits":25,"created_at":"2026-12-12T11:00:00Z"}]),
             FakeResponse([{"provider":"deepseek","total_tokens":200,"created_at":"2026-12-12T11:00:00Z"}]),
         ]
         report = collect_owner_finance_snapshot(self.settings, now=self.now)
@@ -71,6 +72,7 @@ class OwnerAccountantServiceTests(unittest.TestCase):
         self.assertEqual(report["totals"]["reserved_credits"], 100)
         self.assertEqual(report["totals"]["available_credits"], 900)
         self.assertEqual(report["totals"]["ai_tokens_7d"], 200)
+        self.assertEqual(report["credit_flows_7d"]["refund"], 25)
         self.assertEqual(report["provider_balances"]["status"], "unverified")
         self.assertFalse(report["financial_controls"]["paid_generation_enabled"])
         self.assertEqual(report["revenue"]["status"], "not_connected")
@@ -143,6 +145,7 @@ class OwnerAccountantServiceTests(unittest.TestCase):
             FakeResponse([{"provider":"deepseek","daily_limit_usd":"5","monthly_limit_usd":"50","enabled":True}]),
             FakeResponse([{"paid_generation_enabled":False,"provider_enabled":{},"updated_at":"2026-12-12T10:00:00Z"}]),
             FakeResponse([{"lot_type":"purchased","remaining_credits":1000,"reserved_credits":0,"expires_at":None,"created_at":"2026-12-01T00:00:00Z"}]),
+            FakeResponse([]),
             FakeResponse([{"provider":"custom-provider","total_tokens":5,"created_at":"2026-12-12T11:00:00Z"}]),
         ]
         report = collect_owner_finance_snapshot(self.settings, now=self.now)
