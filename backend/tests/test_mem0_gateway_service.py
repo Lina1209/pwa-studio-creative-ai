@@ -31,6 +31,24 @@ class GatewayTests(unittest.TestCase):
     def test_gateway_app_rejects_plain_http_even_if_mislaunched(self):
         response=TestClient(MODULE.app).get("/internal/health")
         self.assertEqual(response.status_code,421)
+    def test_batch_model_rejects_claim_ids_note_text_and_arbitrary_fields(self):
+        for extra in ({"event_id":99},{"owner_id":"12345678-1234-4234-8234-123456789abc"},{"content":"secret"},{"mem0_memory_id":"arbitrary"}):
+            with self.subTest(extra=extra),self.assertRaises(ValidationError):
+                MODULE.ProcessBatch(limit=1,lease_seconds=60,**extra)
+    def test_gateway_claims_and_settles_batch_itself(self):
+        g=MODULE.Gateway(self.env())
+        calls=[]
+        def fake_rpc(name,payload):
+            calls.append((name,payload))
+            if name=="mem0_claim_sync_events":
+                return [{"id":55,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}]
+            if name=="mem0_complete_sync_event": return True
+            raise AssertionError(name)
+        g.rpc=fake_rpc
+        g.process_event=lambda event:"note_upserted"
+        result=g.process_batch(MODULE.ProcessBatch(limit=2,lease_seconds=90))
+        self.assertEqual(result,{"accepted":True,"claimed":1,"completed":1,"retried":0,"stale_claims":0,"outcomes":{"note_upserted":1}})
+        self.assertEqual([x[0] for x in calls],["mem0_claim_sync_events","mem0_complete_sync_event"])
     def test_worker_payload_models_reject_note_text_and_mem0_ids(self):
         base={"event_id":1,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","owner_id":"12345678-1234-4234-8234-123456789abc","assistant_id":"kati","note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","consent_generation":1}
         for key in ("content","text","memory_id","mem0_memory_id","upstream_url"):
