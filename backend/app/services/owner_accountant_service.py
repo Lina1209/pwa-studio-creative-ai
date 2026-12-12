@@ -218,11 +218,20 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
                 "detail": "Расходы учитываются, но лимит не настроен. Не считать отсутствие лимита разрешением на увеличение расходов.",
             })
         for ratio, label in ((daily_ratio, "дневного"), (monthly_ratio, "месячного")):
-            if ratio is not None and ratio >= Decimal("0.90"):
+            if ratio is not None and ratio >= Decimal("0.80"):
+                if ratio >= Decimal("1.00"):
+                    severity = "critical"
+                    state = "бюджет превышен"
+                elif ratio >= Decimal("0.90"):
+                    severity = "critical"
+                    state = "критический порог"
+                else:
+                    severity = "warning"
+                    state = "порог внимания"
                 recommendations.append({
-                    "severity": "critical" if ratio >= 1 else "warning",
-                    "title": f"{provider}: достигнуто {int(ratio * 100)}% {label} бюджета",
-                    "detail": "Проверьте нагрузку и лимит. Автоматически менять бюджет бухгалтер не будет.",
+                    "severity": severity,
+                    "title": f"{provider}: {state} — {int(ratio * 100)}% {label} бюджета",
+                    "detail": "Проверьте нагрузку и лимит. При достижении 100% предложить остановку/ограничение только через отдельное подтверждение владельца; бухгалтер сам настройки не меняет.",
                 })
         if uncertain_count:
             recommendations.append({
