@@ -43,6 +43,7 @@ class Mem0GatewayClientTests(unittest.TestCase):
         self.assertEqual(kwargs["verify"],"/run/secrets/gateway-ca.crt")
         self.assertFalse(kwargs["follow_redirects"])
         self.assertFalse(kwargs["trust_env"])
+        self.assertEqual(kwargs["timeout"],120.0)
         self.assertNotIn("X-API-Key",kwargs["headers"])
 
 
