@@ -1,72 +1,75 @@
 # Mem0 private gateway: implementation boundary and migration checklist
 
-Status: design/implementation branch only. This document does not enable Mem0 or authorize deployment.
+Status: feature branch only. This work does not enable Mem0 or authorize deployment.
 
 ## Security decision
 
-The PWA worker must not call Mem0 OSS REST endpoints and must not possess a Mem0 administrator API key. A tenant namespace encoded in a Mem0 `user_id` is not an authorization boundary: the upstream OSS item GET/PUT/DELETE handlers do not independently enforce tenant ownership. The private gateway is therefore the authorization boundary, not a transparent HTTP proxy.
+The worker must not call Mem0 OSS REST endpoints, hold a Mem0 administrator API key, or possess a Supabase service-role credential. A tenant namespace encoded in a Mem0 user_id is not an authorization boundary: upstream OSS item GET/PUT/DELETE handlers do not independently enforce tenant ownership. The private gateway is the authorization and queue-processing boundary, not a transparent HTTP proxy.
 
-## Legacy worker behavior removed by this branch
+## Worker-to-gateway protocol
 
-Before this refactor, `Mem0OutboxWorker` read canonical note content, passed it to the direct Mem0 adapter, listed/updated/deleted remote records, and relied on worker-side Mem0 credentials. This branch replaces that path: the worker now submits only identifiers and claim/consent metadata to the fixed-operation mTLS gateway client. The legacy adapter is a hard-disabled import guard.
+The worker exposes one fixed client operation:
 
-## Required worker-to-gateway protocol
-
-Only these fixed operations are allowed:
-
-| Operation | Worker sends | Gateway independently verifies |
+| Route | Worker sends | Gateway does |
 |---|---|---|
-| `POST /internal/v1/memory-notes:upsert` | event ID, claim token, owner UUID, assistant ID, note UUID, consent generation | active queue claim and lease; owner/assistant match; current consent generation; canonical note exists and is eligible; mapping generation |
-| `POST /internal/v1/memory-namespaces:reconcile` | event ID, claim token, owner UUID, assistant ID, generation, bounded cursor | claim/lease/consent; canonical note page and remote namespace scope |
-| `POST /internal/v1/memory-notes:delete` | event ID, claim token, owner UUID, assistant ID, note UUID, generation | claim/lease; mapping and immutable source-note ID belong to this exact tenant generation |
-| `POST /internal/v1/memory-namespaces:delete-generation` | event ID, claim token, owner UUID, assistant ID, target generation, event generation | event is a valid opt-out generation transition; only the target old generation can be deleted |
-| Search | Deferred: no worker route is exposed for search until a separate user-authenticated identity/entitlement contract is implemented. |
+| POST /internal/v1/worker/process-batch | bounded limit (1–50) and lease_seconds (10–600) only | claims outbox events itself; validates claim/lease/owner/assistant/event/consent; reads canonical notes; updates Mem0; records mappings; settles or retries each event |
 
-Note text must never be accepted from the worker for upsert. The gateway retrieves it from the canonical database after validating the queue event. The worker must not be allowed to select an arbitrary Mem0 memory ID for update/delete.
+The worker does not send event IDs, claim tokens, owner UUIDs, note UUIDs, note text, Mem0 IDs, arbitrary paths, or caller-supplied headers. The gateway obtains all event data directly from Supabase using its own service-role credential. The gateway independently checks the active claim token and lease before each remote operation. Note text never crosses the worker boundary.
 
-## Authentication and network boundary
+## Credential and network boundary
 
-- Worker-to-gateway authentication: mutual TLS or platform workload identity with auditable identity binding. No shared static bearer token as the default.
-- Gateway-to-Mem0: only the gateway holds the Mem0 administrator key.
-- Mem0 listens only on a private network and accepts traffic only from the gateway identity/network policy.
-- Gateway validates a fixed route/method allowlist. No generic `/proxy`, arbitrary upstream URL, arbitrary Mem0 path, or caller-supplied headers.
-- Gateway egress is restricted to the pinned Mem0 service and required canonical database endpoints.
-- No public gateway route; no browser access; no credentials in logs.
+- Worker holds only its dedicated mTLS client certificate/key and the gateway CA bundle.
+- Worker runtime must not receive SUPABASE_SERVICE_ROLE_KEY or MEM0_API_KEY.
+- Gateway alone holds Supabase service-role access and the Mem0 administrator key.
+- Uvicorn requires client certificates signed by a dedicated worker-only CA; the container command enforces CERT_REQUIRED. The app also rejects non-HTTPS requests.
+- Gateway egress is pinned to an exact Supabase authority and exact Mem0 authority. No arbitrary host, userinfo, query, fragment, Mem0 base path, redirect, generic proxy or caller-supplied upstream URL is accepted.
+- Mem0 listens only on a private network; ingress is restricted to the gateway.
+- No public gateway route, browser access, request-body logging, note-text logging, or credential logging.
 
-## Required gateway-side database checks
+## Atomic database authorization
 
-Every mutating request must atomically validate, as applicable:
+Migration 0041 adds a service-role-only authorization RPC and a private append-only gateway audit table. For each operation it validates:
 1. queue event exists and is currently claimed by the supplied claim token;
 2. lease is live and event type/payload match the requested operation;
-3. event owner, assistant, source-note ID and consent generation match canonical rows;
-4. consent is still enabled and generation-current (except an explicitly validated old-generation deletion);
-5. canonical note belongs to the same owner and assistant and is not deleted/blocked;
-6. mapping is read/written under the exact owner/assistant/generation tuple;
-7. audit event is recorded before remote data access or mutation; failures fail closed.
+3. event owner, assistant, source-note ID and consent generation match;
+4. consent remains enabled and generation-current, except a validated old-generation deletion;
+5. canonical note belongs to the same owner and assistant;
+6. memory mapping is scoped to the exact owner/assistant/generation tuple;
+7. audit is recorded before Mem0 network access or mutation.
 
-A read-then-write ownership check against Mem0 is insufficient because it is subject to TOCTOU.
+Stale upsert/reconcile/delete-note generations are acknowledged as safely stale so an old event cannot block a later opt-out deletion. The worker has no direct permission to execute the authorization RPC because it has no Supabase credential.
 
-## Acceptance tests (synthetic tenants only)
+## Idempotency and bounded work
 
-- missing gateway URL, client certificate, private key or trusted CA => adapter not ready / no network call;
-- direct Mem0 URL/key settings alone => no Mem0 request is possible;
-- unknown route, method, assistant, event type or extra arbitrary upstream path => rejected;
-- worker cannot submit note content or a Mem0 memory ID;
-- forged owner UUID, cross-owner event, cross-assistant note, stale claim token, expired lease and stale consent generation => rejected;
-- opt-out deletes only the specified previous generation, never the new generation;
-- retries are idempotent across gateway crash after remote mutation but before mapping update;
-- no note text, keys, certificates, raw provider response or query text in logs;
-- gateway/Mem0 unavailable => event retry; never silently mark a partial sync complete;
-- search results are filtered again at the gateway and bounded.
+- Remote item IDs are discovered from a namespace-scoped listing and then independently re-read and checked for owner namespace, assistant, source-note ID and consent generation before update/delete.
+- Remote 404s are treated as already-absent during delete and as a recoverable create path during upsert.
+- Reconciliation is bounded to 5,000 canonical notes and refuses a remote namespace at the 1,000-item API boundary; it scans the remote namespace once for the upsert pass, not once per note.
+- Each reconciliation page and each remote mutation rechecks claim, lease and consent.
+- Queue completion occurs only after the gateway operation and mapping write succeed. Failures are returned to the outbox retry path.
+
+## Synthetic acceptance tests
+
+- missing gateway URL, client certificate, private key or trusted CA => no worker network call;
+- legacy Mem0 URL/key settings do not make the worker ready;
+- worker batch trigger rejects out-of-range controls and has no event/content/remote-ID fields;
+- gateway rejects plain HTTP, wrong upstream host, extra payload fields and invalid tenant/event claims;
+- cross-owner, cross-assistant, stale claim, expired lease and stale consent checks fail closed or are safely skipped only when stale;
+- retry after remote mutation but before mapping update is idempotent;
+- remote 404 after delete does not leave a permanently stuck outbox event;
+- no note text, keys, certificates or raw provider response in logs.
 
 ## Safe rollout sequence
 
-1. Implement and test the private gateway against a pinned Mem0 OSS build in an isolated network.
-2. Replace worker direct Mem0 calls with the narrow gateway client; remove `mem0_base_url` and `mem0_api_key` from worker configuration.
-3. Run synthetic cross-tenant, stale-consent, lease-expiry, crash-window and opt-out/delete tests.
-4. Verify logs, egress policy, certificate rotation and fail-closed behavior.
-5. Only then request a separate production-readiness review and explicit approval. Keep `MEM0_ENABLED=false` until then.
+1. Complete synthetic CI and inspect the private gateway code.
+2. Pin and run the exact Mem0 OSS image in an isolated private network; exercise real CRUD, response formats, retry and crash windows.
+3. Provision a dedicated worker mTLS CA/certificate, gateway TLS certificate, private network and exact egress allowlists.
+4. Review/apply migrations 0038–0041 only in a separately approved production maintenance window, with the exact intended Supabase project and a rollback plan.
+5. Deploy the gateway separately and keep it disabled; deploy the thin worker with only mTLS material, never service-role or Mem0 admin credentials.
+6. Run synthetic two-tenant tests and explicit opt-in/opt-out/delete verification before any user data is synchronized.
+7. Keep MEM0_ENABLED=false until a separate production-readiness review and explicit approval.
 
-## Current status
+## Current implementation status
 
-This is a release contract, not evidence that the gateway exists or has passed integration tests. The existing Mem0 adapter/worker still call Mem0 directly and must be refactored before activation. No production credentials, user data, migrations, deployments or paid services are used by this work.
+The feature branch now contains the thin mTLS worker trigger, gateway-owned outbox claim/process/settlement, a separate FastAPI gateway service, mTLS-only container entrypoint, exact upstream authority pins, generation-fenced authorization/audit migration 0041, and synthetic tests. The legacy direct Mem0 adapter is a hard-disabled import guard.
+
+CI has passed for the gateway worker contract and synthetic SQL contract on recent branch commits; full migration-chain and backend/container checks are being re-run after the latest changes. No real Mem0 OSS integration test, certificate provisioning, private deployment, production migration, Render deployment, user-data sync or paid service call has been performed. Mem0 remains disabled.
