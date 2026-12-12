@@ -883,12 +883,10 @@ const movieHistoryStyle = document.createElement("style");
   const openOwnerFinanceMfa = async () => {
     const panel = $("#ownerFinanceMfaPanel");
     const form = $("#ownerFinanceMfaVerifyForm");
-    const setup = $("#ownerFinanceTotpSetup");
     const result = $("#ownerFinanceStatusResult");
     if (!panel || !supabaseClient || !authSession?.user) return;
     panel.hidden = false;
     if (form) form.hidden = true;
-    if (setup) setup.hidden = true;
     if (result) { result.hidden = true; result.textContent = ""; }
     ownerFinanceMfaPending = null;
     const userId = authSession.user.id;
