@@ -6,15 +6,9 @@ Status: design/implementation branch only. This document does not enable Mem0 or
 
 The PWA worker must not call Mem0 OSS REST endpoints and must not possess a Mem0 administrator API key. A tenant namespace encoded in a Mem0 `user_id` is not an authorization boundary: the upstream OSS item GET/PUT/DELETE handlers do not independently enforce tenant ownership. The private gateway is therefore the authorization boundary, not a transparent HTTP proxy.
 
-## Current worker behavior that must change
+## Legacy worker behavior removed by this branch
 
-The current `Mem0OutboxWorker`:
-- reads canonical `assistant_memories.content` from Supabase;
-- passes note text to `Mem0OssAdapter.upsert_note_idempotent`;
-- directly lists, updates and deletes Mem0 records;
-- owns the Mem0 REST credential through `mem0_api_key`.
-
-This means the current worker is not yet compatible with the gateway contract. Do not provision a Mem0 key or turn on `MEM0_ENABLED` until all direct REST paths are removed.
+Before this refactor, `Mem0OutboxWorker` read canonical note content, passed it to the direct Mem0 adapter, listed/updated/deleted remote records, and relied on worker-side Mem0 credentials. This branch replaces that path: the worker now submits only identifiers and claim/consent metadata to the fixed-operation mTLS gateway client. The legacy adapter is a hard-disabled import guard.
 
 ## Required worker-to-gateway protocol
 
