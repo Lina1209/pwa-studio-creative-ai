@@ -307,6 +307,21 @@ def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
 
 
+@app.get(f"{settings.api_prefix}/owner/users")
+def owner_user_directory(
+    response: Response,
+    q: str | None = None,
+    limit: int = 30,
+    offset: int = 0,
+    user: StudioUser = Depends(require_owner_workspace),
+):
+    """Audited, paginated directory of community profiles; excludes auth/private account data."""
+    audit_owner_access(settings, user.user_id, "owner.users.read", "owner_user_directory")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+    return list_owner_user_profiles(settings, query=q, limit=limit, offset=offset)
+
+
 @app.get(f"{settings.api_prefix}/owner/workspace/summary")
 def owner_workspace_summary(
     response: Response,
