@@ -875,6 +875,124 @@ const movieHistoryStyle = document.createElement("style");
         : "Не удалось проверить доступ владельца. Данные не показаны.";
     }
   };
+  const setOwnerFinanceMfaMessage = (message, isError = false) => {
+    const status = $("#ownerFinanceMfaStatus");
+    if (status) {
+      status.textContent = message;
+      status.style.color = isError ? "#ff9b9b" : "";
+    }
+  };
+  const openOwnerFinanceMfa = async () => {
+    const panel = $("#ownerFinanceMfaPanel");
+    const form = $("#ownerFinanceMfaVerifyForm");
+    const setup = $("#ownerFinanceTotpSetup");
+    const result = $("#ownerFinanceStatusResult");
+    if (!panel || !supabaseClient || !authSession?.user) return;
+    panel.hidden = false;
+    if (form) form.hidden = true;
+    if (setup) setup.hidden = true;
+    if (result) { result.hidden = true; result.textContent = ""; }
+    ownerFinanceMfaPending = null;
+    const userId = authSession.user.id;
+    const version = authContextVersion;
+    setOwnerFinanceMfaMessage("Проверяем зарегистрированные способы подтверждения…");
+    try {
+      const {data: factorsData, error: factorsError} = await supabaseClient.auth.mfa.listFactors();
+      if (factorsError) throw factorsError;
+      if (version !== authContextVersion || authSession?.user?.id !== userId) return;
+      const verifiedFactors = [...(factorsData?.totp || []), ...(factorsData?.phone || [])]
+        .filter(factor => factor?.status === "verified");
+      let factorId = verifiedFactors.find(factor => factor?.factor_type === "totp" || factor?.factorType === "totp")?.id
+        || verifiedFactors[0]?.id;
+      if (!factorId) {
+        const {data: enrolled, error: enrollError} = await supabaseClient.auth.mfa.enroll({
+          factorType: "totp",
+          friendlyName: "PWA Studio Finance Office",
+        });
+        if (enrollError) throw enrollError;
+        if (version !== authContextVersion || authSession?.user?.id !== userId) return;
+        factorId = enrolled?.id;
+        if (!factorId || !enrolled?.totp?.qr_code || !enrolled?.totp?.secret) {
+          throw new Error("MFA enrollment response was incomplete");
+        }
+        const qr = $("#ownerFinanceTotpQr");
+        const secret = $("#ownerFinanceTotpSecret");
+        if (qr) qr.src = enrolled.totp.qr_code;
+        if (secret) secret.textContent = enrolled.totp.secret;
+        if (setup) setup.hidden = false;
+        setOwnerFinanceMfaMessage("Настройте приложение-аутентификатор, затем введите полученный одноразовый код.");
+      } else {
+        setOwnerFinanceMfaMessage("Отправляем запрос подтверждения на выбранный фактор…");
+      }
+      const {data: challenge, error: challengeError} = await supabaseClient.auth.mfa.challenge({factorId});
+      if (challengeError) throw challengeError;
+      if (version !== authContextVersion || authSession?.user?.id !== userId) return;
+      if (!challenge?.id) throw new Error("MFA challenge response was incomplete");
+      ownerFinanceMfaPending = {factorId, challengeId: challenge.id, userId, version};
+      if (form) form.hidden = false;
+      $("#ownerFinanceMfaCode")?.focus();
+      setOwnerFinanceMfaMessage("Введите одноразовый код. Он проверяется Supabase и не сохраняется в студии.");
+    } catch (error) {
+      if (version !== authContextVersion || authSession?.user?.id !== userId) return;
+      setOwnerFinanceMfaMessage("Не удалось подготовить MFA-проверку. Финансовые данные остаются закрытыми.", true);
+    }
+  };
+  $("#ownerFinanceOpen")?.addEventListener("click", openOwnerFinanceMfa);
+  $("#ownerFinanceMfaVerifyForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const pending = ownerFinanceMfaPending;
+    const codeInput = $("#ownerFinanceMfaCode");
+    const code = codeInput?.value.trim() || "";
+    if (!pending || !codeInput || !/^[0-9]{6,8}$/.test(code)) {
+      setOwnerFinanceMfaMessage("Введите действительный одноразовый код.", true);
+      return;
+    }
+    if (pending.version !== authContextVersion || authSession?.user?.id !== pending.userId) {
+      ownerFinanceMfaPending = null;
+      setOwnerFinanceMfaMessage("Сессия аккаунта изменилась. Начните проверку заново.", true);
+      return;
+    }
+    const submit = $("#ownerFinanceMfaVerifyForm button[type=submit]");
+    if (submit) submit.disabled = true;
+    setOwnerFinanceMfaMessage("Проверяем код и обновляем защищённую сессию…");
+    try {
+      const {error: verifyError} = await supabaseClient.auth.mfa.verify({
+        factorId: pending.factorId,
+        challengeId: pending.challengeId,
+        code,
+      });
+      if (verifyError) throw verifyError;
+      if (codeInput) codeInput.value = "";
+      const {data: refreshed, error: refreshError} = await supabaseClient.auth.refreshSession();
+      if (refreshError) throw refreshError;
+      if (pending.version !== authContextVersion || authSession?.user?.id !== pending.userId) return;
+      if (refreshed?.session) authSession = refreshed.session;
+      ownerFinanceMfaPending = null;
+      const setup = $("#ownerFinanceTotpSetup");
+      if (setup) setup.hidden = true;
+      const secret = $("#ownerFinanceTotpSecret");
+      if (secret) secret.textContent = "";
+      const qr = $("#ownerFinanceTotpQr");
+      if (qr) qr.removeAttribute("src");
+      setOwnerFinanceMfaMessage("MFA подтверждена. Проверяем право доступа к финансовому офису…");
+      const financeStatus = await apiRequest("/api/owner/finance/status");
+      if (pending.version !== authContextVersion || authSession?.user?.id !== pending.userId) return;
+      const statusResult = $("#ownerFinanceStatusResult");
+      if (statusResult) {
+        statusResult.hidden = false;
+        statusResult.textContent = financeStatus.message || "Доступ подтверждён, но финансовые данные пока не подключены.";
+      }
+      setOwnerFinanceMfaMessage("Подтверждение прошло успешно. Финансовая зона пока закрыта до отдельного согласованного запуска учётной схемы.");
+      if ($("#ownerFinanceMfaVerifyForm")) $("#ownerFinanceMfaVerifyForm").hidden = true;
+    } catch (error) {
+      if (pending.version !== authContextVersion || authSession?.user?.id !== pending.userId) return;
+      setOwnerFinanceMfaMessage(error.status === 403
+        ? "Сервер не подтвердил свежую MFA-сессию. Повторите проверку."
+        : "Проверка не завершена. Проверьте код и попробуйте ещё раз.", true);
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
   $("#ownerWorkspaceRefresh")?.addEventListener("click", loadOwnerWorkspace);
   $("#ownerOpenModeration")?.addEventListener("click", () => {
     $("#adminPanel")?.scrollIntoView({behavior:"smooth", block:"start"});
