@@ -900,10 +900,14 @@ const movieHistoryStyle = document.createElement("style");
       const {data: factorsData, error: factorsError} = await supabaseClient.auth.mfa.listFactors();
       if (factorsError) throw factorsError;
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
-      const verifiedFactors = [...(factorsData?.totp || []), ...(factorsData?.phone || [])]
-        .filter(factor => factor?.status === "verified");
+      const allFactors = [...(factorsData?.totp || []), ...(factorsData?.phone || [])];
+      const verifiedFactors = allFactors.filter(factor => factor?.status === "verified");
       let factorId = verifiedFactors.find(factor => factor?.factor_type === "totp" || factor?.factorType === "totp")?.id
         || verifiedFactors[0]?.id;
+      if (!factorId && allFactors.length) {
+        setOwnerFinanceMfaMessage("Найден незавершённый фактор MFA. Завершите или удалите его в настройках безопасности аккаунта, затем повторите. Студия ничего автоматически не удаляет.", true);
+        return;
+      }
       if (!factorId) {
         const {data: enrolled, error: enrollError} = await supabaseClient.auth.mfa.enroll({
           factorType: "totp",
