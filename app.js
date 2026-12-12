@@ -262,7 +262,7 @@ const movieHistoryStyle = document.createElement("style");
     const response = await fetch(base + path, { ...options, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(options.headers || {}) } });
     let data = {};
     try { data = await response.json(); } catch {}
-    if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
+    if (!response.ok) { const error = new Error(data.detail || "Ошибка API (" + response.status + ")."); error.status = response.status; throw error; }
     return data;
   };
 
