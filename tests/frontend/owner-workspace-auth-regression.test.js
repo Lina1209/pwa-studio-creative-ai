@@ -20,7 +20,7 @@ test("owner workspace authorization is independent of the legacy admin role", ()
 
 test("API errors preserve HTTP status for owner access-denied handling", () => {
   const start = source.indexOf("const apiRequest = async");
-  const end = source.indexOf("const ", start + 10);
-  const apiRequest = source.slice(start, end === -1 ? undefined : end);
+  const end = source.indexOf("return data;\n  };", start);
+  const apiRequest = source.slice(start, end === -1 ? undefined : end + "return data;\n  };".length);
   assert.match(apiRequest, /error\.status\s*=\s*response\.status/);
 });
