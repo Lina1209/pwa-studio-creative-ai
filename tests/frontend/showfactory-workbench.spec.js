@@ -1,0 +1,62 @@
+const { test, expect } = require("@playwright/test");
+const path = require("node:path");
+
+async function openShowFactory(page) {
+  await page.setContent(`
+    <main>
+      <div class="movie-hero-actions"><button id="movieStart">New film</button></div>
+      <section class="movie-workbench"></section>
+    </main>
+  `);
+  await page.evaluate(() => {
+    const project = { id: "project-test", name: "Тестовый фильм", showFactory: null };
+    window.PWAStudioShowFactoryBridge = {
+      listProjects: () => [{ id: project.id, name: project.name }],
+      getProject: id => id === project.id ? project : null,
+      save: (id, value) => {
+        if (id !== project.id) throw new Error("unknown project");
+        project.showFactory = structuredClone(value);
+        window.__savedShowFactory = project.showFactory;
+        return project;
+      }
+    };
+  });
+  await page.addScriptTag({ path: path.resolve("showfactory-core.js") });
+  await page.addScriptTag({ path: path.resolve("showfactory.js") });
+  await expect(page.locator("#showFactoryOpen")).toBeVisible();
+  await page.locator("#showFactoryOpen").click();
+  await expect(page.locator("#showFactoryPanel")).toBeVisible();
+}
+
+test("ShowFactory opens from Mini Cinema and saves Show Bible edits", async ({ page }) => {
+  await openShowFactory(page);
+  await page.locator("#sfLogline").fill("Героиня ищет потерянный город.");
+  await page.locator('[data-tab="writers"]').click();
+  await page.locator("#sfBrief").fill("Героиня получает карту. Она проходит испытание. Город найден.");
+  await page.locator("#sfBeats").click();
+  await expect(page.locator("#sfBeatList li")).toHaveCount(3);
+  await page.locator('[data-tab="bible"]').click();
+  await expect(page.locator("#sfLogline")).toHaveValue("Героиня ищет потерянный город.");
+  await page.locator("#sfSave").click();
+  await expect(page.locator("#sfStatus")).toContainText("сохранён в проекте");
+});
+
+test("Character Lock and scene blocking can be added and saved", async ({ page }) => {
+  await openShowFactory(page);
+  await page.locator('[data-tab="characters"]').click();
+  await page.locator("#sfAddCharacter").click();
+  await page.locator('[data-char="0"][data-key="name"]').fill("Алиса");
+  await page.locator('[data-char="0"][data-key="appearanceLock"]').fill("Рыжие волосы, зелёные глаза");
+  await page.locator('[data-char="0"][data-key="voiceLock"]').fill("Мягкий русский голос");
+  await page.locator('[data-tab="scenes"]').click();
+  await page.locator("#sfAddScene").click();
+  await page.locator('[data-scene="0"][data-key="title"]').fill("Встреча у ворот");
+  await page.locator('[data-scene="0"][data-key="camera"]').fill("Общий план, затем крупный");
+  await page.locator("#sfSave").click();
+  await expect(page.locator("#sfStatus")).toContainText("сохранён в проекте");
+  const saved = await page.evaluate(() => window.__savedShowFactory);
+  expect(saved.characters[0].name).toBe("Алиса");
+  expect(saved.characters[0].appearanceLock).toContain("зелёные глаза");
+  expect(saved.scenes[0].title).toBe("Встреча у ворот");
+  expect(saved.scenes[0].camera).toContain("крупный");
+});
