@@ -35,6 +35,7 @@
     const nextUserId = session?.user?.id || null;
     if (nextUserId !== assistantUserId) {
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
+      const ownerWorkspacePanel = $("#ownerWorkspacePanel"); if (ownerWorkspacePanel) ownerWorkspacePanel.hidden = true;
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
       const notificationBadge = $("#notificationUnread"); if (notificationBadge) notificationBadge.hidden = true;
@@ -95,6 +96,7 @@
       $("#accountLogin").hidden = false; $("#accountLogout").hidden = true;
       const guestNav = $("#guestSpaceNav"); if (guestNav) guestNav.hidden = false;
       const panel = $("#adminPanel"); if (panel) panel.hidden = true;
+      const ownerWorkspacePanel = $("#ownerWorkspacePanel"); if (ownerWorkspacePanel) ownerWorkspacePanel.hidden = true;
       const movieFeedback = $("#movieFeedback");
       if (movieFeedback) movieFeedback.textContent = "✓ Гостевые черновики сохраняются только в этом браузере. Синхронизация с Supabase отключена.";
       const topAvatar = $(".top-avatar");
@@ -247,7 +249,8 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
       $("#accountRole").textContent = data.role === "admin" ? "Владелец студии" : "Автор";
       panel.hidden = data.role !== "admin";
-      if (data.role === "admin") loadAdminWorkspace();
+      if (data.role === "admin") { loadAdminWorkspace(); loadOwnerWorkspace(); }
+      else { const ownerPanel = $("#ownerWorkspacePanel"); if (ownerPanel) ownerPanel.hidden = true; }
     } catch {
       if (version === authContextVersion && authSession?.user?.id === userId) panel.hidden = true;
     }
@@ -843,6 +846,34 @@ const movieHistoryStyle = document.createElement("style");
       list.append(card);
     });
   };
+  const loadOwnerWorkspace = async () => {
+    const panel = $("#ownerWorkspacePanel");
+    if (!authSession?.user || !panel) { if (panel) panel.hidden = true; return; }
+    const version = authContextVersion;
+    const status = $("#ownerWorkspaceStatus");
+    if (status) status.textContent = "Проверяем защищённый доступ владельца…";
+    try {
+      const data = await apiRequest("/api/owner/workspace/summary");
+      if (version !== authContextVersion || !authSession?.user) return;
+      panel.hidden = false;
+      if (status) status.textContent = "✓ Доступ к рабочей зоне подтверждён сервером. Личные материалы владельца остаются в обычном кабинете.";
+      const asOf = $("#ownerWorkspaceAsOf");
+      if (asOf) {
+        const stamp = data?.as_of ? formatAdminDate(data.as_of) : "время не указано";
+        asOf.textContent = "Состояние проверено: " + stamp + ". Бухгалтерия пока закрыта и не получает финансовые данные.";
+      }
+    } catch (error) {
+      if (version !== authContextVersion) return;
+      panel.hidden = true;
+      if (status) status.textContent = error.status === 403
+        ? "Доступ владельца не подтверждён. Рабочая зона скрыта."
+        : "Не удалось проверить доступ владельца. Данные не показаны.";
+    }
+  };
+  $("#ownerWorkspaceRefresh")?.addEventListener("click", loadOwnerWorkspace);
+  $("#ownerOpenModeration")?.addEventListener("click", () => {
+    $("#adminPanel")?.scrollIntoView({behavior:"smooth", block:"start"});
+  });
   $("#adminRefresh")?.addEventListener("click",loadAdminWorkspace);
   $("#adminSuspensionForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
