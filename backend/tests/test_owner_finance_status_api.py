@@ -75,33 +75,34 @@ class OwnerFinanceStatusApiTests(unittest.TestCase):
         self.audit_mock.assert_not_called()
 
 
-    def test_all_financial_admin_routes_require_owner_finance_not_legacy_admin(self):
-        read_paths = {
-            "/api/admin/financial-controls",
-            "/api/admin/provider-budgets",
-            "/api/admin/provider-spend",
-            "/api/admin/financial-reconciliation",
+    def test_all_financial_admin_routes_use_the_correct_owner_finance_gate(self):
+        read_routes = {
+            ("/api/admin/financial-controls", "GET"),
+            ("/api/admin/provider-budgets", "GET"),
+            ("/api/admin/provider-spend", "GET"),
+            ("/api/admin/financial-reconciliation", "GET"),
         }
-        write_paths = {
-            "/api/admin/credits/expire",
-            "/api/admin/credits/refunds",
-            "/api/admin/financial-controls",
-            "/api/admin/provider-budgets/{provider}",
+        write_routes = {
+            ("/api/admin/credits/expire", "POST"),
+            ("/api/admin/credits/refunds", "POST"),
+            ("/api/admin/financial-controls", "PATCH"),
+            ("/api/admin/provider-budgets/{provider}", "PATCH"),
         }
-        protected_paths = read_paths | write_paths
+        protected_routes = read_routes | write_routes
         routes = {
-            route.path: route
+            (route.path, method): route
             for route in main.app.routes
-            if getattr(route, "path", None) in protected_paths
+            for method in (getattr(route, "methods", set()) or set())
+            if (route.path, method) in protected_routes
         }
-        self.assertEqual(set(routes), protected_paths)
-        for path, route in routes.items():
+        self.assertEqual(set(routes), protected_routes)
+        for key, route in routes.items():
             dependency_calls = {dependency.call for dependency in route.dependant.dependencies}
-            with self.subTest(path=path):
-                expected_dependency = (
-                    require_owner_finance_execution if path in write_paths
-                    else require_owner_finance
-                )
+            expected_dependency = (
+                require_owner_finance_execution if key in write_routes
+                else require_owner_finance
+            )
+            with self.subTest(route=key):
                 self.assertIn(expected_dependency, dependency_calls)
                 self.assertNotIn(require_admin, dependency_calls)
 
