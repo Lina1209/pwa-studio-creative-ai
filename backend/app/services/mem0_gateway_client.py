@@ -14,7 +14,6 @@ _ALLOWED = {
     "reconcile": "/internal/v1/memory-namespaces:reconcile",
     "delete_note": "/internal/v1/memory-notes:delete",
     "delete_generation": "/internal/v1/memory-namespaces:delete-generation",
-    "search": "/internal/v1/memory-search",
 }
 _REQUIRED = {
     "upsert": {"event_id", "claim_token", "owner_id", "assistant_id", "note_id", "consent_generation"},
