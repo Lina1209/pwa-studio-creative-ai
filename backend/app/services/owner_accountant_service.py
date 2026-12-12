@@ -94,15 +94,17 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         extra={"created_at": f"gte.{week_start.isoformat()}", "order": "created_at.desc"},
     )
 
-    missing = [
-        name for name, rows in (
-            ("provider_spend_reservations", spend),
-            ("provider_budgets", budgets),
-            ("financial_controls", controls),
-            ("credit_lots", lots),
-            ("ai_usage", usage),
-        ) if rows is None
-    ]
+    source_rows = (
+        ("provider_spend_reservations", spend),
+        ("provider_budgets", budgets),
+        ("financial_controls", controls),
+        ("credit_lots", lots),
+        ("ai_usage", usage),
+    )
+    missing = [name for name, rows in source_rows if rows is None]
+    if controls is not None and not controls:
+        missing.append("financial_controls_row")
+    truncated_sources = [name for name, rows in source_rows if rows is not None and len(rows) >= 1000]
     if missing:
         return {
             "status": "not_ready",
@@ -126,6 +128,9 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         }
 
     budgets_by_provider = {str(row.get("provider")): row for row in budgets}
+    provider_names = sorted(set(PROVIDERS) | {
+        str(row.get("provider")) for row in spend + budgets if row.get("provider")
+    })[:20]
     if not budgets_by_provider:
         recommendations_seed = [{
             "severity": "warning",
@@ -134,6 +139,12 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         }]
     else:
         recommendations_seed = []
+    if truncated_sources:
+        recommendations_seed.append({
+            "severity": "warning",
+            "title": "Достигнут предел выборки журнала",
+            "detail": "Источники " + ", ".join(truncated_sources) + " вернули максимальные 1000 строк. Итоги по ним частичные; требуется серверная агрегирующая функция с пагинацией.",
+        })
     provider_items = []
     total_today = ZERO
     total_month = ZERO
@@ -141,7 +152,7 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
     total_tokens = 0
     recommendations = list(recommendations_seed)
 
-    for provider in PROVIDERS:
+    for provider in provider_names:
         daily = monthly = weekly = held = ZERO
         uncertain_count = 0
         for row in spend:
@@ -194,6 +205,12 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
             "provider_balance": "unverified",
         }
         provider_items.append(item)
+        if not budget:
+            recommendations.append({
+                "severity": "warning",
+                "title": f"{provider}: бюджет не задан",
+                "detail": "Расходы учитываются, но лимит не настроен. Не считать отсутствие лимита разрешением на увеличение расходов.",
+            })
         for ratio, label in ((daily_ratio, "дневного"), (monthly_ratio, "месячного")):
             if ratio is not None and ratio >= Decimal("0.90"):
                 recommendations.append({
@@ -218,6 +235,21 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
     reserved = sum(max(0, int(_decimal(row.get("reserved_credits")))) for row in lots)
     available = max(0, remaining - reserved)
 
+    controls_row = controls[0] if controls else {}
+    provider_switches = controls_row.get("provider_enabled") if isinstance(controls_row.get("provider_enabled"), dict) else {}
+    if controls_row.get("paid_generation_enabled") is True:
+        recommendations.append({
+            "severity": "critical",
+            "title": "Платная генерация включена",
+            "detail": "Проверьте глобальный переключатель и все provider switches. Бухгалтер не меняет настройки автоматически.",
+        })
+    if any(value is True for value in provider_switches.values()) and controls_row.get("paid_generation_enabled") is not True:
+        recommendations.append({
+            "severity": "warning",
+            "title": "Провайдерские переключатели расходятся с общим запретом",
+            "detail": "Проверьте согласованность глобального и provider-level состояния перед запуском генераций.",
+        })
+
     recommendations.append({
         "severity": "info",
         "title": "Остатки у AI-провайдеров не подтверждены автоматически",
@@ -238,7 +270,8 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         "completeness": "partial",
         "freshness": "fetched_now",
         "value_kind": "measured",
-        "confidence": 0.9,
+        "confidence": 0.75 if truncated_sources else 0.9,
+        "truncated_sources": truncated_sources,
         "totals": {
             "actual_spend_today_usd": str(total_today.quantize(Decimal("0.000001"))),
             "actual_spend_month_usd": str(total_month.quantize(Decimal("0.000001"))),
@@ -253,9 +286,9 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         "revenue": {"status": "not_connected"},
         "subscriptions": {"status": "not_connected"},
         "financial_controls": {
-            "paid_generation_enabled": controls[0].get("paid_generation_enabled") if controls else None,
-            "provider_enabled": controls[0].get("provider_enabled") if controls else None,
-            "updated_at": controls[0].get("updated_at") if controls else None,
+            "paid_generation_enabled": controls_row.get("paid_generation_enabled"),
+            "provider_enabled": provider_switches,
+            "updated_at": controls_row.get("updated_at"),
         },
         "recommendations": recommendations,
         "limitations": [
