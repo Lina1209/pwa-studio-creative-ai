@@ -877,7 +877,7 @@ const movieHistoryStyle = document.createElement("style");
           healthStatus.textContent = [
             "API: " + (platform.api_process === "responding" ? "отвечает" : "не подтверждено"),
             "Авторизация: " + (platform.authentication_configured ? "настроена" : "не настроена"),
-            "AI: " + (ai.configured_provider || "не определён") + " · ключ: " + (ai.active_provider_credentials_configured ? "настроен" : "не настроен"),
+            "AI: " + (ai.configured_provider || "не определён") + " · ключ: " + (ai.active_provider_configuration_present ? "присутствует" : "не обнаружена"),
             "База данных: " + (dependencies.database_connectivity === "not_probed" ? "проверка не выполнялась" : "нет подтверждённых данных"),
             "Очереди: " + (dependencies.queue_health === "not_available" ? "телеметрия не подключена" : "статус неизвестен")
           ].join(" · ");
