@@ -60,7 +60,7 @@ class Gateway:
     def dbreq(self,method,path,params=None,payload=None):
         self.check()
         try:
-            r=httpx.request(method,f"{self.db}/rest/v1/{path}",headers={"apikey":self.dbkey,"Authorization":f"Bearer {self.dbkey}","Content-Type":"application/json"},params=params,json=payload,timeout=10)
+            r=httpx.request(method,f"{self.db}/rest/v1/{path}",headers={"apikey":self.dbkey,"Authorization":f"Bearer {self.dbkey}","Content-Type":"application/json"},params=params,json=payload,timeout=10,trust_env=False)
             r.raise_for_status()
             return r.json() if r.content else []
         except httpx.HTTPError as exc: raise HTTPException(503,"Canonical memory database unavailable.") from exc
@@ -68,7 +68,7 @@ class Gateway:
     def memreq(self,method,path,params=None,payload=None,allow_404=False):
         self.check()
         try:
-            r=httpx.request(method,f"{self.mem}{path}",headers={"X-API-Key":self.memkey,"Content-Type":"application/json"},params=params,json=payload,timeout=10,follow_redirects=False)
+            r=httpx.request(method,f"{self.mem}{path}",headers={"X-API-Key":self.memkey,"Content-Type":"application/json"},params=params,json=payload,timeout=10,follow_redirects=False,trust_env=False)
             if allow_404 and r.status_code == 404: return None
             r.raise_for_status()
             return r.json() if r.content else {}
