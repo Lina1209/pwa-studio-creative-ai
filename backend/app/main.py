@@ -34,6 +34,11 @@ from app.services.character_service import (list_characters, create_character, u
 settings = get_settings()
 logger = logging.getLogger(__name__)
 
+
+def _set_private_no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+
 app = FastAPI(
     title=settings.app_name,
     description="Private API for PWA Studio — Creative AI.",
@@ -242,19 +247,21 @@ def credits_ledger(limit: int = 50, offset: int = 0,
 
 
 @app.post(f"{settings.api_prefix}/admin/credits/expire")
-def admin_expire_credits(payload: dict | None = None, user: StudioUser = Depends(require_owner_finance)):
+def admin_expire_credits(response: Response, payload: dict | None = None, user: StudioUser = Depends(require_owner_finance)):
     audit_owner_access(settings, user.user_id, "owner.finance.execute", "credit_expiry")
+    _set_private_no_store(response)
     batch_size = (payload or {}).get("batch_size", 100)
     return expire_credit_lots(settings, batch_size=batch_size)
 
 
 @app.post(f"{settings.api_prefix}/admin/credits/refunds")
-def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_owner_finance)):
+def admin_refund_credits(response: Response, payload: dict, user: StudioUser = Depends(require_owner_finance)):
     try:
         quote_id = str(UUID(str(payload.get("quote_id"))))
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail="Укажите корректный quote_id операции.") from exc
     audit_owner_access(settings, user.user_id, "owner.finance.execute", "credit_refund")
+    _set_private_no_store(response)
     return refund_credit_reservation(
         settings, quote_id=quote_id, actor_user_id=user.user_id,
         reason=payload.get("reason", ""),
@@ -263,47 +270,54 @@ def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_owner
 
 
 @app.get(f"{settings.api_prefix}/admin/financial-controls")
-def admin_financial_controls(user: StudioUser = Depends(require_owner_finance)):
+def admin_financial_controls(response: Response, user: StudioUser = Depends(require_owner_finance)):
     audit_owner_access(settings, user.user_id, "owner.finance.read", "finance_controls")
+    _set_private_no_store(response)
     return get_controls(settings)
 
 
 @app.patch(f"{settings.api_prefix}/admin/financial-controls")
-def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_owner_finance)):
+def change_admin_financial_controls(response: Response, payload: dict, user: StudioUser = Depends(require_owner_finance)):
     audit_owner_access(settings, user.user_id, "owner.finance.execute", "finance_controls")
+    _set_private_no_store(response)
     return update_controls(settings, user.user_id, payload)
 
 
 @app.get(f"{settings.api_prefix}/admin/provider-budgets")
-def admin_provider_budgets(user: StudioUser = Depends(require_owner_finance)):
+def admin_provider_budgets(response: Response, user: StudioUser = Depends(require_owner_finance)):
     audit_owner_access(settings, user.user_id, "owner.finance.read", "provider_budgets")
+    _set_private_no_store(response)
     return list_provider_budgets(settings)
 
 
 @app.get(f"{settings.api_prefix}/admin/provider-spend")
-def admin_provider_spend(provider: str | None = None, status: str | None = None,
+def admin_provider_spend(response: Response, provider: str | None = None, status: str | None = None,
                          limit: int = 50, offset: int = 0,
                          user: StudioUser = Depends(require_owner_finance)):
     audit_owner_access(settings, user.user_id, "owner.finance.read", "provider_spend")
+    _set_private_no_store(response)
     return list_provider_spend_reservations(settings, provider=provider, status=status,
                                             limit=limit, offset=offset)
 
 @app.get(f"{settings.api_prefix}/admin/financial-reconciliation")
 def admin_financial_reconciliation(
+    response: Response,
     stale_after_minutes: int = 15,
     limit: int = 50,
     user: StudioUser = Depends(require_owner_finance),
 ):
     """Read-only list of stale credit/provider holds; never mutates balances."""
     audit_owner_access(settings, user.user_id, "owner.finance.read", "financial_reconciliation")
+    _set_private_no_store(response)
     return list_financial_reconciliation_candidates(
         settings, stale_after_minutes=stale_after_minutes, limit=limit
     )
 
 
 @app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
-def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_owner_finance)):
+def change_admin_provider_budget(response: Response, provider: str, payload: dict, user: StudioUser = Depends(require_owner_finance)):
     audit_owner_access(settings, user.user_id, "owner.finance.execute", "provider_budget")
+    _set_private_no_store(response)
     if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
         raise HTTPException(status_code=422, detail="Provide daily_limit_usd, monthly_limit_usd and enabled.")
     return update_provider_budget(settings, provider, user.user_id,
@@ -386,14 +400,16 @@ def submit_report(payload: ReportCreateRequest, user: StudioUser = Depends(get_c
 
 
 @app.get(f"{settings.api_prefix}/admin/reports", response_model=list[ReportListItem])
-def admin_reports(user: StudioUser = Depends(require_owner_workspace)):
+def admin_reports(response: Response, user: StudioUser = Depends(require_owner_workspace)):
     audit_owner_access(settings, user.user_id, "owner.moderation.read", "moderation_reports")
+    _set_private_no_store(response)
     return list_user_reports(settings)
 
 
 @app.patch(f"{settings.api_prefix}/admin/reports/{{report_id}}")
-def review_report(report_id: str, payload: ReportReviewRequest, user: StudioUser = Depends(require_owner_workspace)):
+def review_report(response: Response, report_id: str, payload: ReportReviewRequest, user: StudioUser = Depends(require_owner_workspace)):
     audit_owner_access(settings, user.user_id, "owner.moderation.manage", "moderation_reports")
+    _set_private_no_store(response)
     result = review_user_report(settings, report_id, user.user_id, payload)
     try:
         status_label = {"reviewing": "взята в работу", "resolved": "рассмотрена", "rejected": "отклонена"}.get(payload.status, payload.status)
@@ -517,8 +533,9 @@ def remove_user_block(payload: UserBlockRequest, user: StudioUser = Depends(get_
 
 
 @app.post(f"{settings.api_prefix}/admin/suspensions", response_model=SuspensionResponse, status_code=201)
-def suspend_user(payload: SuspensionCreateRequest, user: StudioUser = Depends(require_owner_workspace)):
+def suspend_user(response: Response, payload: SuspensionCreateRequest, user: StudioUser = Depends(require_owner_workspace)):
     audit_owner_access(settings, user.user_id, "owner.moderation.manage", "moderation_suspensions")
+    _set_private_no_store(response)
     if payload.user_id == user.user_id:
         raise HTTPException(status_code=400, detail="Administrators cannot suspend their own account.")
     ensure_target_not_owner(settings, payload.user_id)
@@ -526,14 +543,16 @@ def suspend_user(payload: SuspensionCreateRequest, user: StudioUser = Depends(re
 
 
 @app.get(f"{settings.api_prefix}/admin/suspensions")
-def admin_suspensions(user: StudioUser = Depends(require_owner_workspace)):
+def admin_suspensions(response: Response, user: StudioUser = Depends(require_owner_workspace)):
     audit_owner_access(settings, user.user_id, "owner.moderation.read", "moderation_suspensions")
+    _set_private_no_store(response)
     return list_suspensions(settings)
 
 
 @app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
-def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_owner_workspace)):
+def unsuspend_user(response: Response, payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_owner_workspace)):
     audit_owner_access(settings, user.user_id, "owner.moderation.manage", "moderation_suspensions")
+    _set_private_no_store(response)
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
 
 
