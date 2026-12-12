@@ -49,6 +49,29 @@ class GatewayTests(unittest.TestCase):
         result=g.process_batch(MODULE.ProcessBatch(limit=2,lease_seconds=90))
         self.assertEqual(result,{"accepted":True,"claimed":1,"completed":1,"retried":0,"stale_claims":0,"outcomes":{"note_upserted":1}})
         self.assertEqual([x[0] for x in calls],["mem0_claim_sync_events","mem0_complete_sync_event"])
+    def test_process_event_does_not_copy_outbox_note_text_into_worker_contract(self):
+        g=MODULE.Gateway(self.env())
+        captured=[]
+        g.upsert=lambda body: captured.append(body) or {"accepted":True,"outcome":"upserted"}
+        event={"id":56,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","user_id":"12345678-1234-4234-8234-123456789abc","assistant_id":"kati","event_type":"upsert_note","source_note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","payload":{"consent_version":2,"content":"legacy duplicated note text"}}
+        self.assertEqual(g.process_event(event),"upserted")
+        self.assertEqual(len(captured),1)
+        self.assertFalse(hasattr(captured[0],"content"))
+    def test_gateway_failures_return_claim_to_retry_queue(self):
+        g=MODULE.Gateway(self.env())
+        calls=[]
+        def fake_rpc(name,payload):
+            calls.append(name)
+            if name=="mem0_claim_sync_events":
+                return [{"id":57,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}]
+            if name=="mem0_fail_sync_event": return "retry"
+            raise AssertionError(name)
+        g.rpc=fake_rpc
+        def fail_event(_event): raise HTTPException(503,"synthetic unavailable")
+        g.process_event=fail_event
+        result=g.process_batch(MODULE.ProcessBatch(limit=1,lease_seconds=60))
+        self.assertEqual(result["retried"],1)
+        self.assertEqual(calls,["mem0_claim_sync_events","mem0_fail_sync_event"])
     def test_worker_payload_models_reject_note_text_and_mem0_ids(self):
         base={"event_id":1,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","owner_id":"12345678-1234-4234-8234-123456789abc","assistant_id":"kati","note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","consent_generation":1}
         for key in ("content","text","memory_id","mem0_memory_id","upstream_url"):
