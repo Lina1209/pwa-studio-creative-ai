@@ -79,6 +79,11 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         limit=1,
         extra={"id": "eq.true"},
     )
+    credit_ledger = _read(
+        settings, "credit_ledger",
+        "entry_type,amount_credits,created_at",
+        extra={"order": "created_at.desc"},
+    )
     lots = _read(
         settings, "credit_lots",
         "lot_type,remaining_credits,reserved_credits,expires_at,created_at",
@@ -99,6 +104,7 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         ("provider_budgets", budgets),
         ("financial_controls", controls),
         ("credit_lots", lots),
+        ("credit_ledger", credit_ledger),
         ("ai_usage", usage),
     )
     missing = [name for name, rows in source_rows if rows is None]
@@ -231,6 +237,17 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         except (TypeError, ValueError):
             pass
 
+    credit_flows_7d: dict[str, int] = {}
+    credit_flows_month: dict[str, int] = {}
+    for row in credit_ledger:
+        entry_type = str(row.get("entry_type") or "unknown")[:40]
+        created = _time(row.get("created_at"))
+        amount = abs(int(_decimal(row.get("amount_credits"))))
+        if created and created >= week_start:
+            credit_flows_7d[entry_type] = credit_flows_7d.get(entry_type, 0) + amount
+        if created and created >= month_start:
+            credit_flows_month[entry_type] = credit_flows_month.get(entry_type, 0) + amount
+
     remaining = sum(max(0, int(_decimal(row.get("remaining_credits")))) for row in lots)
     reserved = sum(max(0, int(_decimal(row.get("reserved_credits")))) for row in lots)
     available = max(0, remaining - reserved)
@@ -281,6 +298,8 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
             "available_credits": available,
             "ai_tokens_7d": total_tokens,
         },
+        "credit_flows_7d": credit_flows_7d,
+        "credit_flows_month": credit_flows_month,
         "providers": provider_items,
         "provider_balances": {"status": "unverified", "items": []},
         "revenue": {"status": "not_connected"},
@@ -295,5 +314,6 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
             "Таблицы ограничены последними 1000 строками; при достижении лимита отчёт должен быть помечен как частичный.",
             "Платёжная выручка, возвраты платёжного шлюза, налоги, тарифы и реальные остатки провайдеров пока не представлены в этих источниках.",
             "Кредитная задолженность — обязательства в кредитах, не денежный баланс и не выручка.",
+            "Потоки кредитов отражают внутренние кредиты студии; возвраты кредитов не являются возвратами денежных платежей.",
         ],
     }
