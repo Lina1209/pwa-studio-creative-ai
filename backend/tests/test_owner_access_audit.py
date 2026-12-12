@@ -73,9 +73,15 @@ class OwnerAccessAuditTests(unittest.TestCase):
     def test_unlisted_action_or_resource_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
             audit_owner_access(
-                self.settings, OWNER, "owner.finance.execute", "finance_summary"
+                self.settings, OWNER, "owner.finance.execute", "credit_refund"
             )
         self.assertEqual(error.exception.status_code, 400)
+
+    def test_finance_execution_audit_is_allowlisted(self):
+        result = audit_owner_access(
+            self.settings, OWNER, "owner.finance.execute", "credit_refund"
+        )
+        self.assertIsNone(result)
 
     def test_missing_service_credentials_fail_closed(self):
         self.settings.supabase_service_role_key = None
