@@ -10,7 +10,7 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
-from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance
+from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance, require_owner_finance_execute
 from app.services.owner_access_audit_service import audit_owner_access
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
@@ -240,14 +240,20 @@ def credits_ledger(limit: int = 50, offset: int = 0,
 
 
 
+def _audit_owner_finance_read(response: Response, user: StudioUser, resource: str) -> None:
+    audit_owner_access(settings, user.user_id, "owner.finance.read", resource)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+
+
 @app.post(f"{settings.api_prefix}/admin/credits/expire")
-def admin_expire_credits(payload: dict | None = None, user: StudioUser = Depends(require_admin)):
+def admin_expire_credits(payload: dict | None = None, user: StudioUser = Depends(require_owner_finance_execute)):
     batch_size = (payload or {}).get("batch_size", 100)
     return expire_credit_lots(settings, batch_size=batch_size)
 
 
 @app.post(f"{settings.api_prefix}/admin/credits/refunds")
-def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_admin)):
+def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_owner_finance_execute)):
     try:
         quote_id = str(UUID(str(payload.get("quote_id"))))
     except (TypeError, ValueError) as exc:
@@ -260,41 +266,58 @@ def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_admin
 
 
 @app.get(f"{settings.api_prefix}/admin/financial-controls")
-def admin_financial_controls(user: StudioUser = Depends(require_admin)):
+def admin_financial_controls(
+    response: Response,
+    user: StudioUser = Depends(require_owner_finance),
+):
+    _audit_owner_finance_read(response, user, "finance_summary")
     return get_controls(settings)
 
 
 @app.patch(f"{settings.api_prefix}/admin/financial-controls")
-def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_admin)):
+def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_owner_finance_execute)):
     return update_controls(settings, user.user_id, payload)
 
 
 @app.get(f"{settings.api_prefix}/admin/provider-budgets")
-def admin_provider_budgets(user: StudioUser = Depends(require_admin)):
+def admin_provider_budgets(
+    response: Response,
+    user: StudioUser = Depends(require_owner_finance),
+):
+    _audit_owner_finance_read(response, user, "finance_report")
     return list_provider_budgets(settings)
 
 
 @app.get(f"{settings.api_prefix}/admin/provider-spend")
-def admin_provider_spend(provider: str | None = None, status: str | None = None,
-                         limit: int = 50, offset: int = 0,
-                         user: StudioUser = Depends(require_admin)):
+def admin_provider_spend(
+    response: Response,
+    provider: str | None = None,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    user: StudioUser = Depends(require_owner_finance),
+):
+    _audit_owner_finance_read(response, user, "finance_report")
     return list_provider_spend_reservations(settings, provider=provider, status=status,
                                             limit=limit, offset=offset)
 
+
 @app.get(f"{settings.api_prefix}/admin/financial-reconciliation")
 def admin_financial_reconciliation(
+    response: Response,
     stale_after_minutes: int = 15,
     limit: int = 50,
-    user: StudioUser = Depends(require_admin),
+    user: StudioUser = Depends(require_owner_finance),
 ):
     """Read-only list of stale credit/provider holds; never mutates balances."""
+    _audit_owner_finance_read(response, user, "finance_report")
     return list_financial_reconciliation_candidates(
         settings, stale_after_minutes=stale_after_minutes, limit=limit
     )
 
 
 @app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
-def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_admin)):
+def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_owner_finance_execute)):
     if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
         raise HTTPException(status_code=422, detail="Provide daily_limit_usd, monthly_limit_usd and enabled.")
     return update_provider_budget(settings, provider, user.user_id,
