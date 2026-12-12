@@ -25,7 +25,7 @@ class Mem0GatewayClientTests(unittest.TestCase):
         for url in ("http://mem0-gateway.internal","https://attacker.example","https://mem0-gateway.internal:9443","https://user:secret@mem0-gateway.internal","https://mem0-gateway.internal/path","https://mem0-gateway.internal/?next=attacker"):
             with self.subTest(url=url):
                 self.assertFalse(Mem0GatewayClient(settings(mem0_gateway_url=url)).ready)
-        self.assertFalse(Mem0GatewayClient(settings(mem0_gateway_allowed_authority=None)).ready)
+        with self.assertRaises(HTTPException): Mem0GatewayClient(settings(mem0_gateway_allowed_authority=None))
     def test_batch_bounds_reject_boolean_and_out_of_range_values(self):
         for limit,lease in [(True,60),(0,60),(51,60),(1,9),(1,601)]:
             with self.subTest(limit=limit,lease=lease),self.assertRaises(ValueError):
@@ -48,9 +48,6 @@ class Mem0GatewayClientTests(unittest.TestCase):
 
     @patch("app.services.mem0_gateway_client.httpx.post")
     def test_gateway_client_does_not_send_anything_when_authority_pin_is_missing(self,post):
-        client=Mem0GatewayClient(settings(mem0_gateway_allowed_authority=None))
-        self.assertFalse(client.ready)
-        result=client.process_batch()
-        self.assertTrue(result["disabled"])
+        with self.assertRaises(HTTPException): Mem0GatewayClient(settings(mem0_gateway_allowed_authority=None))
         post.assert_not_called()
 \nif __name__=="__main__": unittest.main()
