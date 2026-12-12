@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import main
-from app.services.auth import StudioUser, require_admin, require_owner_finance
+from app.services.auth import StudioUser, require_admin, require_owner_finance, require_owner_finance_execution
 
 
 OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -76,15 +76,19 @@ class OwnerFinanceStatusApiTests(unittest.TestCase):
 
 
     def test_all_financial_admin_routes_require_owner_finance_not_legacy_admin(self):
-        protected_paths = {
-            "/api/admin/credits/expire",
-            "/api/admin/credits/refunds",
+        read_paths = {
             "/api/admin/financial-controls",
             "/api/admin/provider-budgets",
             "/api/admin/provider-spend",
             "/api/admin/financial-reconciliation",
+        }
+        write_paths = {
+            "/api/admin/credits/expire",
+            "/api/admin/credits/refunds",
+            "/api/admin/financial-controls",
             "/api/admin/provider-budgets/{provider}",
         }
+        protected_paths = read_paths | write_paths
         routes = {
             route.path: route
             for route in main.app.routes
@@ -94,7 +98,11 @@ class OwnerFinanceStatusApiTests(unittest.TestCase):
         for path, route in routes.items():
             dependency_calls = {dependency.call for dependency in route.dependant.dependencies}
             with self.subTest(path=path):
-                self.assertIn(require_owner_finance, dependency_calls)
+                expected_dependency = (
+                    require_owner_finance_execution if path in write_paths
+                    else require_owner_finance
+                )
+                self.assertIn(expected_dependency, dependency_calls)
                 self.assertNotIn(require_admin, dependency_calls)
 
 
