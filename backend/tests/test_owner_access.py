@@ -17,6 +17,7 @@ class OwnerAccessDependencyTests(unittest.TestCase):
         self.settings = SimpleNamespace(
             owner_user_id=OWNER_ID,
             owner_email="owner@example.com",
+            owner_finance_execution_enabled=False,
         )
         patcher = patch.object(auth, "get_settings", return_value=self.settings)
         patcher.start()
@@ -70,6 +71,17 @@ class OwnerAccessDependencyTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             auth.require_owner_finance(owner)
         self.assertEqual(error.exception.status_code, 403)
+
+    def test_finance_mutations_are_disabled_by_default(self):
+        owner = StudioUser(OWNER_ID, "owner@example.com", "admin", "aal2", int(time.time()))
+        with self.assertRaises(HTTPException) as error:
+            auth.require_owner_finance_execution(owner)
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_finance_mutations_require_explicit_enablement(self):
+        self.settings.owner_finance_execution_enabled = True
+        owner = StudioUser(OWNER_ID, "owner@example.com", "admin", "aal2", int(time.time()))
+        self.assertIs(auth.require_owner_finance_execution(owner), owner)
 
     def test_generic_admin_without_owner_uuid_match_is_denied(self):
         generic_admin = StudioUser(CREATOR_ID, "admin@example.com", "admin", "aal2")
