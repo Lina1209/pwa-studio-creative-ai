@@ -12,6 +12,7 @@ from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptRespons
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace
 from app.services.owner_access_audit_service import audit_owner_access
+from app.services.owner_user_directory_service import list_owner_user_profiles
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
@@ -304,6 +305,22 @@ def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser 
 @app.get(f"{settings.api_prefix}/admin/me")
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
+
+
+
+@app.get(f"{settings.api_prefix}/owner/users")
+def owner_user_directory(
+    response: Response,
+    q: str | None = None,
+    limit: int = 30,
+    offset: int = 0,
+    user: StudioUser = Depends(require_owner_workspace),
+):
+    """Audited, paginated directory of community profiles; excludes auth/private account data."""
+    audit_owner_access(settings, user.user_id, "owner.users.read", "owner_user_directory")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+    return list_owner_user_profiles(settings, query=q, limit=limit, offset=offset)
 
 
 @app.get(f"{settings.api_prefix}/owner/workspace/summary")
