@@ -2,7 +2,7 @@
 do $$
 declare
   v_owner uuid := '12345678-1234-4234-8234-123456789abc';
-  v_note uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  v_note uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   v_payload jsonb;
   v_definition text;
 begin
