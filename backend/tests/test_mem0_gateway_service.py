@@ -13,16 +13,19 @@ SPEC.loader.exec_module(MODULE)
 
 class GatewayTests(unittest.TestCase):
     def env(self,**extra):
-        data={"MEM0_GATEWAY_ENABLED":"true","MEM0_GATEWAY_TLS_CERT":"/cert","MEM0_GATEWAY_TLS_KEY":"/key","MEM0_GATEWAY_CLIENT_CA":"/ca","SUPABASE_URL":"https://db.example","SUPABASE_SERVICE_ROLE_KEY":"synthetic","MEM0_BASE_URL":"https://mem0.internal","MEM0_API_KEY":"synthetic-admin"}
+        data={"MEM0_GATEWAY_ENABLED":"true","MEM0_GATEWAY_TLS_CERT":"/cert","MEM0_GATEWAY_TLS_KEY":"/key","MEM0_GATEWAY_CLIENT_CA":"/ca","SUPABASE_URL":"https://db.example","SUPABASE_ALLOWED_HOST":"db.example","SUPABASE_SERVICE_ROLE_KEY":"synthetic","MEM0_BASE_URL":"https://mem0.internal","MEM0_ALLOWED_AUTHORITY":"mem0.internal","MEM0_API_KEY":"synthetic-admin"}
         data.update(extra)
         return data
     def test_gateway_requires_explicit_enablement_and_all_credentials(self):
         self.assertFalse(MODULE.Gateway(self.env(MEM0_GATEWAY_ENABLED="false")).ready)
         self.assertFalse(MODULE.Gateway(self.env(MEM0_API_KEY="")).ready)
         self.assertTrue(MODULE.Gateway(self.env()).ready)
-    def test_gateway_requires_https_for_supabase_and_mem0(self):
+    def test_gateway_requires_https_and_exact_egress_pins(self):
         self.assertFalse(MODULE.Gateway(self.env(MEM0_BASE_URL="http://mem0.internal")).ready)
         self.assertFalse(MODULE.Gateway(self.env(SUPABASE_URL="http://db.example")).ready)
+        self.assertFalse(MODULE.Gateway(self.env(MEM0_BASE_URL="https://attacker.example")).ready)
+        self.assertFalse(MODULE.Gateway(self.env(SUPABASE_URL="https://attacker.example")).ready)
+        self.assertFalse(MODULE.Gateway(self.env(MEM0_BASE_URL="https://user:secret@mem0.internal")).ready)
     def test_worker_payload_models_reject_note_text_and_mem0_ids(self):
         base={"event_id":1,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","owner_id":"12345678-1234-4234-8234-123456789abc","assistant_id":"kati","note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","consent_generation":1}
         for key in ("content","text","memory_id","mem0_memory_id","upstream_url"):
