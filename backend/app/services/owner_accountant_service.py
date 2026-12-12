@@ -155,12 +155,16 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
     total_today = ZERO
     total_month = ZERO
     total_open = ZERO
+    total_stale_holds = 0
     total_tokens = 0
+    stale_cutoff = current - timedelta(minutes=15)
     recommendations = list(recommendations_seed)
 
     for provider in provider_names:
         daily = monthly = weekly = held = ZERO
         uncertain_count = 0
+        stale_count = 0
+        stale_uncertain_count = 0
         for row in spend:
             if row.get("provider") != provider:
                 continue
@@ -170,6 +174,10 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
                 held += _decimal(row.get("amount_usd"))
                 if status == "uncertain":
                     uncertain_count += 1
+                if created and created <= stale_cutoff:
+                    stale_count += 1
+                    if status == "uncertain":
+                        stale_uncertain_count += 1
                 continue
             if status != "settled":
                 continue
@@ -195,6 +203,7 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
         total_today += daily
         total_month += monthly
         total_open += held
+        total_stale_holds += stale_count
         item = {
             "provider": provider,
             "enabled": bool(budget and budget.get("enabled") is True),
@@ -208,6 +217,8 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
             "average_daily_spend_7d_usd": str(avg_daily.quantize(Decimal("0.000001"))),
             "estimated_days_to_daily_budget": float(runway) if runway is not None else None,
             "uncertain_reservations": uncertain_count,
+            "stale_reservations_over_15m": stale_count,
+            "stale_uncertain_reservations": stale_uncertain_count,
             "provider_balance": "unverified",
         }
         provider_items.append(item)
@@ -233,6 +244,12 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
                     "title": f"{provider}: {state} — {int(ratio * 100)}% {label} бюджета",
                     "detail": "Проверьте нагрузку и лимит. При достижении 100% предложить остановку/ограничение только через отдельное подтверждение владельца; бухгалтер сам настройки не меняет.",
                 })
+        if stale_count:
+            recommendations.append({
+                "severity": "critical" if stale_uncertain_count else "warning",
+                "title": f"{provider}: резервы старше 15 минут",
+                "detail": f"Найдено {stale_count} устаревших открытых резервов; из них неопределённых: {stale_uncertain_count}. Проверьте статус у провайдера и завершите сверку вручную.",
+            })
         if uncertain_count:
             recommendations.append({
                 "severity": "warning",
@@ -302,6 +319,7 @@ def collect_owner_finance_snapshot(settings: Settings, *, now: datetime | None =
             "actual_spend_today_usd": str(total_today.quantize(Decimal("0.000001"))),
             "actual_spend_month_usd": str(total_month.quantize(Decimal("0.000001"))),
             "open_provider_reservations_usd": str(total_open.quantize(Decimal("0.000001"))),
+            "stale_provider_reservations_over_15m": total_stale_holds,
             "credit_liability_credits": remaining,
             "reserved_credits": reserved,
             "available_credits": available,
