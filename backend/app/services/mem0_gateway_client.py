@@ -7,7 +7,7 @@ import httpx
 from urllib.parse import urlsplit
 from fastapi import HTTPException
 
-TIMEOUT_SECONDS=8.0
+TIMEOUT_SECONDS=120.0
 
 class Mem0GatewayClient:
     def __init__(self,settings):
