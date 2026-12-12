@@ -252,7 +252,7 @@ const movieHistoryStyle = document.createElement("style");
       if (data.role === "admin") { loadAdminWorkspace(); loadOwnerWorkspace(); }
       else { const ownerPanel = $("#ownerWorkspacePanel"); if (ownerPanel) ownerPanel.hidden = true; }
     } catch {
-      if (version === authContextVersion && authSession?.user?.id === userId) panel.hidden = true;
+      if (version === authContextVersion && authSession?.user?.id === userId) { panel.hidden = true; const ownerPanel = $("#ownerWorkspacePanel"); if (ownerPanel) ownerPanel.hidden = true; }
     }
   };
   const apiRequest = async (path, options = {}) => {
