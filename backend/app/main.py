@@ -325,7 +325,9 @@ def change_admin_provider_budget(response: Response, provider: str, payload: dic
 
 
 @app.get(f"{settings.api_prefix}/admin/me")
-def admin_me(user: StudioUser = Depends(require_admin)):
+def admin_me(response: Response, user: StudioUser = Depends(require_owner_workspace)):
+    audit_owner_access(settings, user.user_id, "owner.workspace.read", "workspace_summary")
+    _set_private_no_store(response)
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
 
 
