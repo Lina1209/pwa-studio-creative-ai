@@ -14,7 +14,7 @@ SPEC.loader.exec_module(MODULE)
 
 class GatewayTests(unittest.TestCase):
     def env(self,**extra):
-        data={"MEM0_GATEWAY_ENABLED":"true","MEM0_GATEWAY_TLS_CERT":"/cert","MEM0_GATEWAY_TLS_KEY":"/key","MEM0_GATEWAY_CLIENT_CA":"/ca","SUPABASE_URL":"https://db.example","SUPABASE_ALLOWED_HOST":"db.example","SUPABASE_SERVICE_ROLE_KEY":"synthetic","MEM0_BASE_URL":"https://mem0.internal","MEM0_ALLOWED_AUTHORITY":"mem0.internal","MEM0_API_KEY":"synthetic-admin"}
+        data={"MEM0_GATEWAY_ENABLED":"true","MEM0_GATEWAY_TLS_CERT":"/cert","MEM0_GATEWAY_TLS_KEY":"/key","MEM0_GATEWAY_CLIENT_CA":"/ca","SUPABASE_URL":"https://db.example","SUPABASE_ALLOWED_AUTHORITY":"db.example","SUPABASE_SERVICE_ROLE_KEY":"synthetic","MEM0_BASE_URL":"https://mem0.internal","MEM0_ALLOWED_AUTHORITY":"mem0.internal","MEM0_API_KEY":"synthetic-admin"}
         data.update(extra)
         return data
     def test_gateway_requires_explicit_enablement_and_all_credentials(self):
