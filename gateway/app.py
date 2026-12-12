@@ -48,10 +48,11 @@ class Gateway:
             return r.json() if r.content else []
         except httpx.HTTPError as exc: raise HTTPException(503,"Canonical memory database unavailable.") from exc
     def rpc(self,name,payload): return self.dbreq("POST",f"rpc/{name}",payload=payload)
-    def memreq(self,method,path,params=None,payload=None):
+    def memreq(self,method,path,params=None,payload=None,allow_404=False):
         self.check()
         try:
             r=httpx.request(method,f"{self.mem}{path}",headers={"X-API-Key":self.memkey,"Content-Type":"application/json"},params=params,json=payload,timeout=10,follow_redirects=False)
+            if allow_404 and r.status_code == 404: return None
             r.raise_for_status()
             return r.json() if r.content else {}
         except httpx.HTTPError as exc: raise HTTPException(503,"Private memory store unavailable.") from exc
@@ -70,10 +71,12 @@ class Gateway:
     def verify(self,b,g,note,mid):
         try: UUID(str(mid))
         except (ValueError,TypeError): raise HTTPException(404,"Memory item not found.")
-        r=self.memreq("GET",f"/memories/{mid}")
+        r=self.memreq("GET",f"/memories/{mid}",allow_404=True)
+        if r is None: return False
         m=r.get("metadata") if isinstance(r,dict) else None
         if not isinstance(r,dict) or r.get("user_id")!=self.ns(b,g) or r.get("agent_id")!=b.assistant_id or not isinstance(m,dict) or m.get("source_note_id")!=str(note) or m.get("consent_version")!=g:
             raise HTTPException(404,"Memory item not found.")
+        return True
     def map_set(self,b,note,mid,g):
         self.rpc("mem0_set_memory_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_source_note_id":str(note),"p_mem0_memory_id":mid,"p_consent_version":g})
     def map_del(self,b,note,g):
@@ -96,17 +99,20 @@ class Gateway:
         meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
         if matches:
             matches.sort(key=lambda x:str(x.get("id",""))); mid=matches[0].get("id")
-            self.verify(b,g,note,mid)
-            live=self.ensure_current(b,g,note)
-            if live is None: return False
-            if not isinstance(b,Reconcile):
+            if self.verify(b,g,note,mid):
+                live=self.ensure_current(b,g,note)
+                if live is None: return False
+                if not isinstance(b,Reconcile):
                 content=live.get("note_content"); category=live.get("category")
                 if not isinstance(content,str) or not content.strip() or not isinstance(category,str): return False
-                meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
-            self.memreq("PUT",f"/memories/{mid}",payload={"text":content,"metadata":meta})
-            for dup in matches[1:]:
-                self.verify(b,g,note,dup.get("id")); self.memreq("DELETE",f"/memories/{dup['id']}")
-        else:
+                    meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
+                self.memreq("PUT",f"/memories/{mid}",payload={"text":content,"metadata":meta})
+                for dup in matches[1:]:
+                    if self.verify(b,g,note,dup.get("id")):
+                        self.memreq("DELETE",f"/memories/{dup['id']}",allow_404=True)
+            else:
+                matches=[]
+        if not matches:
             live=self.ensure_current(b,g,note)
             if live is None: return False
             if not isinstance(b,Reconcile):
@@ -138,7 +144,8 @@ class Gateway:
         for mid in ids:
             latest=self.authorize(b,"delete_note",b.note_id,b.consent_generation)
             if latest.get("stale"): return {"accepted":True,"outcome":"stale"}
-            self.verify(b,b.consent_generation,b.note_id,mid); self.memreq("DELETE",f"/memories/{mid}")
+            if self.verify(b,b.consent_generation,b.note_id,mid):
+                self.memreq("DELETE",f"/memories/{mid}",allow_404=True)
         self.map_del(b,b.note_id,b.consent_generation)
         return {"accepted":True,"outcome":"deleted"}
     def reconcile(self,b):
@@ -169,11 +176,13 @@ class Gateway:
                 except ValueError:continue
                 live=self.authorize(b,"reconcile",gen=b.consent_generation)
                 if live.get("stale"): return {"accepted":True,"outcome":"stale"}
-                self.verify(b,b.consent_generation,nid,x.get("id")); self.memreq("DELETE",f"/memories/{x['id']}"); self.map_del(b,nid,b.consent_generation)
+                if self.verify(b,b.consent_generation,nid,x.get("id")):
+                    self.memreq("DELETE",f"/memories/{x['id']}",allow_404=True)
+                self.map_del(b,nid,b.consent_generation)
         return {"accepted":True,"outcome":"reconciled","notes":len(notes)}
     def delete_generation(self,b):
         self.authorize(b,"delete_generation",gen=b.event_generation,target=b.target_generation)
-        self.memreq("DELETE","/memories",params={"user_id":self.ns(b,b.target_generation),"agent_id":b.assistant_id})
+        self.memreq("DELETE","/memories",params={"user_id":self.ns(b,b.target_generation),"agent_id":b.assistant_id},allow_404=True)
         self.rpc("mem0_clear_generation_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_consent_version":b.target_generation})
         return {"accepted":True,"outcome":"generation_deleted"}
 
