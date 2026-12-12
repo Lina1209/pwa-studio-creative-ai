@@ -18,7 +18,7 @@ begin
   insert into private.mem0_sync_outbox(
     user_id,assistant_id,event_type,source_note_id,payload,status,claim_token,locked_until
   ) values(
-    v_owner_id,'kati','upsert_note',note_id,
+    v_owner_id,'kati','upsert_note',v_note_id,
     jsonb_build_object('consent_version',7),
     'processing',claim,now()+interval '5 minutes'
   ) returning id into v_event_id;
@@ -40,7 +40,7 @@ begin
   begin
     perform public.mem0_gateway_authorize_event(
       v_event_id,v_claim,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      'kati','upsert',note_id,7,null
+      'kati','upsert',v_note_id,7,null
     );
     raise exception 'Cross-tenant event authorization unexpectedly succeeded.';
   exception when insufficient_privilege then
