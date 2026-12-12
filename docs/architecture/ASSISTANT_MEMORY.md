@@ -19,7 +19,7 @@ All routes require a verified Supabase bearer session. The owner is always taken
 - `DELETE /api/memory/{assistant_id}/notes/{note_id}` — delete one owned note.
 - `DELETE /api/memory/{assistant_id}` — delete all notes in only that assistant's namespace.
 
-The chat request rejects client-supplied `memory` data. Kati's chat route loads only Kati notes from the server when Kati memory is enabled. Pixel and finance-auditor notes are never included in Kati's context. `POST /api/assistants/pixel/chat` loads only Pixel notes when Pixel memory is enabled. The same isolated route supports `finance_auditor` for the studio owner only; backend authorization is derived from the verified owner role. Ordinary creator accounts receive 403 and cannot read, change consent for, or chat with the private finance auditor. Its notes never enter Kati or Pixel context. The Pixel UI keeps the current conversation in page memory only; it is not yet persisted as a separate cloud conversation history.
+The chat request rejects client-supplied `memory` data. Kati's chat route loads only Kati notes from the server when Kati memory is enabled. Pixel and finance-auditor notes are never included in Kati's context. `POST /api/assistants/pixel/chat` loads only Pixel notes when Pixel memory is enabled. The Finance Guardian namespace is owner-only: memory routes require the immutable configured owner UUID plus fresh AAL2 MFA, and every read/write is audited. Ordinary creator accounts receive 403 and cannot read or change consent for this private namespace. Its notes never enter Kati or Pixel context. Pixel chat is owner-only and reads only its own namespace. The Pixel conversation is not persisted as a separate cloud conversation history.
 
 ## Security boundaries
 
@@ -32,6 +32,8 @@ The chat request rejects client-supplied `memory` data. Kati's chat route loads 
 - The insert trigger locks the existing consent row and re-checks `enabled` before creating a note, closing the check-then-insert race with concurrent opt-out. Editing/deleting already-saved notes remains possible after opt-out; adding new notes does not.
 - Notes are untrusted reference data, serialized as JSON in a user-role context, never promoted to system instructions.
 - Never store passwords, API keys, payment credentials, card data, private keys, or the finance ledger in assistant memory. Financial records and transactions belong in a separate protected ledger.
+
+Mem0 OSS and Graphiti are optional, disabled-by-default adapters. Supabase remains the canonical source of memory consent and curated notes. The Mem0 sync outbox/worker is not yet wired; do not enable Mem0 until create/update/delete/opt-out synchronization and cross-namespace tests pass. Graphiti is for temporal episodes and decision relationships, not finance facts. Graphify is a separate static code graph, not a memory database or runtime MCP endpoint.
 
 ## Release gate
 
