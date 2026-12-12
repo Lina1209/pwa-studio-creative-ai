@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 import sys
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -26,6 +27,10 @@ class GatewayTests(unittest.TestCase):
         self.assertFalse(MODULE.Gateway(self.env(MEM0_BASE_URL="https://attacker.example")).ready)
         self.assertFalse(MODULE.Gateway(self.env(SUPABASE_URL="https://attacker.example")).ready)
         self.assertFalse(MODULE.Gateway(self.env(MEM0_BASE_URL="https://user:secret@mem0.internal")).ready)
+        self.assertFalse(MODULE.Gateway(self.env(MEM0_BASE_URL="https://mem0.internal:9443")).ready)
+    def test_gateway_app_rejects_plain_http_even_if_mislaunched(self):
+        response=TestClient(MODULE.app).get("/internal/health")
+        self.assertEqual(response.status_code,421)
     def test_worker_payload_models_reject_note_text_and_mem0_ids(self):
         base={"event_id":1,"claim_token":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","owner_id":"12345678-1234-4234-8234-123456789abc","assistant_id":"kati","note_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","consent_generation":1}
         for key in ("content","text","memory_id","mem0_memory_id","upstream_url"):
