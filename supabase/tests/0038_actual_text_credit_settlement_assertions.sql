@@ -13,7 +13,11 @@ BEGIN
     SELECT 1 FROM pg_catalog.pg_proc p
     WHERE p.oid='public.settle_studio_credit_reservation_actual(uuid,bigint,text)'::regprocedure
       AND p.prosecdef=true
-      AND pg_catalog.pg_get_functiondef(p.oid) ILIKE '%set search_path=%'
+      AND p.proconfig IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM unnest(p.proconfig) AS setting
+        WHERE setting LIKE 'search_path=%'
+      )
   ) THEN
     RAISE EXCEPTION 'text_credit_settlement_rpc_security_definer_or_search_path_missing';
   END IF;
