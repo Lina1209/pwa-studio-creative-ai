@@ -309,7 +309,7 @@ Implemented in this draft:
 - Deterministic read-only accountant snapshot compiler for provider spend, budgets, open holds, credit liabilities and AI token telemetry. It keeps revenue, subscriptions and provider balances explicitly unverified/not connected.
 - Owner-only AI Accountant briefing and chat routes, gated by OWNER_ACCOUNTANT_ENABLED=false by default, fresh MFA, audit-before-read, provider spend controls and redacted bounded context.
 - Separate memory namespaces for Kati, Pixel and Finance Guardian; explicit consent, server-derived user identity and private quota foundation.
-- Dormant self-hosted Mem0 OSS REST adapter, optional Graphiti MCP adapter, and a bounded Graphify JSON index reader. All external knowledge services remain disabled by default.
+- Dormant self-hosted Mem0 OSS REST adapter, optional Graphiti MCP adapter, and a bundled compressed Graphify owner-architecture index (46 nodes / 81 relations) loaded read-only. Mem0 and Graphiti remain disabled by default.
 - Kati chat reads only Kati memory when consent is enabled; Pixel chat reads only Pixel memory; Finance Guardian memory and chat require owner UUID + fresh MFA.
 - Owner Finance UI includes accountant panel, recommendations, briefing status, explicit memory consent/notes and read-only chat.
 - Regression tests cover access gates, memory isolation, untrusted context, deterministic totals, unknown sources, optional knowledge adapters and safe DOM output.
@@ -318,7 +318,7 @@ Still incomplete:
 - Production migrations 0012 and 0028–0035/0037 have not been applied; schema-dependent financial and memory features remain dormant in production.
 - Mem0 sync outbox, consent-generation fencing and a private worker are not yet merged into this PR; Mem0 is not actively synchronizing Supabase notes.
 - Graphiti MCP server is not provisioned or connected; its adapter is disabled by default.
-- Graphify is currently a CI code-graph artifact; a trusted runtime JSON index has not yet been configured for Finance Guardian.
+- Graphify runtime index is bundled and queryable; automatic refresh and stale-index detection remain to be added.
 - Daily accountant scheduler, report delivery preferences and forecast-accuracy history.
 - Full subscriber-style membership/usage dashboard and authoritative subscription/guest/creator entitlements.
 - Operational metrics for activity, queues, releases, incidents and live provider health.
