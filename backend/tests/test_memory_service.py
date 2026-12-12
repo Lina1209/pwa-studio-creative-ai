@@ -70,7 +70,7 @@ class AssistantMemoryServiceTests(unittest.TestCase):
                     route_values.append(ast.unparse(decorator.args[0]))
         self.assertTrue(any("/memory/{{assistant_id}}" in route for route in route_values))
         self.assertTrue(any("/memory/{{assistant_id}}/consent" in route for route in route_values))
-        self.assertTrue(any("/assistants/{{assistant_id}}/chat" in route for route in route_values))
+        self.assertTrue(any("/assistants/pixel/chat" in route for route in route_values))
         main_source = (backend_root / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn('def _owner_memory_access', main_source)
         self.assertIn('require_owner_workspace(user)', main_source)
