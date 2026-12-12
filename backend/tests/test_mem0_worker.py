@@ -28,6 +28,7 @@ class FakeAdapter:
 
     def __init__(self):
         self.calls = []
+        self.remote_rows = []
 
     def upsert_note_idempotent(self, user_id, assistant_id, note_id, content, category,
                                *, consent_version=0, before_request=None):
@@ -43,10 +44,10 @@ class FakeAdapter:
     def list_memories(self, *args, **kwargs):
         self.calls.append(("list",))
         kwargs["before_request"]()
-        return []
+        return self.remote_rows
 
     def delete_memory(self, *args, **kwargs):
-        self.calls.append(("delete",))
+        self.calls.append(("delete", kwargs.get("consent_version", 0)))
         kwargs["before_request"]()
         return {}
 
@@ -158,6 +159,55 @@ class Mem0WorkerTests(unittest.TestCase):
             "claimed": 0, "completed": 0, "retried": 0, "disabled": True,
         })
         request.assert_not_called()
+
+
+    @patch("app.services.mem0_worker.httpx.request")
+    def test_delete_note_uses_active_consent_generation(self, request):
+        request.side_effect = [
+            FakeResponse([{
+                "id": 105, "user_id": OWNER, "assistant_id": "kati",
+                "event_type": "delete_note", "source_note_id": NOTE,
+                "payload": {"consent_version": 2}, "claim_token": CLAIM,
+            }]),
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse([{"mem0_memory_id": MEMORY}]),  # generation-scoped mapping
+            FakeResponse(True),  # lease heartbeat before list
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(True),  # lease heartbeat before delete
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(None),  # delete mapping
+            FakeResponse(True),  # complete
+        ]
+        result = self.worker.process_batch()
+        self.assertEqual(result["completed"], 1)
+        self.assertEqual(result["outcomes"], {"note_deleted": 1})
+        self.assertEqual(self.adapter.calls, [("list",), ("delete", 2)])
+
+    @patch("app.services.mem0_worker.httpx.request")
+    def test_namespace_orphan_cleanup_uses_active_consent_generation(self, request):
+        self.adapter.remote_rows = [{
+            "id": MEMORY, "user_id": f"pwa:{OWNER}:kati:v2", "agent_id": "kati",
+            "metadata": {"source_note_id": NOTE, "consent_version": 2},
+        }]
+        request.side_effect = [
+            FakeResponse([{
+                "id": 106, "user_id": OWNER, "assistant_id": "kati",
+                "event_type": "sync_namespace",
+                "payload": {"consent_version": 2}, "claim_token": CLAIM,
+            }]),
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse([]),  # no canonical notes
+            FakeResponse(True),  # lease heartbeat before remote list
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(True),  # lease heartbeat before remote delete
+            FakeResponse([{"enabled": True, "consent_version": 2}]),
+            FakeResponse(None),  # clear orphan mapping
+            FakeResponse(True),  # complete
+        ]
+        result = self.worker.process_batch()
+        self.assertEqual(result["completed"], 1)
+        self.assertEqual(result["outcomes"], {"namespace_synced": 1})
+        self.assertEqual(self.adapter.calls, [("list",), ("delete", 2)])
 
 
 if __name__ == "__main__":
