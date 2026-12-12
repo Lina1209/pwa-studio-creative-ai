@@ -1,0 +1,155 @@
+from __future__ import annotations
+import os
+from uuid import UUID
+from typing import Literal
+import httpx
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+class Strict(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+class Common(Strict):
+    event_id:int=Field(gt=0)
+    claim_token:UUID
+    owner_id:UUID
+    assistant_id:Literal["kati","pixel","finance_auditor"]
+class Upsert(Common):
+    note_id:UUID
+    consent_generation:int=Field(ge=0)
+class Reconcile(Common):
+    consent_generation:int=Field(ge=0)
+    cursor:UUID|None=None
+class DeleteNote(Common):
+    note_id:UUID
+    consent_generation:int=Field(ge=0)
+class DeleteGeneration(Common):
+    target_generation:int=Field(ge=0)
+    event_generation:int=Field(ge=1)
+
+class Gateway:
+    def __init__(self,env=None):
+        e=env or os.environ
+        self.db=(e.get("SUPABASE_URL") or "").rstrip("/")
+        self.dbkey=e.get("SUPABASE_SERVICE_ROLE_KEY")
+        self.mem=(e.get("MEM0_BASE_URL") or "").rstrip("/")
+        self.memkey=e.get("MEM0_API_KEY")
+        self.enabled=e.get("MEM0_GATEWAY_ENABLED","false").lower()=="true"
+        self.cert=e.get("MEM0_GATEWAY_TLS_CERT")
+        self.key=e.get("MEM0_GATEWAY_TLS_KEY")
+        self.ca=e.get("MEM0_GATEWAY_CLIENT_CA")
+        self.ready=bool(self.enabled and self.db and self.dbkey and self.mem.startswith("http") and self.memkey and self.cert and self.key and self.ca)
+    def check(self):
+        if not self.ready: raise HTTPException(503,"Memory gateway is disabled or not configured.")
+    def dbreq(self,method,path,params=None,payload=None):
+        self.check()
+        try:
+            r=httpx.request(method,f"{self.db}/rest/v1/{path}",headers={"apikey":self.dbkey,"Authorization":f"Bearer {self.dbkey}","Content-Type":"application/json"},params=params,json=payload,timeout=10)
+            r.raise_for_status()
+            return r.json() if r.content else []
+        except httpx.HTTPError as exc: raise HTTPException(503,"Canonical memory database unavailable.") from exc
+    def rpc(self,name,payload): return self.dbreq("POST",f"rpc/{name}",payload=payload)
+    def memreq(self,method,path,params=None,payload=None):
+        self.check()
+        try:
+            r=httpx.request(method,f"{self.mem}{path}",headers={"X-API-Key":self.memkey,"Content-Type":"application/json"},params=params,json=payload,timeout=10,follow_redirects=False)
+            r.raise_for_status()
+            return r.json() if r.content else {}
+        except httpx.HTTPError as exc: raise HTTPException(503,"Private memory store unavailable.") from exc
+    def authorize(self,b,op,note=None,gen=None,target=None):
+        r=self.rpc("mem0_gateway_authorize_event",{"p_event_id":b.event_id,"p_claim_token":str(b.claim_token),"p_owner_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_operation":op,"p_source_note_id":str(note) if note else None,"p_consent_generation":gen,"p_target_generation":target})
+        if isinstance(r,list) and len(r)==1:r=r[0]
+        if not isinstance(r,dict) or r.get("authorized") is not True: raise HTTPException(403,"Memory event authorization failed.")
+        return r
+    @staticmethod
+    def ns(b,g): return f"pwa:{b.owner_id}:{b.assistant_id}:v{g}"
+    def remote(self,b,g):
+        r=self.memreq("GET","/memories",params={"user_id":self.ns(b,g),"agent_id":b.assistant_id,"top_k":1000})
+        rows=r if isinstance(r,list) else r.get("results",r.get("memories",[])) if isinstance(r,dict) else []
+        if len(rows)>=1000: raise HTTPException(503,"Remote namespace exceeds safe reconciliation bound.")
+        return [x for x in rows if isinstance(x,dict) and x.get("user_id")==self.ns(b,g) and x.get("agent_id")==b.assistant_id]
+    def verify(self,b,g,note,mid):
+        try: UUID(str(mid))
+        except (ValueError,TypeError): raise HTTPException(404,"Memory item not found.")
+        r=self.memreq("GET",f"/memories/{mid}")
+        m=r.get("metadata") if isinstance(r,dict) else None
+        if not isinstance(r,dict) or r.get("user_id")!=self.ns(b,g) or r.get("agent_id")!=b.assistant_id or not isinstance(m,dict) or m.get("source_note_id")!=str(note) or m.get("consent_version")!=g:
+            raise HTTPException(404,"Memory item not found.")
+    def map_set(self,b,note,mid,g):
+        self.rpc("mem0_set_memory_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_source_note_id":str(note),"p_mem0_memory_id":mid,"p_consent_version":g})
+    def map_del(self,b,note,g):
+        self.rpc("mem0_delete_memory_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_source_note_id":str(note),"p_consent_version":g})
+    def upsert_remote(self,b,note,content,category,g):
+        rows=self.remote(b,g)
+        matches=[x for x in rows if isinstance(x.get("metadata"),dict) and x["metadata"].get("source_note_id")==str(note) and x["metadata"].get("consent_version")==g]
+        meta={"source":"pwa_studio_canonical_note","source_note_id":str(note),"category":category,"consent_version":g}
+        if matches:
+            matches.sort(key=lambda x:str(x.get("id",""))); mid=matches[0].get("id")
+            self.verify(b,g,note,mid)
+            self.memreq("PUT",f"/memories/{mid}",payload={"text":content,"metadata":meta})
+            for dup in matches[1:]:
+                self.verify(b,g,note,dup.get("id")); self.memreq("DELETE",f"/memories/{dup['id']}")
+        else:
+            out=self.memreq("POST","/memories",payload={"messages":[{"role":"user","content":content}],"user_id":self.ns(b,g),"agent_id":b.assistant_id,"metadata":meta,"infer":False})
+            rr=out.get("results",[]) if isinstance(out,dict) else []
+            mid=rr[0].get("id") if rr and isinstance(rr[0],dict) else out.get("id") if isinstance(out,dict) else None
+        if not isinstance(mid,str): raise HTTPException(503,"Memory store returned no stable identifier.")
+        self.map_set(b,note,mid,g)
+    def upsert(self,b):
+        a=self.authorize(b,"upsert",b.note_id,b.consent_generation)
+        if a.get("stale"): return {"accepted":True,"outcome":"stale"}
+        text=a.get("note_content"); category=a.get("category")
+        if not isinstance(text,str) or not text.strip() or not isinstance(category,str): raise HTTPException(503,"Canonical note unavailable.")
+        self.upsert_remote(b,b.note_id,text,category,b.consent_generation)
+        return {"accepted":True,"outcome":"upserted"}
+    def delete_note(self,b):
+        a=self.authorize(b,"delete_note",b.note_id,b.consent_generation); ids=set()
+        if a.get("mapped_memory_id"): ids.add(str(a["mapped_memory_id"]))
+        for x in self.remote(b,b.consent_generation):
+            m=x.get("metadata")
+            if isinstance(m,dict) and m.get("source_note_id")==str(b.note_id) and x.get("id"): ids.add(str(x["id"]))
+        for mid in ids:
+            self.verify(b,b.consent_generation,b.note_id,mid); self.memreq("DELETE",f"/memories/{mid}")
+        self.map_del(b,b.note_id,b.consent_generation)
+        return {"accepted":True,"outcome":"deleted"}
+    def reconcile(self,b):
+        self.authorize(b,"reconcile",gen=b.consent_generation)
+        notes=[]; cursor=b.cursor
+        while True:
+            self.authorize(b,"reconcile",gen=b.consent_generation)
+            p={"select":"id,category,content","user_id":f"eq.{b.owner_id}","assistant_id":f"eq.{b.assistant_id}","order":"id.asc","limit":"250"}
+            if cursor:p["id"]=f"gt.{cursor}"
+            page=self.dbreq("GET","assistant_memories",params=p)
+            if not isinstance(page,list): raise HTTPException(503,"Invalid canonical page.")
+            if not page:break
+            notes.extend(page)
+            if len(notes)>5000:raise HTTPException(503,"Canonical namespace exceeds safe bound.")
+            cursor=UUID(str(page[-1]["id"]))
+            if len(page)<250:break
+        keep=set()
+        for n in notes:
+            nid=UUID(str(n["id"])); keep.add(str(nid)); self.upsert_remote(b,nid,n["content"],n["category"],b.consent_generation)
+        for x in self.remote(b,b.consent_generation):
+            m=x.get("metadata"); source=m.get("source_note_id") if isinstance(m,dict) else None
+            if source and source not in keep:
+                try:nid=UUID(str(source))
+                except ValueError:continue
+                self.verify(b,b.consent_generation,nid,x.get("id")); self.memreq("DELETE",f"/memories/{x['id']}"); self.map_del(b,nid,b.consent_generation)
+        return {"accepted":True,"outcome":"reconciled","notes":len(notes)}
+    def delete_generation(self,b):
+        self.authorize(b,"delete_generation",gen=b.event_generation,target=b.target_generation)
+        self.memreq("DELETE","/memories",params={"user_id":self.ns(b,b.target_generation),"agent_id":b.assistant_id})
+        self.rpc("mem0_clear_generation_map",{"p_user_id":str(b.owner_id),"p_assistant_id":b.assistant_id,"p_consent_version":b.target_generation})
+        return {"accepted":True,"outcome":"generation_deleted"}
+
+gateway=Gateway()
+app=FastAPI(title="Private Mem0 Gateway",docs_url=None,redoc_url=None,openapi_url=None)
+@app.get("/internal/health")
+def health(): return {"ok":gateway.ready}
+@app.post("/internal/v1/memory-notes:upsert")
+def upsert(b:Upsert): return gateway.upsert(b)
+@app.post("/internal/v1/memory-namespaces:reconcile")
+def reconcile(b:Reconcile): return gateway.reconcile(b)
+@app.post("/internal/v1/memory-notes:delete")
+def delete_note(b:DeleteNote): return gateway.delete_note(b)
+@app.post("/internal/v1/memory-namespaces:delete-generation")
+def delete_generation(b:DeleteGeneration): return gateway.delete_generation(b)
