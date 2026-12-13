@@ -120,11 +120,54 @@
     const attach = button("＋ Прикрепить", async () => {
       if (!select.value) return say("Сначала выберите изображение из медиатеки.", true);
       attach.disabled = true;
-      try { await request("/api/characters/" + character.id + "/references/" + select.value, { method: "POST" }); await render(); say("Референс прикреплён к персонажу."); }
-      catch (error) { say(error.message, true); attach.disabled = false; }
+      try { await request("/api/characters/" + character.id + "/references/" + select.value, { method: "POST" }); await refresh(); say("Референс прикреплён к персонажу."); }
+      catch (error) { say(error.message, true); attach.disabled = !select.value; }
     });
-    if (select.options.length === 1) { select.disabled = true; attach.disabled = true; }
-    picker.append(select, attach); referenceArea.append(picker); card.append(referenceArea);
+    select.addEventListener("change", () => { attach.disabled = !select.value; });
+    attach.disabled = !select.value;
+
+    const uploadInput = document.createElement("input");
+    uploadInput.type = "file";
+    uploadInput.accept = "image/png,image/jpeg,image/webp,image/gif";
+    uploadInput.hidden = true;
+    uploadInput.setAttribute("aria-label", "Загрузить изображение-референс");
+    const uploadButton = button("↑ Загрузить с устройства", () => uploadInput.click());
+    uploadInput.addEventListener("change", async () => {
+      const file = uploadInput.files?.[0];
+      uploadInput.value = "";
+      if (!file) return;
+      if (!/^image\\/(png|jpeg|webp|gif)$/i.test(file.type)) return say("Поддерживаются PNG, JPEG, WEBP и GIF.", true);
+      if (file.size > 100 * 1024 * 1024) return say("Файл больше лимита 100 МБ.", true);
+      uploadButton.disabled = true;
+      attach.disabled = true;
+      say("Загружаем изображение в приватную медиатеку…");
+      try {
+        const body = new FormData();
+        body.append("file", file, file.name);
+        const response = await fetch(apiBase() + "/api/media/upload", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + session.access_token,
+            "Idempotency-Key": "character-reference-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + file.size)
+          },
+          body
+        });
+        const uploaded = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(uploaded.detail || "Не удалось загрузить изображение (" + response.status + ").");
+        if (!uploaded.id) throw new Error("Сервер сохранил файл, но не вернул его ID. Обновите библиотеку и попробуйте прикрепить файл из списка.");
+        await request("/api/characters/" + character.id + "/references/" + encodeURIComponent(uploaded.id), { method: "POST" });
+        await refresh();
+        say("Изображение загружено и прикреплено к «" + character.name + "».");
+      } catch (error) {
+        await refresh().catch(() => {});
+        say(error.message, true);
+      } finally {
+        uploadButton.disabled = false;
+      }
+    });
+    if (select.options.length === 1) select.disabled = true;
+    picker.append(select, attach, uploadButton, uploadInput);
+    referenceArea.append(picker); card.append(referenceArea);
     const actions = document.createElement("div"); actions.className = "character-card-actions";
     actions.append(
       button("Изменить", () => openForm(character)),
