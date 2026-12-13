@@ -7,6 +7,12 @@ from litellm import token_counter
 
 from app.core.config import Settings
 from app.services.provider_budget_service import reserve_provider_spend, finish_provider_spend
+from app.services.credit_service import reserve_credits, finish_credit_reservation, settle_credit_reservation_actual
+import logging
+
+logger = logging.getLogger(__name__)
+CREDITS_PER_USD = Decimal("100")
+CREDIT_PRICE_VERSION = "usd-cent-v1"
 
 # DeepSeek official rate card, USD per 1M tokens. Reserve at peak cache-miss rates.
 # Official source: https://api-docs.deepseek.com/quick_start/pricing/
@@ -43,8 +49,38 @@ def reserve_text_request(settings: Settings, user_id: str, messages: list[dict[s
     if maximum <= 0:
         maximum = Decimal("0.000001")
     quote_id = str(uuid4())
-    reserve_provider_spend(settings, "deepseek", quote_id, user_id, float(maximum))
-    return {"quote_id": quote_id, "reserved_usd": maximum, "input_rate": input_rate, "output_rate": output_rate}
+    reserved_credits = int((maximum * CREDITS_PER_USD).to_integral_value(rounding=ROUND_UP))
+    if reserved_credits <= 0:
+        reserved_credits = 1
+    # Reserve customer credits before contacting the provider. Store pricing
+    # metadata only; prompts and generated text are never written to the ledger.
+    reserve_credits(
+        settings, user_id=user_id, quote_id=quote_id, idempotency_key=str(uuid4()),
+        amount_credits=reserved_credits, price_version=CREDIT_PRICE_VERSION,
+        operation_type="text_generation",
+        operation_snapshot={
+            "provider": "deepseek", "model": _normalized_model(settings.ai_model),
+            "estimated_provider_cost_usd": str(maximum),
+            "credit_conversion": "100_credits_per_usd",
+        },
+    )
+    try:
+        reserve_provider_spend(settings, "deepseek", quote_id, user_id, float(maximum))
+    except Exception:
+        # No provider call has started. Release the customer hold; if release
+        # cannot be confirmed, it remains visible for reconciliation.
+        try:
+            finish_credit_reservation(settings, quote_id=quote_id, status="released",
+                                      reason="provider_spend_reservation_failed_before_call")
+        except Exception as release_error:
+            logger.warning("Text credit hold release needs reconciliation: error_type=%s",
+                           type(release_error).__name__)
+        raise
+    return {
+        "quote_id": quote_id, "reserved_usd": maximum,
+        "input_rate": input_rate, "output_rate": output_rate,
+        "reserved_credits": reserved_credits,
+    }
 
 
 def settle_text_request(settings: Settings, reservation, result=None, failed: bool = False):
@@ -66,6 +102,16 @@ def settle_text_request(settings: Settings, reservation, result=None, failed: bo
     reported_cost = Decimal(str(reported)) if reported is not None else Decimal("0")
     actual = max(token_cost, reported_cost)
     actual = actual.quantize(Decimal("0.000001"), rounding=ROUND_UP)
+    actual_credits = int((actual * CREDITS_PER_USD).to_integral_value(rounding=ROUND_UP))
+    # Settle provider spend first. If credit settlement fails, the customer hold
+    # remains reserved and the mismatch is visible for reconciliation.
     finish_provider_spend(settings, reservation["quote_id"], "settled",
                           actual_cost_usd=float(actual),
                           note="deepseek_actual_tokens_at_conservative_peak_cache_miss_rates")
+    if actual_credits > reservation["reserved_credits"]:
+        logger.error("Text usage exceeded reserved customer credits; hold retained for owner reconciliation")
+        return
+    settle_credit_reservation_actual(
+        settings, quote_id=reservation["quote_id"], actual_credits=actual_credits,
+        reason="deepseek_actual_token_cost_at_100_credits_per_usd",
+    )

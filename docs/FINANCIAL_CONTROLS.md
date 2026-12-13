@@ -111,3 +111,16 @@ Example owner refund request:
 - Before contacting Gemini, the backend atomically reserves the user's credits and the provider's USD budget. If provider-budget reservation or quote consumption fails before the provider call, the credit reservation is released.
 - On confirmed provider completion, credits are settled even if a later storage/link step fails, because the provider operation has already completed. If the provider call starts but its outcome is ambiguous (for example, a timeout), credits remain reserved for owner reconciliation rather than being silently released or prematurely charged.
 - This is an initial cost-equivalent conversion, **not a retail price or profit margin**. It does not yet include payment fees, taxes, FX conversion, platform margin, or subscription benefits. Do not sell or grant purchased credits based on this rate until commercial pricing is approved.
+
+
+## Text AI customer-credit settlement — migration 0038
+
+DeepSeek Flash chat and prompt requests reserve customer credits and provider USD budget before the provider call. The initial internal conversion is **100 studio credits per USD 1** (usd-cent-v1); the estimated provider-cost ceiling is rounded up to a whole credit for the reservation.
+
+After a successful response with verified input/output token counts, the backend calculates cost using the conservative official cache-miss rates and rounds the resulting customer charge up to a whole credit. Migration 0038_actual_text_credit_settlement.sql finalizes the reservation by recording the actual spend and releasing the unused portion in separate immutable ledger entries. Exact retries are idempotent; conflicting retries fail.
+
+If the provider outcome is ambiguous, token usage is missing, or actual customer credits exceed the reserved ceiling, the credit hold is retained for owner reconciliation. If the provider-budget reservation fails before the provider call, the customer credit hold is released. An empty provider response is treated as ambiguous because the provider may still have billed the request.
+
+The wallet conversion has cent-level precision: any positive cost below USD 0.01 rounds up to 1 credit. This is a conservative minimum-charge rule, not a claim that every request costs one cent. The actual provider cost remains separately recorded in USD. No prompt or generated text is written to the credit ledger.
+
+This implementation is fail-closed when the required wallet tables/RPCs are unavailable. The production project still needs the previously identified financial migrations 0028–0035 and the safe-default migration 0037 applied in a separately approved, controlled rollout; migration 0038 must not be applied alone. No production migration, switch, secret, or paid provider call was performed as part of this code change.
