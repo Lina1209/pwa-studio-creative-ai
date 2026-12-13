@@ -7,8 +7,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
+from app.services.writers_room_service import build_writers_room_messages
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
@@ -495,6 +496,32 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail="The AI provider could not complete the request.") from exc
+
+
+@app.post(f"{settings.api_prefix}/showfactory/writers-room")
+def generate_showfactory_writers_room(payload: ShowFactoryWritersRoomRequest,
+                                      user: StudioUser = Depends(get_current_user)):
+    """Generate a canon-aware screenplay draft through the authenticated, credit-gated AI path."""
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
+    # Treat all project-provided text as untrusted input and apply the same safety
+    # checks as chat before any provider call or credit reservation.
+    import json
+    check_content(payload.brief)
+    check_content(json.dumps(payload.model_dump(), ensure_ascii=False))
+    try:
+        result = ask_ai(settings, build_writers_room_messages(payload), user.user_id)
+        record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(),
+                        endpoint="showfactory_writers_room",
+                        provider=settings.ai_provider, result=result)
+        return {"draft": result.text, "provider": settings.ai_provider,
+                "model": result.actual_model}
+    except HTTPException:
+        raise
+    except AIConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="AI-сценарист не смог подготовить сценарий.") from exc
 
 
 @app.post(f"{settings.api_prefix}/prompts", response_model=PromptResponse)
