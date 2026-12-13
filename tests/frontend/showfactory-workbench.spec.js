@@ -13,6 +13,7 @@ async function openShowFactory(page) {
     window.PWAStudioShowFactoryBridge = {
       listProjects: () => [{ id: project.id, name: project.name }],
       getProject: id => id === project.id ? project : null,
+      generateWritersRoom: async payload => { window.__writerPayload = payload; return { draft: "Название: Город света\\n\\nСцена 1: Алиса находит карту.", provider: "mock", model: "mock-writer" }; },
       save: (id, value) => {
         if (id !== project.id) throw new Error("unknown project");
         project.showFactory = structuredClone(value);
@@ -59,4 +60,20 @@ test("Character Lock and scene blocking can be added and saved", async ({ page }
   expect(saved.characters[0].appearanceLock).toContain("зелёные глаза");
   expect(saved.scenes[0].title).toBe("Встреча у ворот");
   expect(saved.scenes[0].camera).toContain("крупный");
+});
+
+test("AI Writers Room sends canon context, renders editable draft and saves it", async ({ page }) => {
+  await openShowFactory(page);
+  await page.locator("#sfLogline").fill("Алиса ищет затерянный город.");
+  await page.locator('[data-tab="writers"]').click();
+  await page.locator("#sfBrief").fill("Приключение Алисы начинается с древней карты и загадки.");
+  await page.locator("#sfAiWrite").click();
+  await expect(page.locator("#sfDraft")).toContainText("Город света");
+  const payload = await page.evaluate(() => window.__writerPayload);
+  expect(payload.brief).toContain("древней карты");
+  expect(payload.bible.logline).toContain("затерянный город");
+  await page.locator("#sfDraft").fill("Отредактированный сценарий.");
+  await page.locator("#sfSave").click();
+  const saved = await page.evaluate(() => window.__savedShowFactory);
+  expect(saved.writersRoom.draft).toBe("Отредактированный сценарий.");
 });
