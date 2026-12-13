@@ -1343,6 +1343,7 @@ const movieHistoryStyle = document.createElement("style");
   window.PWAStudioShowFactoryBridge = {
     listProjects() { return movieRead().map(({id,name,genre,updatedAt})=>({id,name,genre,updatedAt})); },
     getProject(projectId) { return movieRead().find(project=>project.id===projectId) || null; },
+    generateWritersRoom(payload) { return apiRequest("/api/showfactory/writers-room", { method: "POST", body: JSON.stringify(payload) }); },
     save(projectId, showFactory) {
       const projects=movieRead();
       const project=projects.find(item=>item.id===projectId);
