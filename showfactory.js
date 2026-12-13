@@ -70,7 +70,7 @@
      profile.libraryId=linked?.id||"";
      if(linked){
        if(!profile.name||profile.name==="Новый персонаж")profile.name=linked.name||profile.name;
-       const canon=[linked.description,linked.appearance_notes].filter(Boolean).join("\\n\\n").slice(0,3000);
+       const canon=[linked.description,linked.appearance_notes].filter(Boolean).join("\n\n").slice(0,3000);
        if(!profile.appearanceLock&&canon)profile.appearanceLock=canon;
      }
      drawTab(panel,tab);
