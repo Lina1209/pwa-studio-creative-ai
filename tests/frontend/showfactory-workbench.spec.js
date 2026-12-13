@@ -2,6 +2,11 @@ const { test, expect } = require("@playwright/test");
 const path = require("node:path");
 
 async function openShowFactory(page, withLibrary = false) {
+  await page.route("https://showfactory.test/**", route => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><html><body></body></html>"
+  }));
+  await page.goto("https://showfactory.test/");
   await page.setContent(`
     <main>
       <div class="movie-hero-actions"><button id="movieStart">New film</button></div>
