@@ -68,7 +68,7 @@ test("AI Writers Room sends canon context, renders editable draft and saves it",
   await page.locator('[data-tab="writers"]').click();
   await page.locator("#sfBrief").fill("Приключение Алисы начинается с древней карты и загадки.");
   await page.locator("#sfAiWrite").click();
-  await expect(page.locator("#sfDraft")).toContainText("Город света");
+  await expect(page.locator("#sfDraft")).toHaveValue(/Город света/);
   const payload = await page.evaluate(() => window.__writerPayload);
   expect(payload.brief).toContain("древней карты");
   expect(payload.bible.logline).toContain("затерянный город");
