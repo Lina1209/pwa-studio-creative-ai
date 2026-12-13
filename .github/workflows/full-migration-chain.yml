@@ -109,8 +109,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 38 ]; then
-            echo "Expected 38 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 39 ]; then
+            echo "Expected 39 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -145,6 +145,40 @@ jobs:
               echo "::endgroup::"
             fi
           done
+
+          # Verify backend-only character-library grants while keeping client access closed.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $body$
+          BEGIN
+            IF NOT has_table_privilege('service_role', 'public.characters', 'SELECT')
+               OR NOT has_table_privilege('service_role', 'public.characters', 'INSERT')
+               OR NOT has_table_privilege('service_role', 'public.characters', 'UPDATE')
+               OR NOT has_table_privilege('service_role', 'public.characters', 'DELETE')
+               OR NOT has_table_privilege('service_role', 'public.character_media_references', 'SELECT')
+               OR NOT has_table_privilege('service_role', 'public.character_media_references', 'INSERT')
+               OR NOT has_table_privilege('service_role', 'public.character_media_references', 'DELETE')
+               OR NOT has_table_privilege('service_role', 'public.media_assets', 'SELECT')
+               OR NOT has_table_privilege('service_role', 'public.media_assets', 'INSERT')
+               OR NOT has_table_privilege('service_role', 'public.media_assets', 'UPDATE')
+               OR NOT has_table_privilege('service_role', 'public.media_assets', 'DELETE') THEN
+              RAISE EXCEPTION 'service_role_character_library_privileges_incomplete';
+            END IF;
+            IF has_table_privilege('anon', 'public.characters', 'SELECT')
+               OR has_table_privilege('authenticated', 'public.characters', 'INSERT')
+               OR has_table_privilege('authenticated', 'public.characters', 'UPDATE')
+               OR has_table_privilege('authenticated', 'public.characters', 'DELETE')
+               OR has_table_privilege('anon', 'public.character_media_references', 'SELECT')
+               OR has_table_privilege('authenticated', 'public.character_media_references', 'INSERT')
+               OR has_table_privilege('authenticated', 'public.character_media_references', 'DELETE')
+               OR has_table_privilege('anon', 'public.media_assets', 'SELECT')
+               OR has_table_privilege('authenticated', 'public.media_assets', 'INSERT')
+               OR has_table_privilege('authenticated', 'public.media_assets', 'UPDATE')
+               OR has_table_privilege('authenticated', 'public.media_assets', 'DELETE') THEN
+              RAISE EXCEPTION 'unexpected_client_character_library_privilege';
+            END IF;
+          END
+          $body$;
+          SQL
 
       - name: Assert legacy preservation, canonical aliases, RLS and references
         run: |
