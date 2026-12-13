@@ -32,6 +32,26 @@ class PromptResponse(BaseModel):
     model: str
 
 
+
+class ShowFactoryBible(BaseModel):
+    logline: str = Field(default="", max_length=1500)
+    world: str = Field(default="", max_length=5000)
+    rules: str = Field(default="", max_length=5000)
+    visual_style: str = Field(default="", max_length=2000)
+    story_arcs: str = Field(default="", max_length=3000)
+
+
+class ShowFactoryWritersRoomRequest(BaseModel):
+    brief: str = Field(min_length=10, max_length=8000)
+    bible: ShowFactoryBible = Field(default_factory=ShowFactoryBible)
+    characters: list[dict] = Field(default_factory=list, max_length=20)
+    scenes: list[dict] = Field(default_factory=list, max_length=40)
+    format: Literal["film", "series", "short"] = "film"
+    episode_count: int = Field(default=1, ge=1, le=12)
+    target_minutes: int = Field(default=5, ge=1, le=180)
+    language: str = Field(default="Russian", min_length=2, max_length=40)
+
+
 class ReportCreateRequest(BaseModel):
     category: str = Field(pattern=r"^(harassment|impersonation|spam|copyright|unsafe_content|privacy|other)$")
     description: str = Field(min_length=10, max_length=4000)
