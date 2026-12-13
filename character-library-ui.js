@@ -136,7 +136,7 @@
       const file = uploadInput.files?.[0];
       uploadInput.value = "";
       if (!file) return;
-      if (!/^image\\/(png|jpeg|webp|gif)$/i.test(file.type)) return say("Поддерживаются PNG, JPEG, WEBP и GIF.", true);
+      if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type)) return say("Поддерживаются PNG, JPEG, WEBP и GIF.", true);
       if (file.size > 100 * 1024 * 1024) return say("Файл больше лимита 100 МБ.", true);
       uploadButton.disabled = true;
       attach.disabled = true;
