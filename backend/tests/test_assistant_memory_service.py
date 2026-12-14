@@ -2,11 +2,13 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
+import time
 
 from fastapi import HTTPException
 
 from app.schemas import AssistantMemoryNoteRequest
 from app.main import _ensure_assistant_memory_access
+from app.services import auth
 from app.services import memory_service
 from app.services.context_service import build_chat_messages, select_recent_chat_history
 
@@ -54,11 +56,27 @@ class AssistantMemoryServiceTests(unittest.TestCase):
         self.assertEqual(memory_service.list_enabled_memory_notes(SETTINGS, USER_ID, "kati"), [])
 
 
-    def test_finance_auditor_memory_is_owner_only(self):
-        with self.assertRaises(HTTPException) as error:
-            _ensure_assistant_memory_access("finance_auditor", SimpleNamespace(role="creator"))
-        self.assertEqual(error.exception.status_code, 403)
-        _ensure_assistant_memory_access("finance_auditor", SimpleNamespace(role="admin"))
+    def test_finance_auditor_memory_requires_owner_uuid_and_fresh_mfa(self):
+        settings = SimpleNamespace(owner_user_id=USER_ID)
+        owner = SimpleNamespace(user_id=USER_ID, role="admin", assurance_level="aal2",
+                                mfa_verified_at=int(time.time()))
+        with patch.object(auth, "get_settings", return_value=settings):
+            with self.assertRaises(HTTPException) as error:
+                _ensure_assistant_memory_access("finance_auditor", SimpleNamespace(
+                    user_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role="admin",
+                    assurance_level="aal2", mfa_verified_at=int(time.time())))
+            self.assertEqual(error.exception.status_code, 403)
+            with self.assertRaises(HTTPException) as error:
+                _ensure_assistant_memory_access("finance_auditor", SimpleNamespace(
+                    user_id=USER_ID, role="admin", assurance_level="aal1",
+                    mfa_verified_at=int(time.time())))
+            self.assertEqual(error.exception.status_code, 403)
+            with self.assertRaises(HTTPException) as error:
+                _ensure_assistant_memory_access("finance_auditor", SimpleNamespace(
+                    user_id=USER_ID, role="admin", assurance_level="aal2",
+                    mfa_verified_at=int(time.time()) - 700))
+            self.assertEqual(error.exception.status_code, 403)
+            _ensure_assistant_memory_access("finance_auditor", owner)
 
     def test_unknown_memory_space_is_hidden(self):
         with self.assertRaises(HTTPException) as error:
