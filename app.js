@@ -859,6 +859,11 @@ const movieHistoryStyle = document.createElement("style");
 
 
   const katiMemoryStatus = message => { const el = $("#katiMemoryStatus"); if (el) el.textContent = message; };
+  const captureMemoryAuthContext = () => {
+    const userId = authSession?.user?.id || null;
+    const version = authContextVersion;
+    return { userId, version, isCurrent: () => version === authContextVersion && userId === (authSession?.user?.id || null) };
+  };
   const renderKatiMemoryNotes = notes => {
     const list = $("#katiMemoryNotes"), deleteAll = $("#katiMemoryDeleteAll");
     if (!list) return;
@@ -875,11 +880,15 @@ const movieHistoryStyle = document.createElement("style");
       remove.type = "button";
       remove.addEventListener("click", async () => {
         if (!confirm("Удалить эту заметку из памяти Кати?")) return;
+        const context = captureMemoryAuthContext();
+        if (!context.userId || !katiMemoryEnabled) return;
         remove.disabled = true;
         try {
           await apiRequest("/api/assistant-memory/kati/notes/" + encodeURIComponent(note.id), { method: "DELETE" });
+          if (!context.isCurrent()) return;
           await loadKatiMemory();
         } catch (error) {
+          if (!context.isCurrent()) return;
           katiMemoryStatus("Не удалось удалить заметку: " + error.message);
           remove.disabled = false;
         }
@@ -941,14 +950,18 @@ const movieHistoryStyle = document.createElement("style");
   $("#katiMemoryRefresh")?.addEventListener("click", loadKatiMemory);
   $("#katiMemoryConsent")?.addEventListener("change", async event => {
     const consent = event.currentTarget, desired = consent.checked;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) { consent.checked = false; return; }
     consent.disabled = true;
     katiMemoryStatus(desired ? "Сохраняем ваше согласие…" : "Отключаем использование памяти…");
     try {
       await apiRequest("/api/assistant-memory/kati/consent", {
         method: "PUT", body: JSON.stringify({ enabled: desired })
       });
+      if (!context.isCurrent()) return;
       await loadKatiMemory();
     } catch (error) {
+      if (!context.isCurrent()) return;
       consent.checked = !desired;
       consent.disabled = false;
       katiMemoryStatus("Не удалось изменить согласие: " + error.message);
@@ -957,6 +970,8 @@ const movieHistoryStyle = document.createElement("style");
   $("#katiMemoryForm")?.addEventListener("submit", async event => {
     event.preventDefault();
     if (!katiMemoryEnabled) return;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) return;
     const content = ($("#katiMemoryContent")?.value || "").trim();
     if (!content || content.length > 300) {
       katiMemoryStatus("Заметка должна содержать от 1 до 300 символов.");
@@ -969,22 +984,28 @@ const movieHistoryStyle = document.createElement("style");
         method: "POST",
         body: JSON.stringify({ category: $("#katiMemoryCategory").value, content })
       });
+      if (!context.isCurrent()) return;
       $("#katiMemoryContent").value = "";
       await loadKatiMemory();
     } catch (error) {
+      if (!context.isCurrent()) return;
       katiMemoryStatus("Не удалось сохранить заметку: " + error.message);
     } finally {
-      if (submit) submit.disabled = !katiMemoryEnabled;
+      if (context.isCurrent() && submit) submit.disabled = !katiMemoryEnabled;
     }
   });
   $("#katiMemoryDeleteAll")?.addEventListener("click", async () => {
     if (!katiMemoryEnabled || !confirm("Удалить все заметки из памяти Кати?")) return;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) return;
     const button = $("#katiMemoryDeleteAll"); if (button) button.disabled = true;
     try {
       const result = await apiRequest("/api/assistant-memory/kati/notes", { method: "DELETE" });
+      if (!context.isCurrent()) return;
       katiMemoryStatus("Удалено заметок: " + (result.deleted ?? 0) + ".");
       await loadKatiMemory();
     } catch (error) {
+      if (!context.isCurrent()) return;
       katiMemoryStatus("Не удалось удалить заметки: " + error.message);
       if (button) button.disabled = false;
     }
