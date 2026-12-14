@@ -75,7 +75,7 @@
       submit.textContent = "Проверить и подготовить задание";
     }
   });
-  document.addEventListener("pwa-auth-ready", loadCharacters);
+  window.addEventListener("pwa-auth-ready", event => {\n    if (event.detail?.authenticated) { loadCharacters(); setStatus("Аккаунт подключён. Можно подготовить видеозадание без запуска генерации."); }\n    else { characterSelect.replaceChildren(new Option("Войдите, чтобы выбрать персонажа", "")); setStatus("Войдите в аккаунт, чтобы подготовить видеозадание."); }\n  });
   const timer = window.setInterval(() => {
     if (window.PWAStudioApi?.isAuthenticated()) {
       window.clearInterval(timer);
