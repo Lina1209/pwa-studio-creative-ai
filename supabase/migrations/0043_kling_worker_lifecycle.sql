@@ -1,5 +1,16 @@
 -- Fenced worker receipts, delayed polling, and atomic successful completion.
 -- Provider credentials/calls and worker deployment remain separate release gates.
+
+-- The canonical live media_assets contract may not carry the legacy
+-- generation_job_id column. Add it additively so generated MP4s can be linked
+-- and verified by the completion RPC on both legacy and canonical schemas.
+alter table public.media_assets
+  add column if not exists generation_job_id uuid
+  references public.generation_jobs(id) on delete set null;
+create index if not exists media_assets_generation_job_id_idx
+  on public.media_assets(generation_job_id)
+  where generation_job_id is not null;
+
 create or replace function public.record_kling_video_provider_receipt(
   p_job_id uuid, p_worker_id text, p_lease_token uuid,
   p_provider_job_id text, p_provider_status text
