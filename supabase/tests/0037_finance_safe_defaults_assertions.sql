@@ -20,17 +20,17 @@ BEGIN
   END IF;
 
   IF v_controls.provider_enabled IS DISTINCT FROM
-     '{"deepseek":false,"openai":false,"anthropic":false,"gemini":false}'::jsonb THEN
+     '{"deepseek":false,"openai":false,"anthropic":false,"gemini":false,"kling":false}'::jsonb THEN
     RAISE EXCEPTION 'finance_safe_defaults_external_providers_must_be_disabled';
   END IF;
 
   SELECT count(*), count(*) FILTER (WHERE enabled)
     INTO v_budget_count, v_enabled_count
     FROM public.studio_provider_budgets
-   WHERE provider IN ('deepseek','openai','anthropic','gemini');
+   WHERE provider IN ('deepseek','openai','anthropic','gemini','kling');
 
-  IF v_budget_count <> 4 OR v_enabled_count <> 0 THEN
-    RAISE EXCEPTION 'finance_safe_defaults_all_four_provider_budgets_must_be_disabled';
+  IF v_budget_count <> 5 OR v_enabled_count <> 0 THEN
+    RAISE EXCEPTION 'finance_safe_defaults_all_five_provider_budgets_must_be_disabled';
   END IF;
 
   SELECT column_default INTO v_paid_default
@@ -52,7 +52,8 @@ BEGIN
   IF position('"deepseek":false' in replace(coalesce(v_provider_default,''),' ','')) = 0
      OR position('"openai":false' in replace(coalesce(v_provider_default,''),' ','')) = 0
      OR position('"anthropic":false' in replace(coalesce(v_provider_default,''),' ','')) = 0
-     OR position('"gemini":false' in replace(coalesce(v_provider_default,''),' ','')) = 0 THEN
+     OR position('"gemini":false' in replace(coalesce(v_provider_default,''),' ','')) = 0
+     OR position('"kling":false' in replace(coalesce(v_provider_default,''),' ','')) = 0 THEN
     RAISE EXCEPTION 'finance_safe_defaults_provider_jsonb_column_default_is_not_all_false: %', v_provider_default;
   END IF;
   IF lower(coalesce(v_budget_default,'')) <> 'false' THEN
