@@ -26,7 +26,7 @@ def claim():
 def job(provider_job_id=None):
     return {
         "id": JOB, "owner_id": OWNER, "idempotency_key": EXTERNAL,
-        "provider_job_id": provider_job_id, "status": "processing",
+        "provider": "kling", "provider_job_id": provider_job_id, "status": "processing",
         "request_snapshot": {
             "status": "prepared", "owner_id": OWNER,
             "brief": {"prompt": "A phoenix", "duration_seconds": 8, "resolution": "720p", "aspect_ratio": "16:9"},
