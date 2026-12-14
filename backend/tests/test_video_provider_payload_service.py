@@ -47,6 +47,7 @@ class VideoProviderPayloadServiceTests(unittest.TestCase):
         self.assertIn("Storyboard and scene order", prompt)
         self.assertIn("Ариана — Феникс", prompt)
         self.assertIn("emerald eyes", prompt)
+        self.assertIn("@image_1", prompt)
         self.assertEqual(payload["contents"][1]["url"], encoded)
         self.assertEqual(payload["settings"]["duration"], 8)
         load_refs.assert_called_once_with(self.settings, OWNER, [ASSET])
