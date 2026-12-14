@@ -71,7 +71,7 @@ def get_kling_account_balance(settings: Settings) -> dict:
     if not settings.kling_api_key:
         raise HTTPException(status_code=503, detail="Ключ Kling API не настроен на сервере.")
     parsed = urlparse(settings.kling_api_base_url)
-    if parsed.scheme != "https" or parsed.hostname != "api-singapore.klingai.com" or parsed.path not in ("", "/"):
+    if parsed.scheme != "https" or parsed.hostname != "api-singapore.klingai.com" or parsed.port is not None or parsed.username is not None or parsed.password is not None or parsed.path not in ("", "/"):
         raise HTTPException(status_code=503, detail="Адрес Kling API не прошёл проверку безопасности.")
 
     with _CACHE_LOCK:
