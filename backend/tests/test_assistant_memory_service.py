@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app.schemas import AssistantMemoryNoteRequest
+from app.main import _ensure_assistant_memory_access
 from app.services import memory_service
 from app.services.context_service import build_chat_messages, select_recent_chat_history
 
@@ -51,6 +52,18 @@ class AssistantMemoryServiceTests(unittest.TestCase):
     def test_disabled_memory_is_not_returned_to_chat(self, request):
         request.side_effect = [[{"enabled": False}], [{"id": "x", "category": "other", "content": "private"}]]
         self.assertEqual(memory_service.list_enabled_memory_notes(SETTINGS, USER_ID, "kati"), [])
+
+
+    def test_finance_auditor_memory_is_owner_only(self):
+        with self.assertRaises(HTTPException) as error:
+            _ensure_assistant_memory_access("finance_auditor", SimpleNamespace(role="creator"))
+        self.assertEqual(error.exception.status_code, 403)
+        _ensure_assistant_memory_access("finance_auditor", SimpleNamespace(role="admin"))
+
+    def test_unknown_memory_space_is_hidden(self):
+        with self.assertRaises(HTTPException) as error:
+            _ensure_assistant_memory_access("unlisted", SimpleNamespace(role="admin"))
+        self.assertEqual(error.exception.status_code, 404)
 
     def test_note_length_matches_database_constraint(self):
         self.assertTrue(AssistantMemoryNoteRequest(content="x" * 300))
