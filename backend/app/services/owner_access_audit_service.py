@@ -18,7 +18,7 @@ ALLOWED_RESOURCES = {
     "workspace_summary", "workspace_activity", "workspace_health", "finance_summary",
     "finance_controls", "provider_budgets", "provider_spend", "financial_reconciliation",
     "credit_expiry", "credit_refund", "provider_budget", "finance_report",
-    "finance_recommendation", "accountant_chat", "accountant_memory",
+    "finance_recommendation", "provider_balances", "accountant_chat", "accountant_memory",
     "moderation_reports", "moderation_suspensions", "owner_user_directory",
 }
 
