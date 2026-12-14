@@ -37,6 +37,25 @@ def job(provider_job_id=None):
 
 
 class KlingWorkerTests(unittest.TestCase):
+
+    @patch("app.services.kling_video_worker.httpx.Client")
+    def test_claimed_job_query_includes_provider_guard_field(self, client_factory):
+        response = Mock()
+        response.json.return_value = [job()]
+        response.raise_for_status.return_value = None
+        client = Mock()
+        client.__enter__ = Mock(return_value=client)
+        client.__exit__ = Mock(return_value=False)
+        client.get.return_value = response
+        client_factory.return_value = client
+
+        from app.services.kling_video_worker import _get_claimed_job
+        result = _get_claimed_job(enabled_settings(), JOB)
+
+        self.assertEqual(result["provider"], "kling")
+        params = client.get.call_args.kwargs["params"]
+        self.assertIn("provider", params["select"].split(","))
+
     @patch("app.services.kling_video_worker._rpc")
     def test_disabled_worker_does_not_claim_jobs(self, rpc):
         result = run_kling_video_worker_once(
