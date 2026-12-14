@@ -18,6 +18,35 @@
   let activeMessagePartnerId = null;
   let conversationsCache = [];
   let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+  let ownerFinanceMfaExpiresAt = 0;
+  let ownerFinanceMfaExpiryTimer = null;
+  const lockOwnerFinanceMfaUi = (message = "Срок подтверждения MFA истёк. Подтвердите второй фактор снова.") => {
+    ownerFinanceMfaExpiresAt = 0;
+    if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
+    ownerFinanceMfaExpiryTimer = null;
+    financeAuditorMemoryManager?.setUnlocked?.(false);
+    const summary = $("#ownerFinanceSummary"); if (summary) summary.hidden = true;
+    const otp = $("#ownerFinanceOtp"); if (otp) otp.value = "";
+    const qrWrap = $("#ownerFinanceQrWrap"); if (qrWrap) qrWrap.hidden = true;
+    const qr = $("#ownerFinanceQr"); if (qr) qr.removeAttribute("src");
+    const secret = $("#ownerFinanceSecret"); if (secret) secret.textContent = "";
+    if (message) ownerFinanceFeedback(message);
+  };
+  const armOwnerFinanceMfaExpiry = () => {
+    ownerFinanceMfaExpiresAt = Date.now() + 10 * 60 * 1000;
+    if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
+    ownerFinanceMfaExpiryTimer = setTimeout(() => lockOwnerFinanceMfaUi(), 10 * 60 * 1000);
+  };
+  const ownerFinanceMfaIsFresh = () => {
+    if (!ownerFinanceMfaExpiresAt || Date.now() >= ownerFinanceMfaExpiresAt) {
+      lockOwnerFinanceMfaUi();
+      return false;
+    }
+    return true;
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ownerFinanceMfaExpiresAt && Date.now() >= ownerFinanceMfaExpiresAt) lockOwnerFinanceMfaUi();
+  });
   let katiMemoryEnabled = false;
   let katiMemoryAvailable = false;
   let katiMemoryRequestVersion = 0;
@@ -55,6 +84,9 @@
       const memoryStatus = $("#katiMemoryStatus"); if (memoryStatus) memoryStatus.textContent = "Войдите в аккаунт, чтобы управлять личной памятью Кати.";
       const memoryDeleteAll = $("#katiMemoryDeleteAll"); if (memoryDeleteAll) memoryDeleteAll.disabled = true;
       ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+      ownerFinanceMfaExpiresAt = 0;
+      if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
+      ownerFinanceMfaExpiryTimer = null;
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
       const notificationBadge = $("#notificationUnread"); if (notificationBadge) notificationBadge.hidden = true;
@@ -1313,6 +1345,7 @@ const movieHistoryStyle = document.createElement("style");
 
   const loadOwnerFinanceSummary = async () => {
     const button = $("#ownerFinanceOpen");
+    if (!ownerFinanceMfaIsFresh()) return false;
     if (button) button.disabled = true;
     ownerFinanceFeedback("Проверяем доступ владельца и загружаем финансовую сводку…");
     try {
@@ -1354,6 +1387,7 @@ const movieHistoryStyle = document.createElement("style");
         code
       });
       if (error) throw error;
+      armOwnerFinanceMfaExpiry();
       const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
       if (sessionError) throw sessionError;
       authSession = sessionData.session || authSession;
