@@ -10,7 +10,7 @@ from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest, AssistantMemoryConsentRequest, AssistantMemoryNoteRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
-from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance
+from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance, require_owner_finance_execution
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
@@ -262,13 +262,15 @@ def credits_ledger(limit: int = 50, offset: int = 0,
 
 
 @app.post(f"{settings.api_prefix}/admin/credits/expire")
-def admin_expire_credits(payload: dict | None = None, user: StudioUser = Depends(require_admin)):
+def admin_expire_credits(payload: dict | None = None, user: StudioUser = Depends(require_owner_finance_execution)):
+    audit_owner_access(settings, user.user_id, "owner.finance.execute", "credit_expiry")
     batch_size = (payload or {}).get("batch_size", 100)
     return expire_credit_lots(settings, batch_size=batch_size)
 
 
 @app.post(f"{settings.api_prefix}/admin/credits/refunds")
-def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_admin)):
+def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_owner_finance_execution)):
+    audit_owner_access(settings, user.user_id, "owner.finance.execute", "credit_refund")
     try:
         quote_id = str(UUID(str(payload.get("quote_id"))))
     except (TypeError, ValueError) as exc:
@@ -281,24 +283,28 @@ def admin_refund_credits(payload: dict, user: StudioUser = Depends(require_admin
 
 
 @app.get(f"{settings.api_prefix}/admin/financial-controls")
-def admin_financial_controls(user: StudioUser = Depends(require_admin)):
+def admin_financial_controls(user: StudioUser = Depends(require_owner_finance)):
+    audit_owner_access(settings, user.user_id, "owner.finance.read", "finance_controls")
     return get_controls(settings)
 
 
 @app.patch(f"{settings.api_prefix}/admin/financial-controls")
-def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_admin)):
+def change_admin_financial_controls(payload: dict, user: StudioUser = Depends(require_owner_finance_execution)):
+    audit_owner_access(settings, user.user_id, "owner.finance.execute", "finance_controls")
     return update_controls(settings, user.user_id, payload)
 
 
 @app.get(f"{settings.api_prefix}/admin/provider-budgets")
-def admin_provider_budgets(user: StudioUser = Depends(require_admin)):
+def admin_provider_budgets(user: StudioUser = Depends(require_owner_finance)):
+    audit_owner_access(settings, user.user_id, "owner.finance.read", "provider_budgets")
     return list_provider_budgets(settings)
 
 
 @app.get(f"{settings.api_prefix}/admin/provider-spend")
 def admin_provider_spend(provider: str | None = None, status: str | None = None,
                          limit: int = 50, offset: int = 0,
-                         user: StudioUser = Depends(require_admin)):
+                         user: StudioUser = Depends(require_owner_finance)):
+    audit_owner_access(settings, user.user_id, "owner.finance.read", "provider_spend")
     return list_provider_spend_reservations(settings, provider=provider, status=status,
                                             limit=limit, offset=offset)
 
@@ -306,16 +312,18 @@ def admin_provider_spend(provider: str | None = None, status: str | None = None,
 def admin_financial_reconciliation(
     stale_after_minutes: int = 15,
     limit: int = 50,
-    user: StudioUser = Depends(require_admin),
+    user: StudioUser = Depends(require_owner_finance),
 ):
     """Read-only list of stale credit/provider holds; never mutates balances."""
+    audit_owner_access(settings, user.user_id, "owner.finance.read", "financial_reconciliation")
     return list_financial_reconciliation_candidates(
         settings, stale_after_minutes=stale_after_minutes, limit=limit
     )
 
 
 @app.patch(f"{settings.api_prefix}/admin/provider-budgets/{{provider}}")
-def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_admin)):
+def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser = Depends(require_owner_finance_execution)):
+    audit_owner_access(settings, user.user_id, "owner.finance.execute", "provider_budget")
     if set(payload) != {"daily_limit_usd", "monthly_limit_usd", "enabled"}:
         raise HTTPException(status_code=422, detail="Provide daily_limit_usd, monthly_limit_usd and enabled.")
     return update_provider_budget(settings, provider, user.user_id,
@@ -336,10 +344,11 @@ def admin_me(user: StudioUser = Depends(require_admin)):
 
 
 @app.get(f"{settings.api_prefix}/admin/kling/account-balance")
-def admin_kling_account_balance(response: Response, user: StudioUser = Depends(require_admin)):
+def admin_kling_account_balance(response: Response, user: StudioUser = Depends(require_owner_finance)):
     """Read-only owner view of Kling resource packages; no generation or billing."""
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
+    audit_owner_access(settings, user.user_id, "owner.finance.read", "provider_balances")
     return get_kling_account_balance(settings)
 
 
