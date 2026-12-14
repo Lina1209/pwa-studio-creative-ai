@@ -1,9 +1,8 @@
 """Server-side Kling 4.0 Omni adapter.
 
-This adapter is deliberately not wired to a user route or worker yet. It is
-safe-by-default: disabled unless explicitly enabled, requires a server-only
-API key, never logs credentials, and accepts only HTTPS reference URLs created
-by a future trusted private-media transfer service.
+Not wired to a user route or worker yet. Safe by default: disabled unless
+explicitly enabled, requires a server-only API key, never logs credentials,
+and accepts only HTTPS references supplied by a future trusted media bridge.
 """
 from __future__ import annotations
 
@@ -50,7 +49,7 @@ class Kling4OmniProvider:
             raise HTTPException(status_code=422, detail="Kling reference URL is too long.")
         return value
 
-    def _request(self, method: str, path: str, *, payload: dict | None = None) -> dict:
+    def _request(self, method: str, path: str, *, payload: dict | None = None, params: dict | None = None):
         if not self.settings.kling_video_enabled:
             raise HTTPException(status_code=503, detail="Kling video generation is disabled by the studio owner.")
         if not self.settings.kling_api_key:
@@ -65,10 +64,14 @@ class Kling4OmniProvider:
         }
         try:
             if self._client is not None:
-                response = self._client.request(method, f"{base}{path}", headers=headers, json=payload)
+                response = self._client.request(
+                    method, f"{base}{path}", headers=headers, json=payload, params=params
+                )
             else:
                 with httpx.Client(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
-                    response = client.request(method, f"{base}{path}", headers=headers, json=payload)
+                    response = client.request(
+                        method, f"{base}{path}", headers=headers, json=payload, params=params
+                    )
             response.raise_for_status()
             body = response.json()
         except httpx.TimeoutException as exc:
@@ -81,7 +84,7 @@ class Kling4OmniProvider:
             raise HTTPException(status_code=502, detail="Kling rejected or could not process the request.") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise HTTPException(status_code=502, detail="Kling returned an invalid response.") from exc
-        if not isinstance(body, dict) or body.get("code") != 0 or not isinstance(body.get("data"), dict):
+        if not isinstance(body, dict) or body.get("code") != 0 or not isinstance(body.get("data"), (dict, list)):
             raise HTTPException(status_code=502, detail="Kling returned an invalid task response.")
         return body["data"]
 
@@ -90,8 +93,12 @@ class Kling4OmniProvider:
         duration = request.get("duration_seconds", 10)
         resolution = request.get("resolution", "1080p")
         ratio = request.get("aspect_ratio", "16:9")
-        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 26000:
+        if not isinstance(prompt, str) or not prompt.strip():
             raise HTTPException(status_code=422, detail="A bounded video prompt is required.")
+        english_chars = sum(1 for char in prompt if ord(char) < 128)
+        other_chars = len(prompt) - english_chars
+        if english_chars / 26000 + other_chars / 11000 > 1:
+            raise HTTPException(status_code=422, detail="The video prompt exceeds Kling's language-specific limit.")
         if type(duration) is not int or not 3 <= duration <= 30:
             raise HTTPException(status_code=422, detail="Kling duration must be between 3 and 30 seconds.")
         if resolution not in _ALLOWED_RESOLUTIONS or ratio not in _ALLOWED_RATIOS:
@@ -106,14 +113,11 @@ class Kling4OmniProvider:
         for index, reference in enumerate(references, start=1):
             if not isinstance(reference, dict):
                 raise HTTPException(status_code=422, detail="Invalid Kling reference asset.")
-            ref_id = f"image_{index}"
             contents.append({
                 "type": "refer_image",
                 "url": self._validate_reference_url(str(reference.get("url", ""))),
-                "id": ref_id,
+                "id": f"image_{index}",
             })
-        # References are deliberately not silently attached to prompts: the
-        # future scene planner must describe each reference's intended role.
         settings = {"duration": duration, "resolution": resolution, "aspect_ratio": ratio}
         dynamic_range = request.get("dynamic_range", "sdr")
         if dynamic_range not in {"sdr", "hdr"} or (dynamic_range == "hdr" and resolution == "720p"):
@@ -128,8 +132,8 @@ class Kling4OmniProvider:
     def submit(self, request: dict, *, idempotency_key: str) -> dict:
         payload = self.build_payload(request, idempotency_key=idempotency_key)
         data = self._request("POST", "/omni-video/kling-4.0", payload=payload)
-        task_id = data.get("id")
-        status = data.get("status")
+        task_id = data.get("id") if isinstance(data, dict) else None
+        status = data.get("status") if isinstance(data, dict) else None
         if not isinstance(task_id, str) or not task_id or status not in {
             "submitted", "processing", "succeeded", "failed"
         }:
@@ -137,11 +141,26 @@ class Kling4OmniProvider:
         return {"provider": self.provider_name, "provider_job_id": task_id, "status": status}
 
     def get_status(self, provider_job_id: str) -> dict:
-        # The official single-task query path is not yet pinned in this adapter.
-        # Do not guess an endpoint or accidentally create a second paid task.
         if not isinstance(provider_job_id, str) or not _TASK_ID_RE.fullmatch(provider_job_id):
             raise HTTPException(status_code=422, detail="Invalid Kling task identifier.")
-        raise HTTPException(
-            status_code=501,
-            detail="Kling task polling is not enabled until its single-task query contract is verified.",
-        )
+        data = self._request("GET", "/tasks", params={"task_ids": provider_job_id})
+        if not isinstance(data, list):
+            raise HTTPException(status_code=502, detail="Kling returned an invalid task query response.")
+        matches = [item for item in data if isinstance(item, dict) and item.get("id") == provider_job_id]
+        if len(matches) != 1:
+            raise HTTPException(status_code=404, detail="Kling task was not found.")
+        task = matches[0]
+        status = task.get("status")
+        if status not in {"submitted", "processing", "succeeded", "failed"}:
+            raise HTTPException(status_code=502, detail="Kling returned an unknown task state.")
+        outputs = task.get("outputs") if isinstance(task.get("outputs"), list) else []
+        video = next((item for item in outputs if isinstance(item, dict) and item.get("type") == "video"), None)
+        return {
+            "provider": self.provider_name,
+            "provider_job_id": provider_job_id,
+            "status": status,
+            "video_url": video.get("url") if video else None,
+            "duration_seconds": video.get("duration") if video else None,
+            "usage": task.get("usage") if isinstance(task.get("usage"), dict) else None,
+            "failure_message": task.get("message") if status == "failed" else None,
+        }
