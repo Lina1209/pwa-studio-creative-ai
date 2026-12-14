@@ -17,6 +17,7 @@
   let activeMessageThreadId = null;
   let activeMessagePartnerId = null;
   let conversationsCache = [];
+  let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
   const setAuthMessage = (message, isError = false) => {
     if (authFeedback) { authFeedback.textContent = message; authFeedback.style.color = isError ? "#ff9b9b" : "#b9e6c8"; }
   };
@@ -844,7 +845,6 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
 
-  let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
   const ownerFinanceFeedback = message => { const el = $("#ownerFinanceFeedback"); if (el) el.textContent = message; };
   const financeUsd = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(Number(value) || 0);
   const financeCount = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(value) || 0);
