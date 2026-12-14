@@ -7,6 +7,10 @@ class AgentPlanRequest(BaseModel):
     task_type: Literal["feature_design", "security_review", "release_readiness", "technical_planning"]
 
 
+class AgentReviewRequest(BaseModel):
+    artifact: str = Field(min_length=1, max_length=8000)
+
+
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=12000)
