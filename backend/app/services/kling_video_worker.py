@@ -45,7 +45,7 @@ def _get_claimed_job(settings: Settings, job_id: str) -> dict:
             response = client.get(
                 f"{settings.supabase_url.rstrip('/')}/rest/v1/video_generation_jobs",
                 params={
-                    "select": "id,owner_id,idempotency_key,provider_job_id,request_snapshot,status",
+                    "select": "id,owner_id,idempotency_key,provider,provider_job_id,request_snapshot,status",
                     "id": f"eq.{job_id}",
                     "limit": "1",
                 },
