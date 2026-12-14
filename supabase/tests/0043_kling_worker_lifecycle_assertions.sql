@@ -33,6 +33,13 @@ BEGIN
   END LOOP;
 
   v_definition := pg_catalog.pg_get_functiondef(
+    'public.defer_kling_video_generation_job(uuid,text,uuid,integer)'::regprocedure
+  );
+  IF v_definition NOT ILIKE '%worker_attempts-1%' THEN
+    RAISE EXCEPTION 'kling_polling_must_not_exhaust_submission_attempts';
+  END IF;
+
+  v_definition := pg_catalog.pg_get_functiondef(
     'public.complete_kling_video_generation_job(uuid,text,uuid,uuid)'::regprocedure
   );
   IF v_definition NOT ILIKE '%finish_creative_job_financials%'
