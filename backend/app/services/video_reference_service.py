@@ -68,7 +68,7 @@ def _jpeg_dimensions(data: bytes) -> tuple[int, int] | None:
 
 def _validate_image(data: bytes, mime_type: str) -> tuple[int, int]:
     if mime_type == "image/png":
-        if len(data) < 24 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        if len(data) < 24 or not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16] != b"IHDR":
             raise HTTPException(status_code=415, detail="Reference image content does not match PNG.")
         width = int.from_bytes(data[16:20], "big")
         height = int.from_bytes(data[20:24], "big")
