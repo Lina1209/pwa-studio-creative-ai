@@ -154,7 +154,7 @@ def store_generated_kling_video(
                     **headers,
                     "Content-Type": "video/mp4",
                     "Content-Length": str(size),
-                    "x-upsert": "false",
+                    "x-upsert": "true",
                 },
             )
             stored.raise_for_status()
@@ -209,7 +209,8 @@ def store_generated_kling_video(
                     if isinstance(rows, list) and rows:
                         from app.services.media_service import _public_asset
                         return _public_asset(rows[0])
-                    client.delete(storage_url, headers=headers)
+                    # Keep any uploaded object private. A later retry can safely
+                    # upsert the same job-scoped object and repair its metadata.
                 except httpx.HTTPError:
                     # Leave a private orphan for reconciliation rather than risk
                     # deleting a result whose metadata lookup itself failed.
