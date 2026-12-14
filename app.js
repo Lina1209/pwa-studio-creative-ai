@@ -1225,6 +1225,66 @@ const movieHistoryStyle = document.createElement("style");
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
+  // Pixel task preview: authenticated, bounded and strictly read-only.
+  let pixelPreviewGeneration = 0;
+  const pixelPreviewButton = $("#pixelPreviewButton");
+  const pixelPreviewPanel = $("#pixelPreviewPanel");
+  const pixelPreviewStatus = $("#pixelPreviewStatus");
+  const pixelPreviewActionLabels = { explain: "Объяснить", create: "Подготовить", edit: "Предложить правку", check: "Проверить", organize: "Организовать" };
+  const clearPixelPreview = () => {
+    pixelPreviewGeneration += 1;
+    if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
+    if ($("#pixelPreviewSteps")) $("#pixelPreviewSteps").replaceChildren();
+    if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Сначала сформулируйте задачу — Pixel подготовит безопасный план.";
+  };
+  pixelPreviewButton?.addEventListener("click", async () => {
+    const requestUserId = authSession?.user?.id;
+    const requestToken = authSession?.access_token;
+    const requestVersion = authContextVersion;
+    if (!requestUserId || !requestToken) {
+      if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Войдите в аккаунт, чтобы запросить план Pixel.";
+      setAuthMode("login");
+      setAuthMessage("Войдите в аккаунт, чтобы использовать планирование Pixel.");
+      return;
+    }
+    const generation = ++pixelPreviewGeneration;
+    const contextIsCurrent = () => generation === pixelPreviewGeneration && authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    const action = $("#pixelActionMode")?.value || "explain";
+    const userGoal = ($("#assistantInput")?.value || "").trim().slice(0, 1000);
+    pixelPreviewButton.disabled = true;
+    if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Pixel готовит план…";
+    if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
+    try {
+      const preview = await apiRequest("/api/pixel/preview", {
+        method: "POST",
+        body: JSON.stringify({ workspace_id: activeWorkspaceId, action, user_goal: userGoal })
+      });
+      if (!contextIsCurrent()) return;
+      $("#pixelPreviewTitle").textContent = "Pixel · " + (preview.workspace_title || "Рабочий раздел");
+      $("#pixelPreviewMode").textContent = pixelPreviewActionLabels[preview.action] || "План задачи";
+      $("#pixelPreviewObjective").textContent = preview.objective || "Цель не указана.";
+      const steps = $("#pixelPreviewSteps");
+      steps.replaceChildren();
+      (Array.isArray(preview.suggested_steps) ? preview.suggested_steps : []).forEach(step => {
+        const item = document.createElement("li");
+        item.textContent = String(step);
+        steps.appendChild(item);
+      });
+      if (pixelPreviewPanel) pixelPreviewPanel.hidden = false;
+      if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План готов. Это предварительный просмотр без выполнения.";
+    } catch (error) {
+      if (!contextIsCurrent()) return;
+      const message = error?.message || "Неизвестная ошибка.";
+      if (message.includes("(404)")) {
+        if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Предпросмотр пока выключен на сервере. Его включение выполняется отдельно владельцем.";
+      } else {
+        if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Не удалось получить план: " + message;
+      }
+    } finally {
+      if (contextIsCurrent()) pixelPreviewButton.disabled = false;
+    }
+  });
+
   setTimeout(() => renderAssistantHistory(), 0);
 
 
