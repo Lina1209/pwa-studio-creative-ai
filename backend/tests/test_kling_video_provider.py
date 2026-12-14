@@ -80,11 +80,42 @@ class KlingProviderTests(unittest.TestCase):
         self.assertIn("uncertain", caught.exception.detail.lower())
         self.assertEqual(client.request.call_count, 1)
 
-    def test_status_endpoint_stays_closed_until_verified(self):
-        provider = Kling4OmniProvider(Settings(kling_video_enabled=True, kling_api_key="server-secret"))
+    def test_status_queries_documented_task_id_endpoint(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "code": 0,
+            "data": [{
+                "id": "kling-task-1",
+                "status": "succeeded",
+                "outputs": [{"type": "video", "url": "https://cdn.example.test/result.mp4", "duration": "12"}],
+                "usage": {"output_duration": "12"},
+            }],
+        }
+        client = Mock()
+        client.request.return_value = response
+        provider = Kling4OmniProvider(
+            Settings(kling_video_enabled=True, kling_api_key="server-secret"),
+            client=client,
+        )
+        result = provider.get_status("kling-task-1")
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(result["video_url"], "https://cdn.example.test/result.mp4")
+        self.assertEqual(client.request.call_args.kwargs["params"], {"task_ids": "kling-task-1"})
+
+    def test_status_not_found_is_safe(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"code": 0, "data": []}
+        client = Mock()
+        client.request.return_value = response
+        provider = Kling4OmniProvider(
+            Settings(kling_video_enabled=True, kling_api_key="server-secret"),
+            client=client,
+        )
         with self.assertRaises(HTTPException) as caught:
             provider.get_status("kling-task-1")
-        self.assertEqual(caught.exception.status_code, 501)
+        self.assertEqual(caught.exception.status_code, 404)
 
 
 if __name__ == "__main__":
