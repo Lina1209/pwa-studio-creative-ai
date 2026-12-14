@@ -150,4 +150,5 @@ BEGIN
   IF (SELECT status FROM public.video_generation_jobs WHERE id=v_job2) <> 'uncertain' THEN
     RAISE EXCEPTION 'video_job_uncertain_outcome_not_persisted';
   END IF;
-END $;
+END;
+$video_job_assertions$;
