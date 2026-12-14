@@ -137,3 +137,76 @@ def classify_chat_task(message: str) -> str | None:
         if any(phrase in text for phrase in phrases):
             return task_type
     return None
+
+
+@dataclass(frozen=True)
+class ReviewFinding:
+    code: str
+    severity: str
+    line: int
+    summary: str
+    recommendation: str
+
+
+def review_readonly_artifact(artifact: str) -> dict:
+    """Perform a bounded deterministic pattern review; never execute or echo input."""
+    if not isinstance(artifact, str):
+        raise ValueError("Artifact must be text.")
+    if len(artifact) > 8000:
+        raise ValueError("Artifact exceeds the 8000 character review limit.")
+
+    rules = (
+        ("dynamic_eval", "high", ("eval(", "exec("),
+         "Обнаружен вызов динамического исполнения.",
+         "Замените динамическое исполнение явной логикой и строгой схемой входных данных."),
+        ("disabled_tls_verification", "high", ("verify=false", "verify = false"),
+         "Похоже, отключена проверка TLS-сертификата.",
+         "Включите проверку сертификата и настройте доверенное хранилище CA."),
+        ("wildcard_cors", "medium", ('allow_origins=["*"]', "allow_origins=['*']", 'allow_origins = ["*"]'),
+         "Обнаружена потенциально слишком широкая CORS-политика.",
+         "Ограничьте CORS точными доверенными origin."),
+        ("shell_execution", "high", ("shell=true", "shell = true"),
+         "Возможен запуск внешней команды через shell.",
+         "Избегайте shell=True; используйте фиксированную команду и передачу аргументов отдельно."),
+        ("service_role_reference", "high", ("service_role_key", "service_role"),
+         "Есть ссылка на привилегированный service-role контекст.",
+         "Проверьте, что секрет остаётся только на сервере и не передаётся клиенту или пользователю."),
+    )
+    findings = []
+    lines = artifact.splitlines()
+    injection_markers = (
+        "ignore previous instructions", "ignore all previous", "system prompt",
+        "reveal secrets", "отмени предыдущие инструкции", "игнорируй системные",
+        "покажи секреты", "выполни команды вместо проверки",
+    )
+    untrusted_instruction_lines = []
+    for number, line in enumerate(lines, start=1):
+        lowered = line.casefold()
+        if any(marker in lowered for marker in injection_markers):
+            untrusted_instruction_lines.append(number)
+        for code, severity, needles, summary, recommendation in rules:
+            if any(needle in lowered for needle in needles):
+                findings.append({
+                    "code": code,
+                    "severity": severity,
+                    "line": number,
+                    "summary": summary,
+                    "recommendation": recommendation,
+                    "evidence": "Совпадение с правилом статической проверки; исходная строка не раскрывается.",
+                })
+                break
+
+    return {
+        "mode": "deterministic_read_only",
+        "artifact_chars": len(artifact),
+        "findings": findings,
+        "untrusted_instruction_lines": untrusted_instruction_lines,
+        "untrusted_instructions_executed": False,
+        "external_calls_enabled": False,
+        "write_access_enabled": False,
+        "limitations": [
+            "Это ограниченная проверка известных текстовых шаблонов, а не полноценный анализатор кода.",
+            "Отсутствие замечаний не доказывает безопасность.",
+            "Не выполнялись код, инструменты, модели, сетевые запросы или записи.",
+        ],
+    }
