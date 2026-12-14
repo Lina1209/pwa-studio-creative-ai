@@ -47,5 +47,19 @@ class FinancialControlTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             controls.update_controls(self.settings, "owner", {"admin": True})
 
+    @patch("app.services.financial_controls_service._request")
+    def test_kling_provider_switch_is_closed_by_default(self, request):
+        request.return_value = [{"paid_generation_enabled": True,
+            "provider_enabled": {"kling": False}}]
+        with self.assertRaises(HTTPException) as caught:
+            controls.require_paid_operation(self.settings, "kling")
+        self.assertEqual(caught.exception.status_code, 503)
+
+    @patch("app.services.financial_controls_service._request")
+    def test_kling_switch_can_be_written_as_an_owner_control(self, request):
+        request.return_value = [{"provider_enabled": {"kling": False}}]
+        controls.update_controls(self.settings, "owner-uuid", {"provider_enabled": {"kling": False}})
+        self.assertEqual(request.call_args.kwargs["payload"]["p_provider_enabled"], {"kling": False})
+
 if __name__ == "__main__":
     unittest.main()

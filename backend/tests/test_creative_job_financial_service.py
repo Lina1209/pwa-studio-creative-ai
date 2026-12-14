@@ -94,5 +94,17 @@ class CreativeJobFinancialServiceTests(unittest.TestCase):
         rpc.assert_not_called()
 
 
+    @patch("app.services.creative_job_financial_service._rpc")
+    def test_kling_is_accepted_by_finance_binding_contract(self, rpc):
+        rpc.return_value = {"quote_id": QUOTE, "status": "reserved"}
+        result = reserve_creative_job_financials(
+            self.settings, owner_id=OWNER, generation_job_id=JOB,
+            quote_id=QUOTE, idempotency_key=IDEMPOTENCY, provider="kling",
+            estimated_credits=7, price_version="usd-cent-v1",
+            estimated_cost_usd=0.067, operation_type="video_generation",
+        )
+        self.assertEqual(result["status"], "reserved")
+        self.assertEqual(rpc.call_args.args[2]["p_provider"], "kling")
+
 if __name__ == "__main__":
     unittest.main()

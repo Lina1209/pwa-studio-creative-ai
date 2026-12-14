@@ -58,7 +58,7 @@ def list_provider_budgets(settings: Settings):
 
 def update_provider_budget(settings: Settings, provider: str, actor_id: str, daily_limit_usd, monthly_limit_usd, enabled: bool):
     from decimal import Decimal, InvalidOperation
-    if provider not in {"deepseek","openai","anthropic","gemini"} or type(enabled) is not bool:
+    if provider not in {"deepseek","openai","anthropic","gemini","kling"} or type(enabled) is not bool:
         raise HTTPException(status_code=422,detail="Некорректные настройки бюджета.")
     try:
         daily=Decimal(str(daily_limit_usd)); monthly=Decimal(str(monthly_limit_usd))
@@ -79,7 +79,7 @@ def list_provider_spend_reservations(
     limit: int = 50, offset: int = 0,
 ):
     """Read-only owner journal for provider spend reservations and settlements."""
-    allowed_providers = {"deepseek", "openai", "anthropic", "gemini"}
+    allowed_providers = {"deepseek", "openai", "anthropic", "gemini", "kling"}
     allowed_statuses = {"reserved", "settled", "uncertain", "released"}
     if provider is not None and provider not in allowed_providers:
         raise HTTPException(status_code=422, detail="Неизвестный AI-провайдер.")
