@@ -120,3 +120,20 @@ def serialize_agent_plan(plan: AgentPlan) -> dict:
             for role in plan.roles
         ],
     }
+
+
+def classify_chat_task(message: str) -> str | None:
+    """Map clear user intent to a fixed plan category; never grants capabilities."""
+    if not isinstance(message, str):
+        return None
+    text = message.casefold()[:12000]
+    patterns = (
+        ("security_review", ("проверь безопасность", "аудит безопасности", "уязвимост", "security review", "security audit")),
+        ("release_readiness", ("готово к релизу", "перед релизом", "проверка релиза", "release readiness", "можно выпускать")),
+        ("feature_design", ("спроектируй", "разработай функцию", "новая функция", "добавить функцию", "feature design", "архитектура функции")),
+        ("technical_planning", ("составь технический план", "план разработки", "как реализовать", "технический план", "technical planning")),
+    )
+    for task_type, phrases in patterns:
+        if any(phrase in text for phrase in phrases):
+            return task_type
+    return None
