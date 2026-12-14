@@ -1,6 +1,6 @@
 # Video generation foundation
 
-Status: provider-neutral preparation layer only. No public generation endpoint, quote table, job row, provider adapter implementation, provider call, or paid operation is enabled by this change.
+Status: authenticated, provider-neutral preparation endpoint only. No quote table, durable job row, provider adapter implementation, provider call, or paid operation is enabled by this change.
 
 ## What this layer does
 
@@ -9,7 +9,8 @@ Status: provider-neutral preparation layer only. No public generation endpoint, 
 - When a character is selected, verifies it belongs to the authenticated owner, is not archived, and every submitted reference is linked to that character.
 - Accepts image references only. It never trusts arbitrary remote URLs and never returns storage paths or signed URLs.
 - Keeps rights, identifiable-person likeness consent, and voice consent as separate declarations. It does not infer one from another.
-- Returns a normalized preparation snapshot only. The provider submission flag is always false.
+- Exposes `POST /api/generation/video/prepare` behind the existing authenticated-user dependency and suspension/content-safety checks.
+- Returns a normalized preparation snapshot only. The provider submission flag is always false; this endpoint does not create a job or charge credits.
 
 ## Provider and job contract
 
@@ -20,7 +21,7 @@ Normalized states are: quoted, reserved, submitted, processing, succeeded, faile
 ## Explicitly not included
 
 - No provider has been selected or configured.
-- No price estimate, customer-credit reservation, provider-budget reservation, database migration, queue, webhook, polling worker, cancellation route, or frontend control is added.
+- No price estimate, customer-credit reservation, provider-budget reservation, database migration, durable job row, queue, webhook, polling worker, cancellation route, or frontend control is added.
 - No production Supabase project or Render service is modified.
 - No image, video, voice, or other provider is called.
 
