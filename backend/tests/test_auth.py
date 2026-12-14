@@ -19,6 +19,7 @@ class AuthVerificationTests(unittest.TestCase):
             supabase_url="https://example.supabase.co",
             owner_user_id=OWNER_ID,
             owner_email="owner@example.com",
+            owner_finance_execution_enabled=False,
         )
         self.credentials = HTTPAuthorizationCredentials(
             scheme="Bearer",
@@ -146,6 +147,18 @@ class AuthVerificationTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             auth.require_owner_finance(stale)
         self.assertEqual(error.exception.status_code, 403)
+
+
+    def test_financial_execution_is_disabled_until_separately_approved(self):
+        user = auth.StudioUser(
+            user_id=OWNER_ID, email="owner@example.com", role="admin",
+            assurance_level="aal2", mfa_verified_at=int(time.time()),
+        )
+        with self.assertRaises(HTTPException) as error:
+            auth.require_owner_finance_execution(user)
+        self.assertEqual(error.exception.status_code, 403)
+        self.settings.owner_finance_execution_enabled = True
+        self.assertIs(auth.require_owner_finance_execution(user), user)
 
     def test_legacy_email_admin_fallback_remains_when_uuid_not_configured(self):
         self.settings.owner_user_id = None
