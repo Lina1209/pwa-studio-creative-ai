@@ -54,6 +54,35 @@ class OwnerFinanceApiTests(unittest.TestCase):
         snapshot.assert_not_called()
 
 
+
+    def test_moderation_reads_require_owner_mfa_and_audit_before_data(self):
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=OWNER, email="owner@example.invalid", role="admin",
+            assurance_level="aal2", mfa_verified_at=int(time.time()),
+        )
+        with patch.object(main, "audit_owner_access") as audit, patch.object(
+            main, "list_user_reports", return_value=[]
+        ) as reports, patch.object(main, "list_suspensions", return_value=[] ) as suspensions:
+            reports_response = self.client.get("/api/admin/reports")
+            suspensions_response = self.client.get("/api/admin/suspensions")
+        self.assertEqual(reports_response.status_code, 200)
+        self.assertEqual(suspensions_response.status_code, 200)
+        self.assertEqual(audit.call_count, 2)
+        reports.assert_called_once()
+        suspensions.assert_called_once()
+
+    def test_moderation_audit_failure_blocks_report_read(self):
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=OWNER, email="owner@example.invalid", role="admin",
+            assurance_level="aal2", mfa_verified_at=int(time.time()),
+        )
+        with patch.object(main, "audit_owner_access", side_effect=__import__("fastapi").HTTPException(
+            status_code=503, detail="audit unavailable"
+        )), patch.object(main, "list_user_reports") as reports:
+            response = self.client.get("/api/admin/reports")
+        self.assertEqual(response.status_code, 503)
+        reports.assert_not_called()
+
     def test_financial_mutations_stay_blocked_for_owner_by_default(self):
         main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
             user_id=OWNER, email="owner@example.invalid", role="admin",
