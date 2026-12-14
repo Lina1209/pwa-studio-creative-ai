@@ -4,6 +4,14 @@ DECLARE
   v_sig text;
   v_definition text;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema='public' AND table_name='media_assets'
+       AND column_name='generation_job_id'
+  ) THEN
+    RAISE EXCEPTION 'media_assets_generation_job_link_column_missing';
+  END IF;
+
   FOR v_name,v_sig IN
     SELECT * FROM (VALUES
       ('receipt','public.record_kling_video_provider_receipt(uuid,text,uuid,text,text)'),
