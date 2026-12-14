@@ -497,6 +497,11 @@ def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(
 
 
 
+def _require_assistant_memory_feature() -> None:
+    if not settings.assistant_memory_enabled:
+        raise HTTPException(status_code=503, detail="Assistant memory is disabled until its schema rollout is approved.")
+
+
 def _ensure_assistant_memory_access(assistant_id: str, user: StudioUser) -> None:
     if assistant_id not in {"kati", "pixel", "finance_auditor"}:
         raise HTTPException(status_code=404, detail="Unknown assistant memory space.")
@@ -515,6 +520,7 @@ def _audit_assistant_memory_access(assistant_id: str, user: StudioUser) -> None:
 
 @app.get(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}")
 def assistant_memory_bundle(assistant_id: str, user: StudioUser = Depends(get_current_user)):
+    _require_assistant_memory_feature()
     _ensure_assistant_memory_access(assistant_id, user)
     _audit_assistant_memory_access(assistant_id, user)
     return get_memory_bundle(settings, user.user_id, assistant_id)
@@ -581,12 +587,13 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     )
     try:
         memory_notes = []
-        try:
-            memory_notes = list_enabled_memory_notes(settings, user.user_id, "kati")
-        except HTTPException as memory_error:
-            # Memory is optional: storage outages must not block ordinary chat.
-            logger.warning("Kati memory unavailable; continuing without saved context (HTTP %s)",
-                           memory_error.status_code)
+        if settings.assistant_memory_enabled:
+            try:
+                memory_notes = list_enabled_memory_notes(settings, user.user_id, "kati")
+            except HTTPException as memory_error:
+                # Memory is optional: storage outages must not block ordinary chat.
+                logger.warning("Kati memory unavailable; continuing without saved context (HTTP %s)",
+                               memory_error.status_code)
         messages = build_chat_messages(
             system, memory_notes,
             [{"role": turn.role, "content": turn.content} for turn in payload.history],
