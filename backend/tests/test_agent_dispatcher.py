@@ -166,6 +166,131 @@ class AgentDispatcherTests(unittest.TestCase):
         finally:
             api_main.settings = original
 
+
+    def test_review_api_checks_all_untrusted_evidence_fields(self):
+        original = api_main.settings
+        api_main.settings = Settings(agent_review_enabled=True)
+        payload = api_main.AgentReviewRequest(
+            artifact="safe code",
+            acceptance_criteria=[
+                {"criterion_id": "login", "description": "Проверить вход пользователя"}
+            ],
+            test_evidence=[
+                {"criterion_id": "login", "status": "passed",
+                 "evidence_type": "automated_test",
+                 "reference": "CI run private-reference",
+                 "note": "Проверка выполнена на тестовом аккаунте"}
+            ],
+        )
+        try:
+            with patch("app.main.ensure_user_not_suspended"), \
+                 patch("app.main.check_content") as content_check:
+                api_main.review_agent_artifact(
+                    payload,
+                    StudioUser(user_id="11111111-1111-4111-8111-111111111111",
+                               email=None, role="creator"),
+                )
+            checked = [call.args[0] for call in content_check.call_args_list]
+            self.assertEqual(checked, [
+                "safe code",
+                "Проверить вход пользователя",
+                "CI run private-reference",
+                "Проверка выполнена на тестовом аккаунте",
+            ])
+        finally:
+            api_main.settings = original
+
+    def test_review_api_redacts_evidence_references_and_notes(self):
+        original = api_main.settings
+        api_main.settings = Settings(agent_review_enabled=True)
+        private_reference = "https://private.example/ci/run/secret-123"
+        private_note = "internal customer details"
+        payload = api_main.AgentReviewRequest(
+            artifact="safe code",
+            acceptance_criteria=[
+                {"criterion_id": "login", "description": "Проверить вход пользователя"}
+            ],
+            test_evidence=[
+                {"criterion_id": "login", "status": "passed",
+                 "evidence_type": "automated_test",
+                 "reference": private_reference, "note": private_note}
+            ],
+        )
+        try:
+            with patch("app.main.ensure_user_not_suspended"), patch("app.main.check_content"):
+                result = api_main.review_agent_artifact(
+                    payload,
+                    StudioUser(user_id="11111111-1111-4111-8111-111111111111",
+                               email=None, role="creator"),
+                )
+            serialized = str(result)
+            self.assertNotIn(private_reference, serialized)
+            self.assertNotIn(private_note, serialized)
+            reality = next(item for item in result["reviewer_reports"]
+                           if item["role_id"] == "reality_checker")
+            self.assertEqual(reality["evidence_catalog"][0]["evidence_id"], "evidence-1")
+        finally:
+            api_main.settings = original
+
+    def test_review_api_stops_before_content_processing_when_user_is_suspended(self):
+        original = api_main.settings
+        api_main.settings = Settings(agent_review_enabled=True)
+        try:
+            with patch("app.main.ensure_user_not_suspended",
+                       side_effect=HTTPException(status_code=403, detail="Suspended")), \
+                 patch("app.main.check_content") as content_check:
+                with self.assertRaises(HTTPException) as caught:
+                    api_main.review_agent_artifact(
+                        api_main.AgentReviewRequest(artifact="safe"),
+                        StudioUser(user_id="11111111-1111-4111-8111-111111111111",
+                                   email=None, role="creator"),
+                    )
+            self.assertEqual(caught.exception.status_code, 403)
+            content_check.assert_not_called()
+        finally:
+            api_main.settings = original
+
+    def test_review_api_maps_duplicate_criteria_to_validation_error(self):
+        original = api_main.settings
+        api_main.settings = Settings(agent_review_enabled=True)
+        payload = api_main.AgentReviewRequest(
+            artifact="safe code",
+            acceptance_criteria=[
+                {"criterion_id": "login", "description": "Проверить вход пользователя"},
+                {"criterion_id": "login", "description": "Повторная проверка входа"},
+            ],
+        )
+        try:
+            with patch("app.main.ensure_user_not_suspended"), patch("app.main.check_content"):
+                with self.assertRaises(HTTPException) as caught:
+                    api_main.review_agent_artifact(
+                        payload,
+                        StudioUser(user_id="11111111-1111-4111-8111-111111111111",
+                                   email=None, role="creator"),
+                    )
+            self.assertEqual(caught.exception.status_code, 422)
+        finally:
+            api_main.settings = original
+
+    def test_review_request_schema_enforces_collection_limits(self):
+        with self.assertRaises(Exception):
+            api_main.AgentReviewRequest(
+                artifact="safe",
+                acceptance_criteria=[
+                    {"criterion_id": f"c{i}", "description": "Критерий"}
+                    for i in range(11)
+                ],
+            )
+        with self.assertRaises(Exception):
+            api_main.AgentReviewRequest(
+                artifact="safe",
+                test_evidence=[
+                    {"criterion_id": "c1", "status": "passed",
+                     "evidence_type": "automated_test", "reference": "CI"}
+                    for _ in range(31)
+                ],
+            )
+
     def test_chat_intent_classification_only_returns_fixed_task_categories(self):
         self.assertEqual(classify_chat_task("Спроектируй новую функцию"), "feature_design")
         self.assertEqual(classify_chat_task("Проведи аудит безопасности"), "security_review")
