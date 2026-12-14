@@ -16,7 +16,7 @@ Status: authenticated, provider-neutral preparation endpoint only. No quote tabl
 
 The service declares a server-side provider adapter protocol for capabilities, idempotent submission, and status retrieval. A future implementation must persist a durable job and provider job ID before returning, verify signed webhooks, enforce owner scoping, and use idempotent terminal settlement.
 
-Normalized states are: quoted, reserved, submitted, processing, succeeded, failed, and uncertain. A late provider success must be reconciled without double charging or releasing.
+Normalized states are: quoted, reserved, submitted, processing, succeeded, failed, and uncertain. The service now includes a pure transition validator: duplicate status events are idempotent, terminal states cannot be reopened, and `uncertain` jobs can be reconciled to a final success or failure. A late provider success must be reconciled without double charging or releasing.
 
 ## Explicitly not included
 
