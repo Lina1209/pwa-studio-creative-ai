@@ -115,8 +115,11 @@ def run_kling_video_worker_once(
                     "aspect_ratio": payload["settings"]["aspect_ratio"],
                     "dynamic_range": payload["settings"].get("dynamic_range", "sdr"),
                     "reference_images": [
-                        {"base64": item["url"], "mime_type": item["mime_type"]}
-                        for item in payload["contents"][1:]
+                        {
+                            "base64": item["url"],
+                            "mime_type": job["request_snapshot"]["reference_assets"][index]["mime_type"],
+                        }
+                        for index, item in enumerate(payload["contents"][1:])
                     ],
                 },
                 idempotency_key=external_id,
