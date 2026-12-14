@@ -35,6 +35,10 @@
     const nextUserId = session?.user?.id || null;
     if (nextUserId !== assistantUserId) {
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
+      const financeSummary = $("#ownerFinanceSummary"); if (financeSummary) financeSummary.hidden = true;
+      const financeMfa = $("#ownerFinanceMfa"); if (financeMfa) financeMfa.hidden = true;
+      const financeFeedback = $("#ownerFinanceFeedback"); if (financeFeedback) financeFeedback.textContent = "Финансовые данные не запрашивались.";
+      ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
       const notificationBadge = $("#notificationUnread"); if (notificationBadge) notificationBadge.hidden = true;
@@ -836,6 +840,179 @@ const movieHistoryStyle = document.createElement("style");
       button.disabled = false;
     }
   };
+
+  let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+  const ownerFinanceFeedback = message => { const el = $("#ownerFinanceFeedback"); if (el) el.textContent = message; };
+  const financeUsd = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(Number(value) || 0);
+  const financeCount = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(value) || 0);
+
+  const renderOwnerFinanceSummary = data => {
+    const root = $("#ownerFinanceSummary"), totals = $("#ownerFinanceTotals");
+    const providers = $("#ownerFinanceProviders"), recommendations = $("#ownerFinanceRecommendations");
+    const substatus = $("#ownerFinanceSubstatus");
+    if (!root || !totals || !providers || !recommendations || !substatus) return;
+    root.hidden = false;
+    totals.replaceChildren();
+    providers.replaceChildren();
+    recommendations.replaceChildren();
+    substatus.replaceChildren();
+    const total = data.totals || {};
+    const cards = [
+      ["Расходы сегодня", financeUsd(total.actual_spend_today_usd)],
+      ["Расходы за месяц", financeUsd(total.actual_spend_month_usd)],
+      ["Открытые резервы", financeUsd(total.open_provider_reservations_usd)],
+      ["Кредитные обязательства", financeCount(total.credit_liability_credits) + " кредитов"],
+      ["Доступные кредиты", financeCount(total.available_credits)],
+      ["Токены за 7 дней", financeCount(total.ai_tokens_7d)]
+    ];
+    cards.forEach(([label, value]) => {
+      const card = adminNode("article", "owner-finance-stat");
+      card.append(adminNode("small", "", label), adminNode("b", "", value));
+      totals.append(card);
+    });
+    const statusLabel = data.status === "available" ? "Данные доступны" : "Источники не готовы";
+    const chips = [
+      statusLabel + " · полнота: " + (data.completeness || "—"),
+      "Баланс провайдеров: " + (data.provider_balances?.status === "unverified" ? "не подтверждён" : data.provider_balances?.status || "—"),
+      "Выручка: " + (data.revenue?.status === "not_connected" ? "не подключена" : data.revenue?.status || "—"),
+      "Подписки: " + (data.subscriptions?.status === "not_connected" ? "не подключены" : data.subscriptions?.status || "—")
+    ];
+    chips.forEach(label => substatus.append(adminNode("span", "owner-finance-chip", label)));
+    if (Array.isArray(data.missing_sources) && data.missing_sources.length) {
+      substatus.append(adminNode("span", "owner-finance-chip", "Не хватает: " + data.missing_sources.join(", ")));
+    }
+    const providerRows = Array.isArray(data.providers) ? data.providers : [];
+    if (!providerRows.length) providers.append(adminNode("div", "admin-empty", "Провайдерские расходы пока недоступны."));
+    providerRows.forEach(item => {
+      const card = adminNode("article", "admin-item");
+      const head = adminNode("div", "admin-item-head");
+      head.append(adminNode("b", "", String(item.provider || "AI-провайдер").toUpperCase()),
+        adminNode("span", "admin-status", item.enabled ? "Включён в бюджете" : "Не включён"));
+      card.append(head);
+      card.append(adminNode("p", "admin-item-meta", "Сегодня: " + financeUsd(item.actual_spend_today_usd) +
+        " · Месяц: " + financeUsd(item.actual_spend_month_usd)));
+      card.append(adminNode("p", "admin-item-meta", "Резервы: " + financeUsd(item.open_reservations_usd) +
+        " · Неопределённые: " + financeCount(item.uncertain_reservations)));
+      card.append(adminNode("p", "admin-item-meta", "Лимит на день: " +
+        (item.daily_budget_usd == null ? "не задан" : financeUsd(item.daily_budget_usd)) +
+        " · на месяц: " + (item.monthly_budget_usd == null ? "не задан" : financeUsd(item.monthly_budget_usd))));
+      card.append(adminNode("p", "admin-item-meta", "Баланс у провайдера: не подтверждён."));
+      providers.append(card);
+    });
+    const items = Array.isArray(data.recommendations) ? data.recommendations : [];
+    if (!items.length) recommendations.append(adminNode("div", "admin-empty", "Новых рекомендаций нет."));
+    items.forEach(item => {
+      const card = adminNode("article", "admin-item owner-finance-recommendation");
+      card.dataset.severity = item.severity || "info";
+      card.append(adminNode("div", "admin-item-head", item.title || "Рекомендация"));
+      card.append(adminNode("p", "admin-item-text", item.detail || ""));
+      recommendations.append(card);
+    });
+  };
+
+  const beginOwnerFinanceMfa = async () => {
+    const mfaPanel = $("#ownerFinanceMfa"), form = $("#ownerFinanceMfaForm");
+    const qrWrap = $("#ownerFinanceQrWrap"), qr = $("#ownerFinanceQr"), secret = $("#ownerFinanceSecret");
+    const open = $("#ownerFinanceOpen");
+    if (!supabaseClient || !authSession?.user) {
+      ownerFinanceFeedback("Для финансового кабинета войдите в аккаунт через PWA Studio.");
+      return;
+    }
+    if (open) open.disabled = true;
+    ownerFinanceFeedback("Проверяем фактор MFA владельца…");
+    if (mfaPanel) mfaPanel.hidden = true;
+    if (form) form.hidden = true;
+    if (qrWrap) qrWrap.hidden = true;
+    ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+    try {
+      const { data: factorData, error: factorError } = await supabaseClient.auth.mfa.listFactors();
+      if (factorError) throw factorError;
+      let factor = (factorData?.totp || []).find(item => item.status === "verified");
+      if (!factor) {
+        ownerFinanceFeedback("Для владельца ещё не подключён TOTP-аутентификатор. Создаём защищённую привязку…");
+        const { data: enrolled, error: enrollError } = await supabaseClient.auth.mfa.enroll({
+          factorType: "totp", friendlyName: "PWA Studio Finance Office"
+        });
+        if (enrollError) throw enrollError;
+        factor = { id: enrolled.id };
+        ownerFinanceMfaState.enrolling = true;
+        const qrCode = enrolled.totp?.qr_code || "";
+        if (qr && qrCode) {
+          qr.src = qrCode.startsWith("data:") ? qrCode :
+            "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrCode);
+          qr.hidden = false;
+        }
+        if (secret) secret.textContent = enrolled.totp?.secret || "Секрет не предоставлен провайдером.";
+        if (qrWrap) qrWrap.hidden = false;
+      }
+      ownerFinanceMfaState.factorId = factor.id;
+      const { data: challenge, error: challengeError } = await supabaseClient.auth.mfa.challenge({ factorId: factor.id });
+      if (challengeError) throw challengeError;
+      ownerFinanceMfaState.challengeId = challenge.id;
+      if (mfaPanel) mfaPanel.hidden = false;
+      if (form) form.hidden = false;
+      $("#ownerFinanceOtp")?.focus();
+      ownerFinanceFeedback(ownerFinanceMfaState.enrolling
+        ? "Отсканируйте QR-код, затем введите шестизначный код из приложения."
+        : "Введите свежий шестизначный код из приложения-аутентификатора.");
+    } catch (error) {
+      ownerFinanceFeedback("Не удалось подготовить MFA: " + (error.message || "проверьте настройки входа."));
+    } finally {
+      if (open) open.disabled = false;
+    }
+  };
+
+  const loadOwnerFinanceSummary = async () => {
+    const button = $("#ownerFinanceOpen");
+    if (button) button.disabled = true;
+    ownerFinanceFeedback("Проверяем доступ владельца и загружаем финансовую сводку…");
+    try {
+      const data = await apiRequest("/api/admin/finance/summary");
+      if (!authSession?.user) return;
+      renderOwnerFinanceSummary(data);
+      ownerFinanceFeedback(data.status === "available"
+        ? "✓ Сводка обновлена. Это отчёт только для чтения; реальные балансы провайдеров не подтверждены."
+        : "Сводка открыта безопасно, но часть канонических источников ещё не готова: " +
+          ((data.missing_sources || []).join(", ") || "см. рекомендации ниже") + ".");
+      const mfaPanel = $("#ownerFinanceMfa"); if (mfaPanel) mfaPanel.hidden = true;
+    } catch (error) {
+      ownerFinanceFeedback("Доступ не открыт: " + error.message +
+        (String(error.message).includes("MFA") ? " Нажмите «Подтвердить и открыть» и пройдите проверку ещё раз." : ""));
+    } finally {
+      if (button) button.disabled = false;
+    }
+  };
+
+  $("#ownerFinanceOpen")?.addEventListener("click", beginOwnerFinanceMfa);
+  $("#ownerFinanceMfaForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const code = ($("#ownerFinanceOtp")?.value || "").replace(/\\D/g, "");
+    if (!/^\\d{6}$/.test(code) || !ownerFinanceMfaState.factorId || !ownerFinanceMfaState.challengeId) {
+      ownerFinanceFeedback("Введите шестизначный код из приложения-аутентификатора.");
+      return;
+    }
+    const submit = $("#ownerFinanceMfaForm button[type=submit]");
+    if (submit) submit.disabled = true;
+    ownerFinanceFeedback("Подтверждаем второй фактор…");
+    try {
+      const { error } = await supabaseClient.auth.mfa.verify({
+        factorId: ownerFinanceMfaState.factorId,
+        challengeId: ownerFinanceMfaState.challengeId,
+        code
+      });
+      if (error) throw error;
+      const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+      if (sessionError) throw sessionError;
+      authSession = sessionData.session || authSession;
+      $("#ownerFinanceOtp").value = "";
+      await loadOwnerFinanceSummary();
+    } catch (error) {
+      ownerFinanceFeedback("Код не принят: " + (error.message || "попробуйте ещё раз."));
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
   const renderAdminReports = reports => {
     const list = $("#adminReportsList"); if (!list) return;
     $("#adminReportCount").textContent = String(reports.length);
