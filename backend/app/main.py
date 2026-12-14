@@ -420,8 +420,7 @@ def create_direct_message(recipient_id: str, payload: DirectMessageCreateRequest
     ensure_user_not_suspended(settings, user.user_id, "community")
     result = send_message(settings, user.user_id, recipient_id, payload.body)
     try:
-        preview = payload.body.strip().replace("\
-", " ")[:140]
+        preview = payload.body.strip().replace("\\n", " ")[:140]
         create_notification(settings, recipient_id, "direct_message", "Новое личное сообщение",
             "Вам пришло новое сообщение: " + preview,
             {"thread_id": result["thread_id"], "message_id": result["id"]})
