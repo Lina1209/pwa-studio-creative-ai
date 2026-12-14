@@ -8,7 +8,7 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
 from app.schemas import (AgentPlanRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
-from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan
+from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan, classify_chat_task
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
 from app.services.auth import StudioUser, get_current_user, require_admin
@@ -531,7 +531,10 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
         result = ask_ai(settings, messages, user.user_id)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
                         provider=settings.ai_provider, result=result)
-        return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model)
+        task_type = classify_chat_task(payload.message)
+        specialist_plan = serialize_agent_plan(build_agent_plan(task_type)) if task_type else None
+        return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model,
+                            specialist_plan=specialist_plan)
     except HTTPException:
         raise
     except AIConfigurationError as exc:
