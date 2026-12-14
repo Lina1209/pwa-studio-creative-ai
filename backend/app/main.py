@@ -31,6 +31,8 @@ from app.services.video_generation_service import prepare_video_request
 from app.services.kling_account_service import get_kling_account_balance
 from app.services.memory_service import (get_memory_bundle, set_memory_consent, create_memory_note, update_memory_note, delete_memory_note, delete_all_memory, list_enabled_memory_notes)
 from app.services.context_service import build_chat_messages
+from app.services.owner_access_audit_service import audit_owner_access
+from app.services.owner_accountant_service import collect_owner_finance_snapshot
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 
 settings = get_settings()
@@ -320,6 +322,14 @@ def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser 
         payload["daily_limit_usd"], payload["monthly_limit_usd"], payload["enabled"])
 
 
+
+@app.get(f"{settings.api_prefix}/admin/finance/summary")
+def admin_finance_summary(user: StudioUser = Depends(require_owner_finance)):
+    """Owner-only, fresh-MFA, audited and read-only financial snapshot."""
+    audit_owner_access(settings, user.user_id, "owner.finance.read", "finance_summary")
+    return collect_owner_finance_snapshot(settings)
+
+
 @app.get(f"{settings.api_prefix}/admin/me")
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
@@ -495,9 +505,18 @@ def _ensure_assistant_memory_access(assistant_id: str, user: StudioUser) -> None
         require_owner_finance(user)
 
 
+
+
+
+def _audit_assistant_memory_access(assistant_id: str, user: StudioUser) -> None:
+    if assistant_id == "finance_auditor":
+        audit_owner_access(settings, user.user_id, "owner.finance.memory.manage", "accountant_memory")
+
+
 @app.get(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}")
 def assistant_memory_bundle(assistant_id: str, user: StudioUser = Depends(get_current_user)):
     _ensure_assistant_memory_access(assistant_id, user)
+    _audit_assistant_memory_access(assistant_id, user)
     return get_memory_bundle(settings, user.user_id, assistant_id)
 
 
@@ -505,6 +524,7 @@ def assistant_memory_bundle(assistant_id: str, user: StudioUser = Depends(get_cu
 def assistant_memory_consent(assistant_id: str, payload: AssistantMemoryConsentRequest,
                              user: StudioUser = Depends(get_current_user)):
     _ensure_assistant_memory_access(assistant_id, user)
+    _audit_assistant_memory_access(assistant_id, user)
     return set_memory_consent(settings, user.user_id, assistant_id, payload.enabled)
 
 
@@ -512,6 +532,7 @@ def assistant_memory_consent(assistant_id: str, payload: AssistantMemoryConsentR
 def assistant_memory_create_note(assistant_id: str, payload: AssistantMemoryNoteRequest,
                                   user: StudioUser = Depends(get_current_user)):
     _ensure_assistant_memory_access(assistant_id, user)
+    _audit_assistant_memory_access(assistant_id, user)
     return create_memory_note(settings, user.user_id, assistant_id, payload.category, payload.content)
 
 
@@ -519,18 +540,21 @@ def assistant_memory_create_note(assistant_id: str, payload: AssistantMemoryNote
 def assistant_memory_update_note(assistant_id: str, note_id: UUID, payload: AssistantMemoryNoteRequest,
                                   user: StudioUser = Depends(get_current_user)):
     _ensure_assistant_memory_access(assistant_id, user)
+    _audit_assistant_memory_access(assistant_id, user)
     return update_memory_note(settings, user.user_id, assistant_id, str(note_id), payload.category, payload.content)
 
 
 @app.delete(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}/notes/{{note_id}}")
 def assistant_memory_delete_note(assistant_id: str, note_id: UUID, user: StudioUser = Depends(get_current_user)):
     _ensure_assistant_memory_access(assistant_id, user)
+    _audit_assistant_memory_access(assistant_id, user)
     return delete_memory_note(settings, user.user_id, assistant_id, str(note_id))
 
 
 @app.delete(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}/notes")
 def assistant_memory_delete_all_notes(assistant_id: str, user: StudioUser = Depends(get_current_user)):
     _ensure_assistant_memory_access(assistant_id, user)
+    _audit_assistant_memory_access(assistant_id, user)
     return delete_all_memory(settings, user.user_id, assistant_id)
 
 
