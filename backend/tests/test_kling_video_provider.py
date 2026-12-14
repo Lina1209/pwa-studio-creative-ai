@@ -117,6 +117,41 @@ class KlingProviderTests(unittest.TestCase):
         self.assertEqual(result["video_url"], "https://cdn.example.test/result.mp4")
         self.assertEqual(client.request.call_args.kwargs["params"], {"task_ids": "kling-task-1"})
 
+
+    def test_reconciles_submission_by_external_task_id(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"code": 0, "data": [{
+            "id": "kling-task-1",
+            "external_id": "video-job-123",
+            "status": "processing",
+            "outputs": [],
+        }]}
+        client = Mock()
+        client.request.return_value = response
+        provider = Kling4OmniProvider(
+            Settings(kling_video_enabled=True, kling_api_key="server-secret"),
+            client=client,
+        )
+        result = provider.get_status_by_external_task_id("video-job-123")
+        self.assertEqual(result["provider_job_id"], "kling-task-1")
+        self.assertEqual(result["status"], "processing")
+        self.assertEqual(client.request.call_args.kwargs["params"], {
+            "external_task_ids": "video-job-123"
+        })
+
+    def test_external_task_id_not_found_returns_none(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"code": 0, "data": []}
+        client = Mock()
+        client.request.return_value = response
+        provider = Kling4OmniProvider(
+            Settings(kling_video_enabled=True, kling_api_key="server-secret"),
+            client=client,
+        )
+        self.assertIsNone(provider.get_status_by_external_task_id("video-job-123"))
+
     def test_status_not_found_is_safe(self):
         response = Mock()
         response.raise_for_status.return_value = None
