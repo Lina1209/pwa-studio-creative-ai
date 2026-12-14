@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 
-_ALLOWED_PROVIDERS = {"deepseek", "openai", "anthropic", "gemini"}
+_ALLOWED_PROVIDERS = {"deepseek", "openai", "anthropic", "gemini", "kling"}
 
 
 def _rpc(settings: Settings, name: str, payload: dict) -> dict:
