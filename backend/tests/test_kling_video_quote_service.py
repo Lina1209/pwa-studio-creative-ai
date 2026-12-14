@@ -33,6 +33,28 @@ class KlingVideoQuoteTests(unittest.TestCase):
                 unit_usd_rate="0.01", price_version=None,
             )
 
+
+    def test_hdr_adds_documented_resolution_specific_units(self):
+        quote_1080 = quote_kling_video_cost(
+            duration_seconds=10, resolution="1080p", dynamic_range="hdr",
+            unit_usd_rate="0.01", price_version="verified-v2",
+        )
+        self.assertEqual(quote_1080["base_billing_units"], "15.0")
+        self.assertEqual(quote_1080["hdr_billing_units"], "3.0")
+        self.assertEqual(quote_1080["billing_units"], "18.0")
+        quote_4k = quote_kling_video_cost(
+            duration_seconds=10, resolution="4k", dynamic_range="hdr",
+            unit_usd_rate="0.01", price_version="verified-v2",
+        )
+        self.assertEqual(quote_4k["billing_units"], "40.0")
+
+    def test_hdr_is_rejected_at_720p(self):
+        with self.assertRaises(HTTPException):
+            quote_kling_video_cost(
+                duration_seconds=10, resolution="720p", dynamic_range="hdr",
+                unit_usd_rate="0.01", price_version="v1",
+            )
+
     def test_rejects_invalid_duration_resolution_and_rate(self):
         cases = [
             {"duration_seconds": 31, "resolution": "1080p", "unit_usd_rate": "0.01", "price_version": "v1"},
