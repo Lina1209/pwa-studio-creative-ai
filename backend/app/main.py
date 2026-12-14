@@ -10,7 +10,7 @@ from app.core.config import get_settings
 from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest, AssistantMemoryConsentRequest, AssistantMemoryNoteRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
-from app.services.auth import StudioUser, get_current_user, require_admin
+from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
 from app.services.financial_controls_service import get_controls, update_controls, require_paid_operation
@@ -490,8 +490,9 @@ def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(
 def _ensure_assistant_memory_access(assistant_id: str, user: StudioUser) -> None:
     if assistant_id not in {"kati", "pixel", "finance_auditor"}:
         raise HTTPException(status_code=404, detail="Unknown assistant memory space.")
-    if assistant_id == "finance_auditor" and user.role != "admin":
-        raise HTTPException(status_code=403, detail="Owner access is required for the finance assistant memory.")
+    if assistant_id == "finance_auditor":
+        require_owner_workspace(user)
+        require_owner_finance(user)
 
 
 @app.get(f"{settings.api_prefix}/assistant-memory/{assistant_id}")
