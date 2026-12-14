@@ -1,0 +1,41 @@
+# Assistant memory and owner finance API
+
+This document describes the review-only implementation on PR #292. Migration 0044 is not applied to production by this branch.
+
+## Isolated assistant memory
+
+Every memory row is bound to the authenticated Supabase user UUID and exactly one assistant space:
+
+- `kati`
+- `pixel`
+- `finance_auditor`
+
+There is no shared memory table or automatic cross-assistant context transfer. Kati chat retrieves only the `kati` space, and only when that user has explicitly enabled consent.
+
+### API
+
+All requests require a verified Supabase user Bearer token.
+
+- `GET /api/assistant-memory/{assistant_id}` — read the caller's own consent state and notes.
+- `PUT /api/assistant-memory/{assistant_id}/consent` — body: `{"enabled": true|false}`.
+- `POST /api/assistant-memory/{assistant_id}/notes` — body: `{"category":"project|workflow|preference|other","content":"..."}`.
+- `PATCH /api/assistant-memory/{assistant_id}/notes/{note_id}` — update one note.
+- `DELETE /api/assistant-memory/{assistant_id}/notes/{note_id}` — delete one note.
+- `DELETE /api/assistant-memory/{assistant_id}/notes` — delete all notes in that assistant space.
+
+The database enforces at most 30 notes and 6,000 total characters per user per assistant; one note is limited to 300 characters. Notes cannot be created or edited until consent is enabled. Turning consent off stops chat retrieval but does not silently destroy saved notes; use the delete endpoints to erase them.
+
+The browser receives no service-role credential and has no direct insert/update/delete grant. The API derives the owner UUID from a verified JWT; it never accepts a caller-supplied user ID. Memory content is injected into chat as bounded, escaped, explicitly untrusted reference data, never as system instructions. Kati chat continues without saved context if the optional memory store is unavailable.
+
+The `finance_auditor` space is stricter: every operation requires the configured immutable `OWNER_USER_ID`, AAL2, and a second-factor timestamp no older than ten minutes. Access is written to the append-only admin audit log before the memory operation. Email-based admin fallback is insufficient.
+
+## Owner finance summary
+
+- `GET /api/admin/finance/summary` — owner UUID + fresh AAL2 MFA only.
+- The API appends `owner.finance.read` to `admin_audit_log` before reading finance data. If the audit write fails, the request fails closed.
+- The report is deterministic and read-only. It aggregates approved spend, reservations, configured budgets, internal credit liability, and token telemetry.
+- Missing canonical tables or the financial-control row return `status: not_ready`; missing values are never silently represented as zero.
+- Provider account balances remain `unverified`; revenue and subscriptions remain `not_connected`. Internal credit movements are not cash revenue or payment refunds.
+- Reads are capped at 1,000 rows per source and explicitly marked partial if the cap is reached.
+
+This PR does not enable paid generation, provider budgets, workers, payments, refunds, financial execution, Mem0, or Graphiti. No production database migration, deployment, or provider call is part of the PR.
