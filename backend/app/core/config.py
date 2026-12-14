@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_api_tier: str = "unverified"
     gemini_image_model: str = "gemini-3.1-flash-image"
+
+    # Kling is intentionally disabled until finance controls, durable admission,
+    # private-media transfer, polling and an isolated worker are deployed.
+    kling_api_key: str | None = None
+    kling_api_base_url: str = "https://api-singapore.klingai.com"
+    kling_video_enabled: bool = False
+
     ollama_api_base: str = "http://localhost:11434"
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
