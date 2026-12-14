@@ -14,7 +14,7 @@ from app.core.config import Settings
 from app.schemas import VideoGenerationPrepareRequest
 from app.services.character_service import _owned_character, _request
 
-ALLOWED_REFERENCE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+ALLOWED_REFERENCE_MIME_TYPES = {"image/png", "image/jpeg"}
 
 VideoJobState = Literal[
     "quoted", "reserved", "submitted", "processing",
