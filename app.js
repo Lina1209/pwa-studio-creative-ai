@@ -986,8 +986,8 @@ const movieHistoryStyle = document.createElement("style");
   $("#ownerFinanceOpen")?.addEventListener("click", beginOwnerFinanceMfa);
   $("#ownerFinanceMfaForm")?.addEventListener("submit", async event => {
     event.preventDefault();
-    const code = ($("#ownerFinanceOtp")?.value || "").replace(/\\D/g, "");
-    if (!/^\\d{6}$/.test(code) || !ownerFinanceMfaState.factorId || !ownerFinanceMfaState.challengeId) {
+    const code = ($("#ownerFinanceOtp")?.value || "").replace(/\D/g, "");
+    if (!/^\d{6}$/.test(code) || !ownerFinanceMfaState.factorId || !ownerFinanceMfaState.challengeId) {
       ownerFinanceFeedback("Введите шестизначный код из приложения-аутентификатора.");
       return;
     }
