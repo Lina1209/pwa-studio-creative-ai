@@ -31,7 +31,7 @@ The `finance_auditor` space is stricter: every operation requires the configured
 
 ## Owner finance summary
 
-- `GET /api/admin/finance/summary` — owner UUID + fresh AAL2 MFA only.
+- `GET /api/admin/finance/summary` — owner UUID + fresh AAL2 MFA only. The owner panel in the account page prompts for TOTP step-up and can enroll an authenticator when none is verified; OTP and enrollment secret are kept transiently in the page and cleared after use/session change.
 - The API appends `owner.finance.read` to `admin_audit_log` before reading finance data. If the audit write fails, the request fails closed.
 - The report is deterministic and read-only. It aggregates approved spend, reservations, configured budgets, internal credit liability, and token telemetry.
 - Missing canonical tables or the financial-control row return `status: not_ready`; missing values are never silently represented as zero.
