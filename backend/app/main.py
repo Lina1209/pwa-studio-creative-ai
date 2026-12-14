@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (AgentPlanRequest, AgentReviewRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
+from app.schemas import (AgentPlanRequest, AgentReviewRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest, PixelPreviewRequest)
 from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan, classify_chat_task, review_readonly_artifact
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
@@ -524,6 +524,28 @@ def review_agent_artifact(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Artifact exceeds review limits.") from exc
+
+
+@app.post(f"{settings.api_prefix}/pixel/preview")
+def preview_pixel_task(
+    payload: PixelPreviewRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    """Return a deterministic task preview; no files, models, DB writes or execution."""
+    if not settings.pixel_preview_enabled:
+        raise HTTPException(status_code=404, detail="Pixel task preview is not enabled.")
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if payload.user_goal:
+        check_content(payload.user_goal)
+    from app.services.pixel_workspace_context import (
+        PixelWorkspaceContext as SafePixelContext,
+        build_pixel_task_preview,
+    )
+    return build_pixel_task_preview(SafePixelContext(
+        workspace_id=payload.workspace_id,
+        action=payload.action,
+        user_goal=payload.user_goal,
+    ))
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
