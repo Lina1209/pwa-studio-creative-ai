@@ -13,6 +13,14 @@ WorkspaceId = Literal[
 ]
 PixelAction = Literal["explain", "create", "edit", "check", "organize"]
 
+ACTION_GUIDANCE = {
+    "explain": "Дай простое пошаговое объяснение; не выполняй действия.",
+    "create": "Подготовь черновик или план с необходимыми разделами; не создавай и не сохраняй файлы.",
+    "edit": "Предложи конкретную редакцию и кратко перечисли изменения; не изменяй исходные данные.",
+    "check": "Проведи проверку по доступному тексту, раздели подтверждённые ошибки и предположения; не заявляй о запуске тестов.",
+    "organize": "Предложи структуру, категории и последовательность; ничего не перемещай и не переименовывай.",
+}
+
 WORKSPACE_CATALOG = {
     "home": ("Главная", ("объяснить возможности", "спланировать работу")),
     "create": ("Создать видео", ("подготовить идею", "составить план видео", "проверить промт")),
@@ -43,7 +51,7 @@ def build_pixel_workspace_context(context: PixelWorkspaceContext) -> dict:
         "assistant": "Pixel",
         "workspace_id": context.workspace_id,
         "workspace_title": title,
-        "requested_action": context.action,
+        "requested_action": context.action,\n        "action_guidance": ACTION_GUIDANCE[context.action],
         "available_guidance": list(capabilities),
         "user_goal": context.user_goal,
         "user_goal_is_untrusted": True,
