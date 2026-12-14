@@ -152,10 +152,10 @@ begin
   end if;
 
   for v_job in
-    select * from public.video_generation_jobs
-     where status='queued' and available_at <= pg_catalog.now()
-       and worker_attempts < max_attempts
-     order by available_at, created_at
+    select j.* from public.video_generation_jobs as j
+     where j.status='queued' and j.available_at <= pg_catalog.now()
+       and j.worker_attempts < j.max_attempts
+     order by j.available_at, j.created_at
      limit p_limit
      for update skip locked
   loop
