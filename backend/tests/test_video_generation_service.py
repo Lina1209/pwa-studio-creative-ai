@@ -153,6 +153,19 @@ class VideoGenerationPreparationTests(unittest.TestCase):
             prepare_video_request(self.settings, OWNER, payload)
         self.assertEqual(caught.exception.status_code, 415)
 
+
+    @patch("app.services.video_generation_service._request")
+    def test_rejects_webp_and_gif_references_before_admission(self, request):
+        for mime_type in ("image/webp", "image/gif"):
+            with self.subTest(mime_type=mime_type):
+                request.return_value = [{
+                    "id": ASSET, "file_name": "reference", "file_type": mime_type,
+                }]
+                payload = self.payload.model_copy(update={"reference_asset_ids": [ASSET]})
+                with self.assertRaises(HTTPException) as caught:
+                    prepare_video_request(self.settings, OWNER, payload)
+                self.assertEqual(caught.exception.status_code, 415)
+
     @patch("app.services.video_generation_service._request")
     def test_rejects_duplicate_reference_ids(self, request):
         payload = self.payload.model_copy(update={"reference_asset_ids": [ASSET, ASSET]})
