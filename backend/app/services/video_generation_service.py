@@ -14,6 +14,8 @@ from app.core.config import Settings
 from app.schemas import VideoGenerationPrepareRequest
 from app.services.character_service import _owned_character, _request
 
+ALLOWED_REFERENCE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+
 VideoJobState = Literal[
     "quoted", "reserved", "submitted", "processing",
     "succeeded", "failed", "uncertain",
@@ -78,7 +80,7 @@ def prepare_video_request(
         by_id = {str(row.get("id")): row for row in rows if isinstance(row, dict)}
         if set(by_id) != set(asset_ids):
             raise HTTPException(status_code=404, detail="One or more private reference assets were not found.")
-        if any(not str(row.get("file_type", "")).lower().startswith("image/") for row in by_id.values()):
+        if any(str(row.get("file_type", "")).lower() not in ALLOWED_REFERENCE_MIME_TYPES for row in by_id.values()):
             raise HTTPException(status_code=415, detail="Video character references must be image assets.")
         assets = [
             {"asset_id": asset_id, "file_name": by_id[asset_id].get("file_name"),
