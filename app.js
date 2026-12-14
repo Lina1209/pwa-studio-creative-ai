@@ -18,6 +18,7 @@
   let activeMessagePartnerId = null;
   let conversationsCache = [];
   let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+  let katiMemoryEnabled = false;
   const setAuthMessage = (message, isError = false) => {
     if (authFeedback) { authFeedback.textContent = message; authFeedback.style.color = isError ? "#ff9b9b" : "#b9e6c8"; }
   };
@@ -42,6 +43,12 @@
       const financeSecret = $("#ownerFinanceSecret"); if (financeSecret) financeSecret.textContent = "";
       const financeOtp = $("#ownerFinanceOtp"); if (financeOtp) financeOtp.value = "";
       const financeFeedback = $("#ownerFinanceFeedback"); if (financeFeedback) financeFeedback.textContent = "Финансовые данные не запрашивались.";
+      katiMemoryEnabled = false;
+      const memoryConsent = $("#katiMemoryConsent"); if (memoryConsent) { memoryConsent.checked = false; memoryConsent.disabled = true; }
+      const memoryForm = $("#katiMemoryForm"); if (memoryForm) memoryForm.hidden = true;
+      const memoryNotes = $("#katiMemoryNotes"); if (memoryNotes) memoryNotes.replaceChildren();
+      const memoryStatus = $("#katiMemoryStatus"); if (memoryStatus) memoryStatus.textContent = "Войдите в аккаунт, чтобы управлять личной памятью Кати.";
+      const memoryDeleteAll = $("#katiMemoryDeleteAll"); if (memoryDeleteAll) memoryDeleteAll.disabled = true;
       ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
@@ -844,6 +851,133 @@ const movieHistoryStyle = document.createElement("style");
       button.disabled = false;
     }
   };
+
+
+  const katiMemoryStatus = message => { const el = $("#katiMemoryStatus"); if (el) el.textContent = message; };
+  const renderKatiMemoryNotes = notes => {
+    const list = $("#katiMemoryNotes"), deleteAll = $("#katiMemoryDeleteAll");
+    if (!list) return;
+    list.replaceChildren();
+    const rows = Array.isArray(notes) ? notes : [];
+    if (!rows.length) list.append(adminNode("div", "admin-empty", "Сохранённых заметок пока нет."));
+    const labels = { project: "Проект", workflow: "Рабочий процесс", preference: "Предпочтение", other: "Другое" };
+    rows.forEach(note => {
+      const card = adminNode("article", "assistant-memory-note");
+      const body = document.createElement("div");
+      body.append(adminNode("small", "", labels[note.category] || "Заметка"));
+      body.append(adminNode("p", "", note.content || ""));
+      const remove = adminNode("button", "secondary-button", "Удалить");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        if (!confirm("Удалить эту заметку из памяти Кати?")) return;
+        remove.disabled = true;
+        try {
+          await apiRequest("/api/assistant-memory/kati/notes/" + encodeURIComponent(note.id), { method: "DELETE" });
+          await loadKatiMemory();
+        } catch (error) {
+          katiMemoryStatus("Не удалось удалить заметку: " + error.message);
+          remove.disabled = false;
+        }
+      });
+      card.append(body, remove);
+      list.append(card);
+    });
+    if (deleteAll) deleteAll.disabled = !katiMemoryEnabled || rows.length === 0;
+  };
+
+  const setKatiMemoryControls = enabled => {
+    katiMemoryEnabled = enabled === true;
+    const form = $("#katiMemoryForm"), content = $("#katiMemoryContent");
+    const category = $("#katiMemoryCategory"), consent = $("#katiMemoryConsent");
+    if (form) form.hidden = !katiMemoryEnabled;
+    if (content) content.disabled = !katiMemoryEnabled;
+    if (category) category.disabled = !katiMemoryEnabled;
+    if (consent) consent.checked = katiMemoryEnabled;
+    const deleteAll = $("#katiMemoryDeleteAll");
+    if (deleteAll && !katiMemoryEnabled) deleteAll.disabled = true;
+  };
+
+  const loadKatiMemory = async () => {
+    const refresh = $("#katiMemoryRefresh"), consent = $("#katiMemoryConsent");
+    if (!authSession?.user) {
+      katiMemoryStatus("Войдите в аккаунт, чтобы управлять личной памятью Кати.");
+      if (consent) consent.disabled = true;
+      setKatiMemoryControls(false);
+      return;
+    }
+    if (refresh) refresh.disabled = true;
+    katiMemoryStatus("Проверяем доступность отдельного пространства памяти Кати…");
+    try {
+      const bundle = await apiRequest("/api/assistant-memory/kati");
+      if (!authSession?.user) return;
+      if (consent) consent.disabled = false;
+      setKatiMemoryControls(bundle.enabled === true);
+      renderKatiMemoryNotes(bundle.notes || []);
+      katiMemoryStatus(bundle.enabled
+        ? "Память включена по вашему согласию. Заметки доступны только Кати и только вашему аккаунту."
+        : "Память выключена. Существующие заметки не используются в диалогах, пока вы не дадите согласие.");
+    } catch (error) {
+      setKatiMemoryControls(false);
+      if (consent) consent.disabled = true;
+      const list = $("#katiMemoryNotes"); if (list) list.replaceChildren(adminNode("div", "admin-empty", "Память пока недоступна."));
+      const deleteAll = $("#katiMemoryDeleteAll"); if (deleteAll) deleteAll.disabled = true;
+      katiMemoryStatus("Память пока выключена на сервере до отдельного безопасного запуска. " + error.message);
+    } finally {
+      if (refresh) refresh.disabled = false;
+    }
+  };
+
+  $("#katiMemoryRefresh")?.addEventListener("click", loadKatiMemory);
+  $("#katiMemoryConsent")?.addEventListener("change", async event => {
+    const consent = event.currentTarget, desired = consent.checked;
+    consent.disabled = true;
+    katiMemoryStatus(desired ? "Сохраняем ваше согласие…" : "Отключаем использование памяти…");
+    try {
+      await apiRequest("/api/assistant-memory/kati/consent", {
+        method: "PUT", body: JSON.stringify({ enabled: desired })
+      });
+      await loadKatiMemory();
+    } catch (error) {
+      consent.checked = !desired;
+      consent.disabled = false;
+      katiMemoryStatus("Не удалось изменить согласие: " + error.message);
+    }
+  });
+  $("#katiMemoryForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!katiMemoryEnabled) return;
+    const content = ($("#katiMemoryContent")?.value || "").trim();
+    if (!content || content.length > 300) {
+      katiMemoryStatus("Заметка должна содержать от 1 до 300 символов.");
+      return;
+    }
+    const submit = $("#katiMemoryForm button[type=submit]");
+    if (submit) submit.disabled = true;
+    try {
+      await apiRequest("/api/assistant-memory/kati/notes", {
+        method: "POST",
+        body: JSON.stringify({ category: $("#katiMemoryCategory").value, content })
+      });
+      $("#katiMemoryContent").value = "";
+      await loadKatiMemory();
+    } catch (error) {
+      katiMemoryStatus("Не удалось сохранить заметку: " + error.message);
+    } finally {
+      if (submit) submit.disabled = !katiMemoryEnabled;
+    }
+  });
+  $("#katiMemoryDeleteAll")?.addEventListener("click", async () => {
+    if (!katiMemoryEnabled || !confirm("Удалить все заметки из памяти Кати?")) return;
+    const button = $("#katiMemoryDeleteAll"); if (button) button.disabled = true;
+    try {
+      const result = await apiRequest("/api/assistant-memory/kati/notes", { method: "DELETE" });
+      katiMemoryStatus("Удалено заметок: " + (result.deleted ?? 0) + ".");
+      await loadKatiMemory();
+    } catch (error) {
+      katiMemoryStatus("Не удалось удалить заметки: " + error.message);
+      if (button) button.disabled = false;
+    }
+  });
 
   const ownerFinanceFeedback = message => { const el = $("#ownerFinanceFeedback"); if (el) el.textContent = message; };
   const financeUsd = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(Number(value) || 0);
