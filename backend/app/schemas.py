@@ -41,6 +41,10 @@ class PixelWorkspaceContext(BaseModel):
     user_goal: str | None = Field(default=None, max_length=1000)
 
 
+class PixelPreviewRequest(PixelWorkspaceContext):
+    """Validated request for a non-executing Pixel task preview."""
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)
