@@ -173,3 +173,12 @@ class VideoGenerationPrepareRequest(BaseModel):
     voice_profile_id: str | None = Field(default=None, max_length=128)
     voice_consent_confirmed: bool = False
     rights_confirmed: bool = False
+
+
+class AssistantMemoryConsentRequest(BaseModel):
+    enabled: bool
+
+
+class AssistantMemoryNoteRequest(BaseModel):
+    category: Literal["project", "workflow", "preference", "other"] = "other"
+    content: str = Field(min_length=1, max_length=6000)
