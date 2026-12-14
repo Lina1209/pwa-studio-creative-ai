@@ -37,6 +37,9 @@
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
       const financeSummary = $("#ownerFinanceSummary"); if (financeSummary) financeSummary.hidden = true;
       const financeMfa = $("#ownerFinanceMfa"); if (financeMfa) financeMfa.hidden = true;
+      const financeQr = $("#ownerFinanceQr"); if (financeQr) financeQr.removeAttribute("src");
+      const financeSecret = $("#ownerFinanceSecret"); if (financeSecret) financeSecret.textContent = "";
+      const financeOtp = $("#ownerFinanceOtp"); if (financeOtp) financeOtp.value = "";
       const financeFeedback = $("#ownerFinanceFeedback"); if (financeFeedback) financeFeedback.textContent = "Финансовые данные не запрашивались.";
       ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
@@ -1005,6 +1008,9 @@ const movieHistoryStyle = document.createElement("style");
       if (sessionError) throw sessionError;
       authSession = sessionData.session || authSession;
       $("#ownerFinanceOtp").value = "";
+      const qrWrap = $("#ownerFinanceQrWrap"); if (qrWrap) qrWrap.hidden = true;
+      const qr = $("#ownerFinanceQr"); if (qr) qr.removeAttribute("src");
+      const secret = $("#ownerFinanceSecret"); if (secret) secret.textContent = "";
       await loadOwnerFinanceSummary();
     } catch (error) {
       ownerFinanceFeedback("Код не принят: " + (error.message || "попробуйте ещё раз."));
