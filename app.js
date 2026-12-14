@@ -20,7 +20,9 @@
   let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
   let ownerFinanceMfaExpiresAt = 0;
   let ownerFinanceMfaExpiryTimer = null;
+  let ownerFinanceMfaGeneration = 0;
   const lockOwnerFinanceMfaUi = (message = "Срок подтверждения MFA истёк. Подтвердите второй фактор снова.") => {
+    ownerFinanceMfaGeneration += 1;
     ownerFinanceMfaExpiresAt = 0;
     if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
     ownerFinanceMfaExpiryTimer = null;
@@ -33,6 +35,7 @@
     if (message) ownerFinanceFeedback(message);
   };
   const armOwnerFinanceMfaExpiry = () => {
+    ownerFinanceMfaGeneration += 1;
     ownerFinanceMfaExpiresAt = Date.now() + 10 * 60 * 1000;
     if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
     ownerFinanceMfaExpiryTimer = setTimeout(() => lockOwnerFinanceMfaUi(), 10 * 60 * 1000);
@@ -84,6 +87,7 @@
       const memoryStatus = $("#katiMemoryStatus"); if (memoryStatus) memoryStatus.textContent = "Войдите в аккаунт, чтобы управлять личной памятью Кати.";
       const memoryDeleteAll = $("#katiMemoryDeleteAll"); if (memoryDeleteAll) memoryDeleteAll.disabled = true;
       ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+      ownerFinanceMfaGeneration += 1;
       ownerFinanceMfaExpiresAt = 0;
       if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
       ownerFinanceMfaExpiryTimer = null;
@@ -1346,14 +1350,27 @@ const movieHistoryStyle = document.createElement("style");
   const loadOwnerFinanceSummary = async () => {
     const button = $("#ownerFinanceOpen");
     if (!ownerFinanceMfaIsFresh()) return false;
+    const requestUserId = authSession?.user?.id || null;
+    const requestAuthVersion = authContextVersion;
+    const requestMfaGeneration = ownerFinanceMfaGeneration;
+    const isCurrent = () => requestAuthVersion === authContextVersion &&
+      requestUserId === (authSession?.user?.id || null) &&
+      requestMfaGeneration === ownerFinanceMfaGeneration;
+    if (!requestUserId) return false;
     if (button) button.disabled = true;
     ownerFinanceFeedback("Проверяем доступ владельца и загружаем финансовую сводку…");
     try {
       const data = await apiRequest("/api/admin/finance/summary");
-      if (!authSession?.user) return;
+      // A slow response must never re-open private data after account switch or MFA expiry.
+      if (!isCurrent() || !ownerFinanceMfaIsFresh()) return false;
       renderOwnerFinanceSummary(data);
       financeAuditorMemoryManager.setUnlocked(true);
       await financeAuditorMemoryManager.load();
+      // Memory loading is another async boundary; re-check before leaving any owner UI visible.
+      if (!isCurrent() || !ownerFinanceMfaIsFresh()) {
+        lockOwnerFinanceMfaUi();
+        return false;
+      }
       ownerFinanceFeedback(data.status === "available"
         ? "✓ Сводка обновлена. Это отчёт только для чтения; реальные балансы провайдеров не подтверждены."
         : "Сводка открыта безопасно, но часть канонических источников ещё не готова: " +
@@ -1361,11 +1378,12 @@ const movieHistoryStyle = document.createElement("style");
       const mfaPanel = $("#ownerFinanceMfa"); if (mfaPanel) mfaPanel.hidden = true;
       return true;
     } catch (error) {
+      if (!isCurrent()) return false;
       ownerFinanceFeedback("Доступ не открыт: " + error.message +
         (String(error.message).includes("MFA") ? " Нажмите «Подтвердить и открыть» и пройдите проверку ещё раз." : ""));
       return false;
     } finally {
-      if (button) button.disabled = false;
+      if (isCurrent() && button) button.disabled = false;
     }
   };
 
