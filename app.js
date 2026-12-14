@@ -263,6 +263,9 @@ const movieHistoryStyle = document.createElement("style");
     return data;
   };
 
+  // Narrow public bridge for separate feature modules; credentials remain in this closure.
+  window.PWAStudioApi = { request: apiRequest, isAuthenticated: () => Boolean(authSession?.access_token) };
+
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
     async generate({ transcript, outputType, language, sourceKind, fileName }) {
