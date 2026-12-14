@@ -1,0 +1,91 @@
+import unittest
+from unittest.mock import Mock
+
+import httpx
+from fastapi import HTTPException
+
+from app.core.config import Settings
+from app.services.kling_video_provider import Kling4OmniProvider
+
+
+class KlingProviderTests(unittest.TestCase):
+    def test_disabled_by_default_and_never_calls_provider(self):
+        provider = Kling4OmniProvider(Settings(kling_api_key="test-secret"))
+        with self.assertRaises(HTTPException) as caught:
+            provider.submit({"prompt": "A phoenix"}, idempotency_key="video-job-123")
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertFalse(provider.capabilities()["provider_submission_enabled"])
+
+    def test_builds_official_omni_payload_with_reference_roles(self):
+        provider = Kling4OmniProvider(Settings(kling_video_enabled=True, kling_api_key="test-secret"))
+        payload = provider.build_payload({
+            "prompt": "A phoenix flies through a storm.",
+            "duration_seconds": 12,
+            "resolution": "1080p",
+            "aspect_ratio": "16:9",
+            "reference_images": [{"url": "https://media.example.test/reference.png"}],
+        }, idempotency_key="video-job-123")
+        self.assertEqual(payload["contents"][0]["type"], "prompt")
+        self.assertEqual(payload["contents"][1]["type"], "refer_image")
+        self.assertEqual(payload["contents"][1]["id"], "image_1")
+        self.assertEqual(payload["settings"]["duration"], 12)
+        self.assertEqual(payload["options"]["external_task_id"], "video-job-123")
+
+    def test_rejects_non_https_reference_url(self):
+        provider = Kling4OmniProvider(Settings(kling_video_enabled=True, kling_api_key="test-secret"))
+        with self.assertRaises(HTTPException) as caught:
+            provider.build_payload({
+                "prompt": "A phoenix",
+                "reference_images": [{"url": "http://example.test/ref.png"}],
+            }, idempotency_key="video-job-123")
+        self.assertEqual(caught.exception.status_code, 422)
+
+    def test_rejects_invalid_duration_and_hdr_at_720p(self):
+        provider = Kling4OmniProvider(Settings(kling_video_enabled=True, kling_api_key="test-secret"))
+        for request in (
+            {"prompt": "A phoenix", "duration_seconds": 31},
+            {"prompt": "A phoenix", "resolution": "720p", "dynamic_range": "hdr"},
+        ):
+            with self.subTest(request=request):
+                with self.assertRaises(HTTPException):
+                    provider.build_payload(request, idempotency_key="video-job-123")
+
+    def test_submit_normalizes_provider_receipt(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"code": 0, "data": {"id": "kling-task-1", "status": "submitted"}}
+        client = Mock()
+        client.request.return_value = response
+        provider = Kling4OmniProvider(
+            Settings(kling_video_enabled=True, kling_api_key="server-secret"),
+            client=client,
+        )
+        result = provider.submit({"prompt": "A phoenix"}, idempotency_key="video-job-123")
+        self.assertEqual(result, {
+            "provider": "kling", "provider_job_id": "kling-task-1", "status": "submitted"
+        })
+        headers = client.request.call_args.kwargs["headers"]
+        self.assertEqual(headers["Authorization"], "Bearer server-secret")
+
+    def test_timeout_is_marked_uncertain_and_not_retried(self):
+        client = Mock()
+        client.request.side_effect = httpx.TimeoutException("timeout")
+        provider = Kling4OmniProvider(
+            Settings(kling_video_enabled=True, kling_api_key="server-secret"),
+            client=client,
+        )
+        with self.assertRaises(HTTPException) as caught:
+            provider.submit({"prompt": "A phoenix"}, idempotency_key="video-job-123")
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertIn("uncertain", caught.exception.detail.lower())
+        self.assertEqual(client.request.call_count, 1)
+
+    def test_status_endpoint_stays_closed_until_verified(self):
+        provider = Kling4OmniProvider(Settings(kling_video_enabled=True, kling_api_key="server-secret"))
+        with self.assertRaises(HTTPException) as caught:
+            provider.get_status("kling-task-1")
+        self.assertEqual(caught.exception.status_code, 501)
+
+
+if __name__ == "__main__":
+    unittest.main()
