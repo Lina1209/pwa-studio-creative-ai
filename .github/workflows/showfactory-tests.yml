@@ -7,6 +7,7 @@ on:
       - "tests/showfactory-core.test.cjs"
       - "app.js"
       - "index.html"
+      - "video-generation-ui.js"
       - ".github/workflows/showfactory-tests.yml"
   push:
     branches:
@@ -27,6 +28,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check app.js
+          node --check video-generation-ui.js
           node --check showfactory.js
           node --check showfactory-core.js
       - name: Run ShowFactory core tests
