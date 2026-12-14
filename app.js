@@ -14,6 +14,7 @@
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
+  let activeWorkspaceId = "home";
   let activeMessageThreadId = null;
   let activeMessagePartnerId = null;
   let conversationsCache = [];
@@ -902,6 +903,8 @@ const movieHistoryStyle = document.createElement("style");
 
   function navigate(view) {
     if (!labels[view]) return;
+    const pixelWorkspaceIds = new Set(["home","create","movie","editor","prompts","library","showcase","characters","account","voice","scenes","assistant","guide","rules","settings"]);
+    activeWorkspaceId = pixelWorkspaceIds.has(view) ? view : "home";
     $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
     $$(".nav-item[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === view));
     $("#crumbCurrent").textContent = labels[view];
@@ -1179,7 +1182,7 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory }) });
+      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory, workspace_context: { workspace_id: activeWorkspaceId, action: "explain" } }) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
