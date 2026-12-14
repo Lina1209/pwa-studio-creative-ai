@@ -1052,11 +1052,15 @@ const movieHistoryStyle = document.createElement("style");
         remove.type = "button";
         remove.addEventListener("click", async () => {
           if (!confirm("Удалить эту заметку из пространства «" + title + "»?")) return;
+          const context = captureMemoryAuthContext();
+          if (!context.userId || !available || (requiresOwnerMfa && !unlocked)) return;
           remove.disabled = true;
           try {
             await apiRequest("/api/assistant-memory/" + assistantId + "/notes/" + encodeURIComponent(note.id), { method: "DELETE" });
+            if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
             await load();
           } catch (error) {
+            if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
             status("Не удалось удалить заметку: " + error.message);
             remove.disabled = false;
           }
@@ -1116,14 +1120,18 @@ const movieHistoryStyle = document.createElement("style");
     el("Refresh")?.addEventListener("click", load);
     el("Consent")?.addEventListener("change", async event => {
       const consent = event.currentTarget, desired = consent.checked;
+      const context = captureMemoryAuthContext();
+      if (!context.userId || (requiresOwnerMfa && !unlocked)) { consent.checked = false; return; }
       consent.disabled = true;
       status(desired ? "Сохраняем согласие…" : "Отключаем использование памяти…");
       try {
         await apiRequest("/api/assistant-memory/" + assistantId + "/consent", {
           method: "PUT", body: JSON.stringify({ enabled: desired })
         });
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
         await load();
       } catch (error) {
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
         consent.checked = !desired;
         consent.disabled = false;
         status("Не удалось изменить согласие: " + error.message);
@@ -1132,6 +1140,8 @@ const movieHistoryStyle = document.createElement("style");
     el("Form")?.addEventListener("submit", async event => {
       event.preventDefault();
       if (!enabled || (requiresOwnerMfa && !unlocked)) return;
+      const context = captureMemoryAuthContext();
+      if (!context.userId) return;
       const content = (el("Content")?.value || "").trim();
       if (!content || content.length > 300) {
         status("Заметка должна содержать от 1 до 300 символов.");
@@ -1143,22 +1153,28 @@ const movieHistoryStyle = document.createElement("style");
         await apiRequest("/api/assistant-memory/" + assistantId + "/notes", {
           method: "POST", body: JSON.stringify({ category: el("Category").value, content })
         });
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
         el("Content").value = "";
         await load();
       } catch (error) {
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
         status("Не удалось сохранить заметку: " + error.message);
       } finally {
-        if (submit) submit.disabled = !enabled;
+        if (context.isCurrent() && !(requiresOwnerMfa && !unlocked) && submit) submit.disabled = !enabled;
       }
     });
     el("DeleteAll")?.addEventListener("click", async () => {
       if (!available || (requiresOwnerMfa && !unlocked) || !confirm("Удалить все заметки из пространства «" + title + "»?")) return;
+      const context = captureMemoryAuthContext();
+      if (!context.userId) return;
       const button = el("DeleteAll"); if (button) button.disabled = true;
       try {
         const result = await apiRequest("/api/assistant-memory/" + assistantId + "/notes", { method: "DELETE" });
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
         status("Удалено заметок: " + (result.deleted ?? 0) + ".");
         await load();
       } catch (error) {
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
         status("Не удалось удалить заметки: " + error.message);
         if (button) button.disabled = false;
       }
