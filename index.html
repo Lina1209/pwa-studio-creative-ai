@@ -8,7 +8,7 @@
   <title>PWA Studio — Creative AI</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=20261211-2">
+  <link rel="stylesheet" href="./styles.css?v=20261214-2">
   <link rel="stylesheet" href="./character-library.css?v=20261208-1">
   <link rel="stylesheet" href="./showfactory.css?v=20261212-1">
   <link rel="stylesheet" href="./media-library.css?v=20261211-2">
@@ -632,6 +632,24 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <div class="eyebrow">OWNER WORKSPACE · MODERATION</div><h2>Панель управления</h2>
           <p>Работа с жалобами и ограничениями доступа. Личные проекты пользователей здесь не открываются. Все действия проверяются backend и фиксируются в журнале.</p>
           <div class="admin-toolbar"><span class="account-role">✓ Доступ владельца подтверждён сервером</span><button class="secondary-button" id="adminRefresh" type="button">↻ Обновить данные</button></div>
+          <section class="admin-section owner-finance-section" aria-labelledby="ownerFinanceHeading">
+            <div class="admin-section-heading"><div><h3 id="ownerFinanceHeading">Финансовый кабинет</h3><p>Только просмотр расходов, резервов, кредитных обязательств и предупреждений. Для каждого входа требуется свежая MFA-проверка.</p></div><button class="primary-button" id="ownerFinanceOpen" type="button">Подтвердить и открыть</button></div>
+            <p class="admin-feedback" id="ownerFinanceFeedback" role="status" aria-live="polite">Финансовые данные не запрашивались.</p>
+            <div class="owner-finance-mfa" id="ownerFinanceMfa" hidden>
+              <div id="ownerFinanceQrWrap" hidden><p class="admin-item-meta">Добавьте этот ключ в приложение-аутентификатор, затем введите одноразовый код.</p><img id="ownerFinanceQr" alt="QR-код для приложения-аутентификатора"><p class="admin-item-meta">Резервный секрет: <code id="ownerFinanceSecret"></code></p></div>
+              <form id="ownerFinanceMfaForm" class="admin-form" hidden>
+                <label for="ownerFinanceOtp">Код из приложения-аутентификатора</label>
+                <input id="ownerFinanceOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="000000">
+                <button class="primary-button" type="submit">Подтвердить MFA</button>
+              </form>
+            </div>
+            <div id="ownerFinanceSummary" hidden>
+              <div class="owner-finance-status-grid" id="ownerFinanceTotals"></div>
+              <div class="owner-finance-substatus" id="ownerFinanceSubstatus"></div>
+              <h4>Расходы по AI-провайдерам</h4><div id="ownerFinanceProviders" class="admin-list"></div>
+              <h4>Предупреждения и рекомендации</h4><div id="ownerFinanceRecommendations" class="admin-list"></div>
+            </div>
+          </section>
           <section class="admin-section" aria-labelledby="klingBalanceHeading">
             <div class="admin-section-heading"><div><h3 id="klingBalanceHeading">Баланс Kling API</h3><p>Только просмотр пакетов ресурсов. Проверка не запускает генерацию и не списывает кредиты.</p></div><button class="secondary-button" id="klingBalanceRefresh" type="button">↻ Проверить баланс</button></div>
             <p class="admin-feedback" id="klingBalanceFeedback" role="status" aria-live="polite">Баланс не запрашивался. Нажмите «Проверить баланс».</p>
@@ -737,7 +755,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./supabase-config.js"></script>
-  <script src="./app.js?v=20261211-1" defer></script>
+  <script src="./app.js?v=20261214-2" defer></script>
   <script src="./audio-lab.js?v=20261211-3" defer></script>
   <script src="./media-library.js?v=20261210-1" defer></script>
   <script src="./image-generator-ui.js?v=20261210-2" defer></script>
