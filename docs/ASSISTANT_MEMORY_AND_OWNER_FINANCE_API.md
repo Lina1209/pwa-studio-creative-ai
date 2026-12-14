@@ -1,6 +1,6 @@
 # Assistant memory and owner finance API
 
-This document describes the review-only implementation on PR #292. Migration 0044 is not applied to production by this branch.
+This document describes the review-only implementation on PR #292. Migration 0044 is not applied to production by this branch. The feature flag `ASSISTANT_MEMORY_ENABLED` defaults to `false`; API routes remain disabled and Kati chat does not query memory until the migration is separately applied and the rollout is approved.
 
 ## Isolated assistant memory
 
