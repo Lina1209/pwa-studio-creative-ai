@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app.core.config import Settings
 from app.services.kling_video_worker import run_kling_video_worker_once
@@ -60,7 +60,7 @@ class KlingWorkerTests(unittest.TestCase):
         self, build_payload, get_job, rpc,
     ):
         rpc.side_effect = [claim(), "recorded", "deferred"]
-        provider = unittest.mock.Mock()
+        provider = Mock()
         provider.get_status_by_external_task_id.return_value = None
         provider.submit.return_value = {"provider_job_id": "kling-task-1", "status": "submitted"}
         build_payload.return_value = {
