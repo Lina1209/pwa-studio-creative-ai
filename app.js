@@ -256,7 +256,7 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
       $("#accountRole").textContent = data.role === "admin" ? "Владелец студии" : "Автор";
       panel.hidden = data.role !== "admin";
-      if (data.role === "admin") loadAdminWorkspace();
+      if (data.role === "admin") adminFeedback("Панель владельца защищена свежей MFA-проверкой. Нажмите «Подтвердить и открыть» для доступа к данным.");
     } catch {
       if (version === authContextVersion && authSession?.user?.id === userId) panel.hidden = true;
     }
@@ -978,9 +978,11 @@ const movieHistoryStyle = document.createElement("style");
         : "Сводка открыта безопасно, но часть канонических источников ещё не готова: " +
           ((data.missing_sources || []).join(", ") || "см. рекомендации ниже") + ".");
       const mfaPanel = $("#ownerFinanceMfa"); if (mfaPanel) mfaPanel.hidden = true;
+      return true;
     } catch (error) {
       ownerFinanceFeedback("Доступ не открыт: " + error.message +
         (String(error.message).includes("MFA") ? " Нажмите «Подтвердить и открыть» и пройдите проверку ещё раз." : ""));
+      return false;
     } finally {
       if (button) button.disabled = false;
     }
@@ -1011,7 +1013,8 @@ const movieHistoryStyle = document.createElement("style");
       const qrWrap = $("#ownerFinanceQrWrap"); if (qrWrap) qrWrap.hidden = true;
       const qr = $("#ownerFinanceQr"); if (qr) qr.removeAttribute("src");
       const secret = $("#ownerFinanceSecret"); if (secret) secret.textContent = "";
-      await loadOwnerFinanceSummary();
+      const opened = await loadOwnerFinanceSummary();
+      if (opened) await loadAdminWorkspace();
     } catch (error) {
       ownerFinanceFeedback("Код не принят: " + (error.message || "попробуйте ещё раз."));
     } finally {
@@ -1066,7 +1069,7 @@ const movieHistoryStyle = document.createElement("style");
       list.append(card);
     });
   };
-  $("#adminRefresh")?.addEventListener("click",loadAdminWorkspace);
+  $("#adminRefresh")?.addEventListener("click",beginOwnerFinanceMfa);
   $("#klingBalanceRefresh")?.addEventListener("click",loadKlingAccountBalance);
   $("#adminSuspensionForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
