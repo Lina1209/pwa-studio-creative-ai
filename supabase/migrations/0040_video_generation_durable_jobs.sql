@@ -160,8 +160,8 @@ begin
      for update skip locked
   loop
     v_token := pg_catalog.gen_random_uuid();
-    update public.video_generation_jobs
-       set status='processing', worker_attempts=worker_attempts+1,
+    update public.video_generation_jobs as jobs
+       set status='processing', worker_attempts=jobs.worker_attempts+1,
            lease_owner=p_worker_id, lease_token=v_token,
            lease_expires_at=pg_catalog.now() + pg_catalog.make_interval(secs => p_lease_seconds),
            updated_at=pg_catalog.now()
