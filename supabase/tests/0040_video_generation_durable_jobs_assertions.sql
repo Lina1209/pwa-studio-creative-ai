@@ -1,5 +1,5 @@
 -- Isolated PostgreSQL assertions for durable video jobs and fenced queue leases.
-DO $$
+DO $video_job_assertions$
 DECLARE
   v_owner uuid := '97000000-0000-4000-8000-000000000001';
   v_key uuid := '97000000-0000-4000-8000-000000000002';
