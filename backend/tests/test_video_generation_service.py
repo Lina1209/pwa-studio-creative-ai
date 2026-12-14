@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.schemas import VideoGenerationPrepareRequest
@@ -10,6 +11,36 @@ from app.services.video_generation_service import prepare_video_request, transit
 OWNER = "11111111-1111-4111-8111-111111111111"
 CHARACTER = "33333333-3333-4333-8333-333333333333"
 ASSET = "44444444-4444-4444-8444-444444444444"
+
+
+class VideoRequestSchemaTests(unittest.TestCase):
+    def test_accepts_bounded_video_brief(self):
+        payload = VideoGenerationPrepareRequest(
+            prompt="A phoenix flies across a cinematic mountain landscape.",
+            duration_seconds=30,
+            resolution="1080p",
+            rights_confirmed=True,
+        )
+        self.assertEqual(payload.duration_seconds, 30)
+        self.assertEqual(payload.resolution, "1080p")
+
+    def test_rejects_duration_outside_supported_contract(self):
+        for duration in (0, 31):
+            with self.subTest(duration=duration):
+                with self.assertRaises(ValidationError):
+                    VideoGenerationPrepareRequest(
+                        prompt="A phoenix flies across a cinematic mountain landscape.",
+                        duration_seconds=duration,
+                        rights_confirmed=True,
+                    )
+
+    def test_rejects_more_than_eight_reference_assets(self):
+        with self.assertRaises(ValidationError):
+            VideoGenerationPrepareRequest(
+                prompt="A phoenix flies across a cinematic mountain landscape.",
+                reference_asset_ids=[f"asset-{i}" for i in range(9)],
+                rights_confirmed=True,
+            )
 
 
 class VideoJobStateTransitionTests(unittest.TestCase):
