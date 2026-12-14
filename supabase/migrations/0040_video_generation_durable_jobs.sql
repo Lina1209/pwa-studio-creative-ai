@@ -79,6 +79,11 @@ create policy video_generation_job_events_owner_read on public.video_generation_
 create or replace function public.prevent_video_generation_event_mutation()
 returns trigger language plpgsql set search_path='' as $$
 begin
+  -- Permit referential cascades for account/job deletion, but reject direct
+  -- client or service writes that rewrite or erase the audit trail.
+  if tg_op = 'DELETE' and pg_catalog.pg_trigger_depth() > 1 then
+    return old;
+  end if;
   raise exception 'video_generation_job_events_are_append_only';
 end;
 $$;
