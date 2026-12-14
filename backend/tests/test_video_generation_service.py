@@ -5,11 +5,38 @@ from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.schemas import VideoGenerationPrepareRequest
-from app.services.video_generation_service import prepare_video_request
+from app.services.video_generation_service import prepare_video_request, transition_video_job_state
 
 OWNER = "11111111-1111-4111-8111-111111111111"
 CHARACTER = "33333333-3333-4333-8333-333333333333"
 ASSET = "44444444-4444-4444-8444-444444444444"
+
+
+class VideoJobStateTransitionTests(unittest.TestCase):
+    def test_valid_progression_and_fast_provider_completion(self):
+        self.assertEqual(transition_video_job_state("quoted", "reserved"), "reserved")
+        self.assertEqual(transition_video_job_state("reserved", "submitted"), "submitted")
+        self.assertEqual(transition_video_job_state("submitted", "succeeded"), "succeeded")
+
+    def test_repeated_webhook_state_is_idempotent(self):
+        self.assertEqual(transition_video_job_state("processing", "processing"), "processing")
+        self.assertEqual(transition_video_job_state("succeeded", "succeeded"), "succeeded")
+
+    def test_uncertain_job_can_be_reconciled(self):
+        self.assertEqual(transition_video_job_state("uncertain", "succeeded"), "succeeded")
+        self.assertEqual(transition_video_job_state("uncertain", "failed"), "failed")
+
+    def test_terminal_state_cannot_be_reopened(self):
+        for target in ("quoted", "reserved", "submitted", "processing", "failed"):
+            with self.subTest(target=target):
+                with self.assertRaises(HTTPException) as caught:
+                    transition_video_job_state("succeeded", target)
+                self.assertEqual(caught.exception.status_code, 409)
+
+    def test_invalid_state_is_rejected(self):
+        with self.assertRaises(HTTPException) as caught:
+            transition_video_job_state("unknown", "processing")
+        self.assertEqual(caught.exception.status_code, 422)
 
 
 class VideoGenerationPreparationTests(unittest.TestCase):
