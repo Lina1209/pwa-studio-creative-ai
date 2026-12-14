@@ -68,6 +68,8 @@ begin
   end if;
   update public.video_generation_jobs set status='queued',
     lease_owner=null,lease_token=null,lease_expires_at=null,
+    -- Polling an already-submitted provider task is not a new submission attempt.
+    worker_attempts=pg_catalog.greatest(worker_attempts-1,0),
     available_at=pg_catalog.now()+pg_catalog.make_interval(secs=>p_delay_seconds),
     updated_at=pg_catalog.now() where id=p_job_id;
   insert into public.video_generation_job_events(
