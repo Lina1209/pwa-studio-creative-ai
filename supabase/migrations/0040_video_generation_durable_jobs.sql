@@ -204,7 +204,8 @@ begin
    where id=p_job_id for update;
   if not found then raise exception 'video_generation_job_not_found'; end if;
   if v_job.status <> 'processing' or v_job.lease_owner <> p_worker_id
-     or v_job.lease_token <> p_lease_token then
+     or v_job.lease_token <> p_lease_token
+     or v_job.lease_expires_at <= pg_catalog.now() then
     raise exception 'stale_video_generation_job_lease';
   end if;
 
