@@ -46,6 +46,12 @@ def build_kling_video_payload(
             f"Character continuity: preserve the identity and recognizable appearance of {character_name}. {appearance}".strip()
         )
     private_references = load_private_video_references(settings, owner_id, asset_ids)
+    if private_references:
+        prompt_parts.append(
+            "Visual reference roles: use @image_1 as the primary identity and appearance reference; "
+            "preserve the same recognizable character across the entire video. "
+            "Use additional @image_N references as supporting views and details."
+        )
     request = {
         "prompt": "\n\n".join(prompt_parts),
         "duration_seconds": brief.get("duration_seconds", 10),
