@@ -84,7 +84,7 @@ def _validate_image(data: bytes, mime_type: str) -> tuple[int, int]:
     return width, height
 
 
-def _read_private_object(settings: Settings, owner_id: UUID, storage_path: str) -> bytes:
+def _read_private_object(settings: Settings, storage_path: str) -> bytes:
     base = settings.supabase_url.rstrip("/")
     url = f"{base}/storage/v1/object/authenticated/{BUCKET}/{quote(storage_path, safe='/')}"
     client = httpx.Client(timeout=httpx.Timeout(45.0, connect=5.0))
@@ -146,6 +146,8 @@ def load_private_video_references(
         return []
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Private media storage is not configured.")
+    if not settings.supabase_url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Private media storage must use HTTPS.")
 
     endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
     try:
@@ -177,7 +179,7 @@ def load_private_video_references(
         if mime not in _ALLOWED_MIME:
             raise HTTPException(status_code=415, detail="Kling reference images must be JPEG or PNG.")
         path = _private_path(row.get("storage_path"), owner)
-        data = _read_private_object(settings, owner, path)
+        data = _read_private_object(settings, path)
         width, height = _validate_image(data, mime)
         result.append({
             "asset_id": asset_id,
