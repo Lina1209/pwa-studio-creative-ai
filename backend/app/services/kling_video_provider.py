@@ -144,6 +144,38 @@ class Kling4OmniProvider:
             raise HTTPException(status_code=502, detail="Kling returned an incomplete task receipt.")
         return {"provider": self.provider_name, "provider_job_id": task_id, "status": status}
 
+
+    def get_status_by_external_task_id(self, external_task_id: str) -> dict | None:
+        """Reconcile a submission timeout by its stable external task ID before retrying POST."""
+        if not isinstance(external_task_id, str) or not _TASK_ID_RE.fullmatch(external_task_id):
+            raise HTTPException(status_code=422, detail="Invalid Kling external task identifier.")
+        data = self._request("GET", "/tasks", params={"external_task_ids": external_task_id})
+        if not isinstance(data, list):
+            raise HTTPException(status_code=502, detail="Kling returned an invalid task query response.")
+        matches = [
+            item for item in data
+            if isinstance(item, dict) and item.get("external_id") == external_task_id
+        ]
+        if not matches:
+            return None
+        if len(matches) != 1:
+            raise HTTPException(status_code=409, detail="Kling returned duplicate external task matches.")
+        task = matches[0]
+        status = task.get("status")
+        if status not in {"submitted", "processing", "succeeded", "failed"}:
+            raise HTTPException(status_code=502, detail="Kling returned an unknown task state.")
+        outputs = task.get("outputs") if isinstance(task.get("outputs"), list) else []
+        video = next((item for item in outputs if isinstance(item, dict) and item.get("type") == "video"), None)
+        return {
+            "provider": self.provider_name,
+            "provider_job_id": task.get("id"),
+            "status": status,
+            "video_url": video.get("url") if video else None,
+            "duration_seconds": video.get("duration") if video else None,
+            "usage": task.get("usage") if isinstance(task.get("usage"), dict) else None,
+            "failure_message": task.get("message") if status == "failed" else None,
+        }
+
     def get_status(self, provider_job_id: str) -> dict:
         if not isinstance(provider_job_id, str) or not _TASK_ID_RE.fullmatch(provider_job_id):
             raise HTTPException(status_code=422, detail="Invalid Kling task identifier.")
