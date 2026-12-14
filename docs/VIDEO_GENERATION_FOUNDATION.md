@@ -10,7 +10,7 @@ Status: authenticated, provider-neutral preparation endpoint only. No quote tabl
 - Accepts image references only. It never trusts arbitrary remote URLs and never returns storage paths or signed URLs.
 - Keeps rights, identifiable-person likeness consent, and voice consent as separate declarations. It does not infer one from another.
 - Exposes `POST /api/generation/video/prepare` behind the existing authenticated-user dependency and suspension/content-safety checks.
-- Returns a normalized preparation snapshot only. The provider submission flag is always false; this endpoint does not create a job or charge credits.\n- Adds a Russian-language preparation form in the video workspace. It loads the signed-in user's non-archived characters and submits only to the safe preparation endpoint; it does not upload assets, create jobs, or invoke a provider.
+- Returns a normalized preparation snapshot only. The provider submission flag is always false; this endpoint does not create a job or charge credits.\n- Adds a Russian-language preparation form in the video workspace. It loads the signed-in user's non-archived characters and their private image references, lets the user select up to eight references, and submits only to the safe preparation endpoint; it does not upload assets, create jobs, or invoke a provider.
 
 ## Provider and job contract
 
