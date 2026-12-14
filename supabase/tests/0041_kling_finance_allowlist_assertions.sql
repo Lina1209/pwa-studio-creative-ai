@@ -29,11 +29,12 @@ BEGIN
    WHERE conrelid IN (
      'public.studio_provider_budgets'::regclass,
      'public.studio_spend_reservations'::regclass,
+     'public.creative_job_financial_links'::regclass,
      'public.studio_provider_budget_events'::regclass
    )
      AND contype = 'c'
      AND pg_catalog.pg_get_constraintdef(oid) ILIKE '%kling%';
-  IF v_constraint_count <> 3 THEN
+  IF v_constraint_count <> 4 THEN
     RAISE EXCEPTION 'kling_provider_constraints_incomplete';
   END IF;
 
@@ -58,12 +59,22 @@ BEGIN
     RAISE EXCEPTION 'kling_provider_budget_rpc_allowlist_missing';
   END IF;
 
+  v_definition := pg_catalog.pg_get_functiondef(
+    'public.reserve_creative_job_financials(uuid,uuid,uuid,uuid,text,bigint,text,numeric,text,jsonb)'::regprocedure
+  );
+  IF v_definition NOT ILIKE '%kling%' THEN
+    RAISE EXCEPTION 'kling_creative_job_finance_rpc_allowlist_missing';
+  END IF;
+
   IF NOT (
     SELECT relrowsecurity FROM pg_catalog.pg_class
      WHERE oid = 'public.studio_provider_budgets'::regclass
   ) OR NOT (
     SELECT relrowsecurity FROM pg_catalog.pg_class
      WHERE oid = 'public.studio_spend_reservations'::regclass
+  ) OR NOT (
+    SELECT relrowsecurity FROM pg_catalog.pg_class
+     WHERE oid = 'public.creative_job_financial_links'::regclass
   ) THEN
     RAISE EXCEPTION 'kling_finance_tables_must_keep_rls_enabled';
   END IF;
