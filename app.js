@@ -46,6 +46,8 @@
       const financeFeedback = $("#ownerFinanceFeedback"); if (financeFeedback) financeFeedback.textContent = "Финансовые данные не запрашивались.";
       katiMemoryEnabled = false;
       katiMemoryAvailable = false;
+      pixelMemoryManager?.reset?.();
+      financeAuditorMemoryManager?.setUnlocked?.(false);
       const memoryConsent = $("#katiMemoryConsent"); if (memoryConsent) { memoryConsent.checked = false; memoryConsent.disabled = true; }
       const memoryForm = $("#katiMemoryForm"); if (memoryForm) memoryForm.hidden = true;
       const memoryNotes = $("#katiMemoryNotes"); if (memoryNotes) memoryNotes.replaceChildren();
@@ -981,6 +983,162 @@ const movieHistoryStyle = document.createElement("style");
     }
   });
 
+  const createAssistantMemoryManager = ({ assistantId, prefix, title, requiresOwnerMfa = false }) => {
+    let available = false;
+    let enabled = false;
+    let unlocked = !requiresOwnerMfa;
+    const el = suffix => $("#" + prefix + suffix);
+    const status = message => { const node = el("Status"); if (node) node.textContent = message; };
+    const setUnlocked = value => {
+      unlocked = value === true;
+      const panel = el("Panel");
+      if (panel) panel.hidden = !unlocked;
+      if (!unlocked) reset();
+    };
+    const reset = () => {
+      available = false;
+      enabled = false;
+      const consent = el("Consent"); if (consent) { consent.checked = false; consent.disabled = true; }
+      const form = el("Form"); if (form) form.hidden = true;
+      const content = el("Content"); if (content) { content.value = ""; content.disabled = true; }
+      const category = el("Category"); if (category) category.disabled = true;
+      const notes = el("Notes"); if (notes) notes.replaceChildren();
+      const removeAll = el("DeleteAll"); if (removeAll) removeAll.disabled = true;
+      status(requiresOwnerMfa ? "Память откроется после успешной проверки MFA." : "Память не запрашивалась.");
+    };
+    const render = rows => {
+      const list = el("Notes"), removeAll = el("DeleteAll");
+      if (!list) return;
+      list.replaceChildren();
+      const notes = Array.isArray(rows) ? rows : [];
+      if (!notes.length) list.append(adminNode("div", "admin-empty", "Сохранённых заметок пока нет."));
+      const labels = { project: "Проект", workflow: "Рабочий процесс", preference: "Предпочтение", other: "Другое" };
+      notes.forEach(note => {
+        const card = adminNode("article", "assistant-memory-note");
+        const body = document.createElement("div");
+        body.append(adminNode("small", "", labels[note.category] || "Заметка"));
+        body.append(adminNode("p", "", note.content || ""));
+        const remove = adminNode("button", "secondary-button", "Удалить");
+        remove.type = "button";
+        remove.addEventListener("click", async () => {
+          if (!confirm("Удалить эту заметку из пространства «" + title + "»?")) return;
+          remove.disabled = true;
+          try {
+            await apiRequest("/api/assistant-memory/" + assistantId + "/notes/" + encodeURIComponent(note.id), { method: "DELETE" });
+            await load();
+          } catch (error) {
+            status("Не удалось удалить заметку: " + error.message);
+            remove.disabled = false;
+          }
+        });
+        card.append(body, remove);
+        list.append(card);
+      });
+      if (removeAll) removeAll.disabled = !available || notes.length === 0;
+    };
+    const setControls = value => {
+      enabled = value === true;
+      const form = el("Form"), content = el("Content"), category = el("Category"), consent = el("Consent");
+      if (form) form.hidden = !enabled;
+      if (content) content.disabled = !enabled;
+      if (category) category.disabled = !enabled;
+      if (consent) consent.checked = enabled;
+    };
+    const load = async () => {
+      if (!authSession?.user) {
+        status("Войдите в аккаунт, чтобы управлять этим пространством памяти.");
+        return;
+      }
+      if (requiresOwnerMfa && !unlocked) {
+        status("Сначала подтвердите MFA в кабинете владельца.");
+        return;
+      }
+      const refresh = el("Refresh"), consent = el("Consent");
+      if (refresh) refresh.disabled = true;
+      status("Проверяем изолированное пространство памяти «" + title + "»…");
+      try {
+        const bundle = await apiRequest("/api/assistant-memory/" + assistantId);
+        if (!authSession?.user || (requiresOwnerMfa && !unlocked)) return;
+        available = true;
+        if (consent) consent.disabled = false;
+        setControls(bundle.enabled === true);
+        render(bundle.notes || []);
+        status(bundle.enabled
+          ? "Память включена по вашему согласию. Заметки доступны только этому помощнику и вашему аккаунту."
+          : "Память выключена. Заметки не используются, пока вы не дадите согласие.");
+      } catch (error) {
+        available = false;
+        setControls(false);
+        if (consent) consent.disabled = true;
+        const list = el("Notes"); if (list) list.replaceChildren(adminNode("div", "admin-empty", "Память пока недоступна."));
+        const removeAll = el("DeleteAll"); if (removeAll) removeAll.disabled = true;
+        status("Пространство памяти пока недоступно: " + error.message);
+      } finally {
+        if (refresh) refresh.disabled = false;
+      }
+    };
+    el("Refresh")?.addEventListener("click", load);
+    el("Consent")?.addEventListener("change", async event => {
+      const consent = event.currentTarget, desired = consent.checked;
+      consent.disabled = true;
+      status(desired ? "Сохраняем согласие…" : "Отключаем использование памяти…");
+      try {
+        await apiRequest("/api/assistant-memory/" + assistantId + "/consent", {
+          method: "PUT", body: JSON.stringify({ enabled: desired })
+        });
+        await load();
+      } catch (error) {
+        consent.checked = !desired;
+        consent.disabled = false;
+        status("Не удалось изменить согласие: " + error.message);
+      }
+    });
+    el("Form")?.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!enabled || (requiresOwnerMfa && !unlocked)) return;
+      const content = (el("Content")?.value || "").trim();
+      if (!content || content.length > 300) {
+        status("Заметка должна содержать от 1 до 300 символов.");
+        return;
+      }
+      const submit = el("Form button[type=submit]");
+      if (submit) submit.disabled = true;
+      try {
+        await apiRequest("/api/assistant-memory/" + assistantId + "/notes", {
+          method: "POST", body: JSON.stringify({ category: el("Category").value, content })
+        });
+        el("Content").value = "";
+        await load();
+      } catch (error) {
+        status("Не удалось сохранить заметку: " + error.message);
+      } finally {
+        if (submit) submit.disabled = !enabled;
+      }
+    });
+    el("DeleteAll")?.addEventListener("click", async () => {
+      if (!available || (requiresOwnerMfa && !unlocked) || !confirm("Удалить все заметки из пространства «" + title + "»?")) return;
+      const button = el("DeleteAll"); if (button) button.disabled = true;
+      try {
+        const result = await apiRequest("/api/assistant-memory/" + assistantId + "/notes", { method: "DELETE" });
+        status("Удалено заметок: " + (result.deleted ?? 0) + ".");
+        await load();
+      } catch (error) {
+        status("Не удалось удалить заметки: " + error.message);
+        if (button) button.disabled = false;
+      }
+    });
+    if (requiresOwnerMfa) setUnlocked(false);
+    return { load, reset, setUnlocked };
+  };
+
+  const pixelMemoryManager = createAssistantMemoryManager({
+    assistantId: "pixel", prefix: "pixelMemory", title: "Пиксель"
+  });
+  const financeAuditorMemoryManager = createAssistantMemoryManager({
+    assistantId: "finance_auditor", prefix: "financeAuditorMemory",
+    title: "Финансовый аудитор", requiresOwnerMfa: true
+  });
+
   const ownerFinanceFeedback = message => { const el = $("#ownerFinanceFeedback"); if (el) el.textContent = message; };
   const financeUsd = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(Number(value) || 0);
   const financeCount = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(value) || 0);
@@ -1109,6 +1267,8 @@ const movieHistoryStyle = document.createElement("style");
       const data = await apiRequest("/api/admin/finance/summary");
       if (!authSession?.user) return;
       renderOwnerFinanceSummary(data);
+      financeAuditorMemoryManager.setUnlocked(true);
+      await financeAuditorMemoryManager.load();
       ownerFinanceFeedback(data.status === "available"
         ? "✓ Сводка обновлена. Это отчёт только для чтения; реальные балансы провайдеров не подтверждены."
         : "Сводка открыта безопасно, но часть канонических источников ещё не готова: " +
