@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 
-PROVIDERS = {"deepseek", "openai", "anthropic", "gemini"}
+PROVIDERS = {"deepseek", "openai", "anthropic", "gemini", "kling"}
 
 def _request(settings: Settings, method: str, path: str, *, params=None, payload=None):
     if not settings.supabase_url or not settings.supabase_service_role_key:
