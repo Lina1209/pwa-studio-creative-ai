@@ -2,7 +2,7 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const form = $("#videoPrepareForm");
   if (!form) return;
-  const characterSelect = $("#videoPrepareCharacter");
+  const characterSelect = $("#videoPrepareCharacter");\n  const referencesSelect = $("#videoPrepareReferences");
   const status = $("#videoPrepareStatus");
   const submit = $("#videoPrepareSubmit");
   const result = $("#videoPrepareResult");
@@ -31,6 +31,28 @@
       setStatus("Не удалось загрузить библиотеку персонажей: " + error.message, true);
     }
   };
+  const loadCharacterReferences = async characterId => {
+    referencesSelect.disabled = true;
+    referencesSelect.replaceChildren(new Option(characterId ? "Загружаем референсы…" : "Сначала выберите персонажа", ""));
+    if (!characterId || !window.PWAStudioApi?.isAuthenticated()) return;
+    try {
+      const refs = await window.PWAStudioApi.request("/api/characters/" + encodeURIComponent(characterId) + "/references");
+      referencesSelect.replaceChildren();
+      if (!Array.isArray(refs) || !refs.length) {
+        referencesSelect.add(new Option("У персонажа пока нет прикреплённых изображений", ""));
+        return;
+      }
+      refs.forEach(ref => {
+        const label = [ref.file_name || "Изображение", ref.file_type || ""].filter(Boolean).join(" · ");
+        referencesSelect.add(new Option(label, ref.asset_id));
+      });
+      referencesSelect.disabled = false;
+    } catch (error) {
+      referencesSelect.replaceChildren(new Option("Не удалось загрузить референсы", ""));
+      setStatus("Не удалось загрузить референсы персонажа: " + error.message, true);
+    }
+  };
+  characterSelect.addEventListener("change", () => loadCharacterReferences(characterSelect.value));
   form.addEventListener("submit", async event => {
     event.preventDefault();
     result.hidden = true;
@@ -44,7 +66,7 @@
       aspect_ratio: $("#videoPrepareRatio").value,
       duration_seconds: Number($("#videoPrepareDuration").value),
       resolution: $("#videoPrepareResolution").value,
-      character_id: characterSelect.value || null,
+      character_id: characterSelect.value || null,\n      reference_asset_ids: [...referencesSelect.selectedOptions].map(option => option.value).filter(Boolean),
       rights_confirmed: $("#videoRightsConfirmed").checked,
       uses_real_person: realPerson.checked,
       likeness_consent_confirmed: $("#videoLikenessConsent").checked
@@ -53,7 +75,7 @@
       setStatus("Добавьте описание не короче 10 символов.", true);
       return;
     }
-    if (!payload.rights_confirmed || (payload.uses_real_person && !payload.likeness_consent_confirmed)) {
+    if (payload.reference_asset_ids.length > 8) {\n      setStatus("Можно выбрать не более 8 референсов.", true);\n      return;\n    }\n    if (payload.reference_asset_ids.length && !payload.character_id) {\n      setStatus("Для референсов сначала выберите персонажа.", true);\n      return;\n    }\n    if (!payload.rights_confirmed || (payload.uses_real_person && !payload.likeness_consent_confirmed)) {
       setStatus("Подтвердите права и, если используется реальный человек, согласие на использование его образа.", true);
       return;
     }
@@ -75,7 +97,7 @@
       submit.textContent = "Проверить и подготовить задание";
     }
   });
-  window.addEventListener("pwa-auth-ready", event => {\n    if (event.detail?.authenticated) { loadCharacters(); setStatus("Аккаунт подключён. Можно подготовить видеозадание без запуска генерации."); }\n    else { characterSelect.replaceChildren(new Option("Войдите, чтобы выбрать персонажа", "")); setStatus("Войдите в аккаунт, чтобы подготовить видеозадание."); }\n  });
+  window.addEventListener("pwa-auth-ready", event => {\n    if (event.detail?.authenticated) { loadCharacters(); setStatus("Аккаунт подключён. Можно подготовить видеозадание без запуска генерации."); }\n    else { characterSelect.replaceChildren(new Option("Войдите, чтобы выбрать персонажа", "")); referencesSelect.replaceChildren(new Option("Сначала выберите персонажа", "")); referencesSelect.disabled = true; setStatus("Войдите в аккаунт, чтобы подготовить видеозадание."); }\n  });
   const timer = window.setInterval(() => {
     if (window.PWAStudioApi?.isAuthenticated()) {
       window.clearInterval(timer);
