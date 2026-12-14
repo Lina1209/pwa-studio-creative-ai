@@ -53,7 +53,7 @@ declare
 begin
   foreach v_function in array v_functions loop
     v_definition := pg_catalog.pg_get_functiondef(v_function);
-    if pg_catalog.position(v_old in v_definition) = 0 then
+    if pg_catalog.strpos(v_definition, v_old) = 0 then
       raise exception 'kling_provider_allowlist_source_not_found: %', v_function;
     end if;
     v_definition := pg_catalog.replace(v_definition, v_old, v_new);
