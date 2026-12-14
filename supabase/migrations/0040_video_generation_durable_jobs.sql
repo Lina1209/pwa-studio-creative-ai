@@ -229,7 +229,7 @@ $$;
 create or replace function public.requeue_expired_video_generation_jobs(
   p_limit integer default 50
 ) returns integer
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $video_recovery$
 declare
   v_job public.video_generation_jobs%rowtype;
   v_count integer := 0;
@@ -264,8 +264,7 @@ begin
   end loop;
   return v_count;
 end;
-$;
-
+$video_recovery$;
 revoke all on function public.prevent_video_generation_event_mutation() from public,anon,authenticated;
 revoke all on function public.create_video_generation_job(uuid,uuid,jsonb) from public,anon,authenticated;
 revoke all on function public.claim_video_generation_jobs(text,integer,integer) from public,anon,authenticated;
