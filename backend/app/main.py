@@ -510,6 +510,12 @@ def review_agent_artifact(
         raise HTTPException(status_code=404, detail="Agent review is not enabled.")
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.artifact)
+    for criterion in payload.acceptance_criteria:
+        check_content(criterion.description)
+    for evidence in payload.test_evidence:
+        check_content(evidence.reference)
+        if evidence.note:
+            check_content(evidence.note)
     try:
         return review_readonly_artifact(
             payload.artifact,
