@@ -4,9 +4,12 @@ DECLARE
   v_owner uuid := '97000000-0000-4000-8000-000000000001';
   v_key uuid := '97000000-0000-4000-8000-000000000002';
   v_job uuid;
+  v_job2 uuid;
   v_replay uuid;
   v_outcome text;
   v_claim record;
+  v_claim2 record;
+  v_recovered integer;
   v_events integer;
 BEGIN
   INSERT INTO auth.users(id) VALUES (v_owner) ON CONFLICT DO NOTHING;
@@ -98,4 +101,42 @@ BEGIN
 
   SELECT count(*) INTO v_events FROM public.video_generation_job_events WHERE job_id=v_job;
   IF v_events <> 3 THEN RAISE EXCEPTION 'video_job_event_history_incomplete: %',v_events; END IF;
-END $$;
+
+  BEGIN
+    DELETE FROM public.video_generation_job_events WHERE job_id=v_job;
+    RAISE EXCEPTION 'video_job_event_delete_was_accepted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM='video_job_event_delete_was_accepted' THEN RAISE; END IF;
+    IF SQLERRM <> 'video_generation_job_events_are_append_only' THEN RAISE; END IF;
+  END;
+
+  SELECT job_id INTO v_job2
+    FROM public.create_video_generation_job(
+      v_owner,'97000000-0000-4000-8000-000000000003',
+      '{"prompt":"Recovery lease test"}'::jsonb
+    );
+  UPDATE public.video_generation_jobs SET status='queued' WHERE id=v_job2;
+  SELECT * INTO v_claim2 FROM public.claim_video_generation_jobs('ci-video-worker',1,30);
+  IF v_claim2.job_id <> v_job2 THEN
+    RAISE EXCEPTION 'video_job_second_claim_failed';
+  END IF;
+  UPDATE public.video_generation_jobs
+     SET lease_expires_at=now()-interval '1 second'
+   WHERE id=v_job2;
+  SELECT public.requeue_expired_video_generation_jobs(10) INTO v_recovered;
+  IF v_recovered <> 1
+     OR (SELECT status FROM public.video_generation_jobs WHERE id=v_job2) <> 'queued'
+     OR (SELECT lease_token FROM public.video_generation_jobs WHERE id=v_job2) IS NOT NULL THEN
+    RAISE EXCEPTION 'expired_video_job_lease_recovery_failed';
+  END IF;
+  SELECT * INTO v_claim2 FROM public.claim_video_generation_jobs('ci-video-worker-retry',1,30);
+  IF v_claim2.job_id <> v_job2 OR v_claim2.worker_attempts <> 2 THEN
+    RAISE EXCEPTION 'video_job_retry_claim_failed';
+  END IF;
+  PERFORM public.finish_video_generation_job(
+    v_job2,'ci-video-worker-retry',v_claim2.lease_token,'uncertain','provider_timeout','Provider outcome needs reconciliation'
+  );
+  IF (SELECT status FROM public.video_generation_jobs WHERE id=v_job2) <> 'uncertain' THEN
+    RAISE EXCEPTION 'video_job_uncertain_outcome_not_persisted';
+  END IF;
+END $;
