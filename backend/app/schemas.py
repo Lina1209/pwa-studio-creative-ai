@@ -21,6 +21,7 @@ class ChatResponse(BaseModel):
     reply: str
     provider: str
     model: str
+    specialist_plan: dict | None = None
 
 
 class PromptRequest(BaseModel):
