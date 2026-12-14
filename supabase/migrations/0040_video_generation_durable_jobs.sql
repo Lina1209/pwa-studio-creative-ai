@@ -220,10 +220,52 @@ begin
 end;
 $$;
 
+create or replace function public.requeue_expired_video_generation_jobs(
+  p_limit integer default 50
+) returns integer
+language plpgsql security definer set search_path='' as $
+declare
+  v_job public.video_generation_jobs%rowtype;
+  v_count integer := 0;
+  v_target text;
+begin
+  if p_limit is null or p_limit not between 1 and 200 then
+    raise exception 'invalid_video_generation_recovery_limit';
+  end if;
+
+  for v_job in
+    select * from public.video_generation_jobs
+     where status='processing' and lease_expires_at <= pg_catalog.now()
+     order by lease_expires_at, created_at
+     for update skip locked
+     limit p_limit
+  loop
+    v_target := case when v_job.worker_attempts < v_job.max_attempts then 'queued' else 'uncertain' end;
+    update public.video_generation_jobs
+       set status=v_target, lease_owner=null, lease_token=null, lease_expires_at=null,
+           available_at=case when v_target='queued' then pg_catalog.now() else available_at end,
+           error_code=case when v_target='uncertain' then 'worker_lease_exhausted' else error_code end,
+           updated_at=pg_catalog.now()
+     where id=v_job.id;
+
+    insert into public.video_generation_job_events(
+      job_id,owner_id,event_type,from_status,to_status,event_data
+    ) values (
+      v_job.id,v_job.owner_id,'job.lease_expired','processing',v_target,
+      pg_catalog.jsonb_build_object('worker_attempt',v_job.worker_attempts)
+    );
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$;
+
 revoke all on function public.prevent_video_generation_event_mutation() from public,anon,authenticated;
 revoke all on function public.create_video_generation_job(uuid,uuid,jsonb) from public,anon,authenticated;
 revoke all on function public.claim_video_generation_jobs(text,integer,integer) from public,anon,authenticated;
 revoke all on function public.finish_video_generation_job(uuid,text,uuid,text,text,text) from public,anon,authenticated;
+revoke all on function public.requeue_expired_video_generation_jobs(integer) from public,anon,authenticated;
 grant execute on function public.create_video_generation_job(uuid,uuid,jsonb) to service_role;
 grant execute on function public.claim_video_generation_jobs(text,integer,integer) to service_role;
 grant execute on function public.finish_video_generation_job(uuid,text,uuid,text,text,text) to service_role;
+grant execute on function public.requeue_expired_video_generation_jobs(integer) to service_role;
