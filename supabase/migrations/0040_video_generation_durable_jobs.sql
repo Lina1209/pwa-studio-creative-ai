@@ -156,10 +156,10 @@ begin
      where status='queued' and available_at <= pg_catalog.now()
        and worker_attempts < max_attempts
      order by available_at, created_at
-     for update skip locked
      limit p_limit
+     for update skip locked
   loop
-    v_token := gen_random_uuid();
+    v_token := pg_catalog.gen_random_uuid();
     update public.video_generation_jobs
        set status='processing', worker_attempts=worker_attempts+1,
            lease_owner=p_worker_id, lease_token=v_token,
@@ -243,8 +243,8 @@ begin
     select * from public.video_generation_jobs
      where status='processing' and lease_expires_at <= pg_catalog.now()
      order by lease_expires_at, created_at
-     for update skip locked
      limit p_limit
+     for update skip locked
   loop
     v_target := case when v_job.worker_attempts < v_job.max_attempts then 'queued' else 'uncertain' end;
     update public.video_generation_jobs
