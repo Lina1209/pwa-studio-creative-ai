@@ -16,6 +16,7 @@ from app.services.agent_dispatcher import (
     serialize_agent_plan,
     classify_chat_task,
     review_readonly_artifact,
+    evaluate_reality_evidence,
 )
 
 
@@ -49,6 +50,67 @@ class AgentDispatcherTests(unittest.TestCase):
                        if item["role_id"] == "reality_checker")
         self.assertEqual(reality["verdict"], "insufficient_evidence")
         self.assertEqual(reality["findings"], [])
+
+
+    def test_reality_checker_requires_criteria_and_evidence(self):
+        result = evaluate_reality_evidence()
+        self.assertEqual(result["verdict"], "insufficient_evidence")
+        self.assertFalse(result["evidence_independently_verified"])
+
+    def test_reality_checker_blocks_failed_test_evidence(self):
+        result = evaluate_reality_evidence(
+            [{"criterion_id": "login", "description": "Пользователь входит в аккаунт"}],
+            [{"criterion_id": "login", "status": "failed", "evidence_type": "automated_test",
+              "reference": "CI run 123"}],
+        )
+        self.assertEqual(result["verdict"], "blocked")
+        self.assertEqual(result["blockers"], ["login"])
+
+    def test_reality_checker_accepts_complete_claimed_evidence_without_overclaiming(self):
+        result = evaluate_reality_evidence(
+            [
+                {"criterion_id": "login", "description": "Вход работает"},
+                {"criterion_id": "logout", "description": "Выход работает"},
+            ],
+            [
+                {"criterion_id": "login", "status": "passed", "evidence_type": "automated_test",
+                 "reference": "CI run 123"},
+                {"criterion_id": "logout", "status": "passed", "evidence_type": "user_flow",
+                 "reference": "Manual check 2026-12-14"},
+            ],
+        )
+        self.assertEqual(result["verdict"], "candidate_ready_pending_independent_verification")
+        self.assertFalse(result["evidence_independently_verified"])
+        self.assertEqual(len(result["criteria_matrix"]), 2)
+
+    def test_reality_checker_rejects_unknown_criterion_evidence(self):
+        with self.assertRaises(ValueError):
+            evaluate_reality_evidence(
+                [{"criterion_id": "login", "description": "Вход работает"}],
+                [{"criterion_id": "admin", "status": "passed", "evidence_type": "automated_test",
+                  "reference": "CI run 123"}],
+            )
+
+    def test_reality_checker_rejects_duplicate_criterion_ids(self):
+        with self.assertRaises(ValueError):
+            evaluate_reality_evidence(
+                [
+                    {"criterion_id": "login", "description": "Вход работает"},
+                    {"criterion_id": "login", "description": "Вход работает повторно"},
+                ],
+                [],
+            )
+
+    def test_review_endpoint_passes_structured_evidence_to_reality_checker(self):
+        result = review_readonly_artifact(
+            "def safe(): return True",
+            acceptance_criteria=[{"criterion_id": "basic", "description": "Базовый сценарий работает"}],
+            test_evidence=[{"criterion_id": "basic", "status": "passed",
+                            "evidence_type": "automated_test", "reference": "CI run 456"}],
+        )
+        reality = next(item for item in result["reviewer_reports"]
+                       if item["role_id"] == "reality_checker")
+        self.assertEqual(reality["verdict"], "candidate_ready_pending_independent_verification")
 
     def test_readonly_review_detects_spaced_dynamic_execution_patterns(self):
         for artifact in ("eval (user_input)", "exec (source)", "new Function(user_input)"):
