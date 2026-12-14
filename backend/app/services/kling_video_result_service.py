@@ -190,10 +190,29 @@ def store_generated_kling_video(
                 from app.services.media_service import _public_asset
                 return _public_asset(result[0])
             except Exception:
-                # Avoid leaving a public-looking orphan; the bucket itself remains private.
+                # A concurrent idempotent writer may have inserted the metadata
+                # after our first lookup. Preserve its object if the row now exists.
                 try:
+                    check = client.get(
+                        metadata_url,
+                        params={
+                            "select": _MEDIA_SELECT,
+                            "owner_id": f"eq.{owner}",
+                            "storage_path": f"eq.{object_path}",
+                            "generation_job_id": f"eq.{job}",
+                            "limit": "1",
+                        },
+                        headers=headers,
+                    )
+                    check.raise_for_status()
+                    rows = check.json()
+                    if isinstance(rows, list) and rows:
+                        from app.services.media_service import _public_asset
+                        return _public_asset(rows[0])
                     client.delete(storage_url, headers=headers)
                 except httpx.HTTPError:
+                    # Leave a private orphan for reconciliation rather than risk
+                    # deleting a result whose metadata lookup itself failed.
                     pass
                 raise
     except HTTPException:
