@@ -632,6 +632,11 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <div class="eyebrow">OWNER WORKSPACE · MODERATION</div><h2>Панель управления</h2>
           <p>Работа с жалобами и ограничениями доступа. Личные проекты пользователей здесь не открываются. Все действия проверяются backend и фиксируются в журнале.</p>
           <div class="admin-toolbar"><span class="account-role">✓ Доступ владельца подтверждён сервером</span><button class="secondary-button" id="adminRefresh" type="button">↻ Обновить данные</button></div>
+          <section class="admin-section" aria-labelledby="klingBalanceHeading">
+            <div class="admin-section-heading"><div><h3 id="klingBalanceHeading">Баланс Kling API</h3><p>Только просмотр пакетов ресурсов. Проверка не запускает генерацию и не списывает кредиты.</p></div><button class="secondary-button" id="klingBalanceRefresh" type="button">↻ Проверить баланс</button></div>
+            <p class="admin-feedback" id="klingBalanceFeedback" role="status" aria-live="polite">Баланс не запрашивался. Нажмите «Проверить баланс».</p>
+            <div id="klingBalancePackages" class="admin-list"><div class="admin-empty">Данные появятся после проверки.</div></div>
+          </section>
           <p class="admin-feedback" id="adminFeedback" role="status" aria-live="polite">Загрузка административных данных…</p>
           <section class="admin-section"><div class="admin-section-heading"><div><h3>Жалобы пользователей</h3><p>Проверяйте обращения и сохраняйте решение.</p></div><span class="admin-count" id="adminReportCount">—</span></div><div id="adminReportsList" class="admin-list"><div class="admin-empty">Загрузка жалоб…</div></div></section>
           <section class="admin-section"><div class="admin-section-heading"><div><h3>Ограничения доступа</h3><p>Временные и постоянные ограничения по конкретным разделам.</p></div><span class="admin-count" id="adminSuspensionCount">—</span></div>

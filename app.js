@@ -800,6 +800,42 @@ const movieHistoryStyle = document.createElement("style");
       if (suspensionsList) suspensionsList.replaceChildren(adminNode("div","admin-empty","Список ограничений временно недоступен."));
     }
   };
+  const loadKlingAccountBalance = async () => {
+    const button = $("#klingBalanceRefresh"), list = $("#klingBalancePackages"), feedback = $("#klingBalanceFeedback");
+    if (!authSession?.user || !button || !list) return;
+    button.disabled = true;
+    if (feedback) feedback.textContent = "Запрашиваем данные пакетов Kling…";
+    list.replaceChildren(adminNode("div","admin-empty","Загрузка баланса Kling…"));
+    try {
+      const data = await apiRequest("/api/admin/kling/account-balance");
+      if (!authSession?.user) return;
+      list.replaceChildren();
+      const packages = Array.isArray(data.packages) ? data.packages : [];
+      if (!packages.length) {
+        list.append(adminNode("div","admin-empty","Пакеты ресурсов не найдены за доступный период."));
+      } else {
+        packages.forEach(item => {
+          const card = adminNode("article","admin-item");
+          const head = adminNode("div","admin-item-head");
+          head.append(adminNode("b","","Kling · " + (item.name || "Пакет без названия")),adminNode("span","admin-status",item.status || "Статус неизвестен"));
+          card.append(head);
+          const remaining = item.remaining_quantity == null ? "—" : new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(item.remaining_quantity);
+          const total = item.total_quantity == null ? "—" : new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(item.total_quantity);
+          card.append(adminNode("p","admin-item-meta","Остаток: " + remaining + " из " + total + " единиц"));
+          if (item.tier || item.type) card.append(adminNode("p","admin-item-meta","Уровень: " + (item.tier || "—") + " · Тип: " + (item.type || "—")));
+          if (item.models) card.append(adminNode("p","admin-item-meta","Модели: " + item.models));
+          card.append(adminNode("p","admin-item-meta","Куплен: " + formatAdminDate(item.purchase_time) + " · Действует до: " + formatAdminDate(item.expires_at)));
+          list.append(card);
+        });
+      }
+      if (feedback) feedback.textContent = "Обновлено: " + formatAdminDate(data.fetched_at) + ". Остатки Kling могут обновляться с задержкой до 12 часов.";
+    } catch (error) {
+      list.replaceChildren(adminNode("div","admin-empty","Баланс Kling временно недоступен."));
+      if (feedback) feedback.textContent = "Не удалось получить баланс: " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
   const renderAdminReports = reports => {
     const list = $("#adminReportsList"); if (!list) return;
     $("#adminReportCount").textContent = String(reports.length);
@@ -848,6 +884,7 @@ const movieHistoryStyle = document.createElement("style");
     });
   };
   $("#adminRefresh")?.addEventListener("click",loadAdminWorkspace);
+  $("#klingBalanceRefresh")?.addEventListener("click",loadKlingAccountBalance);
   $("#adminSuspensionForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
     const button=$("#adminSuspensionForm button[type=submit]");

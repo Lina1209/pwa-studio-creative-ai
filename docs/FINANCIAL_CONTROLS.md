@@ -124,3 +124,8 @@ If the provider outcome is ambiguous, token usage is missing, or actual customer
 The wallet conversion has cent-level precision: any positive cost below USD 0.01 rounds up to 1 credit. This is a conservative minimum-charge rule, not a claim that every request costs one cent. The actual provider cost remains separately recorded in USD. No prompt or generated text is written to the credit ledger.
 
 This implementation is fail-closed when the required wallet tables/RPCs are unavailable. The production project still needs the previously identified financial migrations 0028–0035 and the safe-default migration 0037 applied in a separately approved, controlled rollout; migration 0038 must not be applied alone. No production migration, switch, secret, or paid provider call was performed as part of this code change.
+
+
+## Kling account balance (read-only)
+
+Owner-only endpoint: `GET /api/admin/kling/account-balance`. It queries Kling's free `GET /account/costs` endpoint, returns normalized resource-package quantities and validity dates, and never submits a generation task or changes studio credits. Responses use `Cache-Control: no-store`; the server caches the provider result for 60 seconds to stay below Kling's QPS limit. Kling reports that remaining-package statistics may lag by up to 12 hours. The API key remains server-side and is never returned. Paid-generation switches and budgets remain disabled.
