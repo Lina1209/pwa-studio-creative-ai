@@ -1,4 +1,12 @@
 import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+from app.core.config import Settings
+from app.schemas import AgentPlanRequest
+from app.services.auth import StudioUser
+from app import main as api_main
 
 from app.services.agent_dispatcher import (
     ROLES,
