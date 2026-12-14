@@ -181,4 +181,4 @@ class AssistantMemoryConsentRequest(BaseModel):
 
 class AssistantMemoryNoteRequest(BaseModel):
     category: Literal["project", "workflow", "preference", "other"] = "other"
-    content: str = Field(min_length=1, max_length=6000)
+    content: str = Field(min_length=1, max_length=300)
