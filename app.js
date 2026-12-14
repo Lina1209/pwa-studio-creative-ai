@@ -904,7 +904,8 @@ const movieHistoryStyle = document.createElement("style");
   function navigate(view) {
     if (!labels[view]) return;
     const pixelWorkspaceIds = new Set(["home","create","movie","editor","prompts","library","showcase","characters","account","voice","scenes","assistant","guide","rules","settings"]);
-    activeWorkspaceId = pixelWorkspaceIds.has(view) ? view : "home";
+    if (view !== "assistant" && pixelWorkspaceIds.has(view)) activeWorkspaceId = view;
+    updatePixelWorkspaceLabel();
     $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
     $$(".nav-item[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === view));
     $("#crumbCurrent").textContent = labels[view];
@@ -914,7 +915,14 @@ const movieHistoryStyle = document.createElement("style");
     window.scrollTo({top:0,behavior:"smooth"});
   }
 
-  $$(".nav-item[data-view]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.view)));
+  function updatePixelWorkspaceLabel() {
+    const label = $("#pixelWorkspaceLabel");
+    if (!label) return;
+    const workspaceLabels = {home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",showcase:"Афиша",characters:"Библиотека персонажей",account:"Личный кабинет",voice:"Голос и музыка",scenes:"Сценарий и сцены",guide:"Путеводитель",rules:"Правила и безопасность",settings:"Настройки"};
+    label.textContent = workspaceLabels[activeWorkspaceId] || "Главная";
+  }
+  updatePixelWorkspaceLabel();
+  $(".nav-item[data-view]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.view)));
   $$("[data-go]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.go)));
   $(".profile").addEventListener("click", () => navigate("account"));
   $("#topAvatar")?.addEventListener("click", () => navigate("account"));
