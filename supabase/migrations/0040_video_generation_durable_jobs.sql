@@ -191,7 +191,7 @@ declare
   v_job public.video_generation_jobs%rowtype;
 begin
   if p_job_id is null or p_worker_id is null or p_lease_token is null
-     or p_outcome not in ('succeeded','failed','uncertain') then
+     or p_outcome is null or p_outcome not in ('succeeded','failed','uncertain') then
     raise exception 'invalid_video_generation_job_finish';
   end if;
 
