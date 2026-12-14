@@ -529,6 +529,7 @@ def assistant_memory_bundle(assistant_id: str, user: StudioUser = Depends(get_cu
 @app.put(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}/consent")
 def assistant_memory_consent(assistant_id: str, payload: AssistantMemoryConsentRequest,
                              user: StudioUser = Depends(get_current_user)):
+    _require_assistant_memory_feature()
     _ensure_assistant_memory_access(assistant_id, user)
     _audit_assistant_memory_access(assistant_id, user)
     return set_memory_consent(settings, user.user_id, assistant_id, payload.enabled)
@@ -537,6 +538,7 @@ def assistant_memory_consent(assistant_id: str, payload: AssistantMemoryConsentR
 @app.post(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}/notes", status_code=201)
 def assistant_memory_create_note(assistant_id: str, payload: AssistantMemoryNoteRequest,
                                   user: StudioUser = Depends(get_current_user)):
+    _require_assistant_memory_feature()
     _ensure_assistant_memory_access(assistant_id, user)
     _audit_assistant_memory_access(assistant_id, user)
     return create_memory_note(settings, user.user_id, assistant_id, payload.category, payload.content)
@@ -545,6 +547,7 @@ def assistant_memory_create_note(assistant_id: str, payload: AssistantMemoryNote
 @app.patch(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}/notes/{{note_id}}")
 def assistant_memory_update_note(assistant_id: str, note_id: UUID, payload: AssistantMemoryNoteRequest,
                                   user: StudioUser = Depends(get_current_user)):
+    _require_assistant_memory_feature()
     _ensure_assistant_memory_access(assistant_id, user)
     _audit_assistant_memory_access(assistant_id, user)
     return update_memory_note(settings, user.user_id, assistant_id, str(note_id), payload.category, payload.content)
@@ -552,6 +555,7 @@ def assistant_memory_update_note(assistant_id: str, note_id: UUID, payload: Assi
 
 @app.delete(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}/notes/{{note_id}}")
 def assistant_memory_delete_note(assistant_id: str, note_id: UUID, user: StudioUser = Depends(get_current_user)):
+    _require_assistant_memory_feature()
     _ensure_assistant_memory_access(assistant_id, user)
     _audit_assistant_memory_access(assistant_id, user)
     return delete_memory_note(settings, user.user_id, assistant_id, str(note_id))
@@ -559,6 +563,7 @@ def assistant_memory_delete_note(assistant_id: str, note_id: UUID, user: StudioU
 
 @app.delete(f"{settings.api_prefix}/assistant-memory/{{assistant_id}}/notes")
 def assistant_memory_delete_all_notes(assistant_id: str, user: StudioUser = Depends(get_current_user)):
+    _require_assistant_memory_feature()
     _ensure_assistant_memory_access(assistant_id, user)
     _audit_assistant_memory_access(assistant_id, user)
     return delete_all_memory(settings, user.user_id, assistant_id)
