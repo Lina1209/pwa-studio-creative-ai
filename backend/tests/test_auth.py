@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+import time
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -109,6 +110,42 @@ class AuthVerificationTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             auth.get_current_user(oversized)
         self.assertEqual(error.exception.status_code, 401)
+
+
+    def test_mfa_claims_are_extracted_only_from_supported_second_factors(self):
+        now = int(time.time())
+        self.decode_mock.return_value.update({
+            "aal": "aal2",
+            "amr": [
+                {"method": "password", "timestamp": now},
+                {"method": "totp", "timestamp": now - 20},
+            ],
+        })
+        user = auth.get_current_user(self.credentials)
+        self.assertEqual(user.assurance_level, "aal2")
+        self.assertEqual(user.mfa_verified_at, now - 20)
+
+    def test_owner_workspace_requires_configured_immutable_uuid(self):
+        user = auth.StudioUser(user_id=OWNER_ID, email="owner@example.com", role="admin")
+        auth.require_owner_workspace(user)
+        self.settings.owner_user_id = None
+        with self.assertRaises(HTTPException) as error:
+            auth.require_owner_workspace(user)
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_finance_requires_fresh_aal2_second_factor(self):
+        user = auth.StudioUser(
+            user_id=OWNER_ID, email="owner@example.com", role="admin",
+            assurance_level="aal2", mfa_verified_at=int(time.time()),
+        )
+        auth.require_owner_finance(user)
+        stale = auth.StudioUser(
+            user_id=OWNER_ID, email="owner@example.com", role="admin",
+            assurance_level="aal2", mfa_verified_at=int(time.time()) - 601,
+        )
+        with self.assertRaises(HTTPException) as error:
+            auth.require_owner_finance(stale)
+        self.assertEqual(error.exception.status_code, 403)
 
     def test_legacy_email_admin_fallback_remains_when_uuid_not_configured(self):
         self.settings.owner_user_id = None
