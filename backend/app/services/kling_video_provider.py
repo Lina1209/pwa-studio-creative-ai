@@ -6,8 +6,8 @@ and accepts only HTTPS references supplied by a future trusted media bridge.
 """
 from __future__ import annotations
 
+import base64
 import re
-from urllib.parse import urlparse
 
 import httpx
 from fastapi import HTTPException
@@ -41,13 +41,17 @@ class Kling4OmniProvider:
         }
 
     @staticmethod
-    def _validate_reference_url(value: str) -> str:
-        parsed = urlparse(value)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-            raise HTTPException(status_code=422, detail="Kling reference assets must use trusted HTTPS URLs.")
-        if len(value) > 4096:
-            raise HTTPException(status_code=422, detail="Kling reference URL is too long.")
+    def _validate_reference_base64(value: str) -> str:
+        if not isinstance(value, str) or not value or len(value) > 40 * 1024 * 1024:
+            raise HTTPException(status_code=422, detail="Kling reference image data is missing or too large.")
+        try:
+            decoded = base64.b64decode(value, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail="Kling reference image data is invalid.") from exc
+        if not decoded or len(decoded) > 30 * 1024 * 1024:
+            raise HTTPException(status_code=422, detail="Kling reference images must be no larger than 30 MB.")
         return value
+
 
     def _request(self, method: str, path: str, *, payload: dict | None = None, params: dict | None = None):
         if not self.settings.kling_video_enabled:
@@ -111,11 +115,11 @@ class Kling4OmniProvider:
         if not isinstance(references, list) or len(references) > 10:
             raise HTTPException(status_code=422, detail="Kling accepts at most 10 image references.")
         for index, reference in enumerate(references, start=1):
-            if not isinstance(reference, dict):
-                raise HTTPException(status_code=422, detail="Invalid Kling reference asset.")
+            if not isinstance(reference, dict) or reference.get("mime_type") not in {"image/jpeg", "image/png"}:
+                raise HTTPException(status_code=422, detail="Kling references must be validated JPEG or PNG assets.")
             contents.append({
                 "type": "refer_image",
-                "url": self._validate_reference_url(str(reference.get("url", ""))),
+                "url": self._validate_reference_base64(reference.get("base64")),
                 "id": f"image_{index}",
             })
         settings = {"duration": duration, "resolution": resolution, "aspect_ratio": ratio}
