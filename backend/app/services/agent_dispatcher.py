@@ -148,12 +148,96 @@ class ReviewFinding:
     recommendation: str
 
 
-def review_readonly_artifact(artifact: str) -> dict:
-    """Perform a bounded deterministic pattern review; never execute or echo input."""
+def evaluate_reality_evidence(acceptance_criteria: list[dict] | None = None,
+                              test_evidence: list[dict] | None = None) -> dict:
+    """Evaluate bounded evidence references; references are claims, not independently verified facts."""
+    criteria = acceptance_criteria or []
+    evidence = test_evidence or []
+    if len(criteria) > 10 or len(evidence) > 30:
+        raise ValueError("Evidence limits exceeded.")
+
+    criterion_ids = [item.get("criterion_id") for item in criteria]
+    if any(not isinstance(value, str) or not value for value in criterion_ids):
+        raise ValueError("Every criterion requires an ID.")
+    if len(set(criterion_ids)) != len(criterion_ids):
+        raise ValueError("Criterion IDs must be unique.")
+    known_ids = set(criterion_ids)
+
+    normalized_evidence = []
+    for item in evidence:
+        criterion_id = item.get("criterion_id")
+        status = item.get("status")
+        evidence_type = item.get("evidence_type")
+        reference = item.get("reference")
+        if criterion_id not in known_ids:
+            raise ValueError("Evidence references an unknown criterion.")
+        if status not in {"passed", "failed", "not_run"}:
+            raise ValueError("Unsupported evidence status.")
+        if evidence_type not in {"automated_test", "manual_test", "user_flow"}:
+            raise ValueError("Unsupported evidence type.")
+        if not isinstance(reference, str) or not reference.strip() or len(reference) > 500:
+            raise ValueError("Evidence reference is required and must be bounded.")
+        normalized_evidence.append({
+            "criterion_id": criterion_id,
+            "status": status,
+            "evidence_type": evidence_type,
+            "reference_provided": True,
+        })
+
+    matrix = []
+    blockers = []
+    for criterion in criteria:
+        criterion_id = criterion["criterion_id"]
+        matches = [item for item in normalized_evidence if item["criterion_id"] == criterion_id]
+        statuses = {item["status"] for item in matches}
+        if "failed" in statuses:
+            status = "blocked"
+            blockers.append(criterion_id)
+        elif "passed" in statuses:
+            status = "evidence_submitted_unverified"
+        else:
+            status = "missing_evidence"
+            blockers.append(criterion_id)
+        matrix.append({
+            "criterion_id": criterion_id,
+            "description": criterion["description"],
+            "status": status,
+            "evidence_count": len(matches),
+            "evidence_refs": [item["reference_provided"] for item in matches],
+        })
+
+    if not criteria or not evidence:
+        verdict = "insufficient_evidence"
+        summary = "Нужны критерии приёмки и привязанные к ним результаты проверок."
+    elif any(item["status"] == "blocked" for item in matrix):
+        verdict = "blocked"
+        summary = "Есть проваленные проверки; готовность не подтверждается."
+    elif blockers:
+        verdict = "insufficient_evidence"
+        summary = "Не для каждого критерия представлены успешные результаты проверок."
+    else:
+        verdict = "candidate_ready_pending_independent_verification"
+        summary = ("Для каждого критерия приложены успешные результаты и ссылки. "
+                   "Это заявленные доказательства: их подлинность и фактическое поведение "
+                   "приложения не проверялись независимо.")
+
+    return {
+        "verdict": verdict,
+        "summary": summary,
+        "criteria_matrix": matrix,
+        "blockers": blockers,
+        "evidence_independently_verified": False,
+    }
+
+
+def review_readonly_artifact(artifact: str, acceptance_criteria: list[dict] | None = None,
+                             test_evidence: list[dict] | None = None) -> dict:
+    """Perform bounded deterministic review; never execute or echo supplied content."""
     if not isinstance(artifact, str):
         raise ValueError("Artifact must be text.")
     if len(artifact) > 8000:
         raise ValueError("Artifact exceeds the 8000 character review limit.")
+    reality_report = evaluate_reality_evidence(acceptance_criteria, test_evidence)
 
     rules = (
         ("dynamic_eval", "high", ("eval(", "eval (", "exec(", "exec (", "new function("),
@@ -197,11 +281,6 @@ def review_readonly_artifact(artifact: str) -> dict:
                 break
 
     reality_findings = []
-    reality_verdict = "insufficient_evidence"
-    reality_summary = (
-        "Нельзя подтвердить готовность: к проверке не приложены результаты тестов, "
-        "критерии приёмки и сведения о фактическом поведении приложения."
-    )
     return {
         "mode": "deterministic_read_only",
         "artifact_chars": len(artifact),
@@ -219,8 +298,8 @@ def review_readonly_artifact(artifact: str) -> dict:
                 "role_id": "reality_checker",
                 "display_name": "Reality Checker",
                 "mode": "evidence_gate",
-                "verdict": reality_verdict,
-                "summary": reality_summary,
+                **reality_report,
+                "mode": "evidence_gate",
                 "findings": reality_findings,
                 "required_evidence": [
                     "критерии приёмки",
