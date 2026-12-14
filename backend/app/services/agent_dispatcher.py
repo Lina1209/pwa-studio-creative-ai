@@ -156,7 +156,7 @@ def review_readonly_artifact(artifact: str) -> dict:
         raise ValueError("Artifact exceeds the 8000 character review limit.")
 
     rules = (
-        ("dynamic_eval", "high", ("eval(", "exec("),
+        ("dynamic_eval", "high", ("eval(", "eval (", "exec(", "exec (", "new function("),
          "Обнаружен вызов динамического исполнения.",
          "Замените динамическое исполнение явной логикой и строгой схемой входных данных."),
         ("disabled_tls_verification", "high", ("verify=false", "verify = false"),
