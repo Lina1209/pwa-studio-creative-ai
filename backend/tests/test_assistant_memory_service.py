@@ -5,9 +5,12 @@ from uuid import uuid4
 import time
 
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from app.schemas import AssistantMemoryNoteRequest
 from app.main import _ensure_assistant_memory_access
+from app import main
+from app.services.auth import StudioUser, get_current_user
 from app.services import auth
 from app.services import memory_service
 from app.services.context_service import build_chat_messages, select_recent_chat_history
@@ -21,6 +24,17 @@ SETTINGS = SimpleNamespace(
 
 
 class AssistantMemoryServiceTests(unittest.TestCase):
+
+    def test_memory_api_stays_disabled_until_rollout_flag_is_enabled(self):
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=USER_ID, email="creator@example.invalid", role="creator"
+        )
+        self.addCleanup(main.app.dependency_overrides.clear)
+        with TestClient(main.app) as client, patch.object(main, "get_memory_bundle") as get_bundle:
+            response = client.get("/api/assistant-memory/kati")
+        self.assertEqual(response.status_code, 503)
+        get_bundle.assert_not_called()
+
     def test_unknown_assistant_space_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
             memory_service.get_memory_bundle(SETTINGS, USER_ID, "other")
