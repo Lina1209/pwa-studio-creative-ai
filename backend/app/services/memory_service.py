@@ -43,7 +43,7 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
         if exc.response.status_code in (400, 409, 422):
             raise HTTPException(status_code=422, detail="Memory change violates a validation or quota limit.") from exc
         raise HTTPException(status_code=502, detail="Assistant memory storage rejected the request.") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="Assistant memory storage is temporarily unavailable.") from exc
 
 
