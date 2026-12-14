@@ -31,9 +31,23 @@ def build_kling_video_payload(
             raise HTTPException(status_code=422, detail="The prepared reference asset list is invalid.")
         asset_ids.append(item["asset_id"])
 
+    prompt = brief.get("prompt")
+    if not isinstance(prompt, str):
+        raise HTTPException(status_code=422, detail="The prepared video prompt is missing.")
+    prompt_parts = [prompt.strip()]
+    storyboard = brief.get("storyboard")
+    if isinstance(storyboard, str) and storyboard.strip():
+        prompt_parts.append("Storyboard and scene order: " + storyboard.strip())
+    character = prepared.get("character")
+    if isinstance(character, dict):
+        character_name = str(character.get("name") or "selected character")[:80]
+        appearance = str(character.get("appearance_notes") or character.get("description") or "")[:2000]
+        prompt_parts.append(
+            f"Character continuity: preserve the identity and recognizable appearance of {character_name}. {appearance}".strip()
+        )
     private_references = load_private_video_references(settings, owner_id, asset_ids)
     request = {
-        "prompt": brief.get("prompt"),
+        "prompt": "\n\n".join(prompt_parts),
         "duration_seconds": brief.get("duration_seconds", 10),
         "resolution": brief.get("resolution", "1080p"),
         "aspect_ratio": brief.get("aspect_ratio", "16:9"),
