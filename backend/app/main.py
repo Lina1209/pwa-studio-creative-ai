@@ -7,8 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
-from app.services.ai_service import AIConfigurationError, ask_ai
+from app.schemas import (AgentPlanRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
+from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan\nfrom app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -482,6 +482,21 @@ def admin_suspensions(user: StudioUser = Depends(require_admin)):
 @app.post(f"{settings.api_prefix}/admin/suspensions/revoke")
 def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(require_admin)):
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
+
+
+@app.post(f"{settings.api_prefix}/agents/plan")
+def create_agent_execution_plan(
+    payload: AgentPlanRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    """Return a dry-run specialist plan; no model or tool execution occurs."""
+    if not settings.agent_dispatcher_enabled:
+        raise HTTPException(status_code=404, detail="Agent planning is not enabled.")
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    try:
+        return serialize_agent_plan(build_agent_plan(payload.task_type))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Unsupported agent task type.") from exc
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
