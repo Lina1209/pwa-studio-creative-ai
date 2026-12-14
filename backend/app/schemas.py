@@ -31,9 +31,20 @@ class ChatTurn(BaseModel):
     content: str = Field(min_length=1, max_length=12000)
 
 
+class PixelWorkspaceContext(BaseModel):
+    workspace_id: Literal[
+        "home", "create", "movie", "editor", "prompts", "library",
+        "showcase", "characters", "account", "voice", "scenes",
+        "assistant", "guide", "rules", "settings",
+    ]
+    action: Literal["explain", "create", "edit", "check", "organize"] = "explain"
+    user_goal: str | None = Field(default=None, max_length=1000)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)
+    workspace_context: PixelWorkspaceContext | None = None
 
 
 class ChatResponse(BaseModel):
