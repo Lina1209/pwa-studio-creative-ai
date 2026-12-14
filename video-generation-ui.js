@@ -2,7 +2,8 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const form = $("#videoPrepareForm");
   if (!form) return;
-  const characterSelect = $("#videoPrepareCharacter");\n  const referencesSelect = $("#videoPrepareReferences");
+  const characterSelect = $("#videoPrepareCharacter");
+  const referencesSelect = $("#videoPrepareReferences");
   const status = $("#videoPrepareStatus");
   const submit = $("#videoPrepareSubmit");
   const result = $("#videoPrepareResult");
@@ -66,7 +67,8 @@
       aspect_ratio: $("#videoPrepareRatio").value,
       duration_seconds: Number($("#videoPrepareDuration").value),
       resolution: $("#videoPrepareResolution").value,
-      character_id: characterSelect.value || null,\n      reference_asset_ids: [...referencesSelect.selectedOptions].map(option => option.value).filter(Boolean),
+      character_id: characterSelect.value || null,
+      reference_asset_ids: [...referencesSelect.selectedOptions].map(option => option.value).filter(Boolean),
       rights_confirmed: $("#videoRightsConfirmed").checked,
       uses_real_person: realPerson.checked,
       likeness_consent_confirmed: $("#videoLikenessConsent").checked
@@ -75,7 +77,15 @@
       setStatus("Добавьте описание не короче 10 символов.", true);
       return;
     }
-    if (payload.reference_asset_ids.length > 8) {\n      setStatus("Можно выбрать не более 8 референсов.", true);\n      return;\n    }\n    if (payload.reference_asset_ids.length && !payload.character_id) {\n      setStatus("Для референсов сначала выберите персонажа.", true);\n      return;\n    }\n    if (!payload.rights_confirmed || (payload.uses_real_person && !payload.likeness_consent_confirmed)) {
+    if (payload.reference_asset_ids.length > 8) {
+      setStatus("Можно выбрать не более 8 референсов.", true);
+      return;
+    }
+    if (payload.reference_asset_ids.length && !payload.character_id) {
+      setStatus("Для референсов сначала выберите персонажа.", true);
+      return;
+    }
+    if (!payload.rights_confirmed || (payload.uses_real_person && !payload.likeness_consent_confirmed)) {
       setStatus("Подтвердите права и, если используется реальный человек, согласие на использование его образа.", true);
       return;
     }
@@ -97,7 +107,10 @@
       submit.textContent = "Проверить и подготовить задание";
     }
   });
-  window.addEventListener("pwa-auth-ready", event => {\n    if (event.detail?.authenticated) { loadCharacters(); setStatus("Аккаунт подключён. Можно подготовить видеозадание без запуска генерации."); }\n    else { characterSelect.replaceChildren(new Option("Войдите, чтобы выбрать персонажа", "")); referencesSelect.replaceChildren(new Option("Сначала выберите персонажа", "")); referencesSelect.disabled = true; setStatus("Войдите в аккаунт, чтобы подготовить видеозадание."); }\n  });
+  window.addEventListener("pwa-auth-ready", event => {
+    if (event.detail?.authenticated) { loadCharacters(); setStatus("Аккаунт подключён. Можно подготовить видеозадание без запуска генерации."); }
+    else { characterSelect.replaceChildren(new Option("Войдите, чтобы выбрать персонажа", "")); referencesSelect.replaceChildren(new Option("Сначала выберите персонажа", "")); referencesSelect.disabled = true; setStatus("Войдите в аккаунт, чтобы подготовить видеозадание."); }
+  });
   const timer = window.setInterval(() => {
     if (window.PWAStudioApi?.isAuthenticated()) {
       window.clearInterval(timer);
