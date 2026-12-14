@@ -56,7 +56,7 @@ class VideoProviderPayloadServiceTests(unittest.TestCase):
     def test_rejects_unprepared_record_without_loading_private_media(self, load_refs):
         with self.assertRaises(HTTPException):
             build_kling_video_payload(
-                self.settings, {"status": "queued", **self.prepared},
+                self.settings, {**self.prepared, "status": "queued"},
                 idempotency_key="video-job-123",
             )
         load_refs.assert_not_called()
