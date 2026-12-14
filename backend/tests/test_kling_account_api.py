@@ -37,7 +37,11 @@ class KlingAccountBalanceApiTests(unittest.TestCase):
         get_balance.assert_called_once()
 
     def test_route_does_not_work_without_authentication(self):
-        response = self.client.get("/api/admin/kling/account-balance")
+        from app.core.config import Settings
+        with patch("app.services.auth.get_settings", return_value=Settings(
+            supabase_url="https://example.supabase.co"
+        )):
+            response = self.client.get("/api/admin/kling/account-balance")
         self.assertEqual(response.status_code, 401)
 
 
