@@ -13,7 +13,7 @@ class Settings(BaseSettings):
         "https://lina1209.github.io"
     )
 
-    ai_provider: str = "deepseek"
+    # Agent planning endpoint is disabled until separately approved for rollout.\n    agent_dispatcher_enabled: bool = False\n\n    ai_provider: str = "deepseek"
     ai_model: str = "deepseek-flash"
     openai_api_key: str | None = None
     deepseek_api_key: str | None = None
