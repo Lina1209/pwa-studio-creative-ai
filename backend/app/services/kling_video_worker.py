@@ -166,8 +166,15 @@ def run_kling_video_worker_once(
             "p_reason": "Kling reported task failure; provider billing outcome requires reconciliation.",
         })
         return {"outcome": "uncertain", "job_id": job_id}
-    if status != "succeeded" or not isinstance(task.get("video_url"), str):
-        raise HTTPException(status_code=503, detail="Kling ещё не предоставил готовый MP4.")
+    if status != "succeeded":
+        raise HTTPException(status_code=503, detail="Kling ещё не завершил видеозадание.")
+    if not isinstance(task.get("video_url"), str):
+        _rpc_text(settings, "mark_kling_video_generation_uncertain", {
+            "p_job_id": job_id, "p_worker_id": worker_id.strip(),
+            "p_lease_token": lease_token,
+            "p_reason": "Kling reported success but returned no downloadable MP4 result.",
+        })
+        return {"outcome": "uncertain", "job_id": job_id}
 
     consent = snapshot.get("consent", {})
     try:
