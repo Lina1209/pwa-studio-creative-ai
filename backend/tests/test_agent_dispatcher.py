@@ -54,6 +54,41 @@ class AgentDispatcherTests(unittest.TestCase):
         plan = build_agent_plan("  SECURITY_REVIEW ")
         self.assertEqual(plan.task_type, "security_review")
 
+    def test_api_endpoint_is_disabled_by_default(self):
+        original = api_main.settings
+        api_main.settings = Settings(agent_dispatcher_enabled=False)
+        try:
+            with self.assertRaises(HTTPException) as caught:
+                api_main.create_agent_execution_plan(
+                    AgentPlanRequest(task_type="security_review"),
+                    StudioUser(user_id="11111111-1111-4111-8111-111111111111",
+                               email=None, role="creator"),
+                )
+            self.assertEqual(caught.exception.status_code, 404)
+        finally:
+            api_main.settings = original
+
+    def test_enabled_api_endpoint_returns_dry_run_plan_only(self):
+        original = api_main.settings
+        api_main.settings = Settings(agent_dispatcher_enabled=True)
+        try:
+            with patch("app.main.ensure_user_not_suspended") as safety_check:
+                result = api_main.create_agent_execution_plan(
+                    AgentPlanRequest(task_type="security_review"),
+                    StudioUser(user_id="11111111-1111-4111-8111-111111111111",
+                               email=None, role="creator"),
+                )
+            safety_check.assert_called_once()
+            self.assertEqual(result["mode"], "dry_run")
+            self.assertFalse(result["external_calls_enabled"])
+            self.assertFalse(result["write_access_enabled"])
+            self.assertEqual(
+                [role["role_id"] for role in result["roles"]],
+                ["security_reviewer", "reality_checker"],
+            )
+        finally:
+            api_main.settings = original
+
 
 if __name__ == "__main__":
     unittest.main()
