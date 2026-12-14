@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 import logging
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
@@ -28,6 +28,7 @@ from app.services.media_download_service import download_media
 from app.services.media_preview_service import preview_media
 from app.services.image_service import estimate_image, generate_and_store_image, recover_image_media_link
 from app.services.video_generation_service import prepare_video_request
+from app.services.kling_account_service import get_kling_account_balance
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 
 settings = get_settings()
@@ -320,6 +321,14 @@ def change_admin_provider_budget(provider: str, payload: dict, user: StudioUser 
 @app.get(f"{settings.api_prefix}/admin/me")
 def admin_me(user: StudioUser = Depends(require_admin)):
     return {"id": user.user_id, "email": user.email, "role": user.role, "access": "owner"}
+
+
+@app.get(f"{settings.api_prefix}/admin/kling/account-balance")
+def admin_kling_account_balance(response: Response, user: StudioUser = Depends(require_admin)):
+    """Read-only owner view of Kling resource packages; no generation or billing."""
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return get_kling_account_balance(settings)
 
 
 
