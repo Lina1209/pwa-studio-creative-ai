@@ -101,48 +101,56 @@ def run_kling_video_worker_once(
 
     kling = provider or Kling4OmniProvider(settings)
     provider_job_id = job.get("provider_job_id")
-    if provider_job_id:
-        task = kling.get_status(str(provider_job_id))
-    else:
-        # A previous worker may have timed out after Kling accepted the task.
-        # Reconcile by stable external ID before any new POST.
-        task = kling.get_status_by_external_task_id(external_id)
-        if task is None:
-            payload = build_kling_video_payload(
-                settings, snapshot, idempotency_key=external_id
-            )
-            receipt = kling.submit(
-                {
-                    "prompt": payload["contents"][0]["text"],
-                    "duration_seconds": payload["settings"]["duration"],
-                    "resolution": payload["settings"]["resolution"],
-                    "aspect_ratio": payload["settings"]["aspect_ratio"],
-                    "dynamic_range": payload["settings"].get("dynamic_range", "sdr"),
-                    "reference_images": [
-                        {
-                            "base64": item["url"],
-                            "mime_type": job["request_snapshot"]["reference_assets"][index]["mime_type"],
-                        }
-                        for index, item in enumerate(payload["contents"][1:])
-                    ],
-                },
-                idempotency_key=external_id,
-            )
-            task = {
-                "provider_job_id": receipt["provider_job_id"],
-                "status": receipt["status"],
-                "video_url": None,
-            }
-        provider_job_id = task.get("provider_job_id")
-        if not isinstance(provider_job_id, str) or not provider_job_id:
-            raise HTTPException(status_code=503, detail="Не удалось подтвердить задачу у Kling.")
-        _rpc_text(settings, "record_kling_video_provider_receipt", {
-            "p_job_id": job_id,
-            "p_worker_id": worker_id.strip(),
+    try:
+        if provider_job_id:
+            task = kling.get_status(str(provider_job_id))
+        else:
+            # A previous worker may have timed out after Kling accepted the task.
+            # Reconcile by stable external ID before any new POST.
+            task = kling.get_status_by_external_task_id(external_id)
+            if task is None:
+                payload = build_kling_video_payload(
+                    settings, snapshot, idempotency_key=external_id
+                )
+                receipt = kling.submit(
+                    {
+                        "prompt": payload["contents"][0]["text"],
+                        "duration_seconds": payload["settings"]["duration"],
+                        "resolution": payload["settings"]["resolution"],
+                        "aspect_ratio": payload["settings"]["aspect_ratio"],
+                        "dynamic_range": payload["settings"].get("dynamic_range", "sdr"),
+                        "reference_images": [
+                            {
+                                "base64": item["url"],
+                                "mime_type": snapshot["reference_assets"][index]["mime_type"],
+                            }
+                            for index, item in enumerate(payload["contents"][1:])
+                        ],
+                    },
+                    idempotency_key=external_id,
+                )
+                task = {
+                    "provider_job_id": receipt["provider_job_id"],
+                    "status": receipt["status"],
+                    "video_url": None,
+                }
+            provider_job_id = task.get("provider_job_id")
+            if not isinstance(provider_job_id, str) or not provider_job_id:
+                raise HTTPException(status_code=503, detail="Не удалось подтвердить задачу у Kling.")
+            _rpc_text(settings, "record_kling_video_provider_receipt", {
+                "p_job_id": job_id,
+                "p_worker_id": worker_id.strip(),
+                "p_lease_token": lease_token,
+                "p_provider_job_id": provider_job_id,
+                "p_provider_status": task["status"],
+            })
+    except HTTPException as exc:
+        _rpc_text(settings, "mark_kling_video_generation_uncertain", {
+            "p_job_id": job_id, "p_worker_id": worker_id.strip(),
             "p_lease_token": lease_token,
-            "p_provider_job_id": provider_job_id,
-            "p_provider_status": task["status"],
+            "p_reason": f"Kling worker stopped safely before confirming task state (HTTP {exc.status_code}).",
         })
+        return {"outcome": "uncertain", "job_id": job_id}
 
     status = task.get("status")
     if status in {"submitted", "processing"}:
@@ -162,13 +170,21 @@ def run_kling_video_worker_once(
         raise HTTPException(status_code=503, detail="Kling ещё не предоставил готовый MP4.")
 
     consent = snapshot.get("consent", {})
-    asset = store_generated_kling_video(
-        settings, owner_id=owner_id, generation_job_id=job_id,
-        video_url=task["video_url"],
-        rights_confirmed=consent.get("rights_confirmed") is True,
-        likeness_consent=consent.get("likeness_consent_confirmed") is True,
-        voice_consent=consent.get("voice_consent_confirmed") is True,
-    )
+    try:
+        asset = store_generated_kling_video(
+            settings, owner_id=owner_id, generation_job_id=job_id,
+            video_url=task["video_url"],
+            rights_confirmed=consent.get("rights_confirmed") is True,
+            likeness_consent=consent.get("likeness_consent_confirmed") is True,
+            voice_consent=consent.get("voice_consent_confirmed") is True,
+        )
+    except HTTPException as exc:
+        _rpc_text(settings, "mark_kling_video_generation_uncertain", {
+            "p_job_id": job_id, "p_worker_id": worker_id.strip(),
+            "p_lease_token": lease_token,
+            "p_reason": f"Kling video completed but private result storage failed (HTTP {exc.status_code}).",
+        })
+        return {"outcome": "uncertain", "job_id": job_id}
     asset_id = asset.get("id")
     if not asset_id:
         raise HTTPException(status_code=503, detail="Готовый MP4 сохранён без подтверждённого ID медиаресурса.")
