@@ -25,15 +25,36 @@ SETTINGS = SimpleNamespace(
 
 class AssistantMemoryServiceTests(unittest.TestCase):
 
-    def test_memory_api_stays_disabled_until_rollout_flag_is_enabled(self):
+    def test_all_memory_api_routes_stay_disabled_until_rollout_flag_is_enabled(self):
         main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
             user_id=USER_ID, email="creator@example.invalid", role="creator"
         )
         self.addCleanup(main.app.dependency_overrides.clear)
-        with TestClient(main.app) as client, patch.object(main, "get_memory_bundle") as get_bundle:
-            response = client.get("/api/assistant-memory/kati")
-        self.assertEqual(response.status_code, 503)
+        note_id = str(uuid4())
+        with TestClient(main.app) as client, \
+             patch.object(main, "get_memory_bundle") as get_bundle, \
+             patch.object(main, "set_memory_consent") as set_consent, \
+             patch.object(main, "create_memory_note") as create_note, \
+             patch.object(main, "update_memory_note") as update_note, \
+             patch.object(main, "delete_memory_note") as delete_note, \
+             patch.object(main, "delete_all_memory") as delete_all:
+            responses = [
+                client.get("/api/assistant-memory/kati"),
+                client.put("/api/assistant-memory/kati/consent", json={"enabled": True}),
+                client.post("/api/assistant-memory/kati/notes",
+                            json={"category": "project", "content": "test note"}),
+                client.patch(f"/api/assistant-memory/kati/notes/{note_id}",
+                             json={"category": "project", "content": "updated note"}),
+                client.delete(f"/api/assistant-memory/kati/notes/{note_id}"),
+                client.delete("/api/assistant-memory/kati/notes"),
+            ]
+        self.assertEqual([response.status_code for response in responses], [503] * 6)
         get_bundle.assert_not_called()
+        set_consent.assert_not_called()
+        create_note.assert_not_called()
+        update_note.assert_not_called()
+        delete_note.assert_not_called()
+        delete_all.assert_not_called()
 
     def test_unknown_assistant_space_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
