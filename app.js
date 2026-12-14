@@ -28,6 +28,8 @@
     ownerFinanceMfaExpiryTimer = null;
     financeAuditorMemoryManager?.setUnlocked?.(false);
     const summary = $("#ownerFinanceSummary"); if (summary) summary.hidden = true;
+    const openButton = $("#ownerFinanceOpen"); if (openButton) openButton.disabled = false;
+    const submitButton = $("#ownerFinanceMfaForm button[type=submit]"); if (submitButton) submitButton.disabled = false;
     const otp = $("#ownerFinanceOtp"); if (otp) otp.value = "";
     const qrWrap = $("#ownerFinanceQrWrap"); if (qrWrap) qrWrap.hidden = true;
     const qr = $("#ownerFinanceQr"); if (qr) qr.removeAttribute("src");
