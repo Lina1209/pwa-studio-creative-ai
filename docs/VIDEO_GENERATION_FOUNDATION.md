@@ -10,11 +10,12 @@ Status: authenticated, provider-neutral preparation endpoint plus an unapplied d
 - Accepts image references only. It never trusts arbitrary remote URLs and never returns storage paths or signed URLs.
 - Keeps rights, identifiable-person likeness consent, and voice consent as separate declarations. It does not infer one from another.
 - Exposes `POST /api/generation/video/prepare` behind the existing authenticated-user dependency and suspension/content-safety checks.
-- Returns a normalized preparation snapshot only. The provider submission flag is always false; this endpoint does not create a job or charge credits.\n- Adds a Russian-language preparation form in the video workspace. It loads the signed-in user's non-archived characters and their private image references, lets the user select up to eight references, and submits only to the safe preparation endpoint; it does not upload assets, create jobs, or invoke a provider.
+- Returns a normalized preparation snapshot only. The provider submission flag is always false; this endpoint does not create a job or charge credits.
+- Adds a Russian-language preparation form in the video workspace. It loads the signed-in user's non-archived characters and their private image references, lets the user select up to eight references, and submits only to the safe preparation endpoint; it does not upload assets, create jobs, or invoke a provider.
 
 ## Provider and job contract
 
-The service declares a server-side provider adapter protocol for capabilities, idempotent submission, and status retrieval. A future implementation must persist a durable job and provider job ID before returning, verify signed webhooks, enforce owner scoping, and use idempotent terminal settlement.
+The service declares a server-side provider adapter protocol for capabilities, idempotent submission, and status retrieval. The SQL proposal uses persisted lifecycle states (`prepared`, `queued`, `processing`, `succeeded`, `failed`, `uncertain`, `cancelled`); the service-level provider vocabulary (`quoted`, `reserved`, `submitted`, and so on) remains a separate future orchestration contract. A future implementation must verify signed webhooks, enforce owner scoping, and use idempotent terminal settlement.
 
 Normalized states are: quoted, reserved, submitted, processing, succeeded, failed, and uncertain. The service now includes a pure transition validator: duplicate status events are idempotent, terminal states cannot be reopened, and `uncertain` jobs can be reconciled to a final success or failure. A late provider success must be reconciled without double charging or releasing.
 
