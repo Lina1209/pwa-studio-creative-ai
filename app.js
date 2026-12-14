@@ -1214,7 +1214,7 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory, workspace_context: { workspace_id: activeWorkspaceId, action: "explain" } }) });
+      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory, workspace_context: { workspace_id: activeWorkspaceId, action: $("#pixelActionMode")?.value || "explain", user_goal: value.slice(0, 1000) } }) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
