@@ -80,6 +80,14 @@ class KlingAccountBalanceTests(unittest.TestCase):
         get.assert_not_called()
 
     @patch("app.services.kling_account_service.httpx.get")
+    def test_rejects_custom_port_on_provider_host(self, get):
+        settings = Settings(kling_api_key="secret", kling_api_base_url="https://api-singapore.klingai.com:8443")
+        with self.assertRaises(HTTPException) as caught:
+            service.get_kling_account_balance(settings)
+        self.assertEqual(caught.exception.status_code, 503)
+        get.assert_not_called()
+
+    @patch("app.services.kling_account_service.httpx.get")
     def test_upstream_auth_or_network_error_is_sanitized(self, get):
         get.side_effect = httpx.ConnectError("secret provider detail")
         with self.assertRaises(HTTPException) as caught:
