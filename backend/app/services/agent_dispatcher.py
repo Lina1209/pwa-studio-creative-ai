@@ -129,7 +129,7 @@ def classify_chat_task(message: str) -> str | None:
     text = message.casefold()[:12000]
     patterns = (
         ("security_review", ("проверь безопасность", "аудит безопасности", "уязвимост", "security review", "security audit")),
-        ("release_readiness", ("готово к релизу", "перед релизом", "проверка релиза", "release readiness", "можно выпускать")),
+        ("release_readiness", ("готово к релизу", "готово ли к релизу", "проверь готовность к релизу", "перед релизом", "проверка релиза", "проверь релиз", "release readiness", "можно выпускать")),
         ("feature_design", ("спроектируй", "разработай функцию", "новая функция", "добавить функцию", "feature design", "архитектура функции")),
         ("technical_planning", ("составь технический план", "план разработки", "как реализовать", "технический план", "technical planning")),
     )
