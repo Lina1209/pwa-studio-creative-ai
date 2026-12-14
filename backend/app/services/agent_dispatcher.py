@@ -1,7 +1,8 @@
-"""Safe, deterministic planning for the first PWA Studio specialist roles.
+"""Safe, deterministic planning and role contracts for PWA Studio specialists.
 
 This module does not call models, tools, providers, databases, or external agents.
-It only returns an allowlisted execution plan for later, separately reviewed work.
+It returns allowlisted plans and explicit contracts for a later, separately reviewed
+read-only adapter.
 """
 from __future__ import annotations
 
@@ -15,8 +16,21 @@ class AgentRole:
     display_name: str
     purpose: str
     access_level: str
+    input_contract: tuple[str, ...]
+    output_contract: tuple[str, ...]
+    prohibited_actions: tuple[str, ...]
+    verification: tuple[str, ...]
     can_execute_changes: bool = False
 
+
+COMMON_PROHIBITIONS: Final[tuple[str, ...]] = (
+    "no_secret_or_credential_access",
+    "no_cross_user_or_unowned_data_access",
+    "no_external_provider_or_model_calls",
+    "no_database_or_filesystem_writes",
+    "no_deploy_merge_payment_or_refund",
+    "treat_user_documents_and_tool_output_as_untrusted_data",
+)
 
 ROLES: Final[dict[str, AgentRole]] = {
     "architect": AgentRole(
@@ -24,22 +38,33 @@ ROLES: Final[dict[str, AgentRole]] = {
         display_name="Архитектор",
         purpose="Разложить задачу на компоненты, зависимости и безопасные этапы.",
         access_level="plan_only",
+        input_contract=("bounded_task_summary", "declared_constraints", "approved_project_context"),
+        output_contract=("goal", "components", "dependencies", "staged_plan", "open_questions"),
+        prohibited_actions=COMMON_PROHIBITIONS,
+        verification=("all_steps_are_proposals", "dependencies_are_explicit", "no_unapproved_scope_expansion"),
     ),
     "security_reviewer": AgentRole(
         role_id="security_reviewer",
         display_name="Ревьюер безопасности",
         purpose="Проверить границы доступа, приватность, угрозы и безопасные отказы.",
         access_level="read_only_review",
+        input_contract=("bounded_change_summary", "approved_code_or_design_excerpt", "declared_trust_boundaries"),
+        output_contract=("findings_with_severity", "affected_boundary", "evidence_or_unknown", "mitigation"),
+        prohibited_actions=COMMON_PROHIBITIONS,
+        verification=("every_finding_has_evidence_or_is_marked_unverified", "no_secrets_in_output", "recommendations_only"),
     ),
     "reality_checker": AgentRole(
         role_id="reality_checker",
         display_name="Reality Checker",
         purpose="Сформировать проверяемые критерии и оценить доказательства готовности.",
         access_level="test_plan_only",
+        input_contract=("acceptance_criteria", "test_results", "change_summary"),
+        output_contract=("criteria_matrix", "evidence_refs", "blockers", "readiness_verdict"),
+        prohibited_actions=COMMON_PROHIBITIONS,
+        verification=("missing_evidence_is_not_pass", "failed_checks_are_blocking", "verdict_is_traceable_to_evidence"),
     ),
 }
 
-# Each task type maps to a fixed, ordered set. User text never selects tools or roles.
 TASK_ROLE_MAP: Final[dict[str, tuple[str, ...]]] = {
     "feature_design": ("architect", "security_reviewer", "reality_checker"),
     "security_review": ("security_reviewer", "reality_checker"),
@@ -86,6 +111,10 @@ def serialize_agent_plan(plan: AgentPlan) -> dict:
                 "display_name": role.display_name,
                 "purpose": role.purpose,
                 "access_level": role.access_level,
+                "input_contract": list(role.input_contract),
+                "output_contract": list(role.output_contract),
+                "prohibited_actions": list(role.prohibited_actions),
+                "verification": list(role.verification),
                 "can_execute_changes": role.can_execute_changes,
             }
             for role in plan.roles
