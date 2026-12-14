@@ -7,8 +7,23 @@ class AgentPlanRequest(BaseModel):
     task_type: Literal["feature_design", "security_review", "release_readiness", "technical_planning"]
 
 
+class AgentAcceptanceCriterion(BaseModel):
+    criterion_id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
+    description: str = Field(min_length=3, max_length=300)
+
+
+class AgentTestEvidence(BaseModel):
+    criterion_id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
+    status: Literal["passed", "failed", "not_run"]
+    evidence_type: Literal["automated_test", "manual_test", "user_flow"]
+    reference: str = Field(min_length=1, max_length=500)
+    note: str | None = Field(default=None, max_length=500)
+
+
 class AgentReviewRequest(BaseModel):
     artifact: str = Field(min_length=1, max_length=8000)
+    acceptance_criteria: list[AgentAcceptanceCriterion] = Field(default_factory=list, max_length=10)
+    test_evidence: list[AgentTestEvidence] = Field(default_factory=list, max_length=30)
 
 
 class ChatTurn(BaseModel):
