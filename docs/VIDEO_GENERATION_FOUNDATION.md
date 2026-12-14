@@ -1,0 +1,29 @@
+# Video generation foundation
+
+Status: provider-neutral preparation layer only. No public generation endpoint, quote table, job row, provider adapter implementation, provider call, or paid operation is enabled by this change.
+
+## What this layer does
+
+- Defines a bounded typed video brief: prompt/storyboard, aspect ratio, duration, resolution, optional frame rate, and up to eight private reference asset IDs.
+- Resolves every reference through the authenticated owner scope. Missing or foreign IDs return the same response so account ownership is not disclosed.
+- When a character is selected, verifies it belongs to the authenticated owner, is not archived, and every submitted reference is linked to that character.
+- Accepts image references only. It never trusts arbitrary remote URLs and never returns storage paths or signed URLs.
+- Keeps rights, identifiable-person likeness consent, and voice consent as separate declarations. It does not infer one from another.
+- Returns a normalized preparation snapshot only. The provider submission flag is always false.
+
+## Provider and job contract
+
+The service declares a server-side provider adapter protocol for capabilities, idempotent submission, and status retrieval. A future implementation must persist a durable job and provider job ID before returning, verify signed webhooks, enforce owner scoping, and use idempotent terminal settlement.
+
+Normalized states are: quoted, reserved, submitted, processing, succeeded, failed, and uncertain. A late provider success must be reconciled without double charging or releasing.
+
+## Explicitly not included
+
+- No provider has been selected or configured.
+- No price estimate, customer-credit reservation, provider-budget reservation, database migration, queue, webhook, polling worker, cancellation route, or frontend control is added.
+- No production Supabase project or Render service is modified.
+- No image, video, voice, or other provider is called.
+
+## Next integration gate
+
+Before enabling jobs, review and integrate the missing production finance migration chain as one controlled rollout; define a video-specific quote and durable job contract; verify the chosen provider's duration/resolution/reference capabilities and pricing; then add queue, webhook/polling, cancel/retry, moderation, consent, billing, and failure-recovery tests.
