@@ -15,6 +15,8 @@ class Settings(BaseSettings):
 
     # Agent planning endpoint is disabled until separately approved for rollout.
     agent_dispatcher_enabled: bool = False
+    # Deterministic read-only code/design review endpoint; disabled until rollout approval.
+    agent_review_enabled: bool = False
 
     ai_provider: str = "deepseek"
     ai_model: str = "deepseek-flash"
