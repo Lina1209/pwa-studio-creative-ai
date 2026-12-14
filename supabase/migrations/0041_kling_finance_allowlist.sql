@@ -14,6 +14,12 @@ alter table public.studio_spend_reservations
   add constraint studio_spend_reservations_provider_check
   check (provider in ('deepseek','openai','anthropic','gemini','kling'));
 
+alter table public.creative_job_financial_links
+  drop constraint if exists creative_job_financial_links_provider_check;
+alter table public.creative_job_financial_links
+  add constraint creative_job_financial_links_provider_check
+  check (provider in ('deepseek','openai','anthropic','gemini','kling'));
+
 alter table public.studio_provider_budget_events
   drop constraint if exists studio_provider_budget_events_provider_check;
 alter table public.studio_provider_budget_events
@@ -47,7 +53,8 @@ declare
   v_functions regprocedure[] := array[
     'public.set_studio_financial_controls(uuid,boolean,jsonb)'::regprocedure,
     'public.reserve_studio_provider_spend(text,uuid,uuid,numeric)'::regprocedure,
-    'public.update_studio_provider_budget(text,numeric,numeric,boolean,uuid)'::regprocedure
+    'public.update_studio_provider_budget(text,numeric,numeric,boolean,uuid)'::regprocedure,
+    'public.reserve_creative_job_financials(uuid,uuid,uuid,uuid,text,bigint,text,numeric,text,jsonb)'::regprocedure
   ];
   v_function regprocedure;
 begin
