@@ -164,7 +164,8 @@ def evaluate_reality_evidence(acceptance_criteria: list[dict] | None = None,
     known_ids = set(criterion_ids)
 
     normalized_evidence = []
-    for item in evidence:
+    evidence_catalog = []
+    for index, item in enumerate(evidence, start=1):
         criterion_id = item.get("criterion_id")
         status = item.get("status")
         evidence_type = item.get("evidence_type")
@@ -177,11 +178,19 @@ def evaluate_reality_evidence(acceptance_criteria: list[dict] | None = None,
             raise ValueError("Unsupported evidence type.")
         if not isinstance(reference, str) or not reference.strip() or len(reference) > 500:
             raise ValueError("Evidence reference is required and must be bounded.")
+        evidence_id = f"evidence-{index}"
         normalized_evidence.append({
+            "evidence_id": evidence_id,
             "criterion_id": criterion_id,
             "status": status,
             "evidence_type": evidence_type,
-            "reference_provided": True,
+        })
+        evidence_catalog.append({
+            "evidence_id": evidence_id,
+            "criterion_id": criterion_id,
+            "status": status,
+            "evidence_type": evidence_type,
+            "reference_redacted": True,
         })
 
     matrix = []
@@ -203,7 +212,7 @@ def evaluate_reality_evidence(acceptance_criteria: list[dict] | None = None,
             "description": criterion["description"],
             "status": status,
             "evidence_count": len(matches),
-            "evidence_refs": [item["reference_provided"] for item in matches],
+            "evidence_refs": [item["evidence_id"] for item in matches],
         })
 
     if not criteria or not evidence:
@@ -225,6 +234,7 @@ def evaluate_reality_evidence(acceptance_criteria: list[dict] | None = None,
         "verdict": verdict,
         "summary": summary,
         "criteria_matrix": matrix,
+        "evidence_catalog": evidence_catalog,
         "blockers": blockers,
         "evidence_independently_verified": False,
     }
