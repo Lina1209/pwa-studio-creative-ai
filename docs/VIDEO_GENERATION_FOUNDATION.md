@@ -1,6 +1,6 @@
 # Video generation foundation
 
-Status: authenticated, provider-neutral preparation endpoint only. No quote table, durable job row, provider adapter implementation, provider call, or paid operation is enabled by this change.
+Status: authenticated, provider-neutral preparation endpoint plus an unapplied durable-job schema proposal. No provider adapter implementation, provider call, or paid operation is enabled.
 
 ## What this layer does
 
@@ -21,10 +21,13 @@ Normalized states are: quoted, reserved, submitted, processing, succeeded, faile
 ## Explicitly not included
 
 - No provider has been selected or configured.
-- No price estimate, customer-credit reservation, provider-budget reservation, database migration, durable job row, queue, webhook, polling worker, cancellation route, or actual video-generation control is added. The UI is preparation-only.
+- The preparation API and UI remain preparation-only and do not write a job or charge credits.
+- Migration `0040_video_generation_durable_jobs.sql` proposes owner-scoped prepared-job persistence, idempotent creation, append-only events, and a worker queue with lease tokens, bounded attempts, recovery, and fenced completion. It is not applied to production.
+- The queue claim function can see only jobs explicitly moved to `queued`; this release contains no admission route that moves a prepared request to that state. No worker is deployed.
+- No quote, customer-credit reservation, provider-budget reservation, provider webhook/polling worker, cancellation route, or actual video-generation control is enabled.
 - No production Supabase project or Render service is modified.
 - No image, video, voice, or other provider is called.
 
 ## Next integration gate
 
-Before enabling jobs, review and integrate the missing production finance migration chain as one controlled rollout; define a video-specific quote and durable job contract; verify the chosen provider's duration/resolution/reference capabilities and pricing; then add queue, webhook/polling, cancel/retry, moderation, consent, billing, and failure-recovery tests.
+Before enabling paid jobs, review and integrate the missing production finance migration chain as one controlled rollout; review and apply migration 0040 only after its isolated PostgreSQL assertions pass; define an atomic admission path that couples a video quote, customer-credit reservation, provider-spend reservation, and durable job; verify the chosen provider's duration/resolution/reference capabilities and pricing; then add provider submission, signed webhook/polling, cancellation, moderation, consent, settlement, and failure-recovery tests.
