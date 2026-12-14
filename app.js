@@ -100,6 +100,7 @@
       const topAvatar = $(".top-avatar");
       if (topAvatar) topAvatar.textContent = "L";
     }
+    window.dispatchEvent(new CustomEvent("pwa-auth-ready", { detail: { authenticated: Boolean(user) } }));
   };
   if (!supabaseClient) {
     authGate.hidden = false;
