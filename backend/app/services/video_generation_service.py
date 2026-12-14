@@ -21,6 +21,30 @@ VideoJobState = Literal[
     "succeeded", "failed", "uncertain",
 ]
 
+# Explicit state transitions keep future queue workers and webhook handlers
+# from regressing a job or accidentally reopening a terminal result.
+VIDEO_JOB_TRANSITIONS: dict[str, set[str]] = {
+    "quoted": {"reserved", "failed"},
+    "reserved": {"submitted", "failed", "uncertain"},
+    "submitted": {"processing", "succeeded", "failed", "uncertain"},
+    "processing": {"succeeded", "failed", "uncertain"},
+    "uncertain": {"processing", "succeeded", "failed"},
+    "succeeded": set(),
+    "failed": set(),
+}
+
+
+def transition_video_job_state(current: str, target: str) -> str:
+    """Validate a normalized job transition; repeated events are idempotent."""
+    if current not in VIDEO_JOB_TRANSITIONS or target not in VIDEO_JOB_TRANSITIONS:
+        raise HTTPException(status_code=422, detail="Unknown video generation job state.")
+    if current == target:
+        return current
+    if target not in VIDEO_JOB_TRANSITIONS[current]:
+        raise HTTPException(status_code=409, detail="Invalid video generation job state transition.")
+    return target
+
+
 
 class VideoProvider(Protocol):
     """Provider adapter contract; implementations must remain server-side."""
