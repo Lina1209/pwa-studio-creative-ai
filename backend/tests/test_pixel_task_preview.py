@@ -80,8 +80,7 @@ class PixelTaskPreviewTests(unittest.TestCase):
                 email=None,
                 role="creator",
             )
-            with patch("app.main.ensure_user_not_suspended") as suspension_check, \\
-                 patch("app.main.check_content") as content_check:
+            with patch("app.main.ensure_user_not_suspended") as suspension_check, patch("app.main.check_content") as content_check:
                 result = api_main.preview_pixel_task(payload, user)
             suspension_check.assert_called_once_with(
                 api_main.settings, user.user_id, "assistant"
