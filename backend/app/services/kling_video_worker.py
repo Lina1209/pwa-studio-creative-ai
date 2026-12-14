@@ -55,7 +55,7 @@ def _get_claimed_job(settings: Settings, job_id: str) -> dict:
             rows = response.json()
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Не удалось прочитать задание видеогенерации.") from exc
-    if not isinstance(rows, list) or len(rows) != 1 or rows[0].get("status") != "processing":
+    if not isinstance(rows, list) or len(rows) != 1 or rows[0].get("status") != "processing" or rows[0].get("provider") != "kling":
         raise HTTPException(status_code=409, detail="Задание не находится под действующей арендой worker.")
     return rows[0]
 
@@ -92,8 +92,12 @@ def run_kling_video_worker_once(
     job = _get_claimed_job(settings, job_id)
     owner_id = str(job.get("owner_id") or "")
     external_id = str(job.get("idempotency_key") or "")
-    if not owner_id or not external_id:
-        raise HTTPException(status_code=503, detail="У задания отсутствуют обязательные идентификаторы.")
+    snapshot = job.get("request_snapshot")
+    if (
+        not owner_id or not external_id or not isinstance(snapshot, dict)
+        or snapshot.get("owner_id") != owner_id
+    ):
+        raise HTTPException(status_code=403, detail="Снимок видеозадания не совпадает с владельцем записи.")
 
     kling = provider or Kling4OmniProvider(settings)
     provider_job_id = job.get("provider_job_id")
@@ -105,7 +109,7 @@ def run_kling_video_worker_once(
         task = kling.get_status_by_external_task_id(external_id)
         if task is None:
             payload = build_kling_video_payload(
-                settings, job["request_snapshot"], idempotency_key=external_id
+                settings, snapshot, idempotency_key=external_id
             )
             receipt = kling.submit(
                 {
@@ -157,7 +161,7 @@ def run_kling_video_worker_once(
     if status != "succeeded" or not isinstance(task.get("video_url"), str):
         raise HTTPException(status_code=503, detail="Kling ещё не предоставил готовый MP4.")
 
-    consent = job["request_snapshot"].get("consent", {})
+    consent = snapshot.get("consent", {})
     asset = store_generated_kling_video(
         settings, owner_id=owner_id, generation_job_id=job_id,
         video_url=task["video_url"],
