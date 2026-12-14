@@ -8,7 +8,8 @@ from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
 from app.schemas import (AgentPlanRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
-from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan\nfrom app.services.ai_service import AIConfigurationError, ask_ai
+from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan
+from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
 from app.services.auth import StudioUser, get_current_user, require_admin
 from app.services.content_safety import check_content
@@ -419,7 +420,8 @@ def create_direct_message(recipient_id: str, payload: DirectMessageCreateRequest
     ensure_user_not_suspended(settings, user.user_id, "community")
     result = send_message(settings, user.user_id, recipient_id, payload.body)
     try:
-        preview = payload.body.strip().replace("\\n", " ")[:140]
+        preview = payload.body.strip().replace("\
+", " ")[:140]
         create_notification(settings, recipient_id, "direct_message", "Новое личное сообщение",
             "Вам пришло новое сообщение: " + preview,
             {"thread_id": result["thread_id"], "message_id": result["id"]})
@@ -577,8 +579,11 @@ def create_prompt(payload: PromptRequest, user: StudioUser = Depends(get_current
         "and constraints when relevant. Return only the finished prompt."
     )
     request = (
-        f"Purpose: {payload.purpose}\nOutput language: {payload.language}\n"
-        f"Visual style: {payload.style or 'Choose a fitting style'}\n"
+        f"Purpose: {payload.purpose}
+Output language: {payload.language}
+"
+        f"Visual style: {payload.style or 'Choose a fitting style'}
+"
         f"User idea: {payload.idea}"
     )
     try:
