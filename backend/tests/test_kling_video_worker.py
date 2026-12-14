@@ -74,6 +74,23 @@ class KlingWorkerTests(unittest.TestCase):
         self.assertEqual(rpc.call_args_list[1].args[1], "record_kling_video_provider_receipt")
         self.assertEqual(rpc.call_args_list[2].args[1], "defer_kling_video_generation_job")
 
+
+    @patch("app.services.kling_video_worker._rpc")
+    @patch("app.services.kling_video_worker._get_claimed_job", return_value=job())
+    def test_recovered_external_task_is_never_submitted_twice(self, get_job, rpc):
+        rpc.side_effect = [claim(), "recorded", "deferred"]
+        provider = Mock()
+        provider.get_status_by_external_task_id.return_value = {
+            "provider_job_id": "kling-task-existing", "status": "processing",
+            "video_url": None,
+        }
+        result = run_kling_video_worker_once(
+            enabled_settings(), worker_id="worker-1", provider=provider
+        )
+        self.assertEqual(result["outcome"], "deferred")
+        provider.get_status_by_external_task_id.assert_called_once_with(EXTERNAL)
+        provider.submit.assert_not_called()
+
     @patch("app.services.kling_video_worker._rpc")
     @patch("app.services.kling_video_worker._get_claimed_job", return_value=job("kling-task-1"))
     @patch("app.services.kling_video_worker.store_generated_kling_video", return_value={"id": "asset-1"})
