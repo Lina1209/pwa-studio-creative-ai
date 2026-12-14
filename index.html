@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261211-2">
   <link rel="stylesheet" href="./character-library.css?v=20261208-1">
   <link rel="stylesheet" href="./showfactory.css?v=20261212-1">
-  <link rel="stylesheet" href="./media-library.css?v=20261211-2">
+  <link rel="stylesheet" href="./media-library.css?v=20261211-2">\n  <link rel="stylesheet" href="./video-generation-ui.css?v=20261214-1">
   <script src="https://cdn.tailwindcss.com"></script>
 <style id="assistant-history-styles">
 .assistant-history-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -156,6 +156,30 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <p id="imageGenerationFeedback" class="helper-text" role="status" aria-live="polite">Проверяем подключение аккаунта…</p>
           </form>
           <img id="imageGenerationPreview" alt="Созданное изображение" hidden style="display:block;max-width:100%;max-height:520px;object-fit:contain;border-radius:14px;margin-top:16px">
+
+        <section class="panel video-prepare-panel" aria-labelledby="videoPrepareTitle">
+          <div class="eyebrow">SECURE VIDEO WORKFLOW · PREPARATION</div>
+          <h2 id="videoPrepareTitle">Подготовить видеозадание</h2>
+          <p>Соберём параметры ролика и проверим ваши материалы. На этом этапе видео ещё не генерируется и кредиты не списываются.</p>
+          <form id="videoPrepareForm">
+            <label for="videoPreparePrompt">Идея и описание ролика</label>
+            <textarea id="videoPreparePrompt" rows="4" minlength="10" maxlength="5000" required placeholder="Например: Ариана — Феникс раскрывает огненные крылья над древним городом на закате..."></textarea>
+            <label for="videoPrepareStoryboard">Сценарий или раскадровка (необязательно)</label>
+            <textarea id="videoPrepareStoryboard" rows="3" maxlength="12000" placeholder="Сцена 1: общий план... Сцена 2: крупный план..."></textarea>
+            <div class="form-row">
+              <div><label for="videoPrepareCharacter">Персонаж из библиотеки</label><select id="videoPrepareCharacter"><option value="">Без выбранного персонажа</option></select></div>
+              <div><label for="videoPrepareRatio">Формат</label><select id="videoPrepareRatio"><option value="16:9">Кино · 16:9</option><option value="9:16">Вертикальный · 9:16</option><option value="1:1">Квадрат · 1:1</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select></div>
+              <div><label for="videoPrepareDuration">Длительность</label><select id="videoPrepareDuration"><option value="5">5 секунд</option><option value="10">10 секунд</option><option value="15">15 секунд</option><option value="30">30 секунд</option></select></div>
+              <div><label for="videoPrepareResolution">Разрешение</label><select id="videoPrepareResolution"><option value="720p">720p</option><option value="1080p">1080p</option></select></div>
+            </div>
+            <label class="video-consent"><input id="videoRightsConfirmed" type="checkbox" required> Подтверждаю, что имею права на использование текста и выбранных материалов.</label>
+            <label class="video-consent"><input id="videoUsesRealPerson" type="checkbox"> В ролике используется реальный узнаваемый человек.</label>
+            <label class="video-consent" id="videoLikenessConsentRow" hidden><input id="videoLikenessConsent" type="checkbox"> У меня есть явное согласие этого человека на использование его образа.</label>
+            <button class="primary-button" id="videoPrepareSubmit" type="submit">Проверить и подготовить задание</button>
+            <p class="helper-text" id="videoPrepareStatus" role="status" aria-live="polite">Войдите в аккаунт, чтобы подготовить задание. Платная генерация отключена.</p>
+          </form>
+          <pre id="videoPrepareResult" class="video-prepare-result" hidden></pre>
+        </section>
         </div>
       </section>
 
@@ -709,7 +733,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./app.js?v=20261211-1" defer></script>
   <script src="./audio-lab.js?v=20261211-3" defer></script>
   <script src="./media-library.js?v=20261210-1" defer></script>
-  <script src="./image-generator-ui.js?v=20261210-2" defer></script>
+  <script src="./image-generator-ui.js?v=20261210-2" defer></script>\n  <script src="./video-generation-ui.js?v=20261214-1" defer></script>
   <script src="./character-library-ui.js?v=20261213-1" defer></script>
   <script src="./movie-character-link-ui.js?v=20261208-1" defer></script>
   <script src="./showcase.js?v=20261211-1" defer></script>
