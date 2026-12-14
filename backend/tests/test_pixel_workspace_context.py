@@ -21,6 +21,25 @@ class PixelWorkspaceContextTests(unittest.TestCase):
         self.assertFalse(result["external_calls_enabled"])
         self.assertTrue(result["user_goal_is_untrusted"])
 
+    def test_each_pixel_action_has_bounded_non_executing_guidance(self):
+        expected = {
+            "explain": "пошаговое объяснение",
+            "create": "черновик или план",
+            "edit": "конкретную редакцию",
+            "check": "подтверждённые ошибки",
+            "organize": "структуру, категории",
+        }
+        for action, phrase in expected.items():
+            with self.subTest(action=action):
+                result = build_pixel_workspace_context(
+                    PixelWorkspaceContext(workspace_id="editor", action=action)
+                )
+                self.assertIn(phrase, result["action_guidance"])
+                self.assertFalse(result["execution_enabled"])
+                self.assertFalse(result["file_access_enabled"])
+                self.assertFalse(result["database_write_enabled"])
+                self.assertFalse(result["external_calls_enabled"])
+
     def test_pixel_context_rejects_unknown_workspace_and_action(self):
         with self.assertRaises(ValidationError):
             PixelWorkspaceContext(workspace_id="admin")
