@@ -105,7 +105,7 @@ class KlingVideoResultTests(unittest.TestCase):
         self.assertEqual(result["id"], "asset-1")
         storage_call = client.post.call_args_list[0]
         self.assertIn("/storage/v1/object/studio-media/", storage_call.args[0])
-        self.assertEqual(storage_call.kwargs["headers"]["x-upsert"], "false")
+        self.assertEqual(storage_call.kwargs["headers"]["x-upsert"], "true")
         metadata = client.post.call_args_list[1].kwargs["json"]
         self.assertEqual(metadata["owner_id"], OWNER)
         self.assertEqual(metadata["generation_job_id"], JOB)
