@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest)
+from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
 from app.services.auth import StudioUser, get_current_user, require_admin
@@ -27,6 +27,7 @@ from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
 from app.services.media_preview_service import preview_media
 from app.services.image_service import estimate_image, generate_and_store_image, recover_image_media_link
+from app.services.video_generation_service import prepare_video_request
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 
 settings = get_settings()
@@ -194,6 +195,22 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
         reference_image_base64=payload.reference_image_base64,
         reference_image_mime=payload.reference_image_mime,
     )
+
+
+@app.post(f"{settings.api_prefix}/generation/video/prepare")
+def prepare_video_generation_request(
+    payload: VideoGenerationPrepareRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    """Validate a video brief and private references; never submits or bills a provider."""
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    import json
+    check_content(payload.prompt)
+    if payload.storyboard:
+        check_content(payload.storyboard)
+    # Consent flags are declarations, not a substitute for moderation.
+    check_content(json.dumps(payload.model_dump(), ensure_ascii=False))
+    return prepare_video_request(settings, user.user_id, payload)
 
 
 @app.get("/")

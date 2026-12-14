@@ -32,7 +32,6 @@ class PromptResponse(BaseModel):
     model: str
 
 
-
 class ShowFactoryBible(BaseModel):
     logline: str = Field(default="", max_length=1500)
     world: str = Field(default="", max_length=5000)
@@ -156,3 +155,21 @@ class ImageEstimateRequest(BaseModel):
 class ImageGenerateRequest(ImageEstimateRequest):
     quote_id: str = Field(min_length=36, max_length=36)
     confirm_provider_charge: bool = False
+
+
+class VideoGenerationPrepareRequest(BaseModel):
+    """Provider-neutral video brief. This model never starts a paid provider job."""
+
+    prompt: str = Field(min_length=10, max_length=5000)
+    storyboard: str | None = Field(default=None, max_length=12000)
+    aspect_ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4"] = "16:9"
+    duration_seconds: int = Field(default=5, ge=1, le=30)
+    resolution: Literal["720p", "1080p"] = "720p"
+    frame_rate: Literal[24, 25, 30, 50, 60] | None = None
+    reference_asset_ids: list[str] = Field(default_factory=list, max_length=8)
+    character_id: str | None = Field(default=None, min_length=36, max_length=36)
+    uses_real_person: bool = False
+    likeness_consent_confirmed: bool = False
+    voice_profile_id: str | None = Field(default=None, max_length=128)
+    voice_consent_confirmed: bool = False
+    rights_confirmed: bool = False

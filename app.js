@@ -100,6 +100,7 @@
       const topAvatar = $(".top-avatar");
       if (topAvatar) topAvatar.textContent = "L";
     }
+    window.dispatchEvent(new CustomEvent("pwa-auth-ready", { detail: { authenticated: Boolean(user) } }));
   };
   if (!supabaseClient) {
     authGate.hidden = false;
@@ -262,6 +263,9 @@ const movieHistoryStyle = document.createElement("style");
     if (!response.ok) throw new Error(data.detail || "Ошибка API (" + response.status + ").");
     return data;
   };
+
+  // Narrow public bridge for separate feature modules; credentials remain in this closure.
+  window.PWAStudioApi = { request: apiRequest, isAuthenticated: () => Boolean(authSession?.access_token) };
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
