@@ -61,3 +61,54 @@ def build_pixel_workspace_context(context: PixelWorkspaceContext) -> dict:
         "database_write_enabled": False,
         "external_calls_enabled": False,
     }
+
+
+PREVIEW_STEPS = {
+    "explain": (
+        "Уточнить, что именно нужно понять в этом разделе.",
+        "Подготовить краткое объяснение с последовательностью действий.",
+        "Отметить ограничения и вопросы, которые требуют уточнения.",
+    ),
+    "create": (
+        "Сформулировать цель и ожидаемый результат черновика.",
+        "Подготовить структуру и содержание без создания файлов.",
+        "Показать черновик для проверки и дальнейшего решения пользователя.",
+    ),
+    "edit": (
+        "Определить, какую часть материала предлагается изменить.",
+        "Подготовить вариант правки и краткое описание отличий.",
+        "Показать вариант отдельно от исходника для ручного принятия решения.",
+    ),
+    "check": (
+        "Определить критерии проверки и доступные исходные сведения.",
+        "Разделить подтверждённые замечания, риски и предположения.",
+        "Составить список рекомендаций без заявления о запуске тестов.",
+    ),
+    "organize": (
+        "Определить категории и желаемый порядок.",
+        "Предложить структуру и правила группировки.",
+        "Показать план организации без перемещения или переименования данных.",
+    ),
+}
+
+
+def build_pixel_task_preview(context: PixelWorkspaceContext) -> dict:
+    """Build a deterministic, non-persistent preview; never performs the proposed task."""
+    workspace = build_pixel_workspace_context(context)
+    return {
+        "assistant": "Pixel",
+        "workspace_id": workspace["workspace_id"],
+        "workspace_title": workspace["workspace_title"],
+        "action": workspace["requested_action"],
+        "objective": context.user_goal or workspace["action_guidance"],
+        "suggested_steps": list(PREVIEW_STEPS[context.action]),
+        "available_guidance": workspace["available_guidance"],
+        "mode": "preview_only",
+        "requires_user_confirmation": True,
+        "execution_available": False,
+        "side_effects": False,
+        "file_access_enabled": False,
+        "database_write_enabled": False,
+        "external_calls_enabled": False,
+        "user_goal_is_untrusted": True,
+    }
