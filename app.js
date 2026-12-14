@@ -59,6 +59,10 @@
       if (history) history.replaceChildren();
       if (messages) messages.replaceChildren();
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
+      const pixelPreviewPanel = $("#pixelPreviewPanel"); if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
+      const pixelPreviewSteps = $("#pixelPreviewSteps"); if (pixelPreviewSteps) pixelPreviewSteps.replaceChildren();
+      const pixelPreviewButton = $("#pixelPreviewButton"); if (pixelPreviewButton) pixelPreviewButton.disabled = false;
+      const pixelPreviewStatus = $("#pixelPreviewStatus"); if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Сначала сформулируйте задачу — Pixel подготовит безопасный план.";
     }
     authSession = session;
     const user = session && session.user;
