@@ -53,6 +53,24 @@ class OwnerFinanceApiTests(unittest.TestCase):
         audit.assert_not_called()
         snapshot.assert_not_called()
 
+
+    def test_financial_mutations_stay_blocked_for_owner_by_default(self):
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=OWNER, email="owner@example.invalid", role="admin",
+            assurance_level="aal2", mfa_verified_at=int(time.time()),
+        )
+        with patch.object(main, "refund_credit_reservation") as refund:
+            response = self.client.post(
+                "/api/admin/credits/refunds",
+                json={
+                    "quote_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "reason": "Owner finance execution gate test",
+                    "idempotency_key": "finance-gate-test-001",
+                },
+            )
+        self.assertEqual(response.status_code, 403)
+        refund.assert_not_called()
+
     def test_admin_email_fallback_without_owner_uuid_is_not_enough(self):
         main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
             user_id=OTHER, email="owner@example.invalid", role="admin",
