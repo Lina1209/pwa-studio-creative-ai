@@ -202,7 +202,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0043_kling_worker_lifecycle_assertions.sql
 
       - name: Set up Python for backend integration
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
