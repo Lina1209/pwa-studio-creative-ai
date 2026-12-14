@@ -1035,13 +1035,20 @@ const movieHistoryStyle = document.createElement("style");
       if (text) text.textContent = message;
     }
   };
-  const renderAssistantMessage = (role, content) => {
+  const renderAssistantMessage = (role, content, specialistPlan = null) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
     text.className = "assistant-message-content";
     text.textContent = (role === "user" ? "Вы: " : "Кати: ") + content;
     bubble.appendChild(text);
+    if (role !== "user" && specialistPlan && Array.isArray(specialistPlan.roles) && specialistPlan.roles.length) {
+      const team = document.createElement("div");
+      team.className = "assistant-specialist-plan";
+      team.textContent = "План команды: " + specialistPlan.roles.map(item => item.display_name).filter(Boolean).join(" · ") + " (подготовка плана, без отдельных запусков моделей)";
+      team.setAttribute("role", "note");
+      bubble.appendChild(team);
+    }
     if (role !== "user") {
       const copy = document.createElement("button");
       copy.type = "button"; copy.className = "secondary-button assistant-copy-button";
@@ -1178,7 +1185,7 @@ const movieHistoryStyle = document.createElement("style");
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
-      renderAssistantMessage("assistant", result.reply);
+      renderAssistantMessage("assistant", result.reply, result.specialist_plan);
       setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
