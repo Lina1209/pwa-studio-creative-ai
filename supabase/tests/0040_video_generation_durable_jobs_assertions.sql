@@ -10,6 +10,7 @@ DECLARE
   v_claim record;
   v_claim2 record;
   v_recovered integer;
+  v_old_lease uuid;
   v_events integer;
 BEGIN
   INSERT INTO auth.users(id) VALUES (v_owner) ON CONFLICT DO NOTHING;
@@ -120,6 +121,7 @@ BEGIN
   IF v_claim2.job_id <> v_job2 THEN
     RAISE EXCEPTION 'video_job_second_claim_failed';
   END IF;
+  v_old_lease := v_claim2.lease_token;
   UPDATE public.video_generation_jobs
      SET lease_expires_at=now()-interval '1 second'
    WHERE id=v_job2;
@@ -133,6 +135,15 @@ BEGIN
   IF v_claim2.job_id <> v_job2 OR v_claim2.worker_attempts <> 2 THEN
     RAISE EXCEPTION 'video_job_retry_claim_failed';
   END IF;
+  BEGIN
+    PERFORM public.finish_video_generation_job(
+      v_job2,'ci-video-worker',v_old_lease,'succeeded',null,null
+    );
+    RAISE EXCEPTION 'stale_video_job_worker_token_was_accepted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM='stale_video_job_worker_token_was_accepted' THEN RAISE; END IF;
+    IF SQLERRM <> 'stale_video_generation_job_lease' THEN RAISE; END IF;
+  END;
   PERFORM public.finish_video_generation_job(
     v_job2,'ci-video-worker-retry',v_claim2.lease_token,'uncertain','provider_timeout','Provider outcome needs reconciliation'
   );
