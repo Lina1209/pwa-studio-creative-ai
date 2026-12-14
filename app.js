@@ -20,6 +20,7 @@
   let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
   let katiMemoryEnabled = false;
   let katiMemoryAvailable = false;
+  let katiMemoryRequestVersion = 0;
   const setAuthMessage = (message, isError = false) => {
     if (authFeedback) { authFeedback.textContent = message; authFeedback.style.color = isError ? "#ff9b9b" : "#b9e6c8"; }
   };
@@ -900,6 +901,11 @@ const movieHistoryStyle = document.createElement("style");
   };
 
   const loadKatiMemory = async () => {
+    const requestVersion = ++katiMemoryRequestVersion;
+    const requestUserId = authSession?.user?.id || null;
+    const requestAuthVersion = authContextVersion;
+    const isCurrent = () => requestVersion === katiMemoryRequestVersion &&
+      requestAuthVersion === authContextVersion && requestUserId === (authSession?.user?.id || null);
     const refresh = $("#katiMemoryRefresh"), consent = $("#katiMemoryConsent");
     if (!authSession?.user) {
       katiMemoryStatus("Войдите в аккаунт, чтобы управлять личной памятью Кати.");
@@ -911,7 +917,7 @@ const movieHistoryStyle = document.createElement("style");
     katiMemoryStatus("Проверяем доступность отдельного пространства памяти Кати…");
     try {
       const bundle = await apiRequest("/api/assistant-memory/kati");
-      if (!authSession?.user) return;
+      if (!isCurrent()) return;
       katiMemoryAvailable = true;
       if (consent) consent.disabled = false;
       setKatiMemoryControls(bundle.enabled === true);
@@ -920,6 +926,7 @@ const movieHistoryStyle = document.createElement("style");
         ? "Память включена по вашему согласию. Заметки доступны только Кати и только вашему аккаунту."
         : "Память выключена. Существующие заметки не используются в диалогах, пока вы не дадите согласие.");
     } catch (error) {
+      if (!isCurrent()) return;
       katiMemoryAvailable = false;
       setKatiMemoryControls(false);
       if (consent) consent.disabled = true;
@@ -927,7 +934,7 @@ const movieHistoryStyle = document.createElement("style");
       const deleteAll = $("#katiMemoryDeleteAll"); if (deleteAll) deleteAll.disabled = true;
       katiMemoryStatus("Память пока выключена на сервере до отдельного безопасного запуска. " + error.message);
     } finally {
-      if (refresh) refresh.disabled = false;
+      if (isCurrent() && refresh) refresh.disabled = false;
     }
   };
 
@@ -987,6 +994,7 @@ const movieHistoryStyle = document.createElement("style");
     let available = false;
     let enabled = false;
     let unlocked = !requiresOwnerMfa;
+    let requestVersion = 0;
     const el = suffix => $("#" + prefix + suffix);
     const status = message => { const node = el("Status"); if (node) node.textContent = message; };
     const setUnlocked = value => {
@@ -996,6 +1004,7 @@ const movieHistoryStyle = document.createElement("style");
       if (!unlocked) reset();
     };
     const reset = () => {
+      requestVersion += 1;
       available = false;
       enabled = false;
       const consent = el("Consent"); if (consent) { consent.checked = false; consent.disabled = true; }
@@ -1045,6 +1054,11 @@ const movieHistoryStyle = document.createElement("style");
       if (consent) consent.checked = enabled;
     };
     const load = async () => {
+      const currentRequest = ++requestVersion;
+      const requestUserId = authSession?.user?.id || null;
+      const requestAuthVersion = authContextVersion;
+      const isCurrent = () => currentRequest === requestVersion &&
+        requestAuthVersion === authContextVersion && requestUserId === (authSession?.user?.id || null);
       if (!authSession?.user) {
         status("Войдите в аккаунт, чтобы управлять этим пространством памяти.");
         return;
@@ -1058,7 +1072,7 @@ const movieHistoryStyle = document.createElement("style");
       status("Проверяем изолированное пространство памяти «" + title + "»…");
       try {
         const bundle = await apiRequest("/api/assistant-memory/" + assistantId);
-        if (!authSession?.user || (requiresOwnerMfa && !unlocked)) return;
+        if (!isCurrent() || (requiresOwnerMfa && !unlocked)) return;
         available = true;
         if (consent) consent.disabled = false;
         setControls(bundle.enabled === true);
@@ -1067,6 +1081,7 @@ const movieHistoryStyle = document.createElement("style");
           ? "Память включена по вашему согласию. Заметки доступны только этому помощнику и вашему аккаунту."
           : "Память выключена. Заметки не используются, пока вы не дадите согласие.");
       } catch (error) {
+        if (!isCurrent()) return;
         available = false;
         setControls(false);
         if (consent) consent.disabled = true;
@@ -1074,7 +1089,7 @@ const movieHistoryStyle = document.createElement("style");
         const removeAll = el("DeleteAll"); if (removeAll) removeAll.disabled = true;
         status("Пространство памяти пока недоступно: " + error.message);
       } finally {
-        if (refresh) refresh.disabled = false;
+        if (isCurrent() && refresh) refresh.disabled = false;
       }
     };
     el("Refresh")?.addEventListener("click", load);
