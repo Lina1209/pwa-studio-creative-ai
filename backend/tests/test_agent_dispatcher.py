@@ -1,0 +1,51 @@
+import unittest
+
+from app.services.agent_dispatcher import (
+    ROLES,
+    build_agent_plan,
+    serialize_agent_plan,
+)
+
+
+class AgentDispatcherTests(unittest.TestCase):
+    def test_feature_design_returns_expected_ordered_roles(self):
+        plan = build_agent_plan("feature_design")
+        self.assertEqual(
+            [role.role_id for role in plan.roles],
+            ["architect", "security_reviewer", "reality_checker"],
+        )
+
+    def test_security_review_does_not_include_architect(self):
+        plan = build_agent_plan("security_review")
+        self.assertEqual(
+            [role.role_id for role in plan.roles],
+            ["security_reviewer", "reality_checker"],
+        )
+
+    def test_all_roles_are_non_executing(self):
+        for role in ROLES.values():
+            self.assertFalse(role.can_execute_changes)
+            self.assertIn(role.access_level, {
+                "plan_only", "read_only_review", "test_plan_only"
+            })
+
+    def test_plan_has_no_external_or_write_access(self):
+        result = serialize_agent_plan(build_agent_plan("release_readiness"))
+        self.assertEqual(result["mode"], "dry_run")
+        self.assertFalse(result["external_calls_enabled"])
+        self.assertFalse(result["write_access_enabled"])
+        self.assertTrue(all(not role["can_execute_changes"] for role in result["roles"]))
+
+    def test_unknown_task_type_fails_closed(self):
+        for task_type in ("", "payment", "deploy", "run arbitrary prompt", None):
+            with self.subTest(task_type=task_type):
+                with self.assertRaises(ValueError):
+                    build_agent_plan(task_type)
+
+    def test_task_type_is_normalized(self):
+        plan = build_agent_plan("  SECURITY_REVIEW ")
+        self.assertEqual(plan.task_type, "security_review")
+
+
+if __name__ == "__main__":
+    unittest.main()
