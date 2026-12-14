@@ -374,3 +374,23 @@ body.light .nature-sound-hero{background:#edf6ef;color:#263c30}
 .afisha-draft-card button{justify-self:start}
 @media(max-width:900px){.afisha-layout{grid-template-columns:1fr}}
 @media(max-width:520px){.afisha-composer,.afisha-feed{padding:16px}.afisha-feature-grid{grid-template-columns:1fr}.afisha-feed-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Owner finance office: read-only summary and fresh MFA step-up. */
+.owner-finance-status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin:14px 0}
+.owner-finance-stat{border:1px solid var(--line);border-radius:12px;background:rgba(125,105,190,.08);padding:13px;min-width:0}
+.owner-finance-stat small{display:block;color:var(--muted);font-size:10px;line-height:1.45}
+.owner-finance-stat b{display:block;font:700 20px Manrope,sans-serif;margin-top:7px;overflow-wrap:anywhere}
+.owner-finance-substatus{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.owner-finance-chip{border:1px solid var(--line);border-radius:999px;padding:7px 10px;font-size:10px;color:var(--muted)}
+.owner-finance-chip strong{color:var(--text);font-weight:700}
+.owner-finance-section h4{font-size:13px;margin:20px 0 9px}
+.owner-finance-mfa{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;background:rgba(125,105,190,.06)}
+#ownerFinanceQr{display:block;width:min(220px,100%);height:auto;background:#fff;padding:10px;border-radius:10px;margin:10px 0}
+#ownerFinanceSecret{display:block;overflow-wrap:anywhere;user-select:all;color:var(--text);font-size:12px}
+#ownerFinanceOtp{max-width:220px;letter-spacing:5px;text-align:center;font-size:20px}
+.owner-finance-recommendation{border-left:3px solid #8e83b8}
+.owner-finance-recommendation[data-severity="critical"]{border-left-color:#ff7979}
+.owner-finance-recommendation[data-severity="warning"]{border-left-color:#f2c477}
+.owner-finance-recommendation[data-severity="info"]{border-left-color:#75b9ee}
+@media(max-width:620px){.owner-finance-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-finance-stat b{font-size:17px}}
