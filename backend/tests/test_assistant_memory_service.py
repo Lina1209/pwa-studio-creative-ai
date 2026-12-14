@@ -11,6 +11,7 @@ from app.schemas import AssistantMemoryNoteRequest
 from app.main import _ensure_assistant_memory_access
 from app import main
 from app.services.auth import StudioUser, get_current_user
+from app.core.config import Settings
 from app.services import auth
 from app.services import memory_service
 from app.services.context_service import build_chat_messages, select_recent_chat_history
@@ -137,6 +138,48 @@ class AssistantMemoryServiceTests(unittest.TestCase):
         history = [{"role": "user", "content": str(i)} for i in range(20)]
         selected = select_recent_chat_history(history, max_turns=4)
         self.assertEqual([turn["content"] for turn in selected], ["16", "17", "18", "19"])
+
+    def test_pixel_memory_api_uses_only_the_pixel_space_without_owner_audit(self):
+        settings = Settings(app_env="test", assistant_memory_enabled=True, owner_user_id=USER_ID)
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(user_id=USER_ID, email="creator@example.invalid", role="creator")
+        self.addCleanup(main.app.dependency_overrides.clear)
+        with patch.object(main, "settings", settings):
+            with patch.object(main, "get_memory_bundle", return_value={"assistant_id": "pixel", "enabled": False, "notes": []}) as bundle:
+                with patch.object(main, "audit_owner_access") as audit:
+                    with TestClient(main.app) as client:
+                        response = client.get("/api/assistant-memory/pixel")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["assistant_id"], "pixel")
+        bundle.assert_called_once_with(settings, USER_ID, "pixel")
+        audit.assert_not_called()
+
+    def test_finance_auditor_memory_reads_require_fresh_owner_mfa_and_audit_first(self):
+        settings = Settings(app_env="test", assistant_memory_enabled=True, owner_user_id=USER_ID)
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(user_id=USER_ID, email="owner@example.invalid", role="admin", assurance_level="aal2", mfa_verified_at=int(time.time()))
+        self.addCleanup(main.app.dependency_overrides.clear)
+        with patch.object(main, "settings", settings):
+            with patch.object(auth, "get_settings", return_value=settings):
+                with patch.object(main, "audit_owner_access") as audit:
+                    with patch.object(main, "get_memory_bundle", return_value={"assistant_id": "finance_auditor", "enabled": False, "notes": []}) as bundle:
+                        with TestClient(main.app) as client:
+                            response = client.get("/api/assistant-memory/finance_auditor")
+        self.assertEqual(response.status_code, 200, response.text)
+        audit.assert_called_once_with(settings, USER_ID, "owner.finance.memory.manage", "accountant_memory")
+        bundle.assert_called_once_with(settings, USER_ID, "finance_auditor")
+
+    def test_stale_owner_mfa_blocks_finance_memory_before_audit_or_read(self):
+        settings = Settings(app_env="test", assistant_memory_enabled=True, owner_user_id=USER_ID)
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(user_id=USER_ID, email="owner@example.invalid", role="admin", assurance_level="aal1", mfa_verified_at=int(time.time()) - 700)
+        self.addCleanup(main.app.dependency_overrides.clear)
+        with patch.object(main, "settings", settings):
+            with patch.object(auth, "get_settings", return_value=settings):
+                with patch.object(main, "audit_owner_access") as audit:
+                    with patch.object(main, "get_memory_bundle") as bundle:
+                        with TestClient(main.app) as client:
+                            response = client.get("/api/assistant-memory/finance_auditor")
+        self.assertEqual(response.status_code, 403)
+        audit.assert_not_called()
+        bundle.assert_not_called()
 
 
 if __name__ == "__main__":
