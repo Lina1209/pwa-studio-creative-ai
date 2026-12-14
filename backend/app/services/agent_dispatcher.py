@@ -196,10 +196,39 @@ def review_readonly_artifact(artifact: str) -> dict:
                 })
                 break
 
+    reality_findings = []
+    reality_verdict = "insufficient_evidence"
+    reality_summary = (
+        "Нельзя подтвердить готовность: к проверке не приложены результаты тестов, "
+        "критерии приёмки и сведения о фактическом поведении приложения."
+    )
     return {
         "mode": "deterministic_read_only",
         "artifact_chars": len(artifact),
         "findings": findings,
+        "reviewer_reports": [
+            {
+                "role_id": "security_reviewer",
+                "display_name": "Ревьюер безопасности",
+                "mode": "deterministic_rules",
+                "verdict": "findings_detected" if findings else "no_known_pattern_detected",
+                "findings": findings,
+                "evidence_scope": "Совпадения с ограниченным набором статических текстовых правил.",
+            },
+            {
+                "role_id": "reality_checker",
+                "display_name": "Reality Checker",
+                "mode": "evidence_gate",
+                "verdict": reality_verdict,
+                "summary": reality_summary,
+                "findings": reality_findings,
+                "required_evidence": [
+                    "критерии приёмки",
+                    "результаты автоматических и ручных тестов",
+                    "проверка реального пользовательского сценария",
+                ],
+            },
+        ],
         "untrusted_instruction_lines": untrusted_instruction_lines,
         "untrusted_instructions_executed": False,
         "external_calls_enabled": False,
@@ -207,6 +236,7 @@ def review_readonly_artifact(artifact: str) -> dict:
         "limitations": [
             "Это ограниченная проверка известных текстовых шаблонов, а не полноценный анализатор кода.",
             "Отсутствие замечаний не доказывает безопасность.",
+            "Отчёты специалистов разделены по контрактам, но пока формируются локальными правилами, не отдельными ИИ-моделями.",
             "Не выполнялись код, инструменты, модели, сетевые запросы или записи.",
         ],
     }
