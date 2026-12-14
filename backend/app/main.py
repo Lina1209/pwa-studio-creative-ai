@@ -7,8 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (AgentPlanRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
-from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan, classify_chat_task
+from app.schemas import (AgentPlanRequest, AgentReviewRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
+from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan, classify_chat_task, review_readonly_artifact
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
 from app.services.auth import StudioUser, get_current_user, require_admin
@@ -498,6 +498,22 @@ def create_agent_execution_plan(
         return serialize_agent_plan(build_agent_plan(payload.task_type))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Unsupported agent task type.") from exc
+
+
+@app.post(f"{settings.api_prefix}/agents/review")
+def review_agent_artifact(
+    payload: AgentReviewRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    """Run a bounded deterministic review; never executes supplied content."""
+    if not settings.agent_review_enabled:
+        raise HTTPException(status_code=404, detail="Agent review is not enabled.")
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.artifact)
+    try:
+        return review_readonly_artifact(payload.artifact)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Artifact exceeds review limits.") from exc
 
 
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
