@@ -19,6 +19,7 @@
   let conversationsCache = [];
   let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
   let katiMemoryEnabled = false;
+  let katiMemoryAvailable = false;
   const setAuthMessage = (message, isError = false) => {
     if (authFeedback) { authFeedback.textContent = message; authFeedback.style.color = isError ? "#ff9b9b" : "#b9e6c8"; }
   };
@@ -44,6 +45,7 @@
       const financeOtp = $("#ownerFinanceOtp"); if (financeOtp) financeOtp.value = "";
       const financeFeedback = $("#ownerFinanceFeedback"); if (financeFeedback) financeFeedback.textContent = "Финансовые данные не запрашивались.";
       katiMemoryEnabled = false;
+      katiMemoryAvailable = false;
       const memoryConsent = $("#katiMemoryConsent"); if (memoryConsent) { memoryConsent.checked = false; memoryConsent.disabled = true; }
       const memoryForm = $("#katiMemoryForm"); if (memoryForm) memoryForm.hidden = true;
       const memoryNotes = $("#katiMemoryNotes"); if (memoryNotes) memoryNotes.replaceChildren();
@@ -882,7 +884,7 @@ const movieHistoryStyle = document.createElement("style");
       card.append(body, remove);
       list.append(card);
     });
-    if (deleteAll) deleteAll.disabled = !katiMemoryEnabled || rows.length === 0;
+    if (deleteAll) deleteAll.disabled = !katiMemoryAvailable || rows.length === 0;
   };
 
   const setKatiMemoryControls = enabled => {
@@ -893,8 +895,6 @@ const movieHistoryStyle = document.createElement("style");
     if (content) content.disabled = !katiMemoryEnabled;
     if (category) category.disabled = !katiMemoryEnabled;
     if (consent) consent.checked = katiMemoryEnabled;
-    const deleteAll = $("#katiMemoryDeleteAll");
-    if (deleteAll && !katiMemoryEnabled) deleteAll.disabled = true;
   };
 
   const loadKatiMemory = async () => {
@@ -910,6 +910,7 @@ const movieHistoryStyle = document.createElement("style");
     try {
       const bundle = await apiRequest("/api/assistant-memory/kati");
       if (!authSession?.user) return;
+      katiMemoryAvailable = true;
       if (consent) consent.disabled = false;
       setKatiMemoryControls(bundle.enabled === true);
       renderKatiMemoryNotes(bundle.notes || []);
@@ -917,6 +918,7 @@ const movieHistoryStyle = document.createElement("style");
         ? "Память включена по вашему согласию. Заметки доступны только Кати и только вашему аккаунту."
         : "Память выключена. Существующие заметки не используются в диалогах, пока вы не дадите согласие.");
     } catch (error) {
+      katiMemoryAvailable = false;
       setKatiMemoryControls(false);
       if (consent) consent.disabled = true;
       const list = $("#katiMemoryNotes"); if (list) list.replaceChildren(adminNode("div", "admin-empty", "Память пока недоступна."));
