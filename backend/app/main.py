@@ -511,7 +511,11 @@ def review_agent_artifact(
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     check_content(payload.artifact)
     try:
-        return review_readonly_artifact(payload.artifact)
+        return review_readonly_artifact(
+            payload.artifact,
+            acceptance_criteria=[item.model_dump() for item in payload.acceptance_criteria],
+            test_evidence=[item.model_dump() for item in payload.test_evidence],
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Artifact exceeds review limits.") from exc
 
