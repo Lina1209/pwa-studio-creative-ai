@@ -205,6 +205,18 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
           <div id="katiMemoryNotes" class="assistant-memory-notes"><div class="admin-empty">Сначала проверьте доступность памяти.</div></div>
           <button id="katiMemoryDeleteAll" class="secondary-button" type="button" disabled>Удалить все заметки Кати</button>
         </section>
+        <section class="assistant-memory-panel panel" aria-labelledby="pixelMemoryHeading">
+          <div class="assistant-memory-heading"><div><h3 id="pixelMemoryHeading">Память Пикселя</h3><p>Отдельное пространство для технического помощника. Заметки Пикселя не передаются Кати или Финансовому аудитору.</p></div><button class="secondary-button" id="pixelMemoryRefresh" type="button">Проверить статус</button></div>
+          <p id="pixelMemoryStatus" class="assistant-history-status" role="status" aria-live="polite">Память Пикселя не запрашивалась.</p>
+          <label class="assistant-memory-consent"><input id="pixelMemoryConsent" type="checkbox" disabled> Разрешить Пикселю использовать мои сохранённые заметки</label>
+          <form id="pixelMemoryForm" class="assistant-memory-form" hidden>
+            <select id="pixelMemoryCategory" aria-label="Категория заметки Пикселя"><option value="project">Проект</option><option value="workflow">Рабочий процесс</option><option value="preference">Предпочтение</option><option value="other">Другое</option></select>
+            <textarea id="pixelMemoryContent" rows="2" maxlength="300" placeholder="Короткая заметка (до 300 символов)" required></textarea>
+            <button class="secondary-button" type="submit">Сохранить заметку</button>
+          </form>
+          <div id="pixelMemoryNotes" class="assistant-memory-notes"><div class="admin-empty">Сначала проверьте доступность памяти.</div></div>
+          <button id="pixelMemoryDeleteAll" class="secondary-button" type="button" disabled>Удалить все заметки Пикселя</button>
+        </section>
       </section>
 
       <section class="view" id="view-editor"><div class="page-heading"><div class="eyebrow">EDITING ROOM</div><h1>Видеоредактор</h1><p>Рабочее пространство для монтажа, таймлайна и предпросмотра.</p></div><div class="empty-workspace panel"><div class="empty-icon">▤</div><h2>Монтажная скоро откроется</h2><p>Здесь появятся предпросмотр, дорожки видео и аудио, сцены, переходы и субтитры.</p><label class="movie-title-toggle" for="editorShowVideoTitles"><input type="checkbox" id="editorShowVideoTitles" checked> Показывать титры и надписи при экспорте</label><p class="helper-text">Та же настройка, что и в разделе «Создать видео». Реальный монтаж и экспорт пока не подключены.</p><button class="secondary-button" data-go="create">Подготовить новый проект →</button></div></section>
@@ -661,6 +673,18 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
               <h4>Расходы по AI-провайдерам</h4><div id="ownerFinanceProviders" class="admin-list"></div>
               <h4>Предупреждения и рекомендации</h4><div id="ownerFinanceRecommendations" class="admin-list"></div>
             </div>
+            <section class="admin-section" id="financeAuditorMemoryPanel" aria-labelledby="financeAuditorMemoryHeading" hidden>
+              <div class="admin-section-heading"><div><h3 id="financeAuditorMemoryHeading">Память Финансового аудитора</h3><p>Изолированные заметки владельца. Каждый доступ дополнительно защищён MFA и записывается в журнал аудита.</p></div><button class="secondary-button" id="financeAuditorMemoryRefresh" type="button">Проверить статус</button></div>
+              <p id="financeAuditorMemoryStatus" class="admin-feedback" role="status" aria-live="polite">Память откроется после успешной проверки MFA.</p>
+              <label class="assistant-memory-consent"><input id="financeAuditorMemoryConsent" type="checkbox" disabled> Разрешить Финансовому аудитору использовать сохранённые заметки</label>
+              <form id="financeAuditorMemoryForm" class="assistant-memory-form" hidden>
+                <select id="financeAuditorMemoryCategory" aria-label="Категория заметки Финансового аудитора"><option value="project">Проект</option><option value="workflow">Рабочий процесс</option><option value="preference">Предпочтение</option><option value="other">Другое</option></select>
+                <textarea id="financeAuditorMemoryContent" rows="2" maxlength="300" placeholder="Короткая заметка (до 300 символов)" required></textarea>
+                <button class="secondary-button" type="submit">Сохранить заметку</button>
+              </form>
+              <div id="financeAuditorMemoryNotes" class="assistant-memory-notes"><div class="admin-empty">Сначала пройдите MFA.</div></div>
+              <button id="financeAuditorMemoryDeleteAll" class="secondary-button" type="button" disabled>Удалить все заметки Финансового аудитора</button>
+            </section>
           </section>
           <section class="admin-section" aria-labelledby="klingBalanceHeading">
             <div class="admin-section-heading"><div><h3 id="klingBalanceHeading">Баланс Kling API</h3><p>Только просмотр пакетов ресурсов. Проверка не запускает генерацию и не списывает кредиты.</p></div><button class="secondary-button" id="klingBalanceRefresh" type="button">↻ Проверить баланс</button></div>
