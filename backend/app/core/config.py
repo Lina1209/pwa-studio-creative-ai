@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     supabase_service_role_key: str | None = None
     # Assistant memory remains off until migration 0044 is separately deployed and verified.
     assistant_memory_enabled: bool = False
+    # Financial mutations remain blocked until a separately approved release.
+    owner_finance_execution_enabled: bool = False
     # Prefer immutable Supabase auth user UUID for production admin assignment.
     owner_user_id: str | None = None
     # Transitional fallback for deployments that have not configured owner_user_id.
