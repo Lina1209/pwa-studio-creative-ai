@@ -1,0 +1,51 @@
+const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const path = require("node:path");
+
+test("Pixel preserves the originating workspace and waits for an explicit Kati send", async ({ page }) => {
+  await page.route("https://pixel.test/**", route => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><html><body></body></html>"
+  }));
+  await page.goto("https://pixel.test/");
+  await page.setContent(`
+    <nav><button type="button" data-view="assistant">Кати</button></nav>
+    <section class="view active" id="view-movie"><h1>Миникиностудия</h1></section>
+    <section class="view" id="view-assistant">
+      <h1>Кати</h1>
+      <form id="assistantForm"><input id="assistantInput"><button type="submit">Отправить</button></form>
+    </section>
+  `);
+  await page.evaluate(() => {
+    window.__assistantSendCount = 0;
+    document.querySelector('[data-view="assistant"]').addEventListener("click", () => {
+      document.querySelectorAll(".view").forEach(view => view.classList.toggle("active", view.id === "view-assistant"));
+    });
+    document.querySelector("#assistantForm").addEventListener("submit", event => {
+      event.preventDefault();
+      window.__assistantSendCount += 1;
+    });
+  });
+  await page.addScriptTag({ path: path.resolve("pixel-context.js") });
+  await page.locator("#pixel-context-launch").click();
+  await page.locator('[data-pixel-action="kati"]').click();
+
+  const input = page.locator("#assistantInput");
+  await expect(input).toHaveValue(/Ключ раздела: movie/);
+  await expect(input).toHaveValue(/Заголовок экрана: Миникиностудия/);
+  await expect(input).toHaveValue(/Запрос: Помоги мне продолжить работу в этом разделе/);
+  await expect(page.locator("#pixel-context-status")).toContainText("нажмите «Отправить»");
+  expect(await page.evaluate(() => document.querySelector(".view.active").id)).toBe("view-assistant");
+  expect(await page.evaluate(() => window.__assistantSendCount)).toBe(0);
+
+  await page.locator("#assistantForm button[type=submit]").click();
+  expect(await page.evaluate(() => window.__assistantSendCount)).toBe(1);
+});
+
+test("app.js uses collection selectors for navigation and all contextual suggestions", () => {
+  const source = fs.readFileSync(path.resolve("app.js"), "utf8");
+  expect(source).toContain('$$(".nav-item[data-view]").forEach');
+  expect(source).toContain('const buttons = $$(".suggestion-row [data-assist]");');
+  expect(source).not.toContain('$(".nav-item[data-view]").forEach');
+  expect(source).not.toContain('const buttons = $(".suggestion-row [data-assist]");');
+});
