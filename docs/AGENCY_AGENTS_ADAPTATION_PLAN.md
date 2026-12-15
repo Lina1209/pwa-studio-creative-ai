@@ -182,3 +182,13 @@ Read-only endpoint теперь возвращает два отчёта с от
 - **Reality Checker** — проверка достаточности доказательств; без критериев приёмки и результатов тестов всегда возвращает `insufficient_evidence`, а не объявляет материал готовым.
 
 Это разделение формата и правил, а не запуск двух независимых ИИ-моделей. Оба отчёта формируются локально без внешних вызовов. Архитектор пока участвует только в планировании. Реальные отдельные модели специалистов и Pixel runtime остаются следующим этапом после отдельной оценки безопасности, стоимости и качества.
+
+
+
+## Pixel: contextual workspace handoff to Kati
+
+A small client-side Pixel helper is loaded by the main studio page. It recognizes every current `view-*` workspace section and provides three bounded intents: explain the current section, prepare a creation request, or prepare a verification checklist.
+
+When the user selects an intent, Pixel navigates to the existing Kati chat and places a bounded section context plus the selected request into the chat input. It does **not** submit the form: the user must review the text and press Send. The copy-context action remains available and does not transmit data.
+
+The helper does not inspect project content, user files, account data, credentials, or hidden page state. It does not call models, APIs, databases, or external services and cannot mutate a project. This is an explicit-consent handoff to the already existing Kati workflow, not yet a separate Pixel model/runtime or direct execution inside each editor. The next implementation stage must add narrowly scoped, per-tool operations with preview, explicit confirmation, server-side authorization, auditability, and tests before any write action is enabled.
