@@ -11,6 +11,9 @@
     : null;
   let authSession = null;
   let authContextVersion = 0;
+  // Shared invalidation state: auth changes must invalidate in-flight Pixel previews.
+  let pixelPreviewGeneration = 0;
+  let currentPixelPlan = null;
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
@@ -59,6 +62,10 @@
       if (history) history.replaceChildren();
       if (messages) messages.replaceChildren();
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
+      // Invalidate pending responses and discard plans whenever the signed-in identity changes.
+      pixelPreviewGeneration += 1;
+      currentPixelPlan = null;
+      const pixelPlanHandoffButton = $("#pixelPlanHandoffButton"); if (pixelPlanHandoffButton) pixelPlanHandoffButton.disabled = true;
       const pixelPreviewPanel = $("#pixelPreviewPanel"); if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
       const pixelPreviewSteps = $("#pixelPreviewSteps"); if (pixelPreviewSteps) pixelPreviewSteps.replaceChildren();
       const pixelPreviewButton = $("#pixelPreviewButton"); if (pixelPreviewButton) pixelPreviewButton.disabled = false;
@@ -1232,13 +1239,11 @@ const movieHistoryStyle = document.createElement("style");
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   // Pixel task preview: authenticated, bounded and strictly read-only.
-  let pixelPreviewGeneration = 0;
   const pixelPreviewButton = $("#pixelPreviewButton");
   const pixelPreviewPanel = $("#pixelPreviewPanel");
   const pixelPreviewStatus = $("#pixelPreviewStatus");
   const pixelPreviewActionLabels = { explain: "Объяснить", create: "Подготовить", edit: "Предложить правку", check: "Проверить", organize: "Организовать" };
   const pixelPlanHandoffButton = $("#pixelPlanHandoffButton");
-  let currentPixelPlan = null;
   pixelPlanHandoffButton?.addEventListener("click", () => {
     const plan = currentPixelPlan;
     const input = $("#assistantInput");
@@ -1272,6 +1277,8 @@ const movieHistoryStyle = document.createElement("style");
   });
   const clearPixelPreview = () => {
     pixelPreviewGeneration += 1;
+    currentPixelPlan = null;
+    if (pixelPlanHandoffButton) pixelPlanHandoffButton.disabled = true;
     if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
     if ($("#pixelPreviewSteps")) $("#pixelPreviewSteps").replaceChildren();
     if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Сначала сформулируйте задачу — Pixel подготовит безопасный план.";
