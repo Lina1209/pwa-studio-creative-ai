@@ -166,7 +166,8 @@ test("Pixel handoff bounds hostile text and keeps it as plain input text", async
   expect(result.prepared).not.toBeNull();
   expect(result.value).toContain("<img src=x onerror=alert(1)>");
   expect(result.value).not.toContain("\n");
-  expect(result.value.split("\n").filter(line => /^\d+\. /.test(line)).length).toBe(8);
+  expect((result.value.match(/\d+\. <img/g) || []).length).toBe(8);
+  expect(result.value).toContain(" · Предложенные шаги: · 1. ");
   expect(result.imageCount).toBe(0);
   expect(result.sendCount).toBe(0);
 });
