@@ -1267,6 +1267,8 @@ const movieHistoryStyle = document.createElement("style");
       return;
     }
     if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План перенесён в поле Кати. Проверьте текст и нажмите «Отправить». Автоматической отправки нет.";
+    currentPixelPlan = null;
+    pixelPlanHandoffButton.disabled = true;
   });
   const clearPixelPreview = () => {
     pixelPreviewGeneration += 1;
