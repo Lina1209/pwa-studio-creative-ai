@@ -58,7 +58,7 @@
       <button type="button" data-pixel-action="create">Помочь создать</button>
       <button type="button" data-pixel-action="check">Проверить</button>
       <button type="button" data-pixel-action="copy">Скопировать контекст</button>
-      <button type="button" data-pixel-action="kati">Открыть Кати</button>
+      <button type="button" data-pixel-action="kati">Передать задачу Кати</button>
     </div>
     <p class="pixel-context-status" id="pixel-context-status" role="status" aria-live="polite">Контекст формируется локально. Pixel пока не запускает модели, не отправляет данные и не изменяет проекты.</p>
   `;
@@ -88,27 +88,34 @@
     const action = button.dataset.pixelAction;
     const status = panel.querySelector("#pixel-context-status");
     if (action === "close") return close();
-    if (action === "kati") {
-      const nav = document.querySelector('[data-view="assistant"]');
-      if (nav) nav.click();
-      status.textContent = "Открыт раздел Кати. Контекст можно скопировать и передать в диалог вручную.";
-      refresh();
-      return;
-    }
     if (action === "copy") {
-      try { await navigator.clipboard.writeText(contextText()); status.textContent = "Контекст скопирован. Ничего не отправлялось на сервер."; }
-      catch (_) { status.textContent = "Браузер запретил копирование. Используйте раздел Кати и сформулируйте задачу вручную."; }
+      try { await navigator.clipboard.writeText(contextText()); status.textContent = "Контекст скопирован. Он не отправлялся на сервер."; }
+      catch (_) { status.textContent = "Копирование недоступно в этом браузере. Используйте кнопку передачи Кати."; }
       return;
     }
-    const intent = action === "explain" ? "Объясни, как работать в этом разделе, пошагово." :
+    const intent = action === "kati" ? "Помоги мне продолжить работу в этом разделе." :
+      action === "explain" ? "Объясни, как работать в этом разделе, пошагово." :
       action === "create" ? "Помоги создать результат в этом разделе. Сначала уточни необходимые параметры." :
       "Составь проверочный список для результата в этом разделе и укажи, какие доказательства нужны.";
-    try {
-      await navigator.clipboard.writeText(contextText() + "\nЗапрос: " + intent);
-      status.textContent = "Контекст и запрос скопированы. Передайте их Кати вручную; автоматического запуска модели нет.";
-    } catch (_) {
-      status.textContent = "Скопируйте контекст вручную или откройте Кати. Автоматическая отправка отключена.";
+    const nav = document.querySelector('[data-view="assistant"]');
+    if (!nav) {
+      status.textContent = "Не удалось найти переход к Кати. Контекст можно скопировать отдельно.";
+      return;
     }
+    nav.click();
+    window.setTimeout(() => {
+      const input = document.querySelector("#assistantInput");
+      if (!input) {
+        status.textContent = "Раздел Кати открыт, но поле сообщения не найдено. Контекст не отправлен.";
+        return;
+      }
+      input.value = contextText() + "\nЗапрос: " + intent;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      status.textContent = "Задача подготовлена в поле сообщения Кати. Проверьте текст и нажмите «Отправить» — без вашего нажатия запрос не уйдёт.";
+      panel.hidden = true;
+      launch.setAttribute("aria-expanded", "false");
+    }, 120);
   });
 
   document.addEventListener("click", event => {
