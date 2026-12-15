@@ -18,6 +18,7 @@ on:
       - "showfactory-core.js"
       - "showfactory.css"
       - "tests/frontend/showfactory-workbench.spec.js"
+      - "tests/frontend/pixel-context-handoff.spec.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
