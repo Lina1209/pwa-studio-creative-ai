@@ -52,6 +52,7 @@
       const conversationList = $("#conversationList"); if (conversationList) conversationList.replaceChildren();
       conversationsCache = [];
       const directMessageList = $("#directMessageList"); if (directMessageList) directMessageList.replaceChildren();
+      const blockedUsersList = $("#blockedUsersList"); if (blockedUsersList) blockedUsersList.replaceChildren();
       const directMessageForm = $("#directMessageForm"); if (directMessageForm) directMessageForm.hidden = true;
       const conversationTitle = $("#conversationTitle"); if (conversationTitle) conversationTitle.textContent = "Выберите диалог";
       activeMessageThreadId = null;
@@ -687,10 +688,12 @@ const movieHistoryStyle = document.createElement("style");
         selectAll.checked=selectedIds.size===rows.length;
         selectAll.indeterminate=selectedIds.size>0&&selectedIds.size<rows.length;
       };
+      const isBlockedUsersRequestCurrent=()=>version===authContextVersion&&authSession?.user?.id===userId;
       const unblockOne=async(row,item,button)=>{
         button.disabled=true;
         try{
           await apiRequest("/api/blocks",{method:"DELETE",body:JSON.stringify({user_id:row.blocked_id})});
+          if(!isBlockedUsersRequestCurrent())return false;
           item.remove();selectedIds.delete(row.blocked_id);
           if(activeMessagePartnerId===row.blocked_id){
             const blockButton=$("#blockConversationUser");
@@ -698,24 +701,25 @@ const movieHistoryStyle = document.createElement("style");
             $("#directMessageForm").hidden=false;
           }
           return true;
-        }catch(error){button.disabled=false;throw error;}
+        }catch(error){if(isBlockedUsersRequestCurrent())button.disabled=false;throw error;}
       };
       const items=new Map();
       rows.forEach(row=>{
         const item=adminNode("div","blocked-user-item");
         const choice=document.createElement("input");choice.type="checkbox";choice.setAttribute("aria-label","Выбрать пользователя "+String(row.blocked_id||"").slice(0,8));
         const label=adminNode("span","",messageDisplayName(row.blocked_id));
-        loadMessageProfile(row.blocked_id).then(()=>{if(item.isConnected)label.textContent=messageDisplayName(row.blocked_id);});
+        loadMessageProfile(row.blocked_id).then(()=>{if(isBlockedUsersRequestCurrent()&&item.isConnected)label.textContent=messageDisplayName(row.blocked_id);});
         const button=adminNode("button","secondary-button","Разблокировать");button.type="button";
         choice.addEventListener("change",()=>{if(choice.checked)selectedIds.add(row.blocked_id);else selectedIds.delete(row.blocked_id);updateSelection();});
         button.addEventListener("click",async()=>{
           if(!window.confirm("Разблокировать этого пользователя? Возможность переписки будет восстановлена."))return;
           try{
             await unblockOne(row,item,button);
+            if(!isBlockedUsersRequestCurrent())return;
             if(!list.querySelector(".blocked-user-item")){list.replaceChildren(adminNode("div","admin-empty","Вы никого не заблокировали."));}
             else updateSelection();
             messagesFeedback("Пользователь разблокирован. Теперь вы снова можете обмениваться сообщениями.");
-          }catch(error){messagesFeedback("Не удалось разблокировать пользователя: "+error.message);}
+          }catch(error){if(isBlockedUsersRequestCurrent())messagesFeedback("Не удалось разблокировать пользователя: "+error.message);}
         });
         item.append(choice,label,button);list.append(item);items.set(row.blocked_id,{row,item,button});
       });
@@ -730,12 +734,15 @@ const movieHistoryStyle = document.createElement("style");
         bulkButton.disabled=true;selectAll.disabled=true;
         let success=0;const failures=[];
         for(const row of targets){
+          if(!isBlockedUsersRequestCurrent())return;
           const entry=items.get(row.blocked_id);if(!entry)continue;
-          try{await unblockOne(row,entry.item,entry.button);success++;}
+          try{if(await unblockOne(row,entry.item,entry.button))success++;}
           catch(error){failures.push(String(row.blocked_id).slice(0,8)+": "+error.message);}
         }
+        if(!isBlockedUsersRequestCurrent())return;
         if(!list.querySelector(".blocked-user-item"))list.replaceChildren(adminNode("div","admin-empty","Вы никого не заблокировали."));
         else{selectAll.disabled=false;updateSelection();}
+        if(!isBlockedUsersRequestCurrent())return;
         if(failures.length)messagesFeedback("Разблокировано: "+success+". Не удалось: "+failures.length+". "+failures.join("; "));
         else messagesFeedback("Успешно разблокировано пользователей: "+success+".");
       });
