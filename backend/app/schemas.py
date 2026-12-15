@@ -35,7 +35,7 @@ class PixelWorkspaceContext(BaseModel):
     workspace_id: Literal[
         "home", "create", "movie", "editor", "prompts", "library",
         "showcase", "characters", "account", "voice", "scenes",
-        "assistant", "guide", "rules", "settings",
+        "assistant", "guide", "rules", "settings", "about", "guestspace",
     ]
     action: Literal["explain", "create", "edit", "check", "organize"] = "explain"
     user_goal: str | None = Field(default=None, max_length=1000)
