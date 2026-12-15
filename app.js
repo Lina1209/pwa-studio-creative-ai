@@ -14,6 +14,7 @@
   let activeAssistantConversationId = null;
   let assistantHistoryBusy = false;
   let assistantUserId = null;
+  let activeWorkspaceId = "home";
   let activeMessageThreadId = null;
   let activeMessagePartnerId = null;
   let conversationsCache = [];
@@ -58,6 +59,10 @@
       if (history) history.replaceChildren();
       if (messages) messages.replaceChildren();
       if (status) status.textContent = nextUserId ? "Загружаем историю нового аккаунта…" : "Войдите в аккаунт, чтобы сохранять историю диалогов.";
+      const pixelPreviewPanel = $("#pixelPreviewPanel"); if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
+      const pixelPreviewSteps = $("#pixelPreviewSteps"); if (pixelPreviewSteps) pixelPreviewSteps.replaceChildren();
+      const pixelPreviewButton = $("#pixelPreviewButton"); if (pixelPreviewButton) pixelPreviewButton.disabled = false;
+      const pixelPreviewStatus = $("#pixelPreviewStatus"); if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Сначала сформулируйте задачу — Pixel подготовит безопасный план.";
     }
     authSession = session;
     const user = session && session.user;
@@ -898,10 +903,13 @@ const movieHistoryStyle = document.createElement("style");
     finally{button.disabled=false;}
   });
   if (authSession?.user) setTimeout(loadAccountRole, 0);
-  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",characters:"Библиотека персонажей",voice:"Голос и музыка",showcase:"Афиша",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
+  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",characters:"Библиотека персонажей",voice:"Голос и музыка",showcase:"Афиша",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки",about:"О студии",guestspace:"Гостевое пространство"};
 
   function navigate(view) {
     if (!labels[view]) return;
+    const pixelWorkspaceIds = new Set(["home","create","movie","editor","prompts","library","showcase","characters","account","voice","scenes","assistant","guide","rules","settings","about","guestspace"]);
+    if (view !== "assistant" && pixelWorkspaceIds.has(view)) activeWorkspaceId = view;
+    updatePixelWorkspaceLabel();
     $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
     $$(".nav-item[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === view));
     $("#crumbCurrent").textContent = labels[view];
@@ -911,7 +919,40 @@ const movieHistoryStyle = document.createElement("style");
     window.scrollTo({top:0,behavior:"smooth"});
   }
 
-  $$(".nav-item[data-view]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.view)));
+  function updatePixelWorkspaceLabel() {
+    const label = $("#pixelWorkspaceLabel");
+    if (!label) return;
+    const workspaceLabels = {home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",showcase:"Афиша",characters:"Библиотека персонажей",account:"Личный кабинет",voice:"Голос и музыка",scenes:"Сценарий и сцены",guide:"Путеводитель",rules:"Правила и безопасность",settings:"Настройки"};
+    const suggestions = {
+      home:["Составь план работы в студии","Помоги выбрать инструмент","Придумай творческий проект"],
+      create:["Подготовь идею короткого видео","Составь подробный промт для видео","Проверь мой замысел перед генерацией"],
+      movie:["Разработай концепцию мини-фильма","Разбей историю на сцены","Подготовь карточки персонажей"],
+      editor:["Составь план монтажа ролика","Помоги улучшить ритм и переходы","Проверь настройки экспорта"],
+      prompts:["Улучши мой промт","Сделай промт точнее и выразительнее","Объясни параметры промта"],
+      library:["Предложи структуру медиатеки","Помоги составить каталог материалов","Подскажи правила именования файлов"],
+      showcase:["Подготовь описание проекта для афиши","Придумай привлекательный заголовок","Улучши презентацию моей работы"],
+      characters:["Разработай образ персонажа","Составь описание внешности и характера","Проверь согласованность персонажа"],
+      account:["Объясни настройки аккаунта","Помоги разобраться с профилем","Подскажи, как защитить аккаунт"],
+      voice:["Подготовь текст для озвучки","Предложи стиль голоса для ролика","Помоги разработать музыкальную идею"],
+      scenes:["Разбей сюжет на сцены","Проверь структуру сценария","Подготовь описание следующей сцены"],
+      guide:["Покажи, с чего начать в студии","Объясни возможности разделов","Составь маршрут освоения PWA Studio"],
+      rules:["Объясни правила безопасной работы","Проверь идею на возможные риски","Подскажи, как защитить авторство"],
+      settings:["Помоги разобраться с настройками","Объясни доступные параметры","Подскажи безопасную конфигурацию"],
+      about:["Объясни возможности PWA Studio","Помоги познакомиться со студией","Покажи основные инструменты"],
+      guestspace:["Помоги подготовить гостевой черновик","Объясни ограничения гостевого режима","Подскажи, как сохранить работу после входа"]
+    };
+    label.textContent = workspaceLabels[activeWorkspaceId] || "Главная";
+    const buttons = $(".suggestion-row [data-assist]");
+    (suggestions[activeWorkspaceId] || suggestions.home).forEach((prompt, index) => {
+      if (!buttons[index]) return;
+      buttons[index].textContent = prompt.length > 31 ? prompt.slice(0, 29) + "…" : prompt;
+      buttons[index].dataset.assist = prompt;
+      buttons[index].title = prompt;
+      buttons[index].setAttribute("aria-label", prompt);
+    });
+  }
+  updatePixelWorkspaceLabel();
+  $(".nav-item[data-view]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.view)));
   $$("[data-go]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.go)));
   $(".profile").addEventListener("click", () => navigate("account"));
   $("#topAvatar")?.addEventListener("click", () => navigate("account"));
@@ -1179,7 +1220,7 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory }) });
+      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory, workspace_context: { workspace_id: activeWorkspaceId, action: $("#pixelActionMode")?.value || "explain", user_goal: value.slice(0, 1000) } }) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
@@ -1190,6 +1231,66 @@ const movieHistoryStyle = document.createElement("style");
     } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
+  // Pixel task preview: authenticated, bounded and strictly read-only.
+  let pixelPreviewGeneration = 0;
+  const pixelPreviewButton = $("#pixelPreviewButton");
+  const pixelPreviewPanel = $("#pixelPreviewPanel");
+  const pixelPreviewStatus = $("#pixelPreviewStatus");
+  const pixelPreviewActionLabels = { explain: "Объяснить", create: "Подготовить", edit: "Предложить правку", check: "Проверить", organize: "Организовать" };
+  const clearPixelPreview = () => {
+    pixelPreviewGeneration += 1;
+    if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
+    if ($("#pixelPreviewSteps")) $("#pixelPreviewSteps").replaceChildren();
+    if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Сначала сформулируйте задачу — Pixel подготовит безопасный план.";
+  };
+  pixelPreviewButton?.addEventListener("click", async () => {
+    const requestUserId = authSession?.user?.id;
+    const requestToken = authSession?.access_token;
+    const requestVersion = authContextVersion;
+    if (!requestUserId || !requestToken) {
+      if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Войдите в аккаунт, чтобы запросить план Pixel.";
+      setAuthMode("login");
+      setAuthMessage("Войдите в аккаунт, чтобы использовать планирование Pixel.");
+      return;
+    }
+    const generation = ++pixelPreviewGeneration;
+    const contextIsCurrent = () => generation === pixelPreviewGeneration && authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    const action = $("#pixelActionMode")?.value || "explain";
+    const userGoal = ($("#assistantInput")?.value || "").trim().slice(0, 1000);
+    pixelPreviewButton.disabled = true;
+    if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Pixel готовит план…";
+    if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
+    try {
+      const preview = await apiRequest("/api/pixel/preview", {
+        method: "POST",
+        body: JSON.stringify({ workspace_id: activeWorkspaceId, action, user_goal: userGoal })
+      });
+      if (!contextIsCurrent()) return;
+      $("#pixelPreviewTitle").textContent = "Pixel · " + (preview.workspace_title || "Рабочий раздел");
+      $("#pixelPreviewMode").textContent = pixelPreviewActionLabels[preview.action] || "План задачи";
+      $("#pixelPreviewObjective").textContent = preview.objective || "Цель не указана.";
+      const steps = $("#pixelPreviewSteps");
+      steps.replaceChildren();
+      (Array.isArray(preview.suggested_steps) ? preview.suggested_steps : []).forEach(step => {
+        const item = document.createElement("li");
+        item.textContent = String(step);
+        steps.appendChild(item);
+      });
+      if (pixelPreviewPanel) pixelPreviewPanel.hidden = false;
+      if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План готов. Это предварительный просмотр без выполнения.";
+    } catch (error) {
+      if (!contextIsCurrent()) return;
+      const message = error?.message || "Неизвестная ошибка.";
+      if (message.includes("(404)")) {
+        if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Предпросмотр пока выключен на сервере. Его включение выполняется отдельно владельцем.";
+      } else {
+        if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Не удалось получить план: " + message;
+      }
+    } finally {
+      if (contextIsCurrent()) pixelPreviewButton.disabled = false;
+    }
+  });
+
   setTimeout(() => renderAssistantHistory(), 0);
 
 
