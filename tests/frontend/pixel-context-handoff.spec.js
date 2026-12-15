@@ -46,6 +46,6 @@ test("app.js uses collection selectors for navigation and all contextual suggest
   const source = fs.readFileSync(path.resolve("app.js"), "utf8");
   expect(source).toContain('$$(".nav-item[data-view]").forEach(btn => btn.addEventListener');
   expect(source).toContain('const buttons = $$(".suggestion-row [data-assist]");');
-  expect(source).not.toContain('$(".nav-item[data-view]").forEach(btn => btn.addEventListener');
-  expect(source).not.toContain('const buttons = $(".suggestion-row [data-assist]");');
+  expect(source).not.toMatch(/(^|\\n)\\s*\\$\\("\\.nav-item\\[data-view\\]"/);
+  expect(source).not.toMatch(/(^|\\n)\\s*const buttons = \\$\\("\\.suggestion-row \\[data-assist\\]"/);
 });
