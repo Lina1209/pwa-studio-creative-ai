@@ -41,13 +41,17 @@ def _parse_range(value: str | None) -> tuple[int, int | None] | None:
     match = _RANGE_RE.fullmatch(value.strip())
     if not match or (not match.group(1) and not match.group(2)):
         raise HTTPException(status_code=416, detail="Invalid byte range.")
-    if not match.group(1):
-        suffix_length = int(match.group(2))
+    first, last = match.groups()
+    # Bound decimal input before int() so hostile huge Range headers fail closed.
+    if len(first) > 20 or len(last) > 20:
+        raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
+    if not first:
+        suffix_length = int(last)
         if suffix_length < 1 or suffix_length > MAX_PREVIEW_BYTES:
             raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
         return -suffix_length, None
-    start = int(match.group(1))
-    end = int(match.group(2)) if match.group(2) else None
+    start = int(first)
+    end = int(last) if last else None
     if end is not None and (end < start or end - start + 1 > MAX_PREVIEW_BYTES):
         raise HTTPException(status_code=416, detail="Requested byte range is not satisfiable.")
     return start, end
@@ -104,6 +108,11 @@ def preview_media(settings: Settings, owner_id: str, asset_id: str, range_header
             upstream.close()
             client.close()
             return Response(status_code=416, headers=response_headers)
+        # Never return a full 200 response when the client explicitly requested a range.
+        if requested and (upstream.status_code != 206 or not upstream.headers.get("content-range")):
+            upstream.close()
+            client.close()
+            raise HTTPException(status_code=502, detail="Media storage did not honor the requested byte range.")
         raw_length = upstream.headers.get("content-length")
         if raw_length:
             length = int(raw_length)
