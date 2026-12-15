@@ -915,7 +915,16 @@ const movieHistoryStyle = document.createElement("style");
   function navigate(view) {
     if (!labels[view]) return;
     const pixelWorkspaceIds = new Set(["home","create","movie","editor","prompts","library","showcase","characters","account","voice","scenes","assistant","guide","rules","settings","about","guestspace"]);
-    if (view !== "assistant" && pixelWorkspaceIds.has(view)) activeWorkspaceId = view;
+    if (view !== "assistant" && pixelWorkspaceIds.has(view) && activeWorkspaceId !== view) {
+      activeWorkspaceId = view;
+      // A plan belongs to exactly one workspace; navigation invalidates previews and handoffs.
+      pixelPreviewGeneration += 1;
+      currentPixelPlan = null;
+      const handoff = $("#pixelPlanHandoffButton"); if (handoff) handoff.disabled = true;
+      const previewPanel = $("#pixelPreviewPanel"); if (previewPanel) previewPanel.hidden = true;
+      const previewSteps = $("#pixelPreviewSteps"); if (previewSteps) previewSteps.replaceChildren();
+      const previewStatus = $("#pixelPreviewStatus"); if (previewStatus) previewStatus.textContent = "Раздел изменился. Сформируйте новый план Pixel.";
+    }
     updatePixelWorkspaceLabel();
     $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
     $$(".nav-item[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === view));
