@@ -127,7 +127,6 @@ test("navigating to another Pixel workspace invalidates its old preview and hand
 });
 
 test("Pixel handoff rejects incomplete plans without changing Kati input", async ({ page }) => {
-  await page.goto("https://pixel-invalid.test/");
   await page.setContent("<input id='assistantInput' value='Оставить без изменений'>");
   await page.addScriptTag({ path: path.resolve("pixel-plan-handoff.js") });
   const result = await page.evaluate(() => window.PWAPixelPlanHandoff.prepare(
@@ -139,7 +138,6 @@ test("Pixel handoff rejects incomplete plans without changing Kati input", async
 });
 
 test("Pixel handoff bounds hostile text and keeps it as plain input text", async ({ page }) => {
-  await page.goto("https://pixel-bounds.test/");
   await page.setContent("<form id='assistantForm'><input id='assistantInput'><button type='submit'>Отправить</button></form>");
   await page.addScriptTag({ path: path.resolve("pixel-plan-handoff.js") });
   const result = await page.evaluate(() => {
