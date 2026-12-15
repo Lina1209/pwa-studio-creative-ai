@@ -104,6 +104,8 @@
       status.textContent = "Не удалось найти переход к Кати. Контекст можно скопировать отдельно.";
       return;
     }
+    // Capture the originating workspace before navigation changes the active view.
+    const originatingContext = contextText();
     nav.click();
     window.setTimeout(() => {
       const input = document.querySelector("#assistantInput");
@@ -111,12 +113,11 @@
         status.textContent = "Раздел Кати открыт, но поле сообщения не найдено. Контекст не отправлен.";
         return;
       }
-      input.value = contextText() + "\nЗапрос: " + intent;
+      input.value = originatingContext + "\nЗапрос: " + intent;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus();
-      status.textContent = "Задача подготовлена в поле сообщения Кати. Проверьте текст и нажмите «Отправить» — без вашего нажатия запрос не уйдёт.";
-      panel.hidden = true;
-      launch.setAttribute("aria-expanded", "false");
+      status.textContent = "Задача подготовлена в поле сообщения Кати. Проверьте текст и нажмите «Отправить» — без вашего нажатия запрос не уйдёт. Панель Pixel можно закрыть кнопкой ×.";
+      refresh();
     }, 120);
   });
 
