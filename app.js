@@ -15,7 +15,7 @@
   let pixelPreviewGeneration = 0;
   let currentPixelPlan = null;
   let activeAssistantConversationId = null;
-  let assistantHistoryBusy = false;
+  let assistantHistoryBusyVersion = null;
   let assistantUserId = null;
   let activeWorkspaceId = "home";
   let activeMessageThreadId = null;
@@ -55,6 +55,7 @@
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
       authContextVersion += 1;
+      assistantHistoryBusyVersion = null;
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
@@ -1147,16 +1148,18 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Войдите в аккаунт, чтобы сохранять историю диалогов.");
       clearAssistantMessages(); activeAssistantConversationId = null; return;
     }
-    if (assistantHistoryBusy) return;
-    assistantHistoryBusy = true; setAssistantStatus("Загружаем ваши диалоги…");
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
+    const requestIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    if (assistantHistoryBusyVersion === requestVersion) return;
+    assistantHistoryBusyVersion = requestVersion;
+    setAssistantStatus("Загружаем ваши диалоги…");
     try {
       const { data, error } = await supabaseClient.from("assistant_conversations")
         .select("id,title,updated_at").eq("user_id", requestUserId)
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
+      if (!requestIsCurrent()) return;
       assistantHistoryList.replaceChildren();
       (data || []).forEach(conversation => {
         const row = document.createElement("div"); row.className = "assistant-history-row";
@@ -1164,18 +1167,26 @@ const movieHistoryStyle = document.createElement("style");
         open.className = "assistant-history-open"; open.textContent = conversation.title || "Новый диалог";
         open.title = open.textContent; open.setAttribute("aria-current", conversation.id === activeAssistantConversationId ? "true" : "false");
         open.addEventListener("click", async () => {
-          try { await loadAssistantMessages(conversation.id); renderAssistantHistory(); setAssistantStatus(""); }
-          catch (error) { setAssistantStatus("Не удалось открыть диалог: " + error.message); }
+          if (!requestIsCurrent()) return;
+          try {
+            await loadAssistantMessages(conversation.id);
+            if (!requestIsCurrent()) return;
+            renderAssistantHistory(); setAssistantStatus("");
+          } catch (error) {
+            if (requestIsCurrent()) setAssistantStatus("Не удалось открыть диалог: " + error.message);
+          }
         });
         const rename = document.createElement("button"); rename.type = "button";
         rename.className = "assistant-history-rename"; rename.textContent = "✎";
         rename.title = "Переименовать диалог"; rename.setAttribute("aria-label", "Переименовать диалог");
         rename.addEventListener("click", async () => {
+          if (!requestIsCurrent()) return;
           const title = prompt("Название диалога:", conversation.title || "Новый диалог");
-          if (title === null) return;
+          if (title === null || !requestIsCurrent()) return;
           const cleanTitle = title.trim().slice(0, 100); if (!cleanTitle) return;
           const { error: updateError } = await supabaseClient.from("assistant_conversations")
-            .update({ title: cleanTitle }).eq("id", conversation.id).eq("user_id", authSession.user.id);
+            .update({ title: cleanTitle }).eq("id", conversation.id).eq("user_id", requestUserId);
+          if (!requestIsCurrent()) return;
           if (updateError) setAssistantStatus("Не удалось переименовать: " + updateError.message);
           else { setAssistantStatus("Название сохранено."); renderAssistantHistory(); }
         });
@@ -1183,19 +1194,26 @@ const movieHistoryStyle = document.createElement("style");
       });
       if (!activeAssistantConversationId && data?.length) {
         await loadAssistantMessages(data[0].id);
+        if (!requestIsCurrent()) return;
       }
       setAssistantStatus((data || []).length ? "Диалоги сохраняются в вашем аккаунте." : "Пока нет сохранённых диалогов. Начните новый разговор.");
     } catch (error) {
-      setAssistantStatus("История пока недоступна. Проверьте, применена ли миграция Supabase. " + error.message);
-    } finally { assistantHistoryBusy = false; }
+      if (requestIsCurrent()) setAssistantStatus("История пока недоступна. Проверьте, применена ли миграция Supabase. " + error.message);
+    } finally {
+      if (assistantHistoryBusyVersion === requestVersion) assistantHistoryBusyVersion = null;
+    }
   };
   const startAssistantConversation = async () => {
     if (!authSession?.user || !supabaseClient) throw new Error("Сначала войдите в аккаунт.");
+    const requestUserId = authSession.user.id;
+    const requestVersion = authContextVersion;
     const { data, error } = await supabaseClient.from("assistant_conversations")
-      .insert({ user_id: authSession.user.id, title: "Новый диалог" }).select("id").single();
+      .insert({ user_id: requestUserId, title: "Новый диалог" }).select("id").single();
     if (error) throw error;
+    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
     activeAssistantConversationId = data.id; clearAssistantMessages();
     await renderAssistantHistory();
+    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
     setAssistantStatus("Создан новый диалог. Предыдущие разговоры сохранены.");
   };
   $("#assistantNewChat")?.addEventListener("click", async () => {
