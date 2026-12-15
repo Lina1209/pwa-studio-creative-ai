@@ -12,7 +12,7 @@
   const client = window.supabase && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey)
     : null;
-  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0};
+  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0};
   const say = (message, error=false) => { status.textContent = message; status.dataset.state = error ? "error" : "info"; };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const humanSize = value => {
@@ -171,8 +171,10 @@
     return item;
   };
   const revokePreview = () => { if(state.previewUrl){URL.revokeObjectURL(state.previewUrl);state.previewUrl=null;} };
-  const closeDetail = () => { detail.hidden=true; revokePreview(); state.current=null; };
+  const closeDetail = () => { state.detailGeneration += 1; detail.hidden=true; revokePreview(); state.current=null; };
   const showDetail = async item => {
+    const generation = ++state.detailGeneration;
+    const session = state.session;
     state.current=item; detail.hidden=false;
     $("#mediaDetailTitle").textContent=item.file_name || "Материал";
     $("#mediaDetailFacts").textContent=typeLabel(typeOf(item))+" · "+humanSize(metadata(item).size_bytes)+" · "+dateLabel(item.created_at);
@@ -188,8 +190,10 @@
     $("#mediaDetailPreview").replaceChildren();
     revokePreview();
     try {
-      const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview");
-      const blob=await response.blob(); state.previewUrl=URL.createObjectURL(blob);
+      const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview",{},session);
+      const blob=await response.blob();
+      if (generation !== state.detailGeneration || session !== state.session || state.current?.id !== item.id) return;
+      state.previewUrl=URL.createObjectURL(blob);
       let el;
       if(typeOf(item)==="image"){el=document.createElement("img");el.alt=item.file_name||"Предпросмотр изображения";}
       else if(typeOf(item)==="video"){el=document.createElement("video");el.controls=true;el.playsInline=true;}
@@ -198,7 +202,11 @@
       if(typeOf(item)!=="other")el.src=state.previewUrl;
       $("#mediaDetailPreview").append(el);
       $("#mediaDetailStatus").textContent="Приватный предпросмотр готов.";
-    } catch(error){$("#mediaDetailStatus").textContent="Предпросмотр недоступен: "+error.message;}
+    } catch(error){
+      if (generation === state.detailGeneration && session === state.session && state.current?.id === item.id) {
+        $("#mediaDetailStatus").textContent="Предпросмотр недоступен: "+error.message;
+      }
+    }
   };
   const patchCurrent = async patch => {
     if(!state.current) return;
