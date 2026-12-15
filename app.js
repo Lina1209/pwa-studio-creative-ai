@@ -1254,18 +1254,22 @@ const movieHistoryStyle = document.createElement("style");
       return;
     }
     const generation = ++pixelPreviewGeneration;
-    const contextIsCurrent = () => generation === pixelPreviewGeneration && authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
     const action = $("#pixelActionMode")?.value || "explain";
     const userGoal = ($("#assistantInput")?.value || "").trim().slice(0, 1000);
+    const requestWorkspaceId = activeWorkspaceId;
+    const authIsCurrent = () => generation === pixelPreviewGeneration && authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    const requestIsCurrent = () => authIsCurrent() && activeWorkspaceId === requestWorkspaceId &&
+      ($("#pixelActionMode")?.value || "explain") === action &&
+      ($("#assistantInput")?.value || "").trim().slice(0, 1000) === userGoal;
     pixelPreviewButton.disabled = true;
     if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Pixel готовит план…";
     if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
     try {
       const preview = await apiRequest("/api/pixel/preview", {
         method: "POST",
-        body: JSON.stringify({ workspace_id: activeWorkspaceId, action, user_goal: userGoal })
+        body: JSON.stringify({ workspace_id: requestWorkspaceId, action, user_goal: userGoal })
       });
-      if (!contextIsCurrent()) return;
+      if (!requestIsCurrent()) return;
       $("#pixelPreviewTitle").textContent = "Pixel · " + (preview.workspace_title || "Рабочий раздел");
       $("#pixelPreviewMode").textContent = pixelPreviewActionLabels[preview.action] || "План задачи";
       $("#pixelPreviewObjective").textContent = preview.objective || "Цель не указана.";
@@ -1279,7 +1283,7 @@ const movieHistoryStyle = document.createElement("style");
       if (pixelPreviewPanel) pixelPreviewPanel.hidden = false;
       if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План готов. Это предварительный просмотр без выполнения.";
     } catch (error) {
-      if (!contextIsCurrent()) return;
+      if (!requestIsCurrent()) return;
       const message = error?.message || "Неизвестная ошибка.";
       if (message.includes("(404)")) {
         if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Предпросмотр пока выключен на сервере. Его включение выполняется отдельно владельцем.";
@@ -1287,7 +1291,7 @@ const movieHistoryStyle = document.createElement("style");
         if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Не удалось получить план: " + message;
       }
     } finally {
-      if (contextIsCurrent()) pixelPreviewButton.disabled = false;
+      if (authIsCurrent()) pixelPreviewButton.disabled = false;
     }
   });
 
