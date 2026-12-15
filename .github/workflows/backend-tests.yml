@@ -23,7 +23,6 @@ on:
       - "tests/frontend/showfactory-workbench.spec.js"
       - "tests/frontend/pixel-context-handoff.spec.js"
       - "tests/frontend/media-library-auth.spec.js"
-      - "tests/frontend/workspace-studio.spec.js"
       - "pixel-plan-handoff.js"
       - ".github/workflows/backend-tests.yml"
   push:
@@ -37,6 +36,9 @@ on:
       - "media-library.js"
       - "media-library.css"
       - "index.html"
+      - "workspace-studio.js"
+      - "workspace-studio.css"
+      - "tests/frontend/workspace-studio.spec.js"
       - "character-library-ui.js"
       - "image-generator-ui.js"
       - "movie-character-link-ui.js"
