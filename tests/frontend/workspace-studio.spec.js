@@ -23,7 +23,7 @@ test("storyboard scenes persist locally and can be added to the editing timeline
   await expect(page.locator("#storySceneCount")).toHaveText("1");
   await page.locator(".story-card-actions button", {hasText:"В монтаж"}).click();
   await expect(page.locator("#editorVideoTrack .timeline-clip b")).toHaveText("Встреча у маяка");
-  await expect(page.locator("#editorTimelineStatus")).toContainText("1 элементов");
+  await expect(page.locator("#editorTimelineStatus")).toHaveText("Сцена добавлена в монтажный план.");
   await page.reload();
   await page.setContent(`
     <form id="storySceneForm"><input id="storySceneId"><input id="storySceneTitle"><input id="storySceneLocation"><input id="storySceneDuration" value="10"><textarea id="storySceneAction"></textarea><input id="storySceneCharacters"><textarea id="storySceneVisual"></textarea><textarea id="storySceneDialogue"></textarea><button id="storySceneSubmit" type="submit">Добавить</button><button id="storySceneCancel" type="button" hidden>Отмена</button><h2 id="storyFormHeading"></h2><span id="storyNextNumber"></span></form>
