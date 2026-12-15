@@ -95,3 +95,23 @@ test("app.js uses collection selectors for navigation and all contextual suggest
   expect(source.split(/\r?\n/).some(line => line.trimStart().startsWith('$(".nav-item[data-view]")'))).toBe(false);
   expect(source.split(/\r?\n/).some(line => line.trimStart().startsWith('const buttons = $(".suggestion-row [data-assist]");'))).toBe(false);
 });
+
+test("auth changes invalidate in-flight Pixel previews and discard transferable plans", () => {
+  const source = fs.readFileSync(path.resolve("app.js"), "utf8");
+  expect(source).toContain("pixelPreviewGeneration += 1;");
+  expect(source).toContain("currentPixelPlan = null;");
+  expect(source).toContain('const pixelPlanHandoffButton = $("#pixelPlanHandoffButton"); if (pixelPlanHandoffButton) pixelPlanHandoffButton.disabled = true;');
+  expect(source).toContain("const authIsCurrent = () => generation === pixelPreviewGeneration");
+  expect(source).toContain("if (authIsCurrent()) pixelPreviewButton.disabled = false;");
+  const authRefresh = source.slice(source.indexOf("const refreshAuthUI ="), source.indexOf("const getApiBase ="));
+  expect(authRefresh).toContain("pixelPreviewGeneration += 1;");
+  expect(authRefresh).toContain("currentPixelPlan = null;");
+});
+
+test("clearing the Pixel preview invalidates its plan and disables handoff", () => {
+  const source = fs.readFileSync(path.resolve("app.js"), "utf8");
+  const clearPreview = source.slice(source.indexOf("const clearPixelPreview ="), source.indexOf('pixelPreviewButton?.addEventListener("click"'));
+  expect(clearPreview).toContain("pixelPreviewGeneration += 1;");
+  expect(clearPreview).toContain("currentPixelPlan = null;");
+  expect(clearPreview).toContain("pixelPlanHandoffButton.disabled = true;");
+});
