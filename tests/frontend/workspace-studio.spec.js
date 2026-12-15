@@ -1,0 +1,59 @@
+const { test, expect } = require("@playwright/test");
+const path = require("node:path");
+
+test("storyboard scenes persist locally and can be added to the editing timeline", async ({ page }) => {
+  await page.route("https://studio-workspace.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
+  await page.goto("https://studio-workspace.test/");
+  await page.setContent(`
+    <form id="storySceneForm"><input id="storySceneId"><input id="storySceneTitle"><input id="storySceneLocation"><input id="storySceneDuration" value="12"><textarea id="storySceneAction"></textarea><input id="storySceneCharacters"><textarea id="storySceneVisual"></textarea><textarea id="storySceneDialogue"></textarea><button id="storySceneSubmit" type="submit">Добавить</button><button id="storySceneCancel" type="button" hidden>Отмена</button><h2 id="storyFormHeading"></h2><span id="storyNextNumber"></span></form>
+    <span id="storySceneCount"></span><span id="storyDuration"></span><span id="storyCharacterCount"></span><span id="storySceneFeedback"></span><div id="storySceneList"></div>
+    <button id="storyClearAll"></button><button id="storySendToEditor"></button><button id="storyExport"></button>
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select><select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox" checked>
+    <div id="editorAssetCount"></div><div id="editorAssetList"></div><div id="editorPreview"></div><span id="editorPreviewCaption"></span><span id="editorImportStatus"></span>
+    <input id="editorMediaInput" type="file" multiple><button id="editorSavePlan"></button><button id="editorLoadScenes"></button><button id="editorClearTimeline"></button><button id="editorExportPlan"></button>
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div><span id="editorTimelineStatus"></span>
+  `);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  await page.locator("#storySceneTitle").fill("Встреча у маяка");
+  await page.locator("#storySceneLocation").fill("Берег моря");
+  await page.locator("#storySceneAction").fill("Героиня находит старую карту.");
+  await page.locator("#storySceneCharacters").fill("Арина, Марк");
+  await page.locator("#storySceneSubmit").click();
+  await expect(page.locator(".story-card h3")).toHaveText("Встреча у маяка");
+  await expect(page.locator("#storySceneCount")).toHaveText("1");
+  await page.locator(".story-card-actions button", {hasText:"В монтаж"}).click();
+  await expect(page.locator("#editorVideoTrack .timeline-clip b")).toHaveText("Встреча у маяка");
+  await expect(page.locator("#editorTimelineStatus")).toContainText("1 элементов");
+  await page.reload();
+  await page.setContent(`
+    <form id="storySceneForm"><input id="storySceneId"><input id="storySceneTitle"><input id="storySceneLocation"><input id="storySceneDuration" value="10"><textarea id="storySceneAction"></textarea><input id="storySceneCharacters"><textarea id="storySceneVisual"></textarea><textarea id="storySceneDialogue"></textarea><button id="storySceneSubmit" type="submit">Добавить</button><button id="storySceneCancel" type="button" hidden>Отмена</button><h2 id="storyFormHeading"></h2><span id="storyNextNumber"></span></form>
+    <span id="storySceneCount"></span><span id="storyDuration"></span><span id="storyCharacterCount"></span><span id="storySceneFeedback"></span><div id="storySceneList"></div>
+    <button id="storyClearAll"></button><button id="storySendToEditor"></button><button id="storyExport"></button>
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select><select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox" checked>
+    <div id="editorAssetCount"></div><div id="editorAssetList"></div><div id="editorPreview"></div><span id="editorPreviewCaption"></span><span id="editorImportStatus"></span>
+    <input id="editorMediaInput" type="file" multiple><button id="editorSavePlan"></button><button id="editorLoadScenes"></button><button id="editorClearTimeline"></button><button id="editorExportPlan"></button>
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div><span id="editorTimelineStatus"></span>
+  `);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  await expect(page.locator(".story-card h3")).toHaveText("Встреча у маяка");
+  await expect(page.locator("#editorVideoTrack .timeline-clip b")).toHaveText("Встреча у маяка");
+});
+
+test("editor imports local files for preview and builds an exportable plan without uploading", async ({ page }) => {
+  await page.route("https://studio-editor.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
+  await page.goto("https://studio-editor.test/");
+  await page.setContent(`
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select><select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox" checked>
+    <div id="editorAssetCount"></div><div id="editorAssetList"></div><div id="editorPreview"></div><span id="editorPreviewCaption"></span><span id="editorImportStatus"></span>
+    <input id="editorMediaInput" type="file" multiple><button id="editorSavePlan"></button><button id="editorLoadScenes"></button><button id="editorClearTimeline"></button><button id="editorExportPlan"></button>
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div><span id="editorTimelineStatus"></span>
+    <form id="storySceneForm"><input id="storySceneId"><input id="storySceneTitle"><input id="storySceneLocation"><input id="storySceneDuration"><textarea id="storySceneAction"></textarea><input id="storySceneCharacters"><textarea id="storySceneVisual"></textarea><textarea id="storySceneDialogue"></textarea><button id="storySceneSubmit"></button><button id="storySceneCancel"></button><h2 id="storyFormHeading"></h2><span id="storyNextNumber"></span></form>
+    <span id="storySceneCount"></span><span id="storyDuration"></span><span id="storyCharacterCount"></span><span id="storySceneFeedback"></span><div id="storySceneList"></div><button id="storyClearAll"></button><button id="storySendToEditor"></button><button id="storyExport"></button>
+  `);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  await page.locator("#editorMediaInput").setInputFiles({name:"shot.mp4",mimeType:"video/mp4",buffer:Buffer.from("fake-video")});
+  await expect(page.locator("#editorAssetCount")).toHaveText("1");
+  await page.locator(".editor-asset button").last().click();
+  await expect(page.locator("#editorVideoTrack .timeline-clip b")).toHaveText("shot.mp4");
+  await expect(page.locator("#editorImportStatus")).toContainText("не загружаются");
+});
