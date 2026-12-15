@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 WorkspaceId = Literal[
     "home", "create", "movie", "editor", "prompts", "library",
     "showcase", "characters", "account", "voice", "scenes",
-    "assistant", "guide", "rules", "settings",
+    "assistant", "guide", "rules", "settings", "about", "guestspace",
 ]
 PixelAction = Literal["explain", "create", "edit", "check", "organize"]
 
