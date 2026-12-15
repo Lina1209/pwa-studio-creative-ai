@@ -42,10 +42,56 @@ test("Pixel preserves the originating workspace and waits for an explicit Kati s
   expect(await page.evaluate(() => window.__assistantSendCount)).toBe(1);
 });
 
+test("Pixel preview plan is transferred to Kati without automatic submission", async ({ page }) => {
+  await page.route("https://pixel-plan.test/**", route => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><html><body><form id='assistantForm'><input id='assistantInput'><button type='submit'>Отправить</button></form><button id='handoff'>Передать план Кати</button><p id='status' role='status'></p></body></html>"
+  }));
+  await page.goto("https://pixel-plan.test/");
+  await page.addScriptTag({ path: path.resolve("pixel-plan-handoff.js") });
+  await page.evaluate(() => {
+    window.__assistantSendCount = 0;
+    const form = document.querySelector("#assistantForm");
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      window.__assistantSendCount += 1;
+    });
+    const plan = {
+      workspaceTitle: "Миникиностудия", workspaceId: "movie",
+      actionLabel: "Подготовить", userGoal: "Создать короткий фильм о фениксе",
+      objective: "Подготовить структуру мини-фильма",
+      suggestedSteps: ["Сформулировать сюжет", "Разделить историю на сцены", "Подготовить визуальные описания"]
+    };
+    document.querySelector("#handoff").addEventListener("click", () => {
+      const result = window.PWAPixelPlanHandoff.prepare(plan, document.querySelector("#assistantInput"));
+      document.querySelector("#status").textContent = result ? "Проверьте текст и нажмите Отправить" : "Не удалось";
+    });
+  });
+  await page.locator("#handoff").click();
+  const input = page.locator("#assistantInput");
+  await expect(input).toHaveValue(/Рабочий раздел: Миникиностудия \(movie\)/);
+  await expect(input).toHaveValue(/Моя исходная задача: Создать короткий фильм о фениксе/);
+  await expect(input).toHaveValue(/Цель плана: Подготовить структуру мини-фильма/);
+  await expect(input).toHaveValue(/3\. Подготовить визуальные описания/);
+  await expect(page.locator("#status")).toContainText("нажмите Отправить");
+  expect(await page.evaluate(() => window.__assistantSendCount)).toBe(0);
+  await page.locator("#assistantForm button[type=submit]").click();
+  expect(await page.evaluate(() => window.__assistantSendCount)).toBe(1);
+});
+
+test("app.js wires the bounded plan handoff and validates the originating context", () => {
+  const source = fs.readFileSync(path.resolve("app.js"), "utf8");
+  expect(source).toContain('pixelPlanHandoffButton?.addEventListener("click"');
+  expect(source).toContain("window.PWAPixelPlanHandoff?.prepare");
+  expect(source).toContain("activeWorkspaceId === plan.workspaceId");
+  expect(source).toContain("authContextVersion === plan.authVersion");
+  expect(source).toContain("pixelPlanHandoffButton.disabled = false");
+});
+
 test("app.js uses collection selectors for navigation and all contextual suggestions", () => {
   const source = fs.readFileSync(path.resolve("app.js"), "utf8");
   expect(source).toContain('$$(".nav-item[data-view]").forEach(btn => btn.addEventListener');
   expect(source).toContain('const buttons = $$(".suggestion-row [data-assist]");');
-  expect(source.split("\n").some(line => /^\s*\$\("\.nav-item\[data-view\]"/.test(line))).toBe(false);
-  expect(source.split("\n").some(line => /^\s*const buttons = \$\("\.suggestion-row \[data-assist\]"/.test(line))).toBe(false);
+  expect(source.split("\n").some(line => /^\\s*\\$\\("\\.nav-item\\[data-view\\]"/.test(line))).toBe(false);
+  expect(source.split("\n").some(line => /^\\s*const buttons = \\$\\("\\.suggestion-row \\[data-assist\\]"/.test(line))).toBe(false);
 });
