@@ -903,11 +903,11 @@ const movieHistoryStyle = document.createElement("style");
     finally{button.disabled=false;}
   });
   if (authSession?.user) setTimeout(loadAccountRole, 0);
-  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",characters:"Библиотека персонажей",voice:"Голос и музыка",showcase:"Афиша",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки"};
+  const labels = {guestspace:"Гостевое пространство",account:"Личный кабинет",rules:"Правила и безопасность",home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",characters:"Библиотека персонажей",voice:"Голос и музыка",showcase:"Афиша",scenes:"Сценарий и сцены",assistant:"Кати",guide:"Путеводитель",about:"О студии",settings:"Настройки",about:"О студии",guestspace:"Гостевое пространство"};
 
   function navigate(view) {
     if (!labels[view]) return;
-    const pixelWorkspaceIds = new Set(["home","create","movie","editor","prompts","library","showcase","characters","account","voice","scenes","assistant","guide","rules","settings"]);
+    const pixelWorkspaceIds = new Set(["home","create","movie","editor","prompts","library","showcase","characters","account","voice","scenes","assistant","guide","rules","settings","about","guestspace"]);
     if (view !== "assistant" && pixelWorkspaceIds.has(view)) activeWorkspaceId = view;
     updatePixelWorkspaceLabel();
     $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
@@ -937,7 +937,9 @@ const movieHistoryStyle = document.createElement("style");
       scenes:["Разбей сюжет на сцены","Проверь структуру сценария","Подготовь описание следующей сцены"],
       guide:["Покажи, с чего начать в студии","Объясни возможности разделов","Составь маршрут освоения PWA Studio"],
       rules:["Объясни правила безопасной работы","Проверь идею на возможные риски","Подскажи, как защитить авторство"],
-      settings:["Помоги разобраться с настройками","Объясни доступные параметры","Подскажи безопасную конфигурацию"]
+      settings:["Помоги разобраться с настройками","Объясни доступные параметры","Подскажи безопасную конфигурацию"],
+      about:["Объясни возможности PWA Studio","Помоги познакомиться со студией","Покажи основные инструменты"],
+      guestspace:["Помоги подготовить гостевой черновик","Объясни ограничения гостевого режима","Подскажи, как сохранить работу после входа"]
     };
     label.textContent = workspaceLabels[activeWorkspaceId] || "Главная";
     const buttons = $(".suggestion-row [data-assist]");
