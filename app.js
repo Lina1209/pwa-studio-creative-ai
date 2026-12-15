@@ -1371,13 +1371,13 @@ const movieHistoryStyle = document.createElement("style");
   ];
   // Cloud persistence for movie projects. Supabase RLS scopes every query to the signed-in owner.
   const movieCloudState = { syncing: false, pending: false, loadingUser: null, timer: null };
-  const movieDeletedKey = () => "pwa-studio-movie-deleted:" + (authSession?.user?.id || "guest");
-  const readMovieTombstones = () => {
-    try { const value = JSON.parse(localStorage.getItem(movieDeletedKey()) || "[]"); return Array.isArray(value) ? value.filter(isUuid) : []; }
+  const movieDeletedKey = (ownerId = authSession?.user?.id) => "pwa-studio-movie-deleted:" + (ownerId || "guest");
+  const readMovieTombstones = (ownerId = authSession?.user?.id) => {
+    try { const value = JSON.parse(localStorage.getItem(movieDeletedKey(ownerId)) || "[]"); return Array.isArray(value) ? value.filter(isUuid) : []; }
     catch { return []; }
   };
-  const writeMovieTombstones = ids => {
-    try { localStorage.setItem(movieDeletedKey(), JSON.stringify([...new Set(ids.filter(isUuid))])); return true; }
+  const writeMovieTombstones = (ids, ownerId = authSession?.user?.id) => {
+    try { localStorage.setItem(movieDeletedKey(ownerId), JSON.stringify([...new Set(ids.filter(isUuid))])); return true; }
     catch (error) { console.error("Movie deletion queue failed:", error); return false; }
   };
   const isUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ""));
@@ -1414,36 +1414,43 @@ const movieHistoryStyle = document.createElement("style");
   };
   const scheduleMovieCloudSync = () => {
     const userId = authSession?.user?.id;
+    const requestVersion = authContextVersion;
     if (!userId || !supabaseClient) return;
     clearTimeout(movieCloudState.timer);
     movieCloudState.timer = setTimeout(async () => {
       // Never let a queued sync from one account run after switching to guest or another user.
-      if (authSession?.user?.id !== userId) return;
+      const requestIsCurrent = () => authSession?.user?.id === userId && authContextVersion === requestVersion;
+      if (!requestIsCurrent()) return;
       if (movieCloudState.syncing) { movieCloudState.pending = true; return; }
       movieCloudState.syncing = true;
       try {
-        const deletedIds = readMovieTombstones();
+        const deletedIds = readMovieTombstones(userId);
         if (deletedIds.length) {
           const { error: deleteError } = await supabaseClient.from("projects").delete()
-            .in("id", deletedIds).eq("owner_id", authSession.user.id).eq("project_type", "movie");
+            .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
           if (deleteError) throw deleteError;
-          writeMovieTombstones(readMovieTombstones().filter(id => !deletedIds.includes(id)));
+          // A request can finish after logout/account switch; never read or mutate the next account's local queue.
+          if (!requestIsCurrent()) return;
+          writeMovieTombstones(readMovieTombstones(userId).filter(id => !deletedIds.includes(id)), userId);
         }
+        if (!requestIsCurrent()) return;
         const localProjects = movieRead().filter(project => !deletedIds.includes(project.id));
         const rows = localProjects.map(project => movieToCloudRow(project, userId));
         // Persist any UUID normalization before sending rows to Supabase.
         localStorage.setItem("pwa-studio-movie-projects:" + userId, JSON.stringify(localProjects));
-        if (authSession?.user?.id !== userId) return;
+        if (!requestIsCurrent()) return;
         if (rows.length) {
           const { error } = await supabaseClient.from("projects").upsert(rows, { onConflict: "id" });
           if (error) throw error;
         }
+        if (!requestIsCurrent()) return;
         const feedback = $("#movieFeedback");
         if (feedback) feedback.textContent = deletedIds.length
           ? "✓ Фильмы и удаления синхронизированы с облаком Supabase."
           : "✓ Изменения сохранены в облаке Supabase.";
       } catch (error) {
         console.error("Movie cloud sync failed:", error);
+        if (!requestIsCurrent()) return;
         const feedback = $("#movieFeedback");
         if (feedback) feedback.textContent = "Черновик сохранён на этом устройстве, но облачная синхронизация не удалась. Проверьте соединение и повторите попытку.";
       } finally {
@@ -1457,6 +1464,8 @@ const movieHistoryStyle = document.createElement("style");
   };
   const loadMovieProjectsFromCloud = async () => {
     const userId = authSession?.user?.id;
+    const requestVersion = authContextVersion;
+    const requestIsCurrent = () => authSession?.user?.id === userId && authContextVersion === requestVersion;
     if (!userId || !supabaseClient || movieCloudState.loadingUser === userId) return;
     movieCloudState.loadingUser = userId;
     try {
@@ -1466,13 +1475,14 @@ const movieHistoryStyle = document.createElement("style");
         .eq("project_type", "movie")
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      if (authSession?.user?.id !== userId) return;
-      const deletedIds = readMovieTombstones();
+      if (!requestIsCurrent()) return;
+      const deletedIds = readMovieTombstones(userId);
       if (deletedIds.length) {
         const { error: deleteError } = await supabaseClient.from("projects").delete()
           .in("id", deletedIds).eq("owner_id", userId).eq("project_type", "movie");
         if (deleteError) throw deleteError;
-        writeMovieTombstones([]);
+        if (!requestIsCurrent()) return;
+        writeMovieTombstones([], userId);
       }
       const deletedSet = new Set(deletedIds);
       const local = movieRead().filter(project => !deletedSet.has(project.id));
@@ -1493,6 +1503,7 @@ const movieHistoryStyle = document.createElement("style");
       }
     } catch (error) {
       console.error("Movie cloud load failed:", error);
+      if (!requestIsCurrent()) return;
       const feedback = $("#movieFeedback");
       if (feedback) feedback.textContent = "Не удалось загрузить фильмы из облака. Локальные черновики сохранены на устройстве.";
     } finally {
