@@ -19,7 +19,7 @@ on:
       - "showfactory.css"
       - "tests/frontend/showfactory-workbench.spec.js"
       - "tests/frontend/pixel-context-handoff.spec.js"
-      - "tests/frontend/media-library-auth.spec.js"
+      - "tests/frontend/media-library-auth.spec.js tests/frontend/workspace-studio.spec.js"
       - "pixel-plan-handoff.js"
       - ".github/workflows/backend-tests.yml"
   push:
@@ -78,6 +78,7 @@ jobs:
           node --check ../movie-character-link-ui.js
           node --check ../showfactory.js
           node --check ../showfactory-core.js
+          node --check ../workspace-studio.js
 
   image-wallet-browser:
     runs-on: ubuntu-latest
