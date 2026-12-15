@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     agent_dispatcher_enabled: bool = False
     # Deterministic read-only code/design review endpoint; disabled until rollout approval.
     agent_review_enabled: bool = False
+    pixel_preview_enabled: bool = False
 
     ai_provider: str = "deepseek"
     ai_model: str = "deepseek-flash"

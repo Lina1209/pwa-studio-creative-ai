@@ -18,6 +18,8 @@ on:
       - "showfactory-core.js"
       - "showfactory.css"
       - "tests/frontend/showfactory-workbench.spec.js"
+      - "tests/frontend/pixel-context-handoff.spec.js"
+      - "pixel-plan-handoff.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
@@ -37,6 +39,8 @@ on:
       - "showfactory-core.js"
       - "showfactory.css"
       - "tests/frontend/showfactory-workbench.spec.js"
+      - "tests/frontend/pixel-context-handoff.spec.js"
+      - "pixel-plan-handoff.js"
       - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 
@@ -65,6 +69,7 @@ jobs:
       - name: Check frontend JavaScript syntax
         run: |
           node --check ../app.js
+          node --check ../pixel-plan-handoff.js
           node --check ../audio-lab.js
           node --check ../media-library.js
           node --check ../character-library-ui.js
@@ -87,4 +92,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run isolated browser tests
-        run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js
+        run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js tests/frontend/pixel-context-handoff.spec.js

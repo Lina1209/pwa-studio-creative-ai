@@ -73,7 +73,8 @@
   };
   const contextText = () => {
     const { key, data } = activeView();
-    const title = document.querySelector("h1")?.textContent?.trim().slice(0, 120) || data[0];
+    const active = document.querySelector(".view.active[id^='view-']");
+    const title = active?.querySelector("h1")?.textContent?.trim().slice(0, 120) || data[0];
     return ["PWA Studio — контекст рабочего места", "Раздел: " + data[0], "Ключ раздела: " + key, "Заголовок экрана: " + title, "Задача Pixel: " + data[1], "Ограничение: только подготовка контекста; без внешних вызовов и изменений данных."].join("\n");
   };
   const refresh = () => {
