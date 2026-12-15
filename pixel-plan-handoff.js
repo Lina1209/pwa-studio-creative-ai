@@ -26,7 +26,7 @@
       ...(steps.length ? steps : ["Шаги не указаны."]),
       "Пожалуйста, проверь план, объясни спорные места и предложи следующий безопасный шаг. Ничего не выполняй без моего отдельного подтверждения."
     ];
-    const message = lines.join("\n");
+    const message = lines.join(" · ");
     input.value = message;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.focus();
