@@ -374,3 +374,14 @@ body.light .nature-sound-hero{background:#edf6ef;color:#263c30}
 .afisha-draft-card button{justify-self:start}
 @media(max-width:900px){.afisha-layout{grid-template-columns:1fr}}
 @media(max-width:520px){.afisha-composer,.afisha-feed{padding:16px}.afisha-feature-grid{grid-template-columns:1fr}.afisha-feed-heading{align-items:flex-start;flex-direction:column}}
+
+
+.assistant-specialist-plan {
+  margin-top: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border-left: 3px solid var(--accent, #7c6ee6);
+  border-radius: 0.35rem;
+  background: rgba(124, 110, 230, 0.08);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}

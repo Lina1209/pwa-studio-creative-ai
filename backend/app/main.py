@@ -7,7 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
+from app.schemas import (AgentPlanRequest, AgentReviewRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest)
+from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan, classify_chat_task, review_readonly_artifact
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
 from app.services.auth import StudioUser, get_current_user, require_admin
@@ -484,6 +485,47 @@ def unsuspend_user(payload: SuspensionRevokeRequest, user: StudioUser = Depends(
     return revoke_suspension(settings, user.user_id, payload.suspension_id)
 
 
+@app.post(f"{settings.api_prefix}/agents/plan")
+def create_agent_execution_plan(
+    payload: AgentPlanRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    """Return a dry-run specialist plan; no model or tool execution occurs."""
+    if not settings.agent_dispatcher_enabled:
+        raise HTTPException(status_code=404, detail="Agent planning is not enabled.")
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    try:
+        return serialize_agent_plan(build_agent_plan(payload.task_type))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Unsupported agent task type.") from exc
+
+
+@app.post(f"{settings.api_prefix}/agents/review")
+def review_agent_artifact(
+    payload: AgentReviewRequest,
+    user: StudioUser = Depends(get_current_user),
+):
+    """Run a bounded deterministic review; never executes supplied content."""
+    if not settings.agent_review_enabled:
+        raise HTTPException(status_code=404, detail="Agent review is not enabled.")
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    check_content(payload.artifact)
+    for criterion in payload.acceptance_criteria:
+        check_content(criterion.description)
+    for evidence in payload.test_evidence:
+        check_content(evidence.reference)
+        if evidence.note:
+            check_content(evidence.note)
+    try:
+        return review_readonly_artifact(
+            payload.artifact,
+            acceptance_criteria=[item.model_dump() for item in payload.acceptance_criteria],
+            test_evidence=[item.model_dump() for item in payload.test_evidence],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Artifact exceeds review limits.") from exc
+
+
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
@@ -515,7 +557,10 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
         result = ask_ai(settings, messages, user.user_id)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
                         provider=settings.ai_provider, result=result)
-        return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model)
+        task_type = classify_chat_task(payload.message)
+        specialist_plan = serialize_agent_plan(build_agent_plan(task_type)) if task_type else None
+        return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model,
+                            specialist_plan=specialist_plan)
     except HTTPException:
         raise
     except AIConfigurationError as exc:
