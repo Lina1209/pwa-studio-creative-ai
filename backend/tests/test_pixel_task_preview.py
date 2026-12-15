@@ -94,5 +94,57 @@ class PixelTaskPreviewTests(unittest.TestCase):
             api_main.settings = original
 
 
+    def test_enabled_api_rejects_suspended_user_before_content_check(self):
+        original = api_main.settings
+        api_main.settings = Settings(pixel_preview_enabled=True)
+        try:
+            payload = PixelPreviewRequest(
+                workspace_id="editor",
+                action="check",
+                user_goal="Проверить проект",
+            )
+            user = StudioUser(
+                user_id="11111111-1111-4111-8111-111111111111",
+                email=None,
+                role="creator",
+            )
+            with patch(
+                "app.main.ensure_user_not_suspended",
+                side_effect=HTTPException(status_code=403, detail="Suspended"),
+            ) as suspension_check, patch("app.main.check_content") as content_check:
+                with self.assertRaises(HTTPException) as caught:
+                    api_main.preview_pixel_task(payload, user)
+            self.assertEqual(caught.exception.status_code, 403)
+            suspension_check.assert_called_once()
+            content_check.assert_not_called()
+        finally:
+            api_main.settings = original
+
+    def test_enabled_api_stops_when_content_safety_rejects_goal(self):
+        original = api_main.settings
+        api_main.settings = Settings(pixel_preview_enabled=True)
+        try:
+            payload = PixelPreviewRequest(
+                workspace_id="editor",
+                action="create",
+                user_goal="Небезопасный запрос",
+            )
+            user = StudioUser(
+                user_id="11111111-1111-4111-8111-111111111111",
+                email=None,
+                role="creator",
+            )
+            with patch("app.main.ensure_user_not_suspended"), patch(
+                "app.main.check_content",
+                side_effect=HTTPException(status_code=400, detail="Rejected"),
+            ) as content_check:
+                with self.assertRaises(HTTPException) as caught:
+                    api_main.preview_pixel_task(payload, user)
+            self.assertEqual(caught.exception.status_code, 400)
+            content_check.assert_called_once_with(payload.user_goal)
+        finally:
+            api_main.settings = original
+
+
 if __name__ == "__main__":
     unittest.main()
