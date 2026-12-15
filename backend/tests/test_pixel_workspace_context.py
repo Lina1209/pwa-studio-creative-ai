@@ -40,6 +40,13 @@ class PixelWorkspaceContextTests(unittest.TestCase):
                 self.assertFalse(result["database_write_enabled"])
                 self.assertFalse(result["external_calls_enabled"])
 
+    def test_pixel_catalog_covers_about_and_guestspace(self):
+        for workspace_id, expected_title in (("about", "О студии"), ("guestspace", "Гостевое пространство")):
+            with self.subTest(workspace_id=workspace_id):
+                result = build_pixel_workspace_context(PixelWorkspaceContext(workspace_id=workspace_id))
+                self.assertEqual(result["workspace_title"], expected_title)
+                self.assertFalse(result["execution_enabled"])
+
     def test_pixel_context_rejects_unknown_workspace_and_action(self):
         with self.assertRaises(ValidationError):
             PixelWorkspaceContext(workspace_id="admin")
