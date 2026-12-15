@@ -12,7 +12,7 @@
   const client = window.supabase && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey)
     : null;
-  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false};
+  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0};
   const say = (message, error=false) => { status.textContent = message; status.dataset.state = error ? "error" : "info"; };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const humanSize = value => {
@@ -37,10 +37,10 @@
   const metadata = item => item?.metadata && typeof item.metadata === "object" ? item.metadata : {};
   const categoryFor = item => metadata(item).category || typeOf(item);
   const previewEndpoint = id => apiBase() + "/api/media/" + encodeURIComponent(id) + "/preview";
-  const request = async (path, options={}) => {
-    if (!state.session?.access_token) throw new Error("Войдите в аккаунт, чтобы открыть приватную медиатеку.");
+  const request = async (path, options={}, session=state.session) => {
+    if (!session?.access_token) throw new Error("Войдите в аккаунт, чтобы открыть приватную медиатеку.");
     const headers = new Headers(options.headers || {});
-    headers.set("Authorization", "Bearer " + state.session.access_token);
+    headers.set("Authorization", "Bearer " + session.access_token);
     const response = await fetch(apiBase() + path, {...options, headers});
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
@@ -95,14 +95,18 @@
     updateStats();
   };
   const load = async (append=false) => {
-    if (state.busy) return;
+    if (state.busy) return false;
+    const generation = state.loadGeneration;
+    const session = state.session;
+    if (!session?.access_token) return false;
     state.busy = true;
     if (!append) { state.offset=0; state.items=[]; state.hasMore=false; grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>'; }
     try {
       const params = new URLSearchParams({limit:String(state.limit),offset:String(state.offset),filter:state.filter,sort:state.sort});
       if(state.query)params.set("q",state.query);
-      const response = await request("/api/media?"+params.toString());
+      const response = await request("/api/media?"+params.toString(),{},session);
       const data = await response.json();
+      if (generation !== state.loadGeneration || session !== state.session) return false;
       const items = Array.isArray(data.items) ? data.items : [];
       state.items = append ? [...state.items,...items] : items;
       state.offset += items.length;
@@ -111,11 +115,14 @@
       render();
       return true;
     } catch(error) {
+      if (generation !== state.loadGeneration || session !== state.session) return false;
       say(error.message || "Не удалось загрузить медиатеку.",true);
       grid.innerHTML='<div class="media-library-empty"><span>!</span><b>Не удалось открыть каталог</b><small>'+escapeHtml(error.message)+'</small><button type="button" class="secondary-button" id="mediaRetry">Повторить</button></div>';
       $("#mediaRetry")?.addEventListener("click",()=>load(false));
       return false;
-    } finally { state.busy=false; }
+    } finally {
+      if (generation === state.loadGeneration) state.busy=false;
+    }
   };
   const normalizeFile = file => {
     let mime = String(file.type || "").split(";")[0].toLowerCase();
@@ -164,8 +171,10 @@
     return item;
   };
   const revokePreview = () => { if(state.previewUrl){URL.revokeObjectURL(state.previewUrl);state.previewUrl=null;} };
-  const closeDetail = () => { detail.hidden=true; revokePreview(); state.current=null; };
+  const closeDetail = () => { state.detailGeneration += 1; detail.hidden=true; revokePreview(); state.current=null; };
   const showDetail = async item => {
+    const generation = ++state.detailGeneration;
+    const session = state.session;
     state.current=item; detail.hidden=false;
     $("#mediaDetailTitle").textContent=item.file_name || "Материал";
     $("#mediaDetailFacts").textContent=typeLabel(typeOf(item))+" · "+humanSize(metadata(item).size_bytes)+" · "+dateLabel(item.created_at);
@@ -181,8 +190,10 @@
     $("#mediaDetailPreview").replaceChildren();
     revokePreview();
     try {
-      const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview");
-      const blob=await response.blob(); state.previewUrl=URL.createObjectURL(blob);
+      const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview",{},session);
+      const blob=await response.blob();
+      if (generation !== state.detailGeneration || session !== state.session || state.current?.id !== item.id) return;
+      state.previewUrl=URL.createObjectURL(blob);
       let el;
       if(typeOf(item)==="image"){el=document.createElement("img");el.alt=item.file_name||"Предпросмотр изображения";}
       else if(typeOf(item)==="video"){el=document.createElement("video");el.controls=true;el.playsInline=true;}
@@ -191,7 +202,11 @@
       if(typeOf(item)!=="other")el.src=state.previewUrl;
       $("#mediaDetailPreview").append(el);
       $("#mediaDetailStatus").textContent="Приватный предпросмотр готов.";
-    } catch(error){$("#mediaDetailStatus").textContent="Предпросмотр недоступен: "+error.message;}
+    } catch(error){
+      if (generation === state.detailGeneration && session === state.session && state.current?.id === item.id) {
+        $("#mediaDetailStatus").textContent="Предпросмотр недоступен: "+error.message;
+      }
+    }
   };
   const patchCurrent = async patch => {
     if(!state.current) return;
@@ -274,8 +289,15 @@
   });
   window.PWAStudioMediaLibrary={uploadBlob,refresh:()=>load(false)};
   const syncSession = session => {
+    state.loadGeneration += 1;
+    state.busy = false;
     state.session=session||null;
-    if(!state.session){say("Войдите в аккаунт, чтобы просматривать и сохранять приватные материалы.",true);grid.innerHTML='<div class="media-library-empty"><span>🔒</span><b>Войдите в аккаунт</b><small>Личная медиатека доступна после авторизации.</small><button type="button" class="primary-button" id="mediaOpenLogin">Войти</button></div>';$("#mediaOpenLogin")?.addEventListener("click",()=>document.getElementById("openLogin")?.click());state.items=[];updateStats();return;}
+    state.items=[];
+    state.offset=0;
+    state.hasMore=false;
+    closeDetail();
+    updateStats();
+    if(!state.session){say("Войдите в аккаунт, чтобы просматривать и сохранять приватные материалы.",true);grid.innerHTML='<div class="media-library-empty"><span>🔒</span><b>Войдите в аккаунт</b><small>Личная медиатека доступна после авторизации.</small><button type="button" class="primary-button" id="mediaOpenLogin">Войти</button></div>';$("#mediaOpenLogin")?.addEventListener("click",()=>document.getElementById("openLogin")?.click());return;}
     load(false);
   };
   if(!client){syncSession(null);}

@@ -19,6 +19,7 @@ on:
       - "showfactory.css"
       - "tests/frontend/showfactory-workbench.spec.js"
       - "tests/frontend/pixel-context-handoff.spec.js"
+      - "tests/frontend/media-library-auth.spec.js"
       - "pixel-plan-handoff.js"
       - ".github/workflows/backend-tests.yml"
   push:
@@ -92,4 +93,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run isolated browser tests
-        run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js tests/frontend/pixel-context-handoff.spec.js
+        run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js tests/frontend/pixel-context-handoff.spec.js tests/frontend/media-library-auth.spec.js
