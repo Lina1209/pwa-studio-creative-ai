@@ -63,6 +63,28 @@ def build_pixel_workspace_context(context: PixelWorkspaceContext) -> dict:
     }
 
 
+def build_pixel_chat_context(context: PixelWorkspaceContext) -> dict:
+    """Return only trusted, server-defined metadata for the system prompt.
+
+    The user's free-form goal is deliberately excluded: it already arrives as a
+    user-role message and must never be promoted into system instructions.
+    """
+    title, capabilities = WORKSPACE_CATALOG[context.workspace_id]
+    return {
+        "assistant": "Pixel",
+        "workspace_id": context.workspace_id,
+        "workspace_title": title,
+        "requested_action": context.action,
+        "action_guidance": ACTION_GUIDANCE[context.action],
+        "available_guidance": list(capabilities),
+        "user_goal_included": False,
+        "execution_enabled": False,
+        "file_access_enabled": False,
+        "database_write_enabled": False,
+        "external_calls_enabled": False,
+    }
+
+
 PREVIEW_STEPS = {
     "explain": (
         "Уточнить, что именно нужно понять в этом разделе.",
