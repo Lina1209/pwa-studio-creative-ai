@@ -1,0 +1,56 @@
+/* PWA Studio video editor — responsive workspace shell */
+#view-editor .ve-page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+#view-editor .ve-page-head h1{margin:5px 0;font-size:clamp(28px,4vw,42px)}
+#view-editor .ve-page-head p{color:var(--muted);font-size:13px;margin:0;max-width:650px}
+#view-editor .ve-local-badge{border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel)}
+#view-editor .ve-project-bar{align-items:end;display:grid;grid-template-columns:minmax(180px,1.5fr) minmax(120px,.7fr) minmax(140px,.8fr) auto;gap:12px;margin:0 0 14px}
+#view-editor .ve-project-bar label{display:grid;gap:6px;color:var(--muted);font-size:11px}
+#view-editor .ve-project-bar input,#view-editor .ve-project-bar select{width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text)}
+#view-editor .ve-workspace{display:grid;grid-template-columns:minmax(220px,260px) minmax(0,1fr) minmax(210px,250px);gap:13px;align-items:start}
+#view-editor .ve-assets-panel,#view-editor .ve-preview-panel,#view-editor .ve-timeline-panel,#view-editor .ve-inspector{padding:15px;min-width:0}
+#view-editor .ve-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+#view-editor .ve-panel-heading h2{font-size:16px;margin:3px 0}
+#view-editor .ve-panel-heading p{font-size:10px;color:var(--muted);margin:4px 0;max-width:520px}
+#view-editor .ve-import-box{display:grid;gap:8px;margin-bottom:12px}
+#view-editor .ve-import-box .primary-button{justify-content:center;width:100%;cursor:pointer}
+#view-editor .ve-import-box small{font-size:10px;color:var(--muted);line-height:1.45}
+#view-editor .ve-assets-panel .editor-assets{max-height:560px;overflow:auto}
+#view-editor .ve-assets-panel .editor-asset{flex-wrap:wrap}
+#view-editor .ve-assets-panel .editor-asset button{border:1px solid var(--line);border-radius:7px}
+#view-editor .ve-main-column{display:grid;gap:13px;min-width:0}
+#view-editor .ve-preview{min-height:260px;aspect-ratio:16/9;border-radius:12px;background:radial-gradient(ellipse at center,#211b36 0,#090914 72%);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden}
+#view-editor .ve-preview video,#view-editor .ve-preview img{width:100%;height:100%;object-fit:contain}
+#view-editor .ve-preview audio{width:85%}
+#view-editor .ve-preview-placeholder{display:grid;justify-items:center;gap:8px;text-align:center;padding:24px}
+#view-editor .ve-preview-placeholder>span{width:48px;height:48px;border:1px solid #8270b9;border-radius:50%;display:grid;place-items:center;color:#c9b5ff;font-size:20px}
+#view-editor .ve-preview-placeholder b{font-size:13px}
+#view-editor .ve-preview-placeholder small{font-size:10px;color:var(--muted)}
+#view-editor .ve-preview-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+#view-editor .ve-preview-foot p{margin:0}
+#view-editor .ve-preview-hint{font-size:9px;color:var(--muted)}
+#view-editor .ve-timeline-heading{align-items:flex-start}
+#view-editor .ve-ruler{display:flex;justify-content:space-between;padding:8px 8px 8px 70px;border-bottom:1px solid var(--line);font-size:8px;letter-spacing:.08em;color:var(--muted)}
+#view-editor .timeline-track{display:grid;grid-template-columns:58px minmax(0,1fr);gap:9px;padding:9px 0;border-bottom:1px solid var(--line)}
+#view-editor .timeline-track>b{font-size:9px;letter-spacing:.05em;color:var(--muted);padding-top:12px}
+#view-editor .timeline-items{display:flex;gap:7px;min-height:58px;overflow-x:auto;padding:2px}
+#view-editor .timeline-clip{min-width:118px;max-width:220px;flex:1;background:rgba(140,111,240,.15);border:1px solid rgba(157,123,255,.3);border-radius:8px;padding:8px;display:grid;gap:5px}
+#view-editor .timeline-clip.audio{background:rgba(90,170,220,.13)}
+#view-editor .timeline-clip b{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view-editor .timeline-clip small{font-size:9px;color:var(--muted)}
+#view-editor .timeline-clip button{border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--text);padding:4px 7px}
+#view-editor .timeline-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px;font-size:10px;color:var(--muted)}
+#view-editor .timeline-footer label{display:flex;gap:7px;align-items:center}
+#view-editor .ve-inspector-empty{display:grid;gap:8px;padding:18px 10px;border:1px dashed var(--line);border-radius:10px;text-align:center}
+#view-editor .ve-inspector-empty>span{font-size:24px;color:#bda4ff}
+#view-editor .ve-inspector-empty b{font-size:12px}
+#view-editor .ve-inspector-empty p{font-size:10px;color:var(--muted);line-height:1.5;margin:0}
+#view-editor .ve-capability-card,#view-editor .ve-not-ready{margin-top:12px;padding:12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+#view-editor .ve-capability-card b,#view-editor .ve-not-ready b{font-size:10px}
+#view-editor .ve-capability-card ul{padding-left:17px;margin:8px 0 0;color:var(--muted);font-size:9px;line-height:1.8}
+#view-editor .ve-not-ready p{font-size:9px;color:var(--muted);line-height:1.55;margin:7px 0 0}
+#view-editor .ve-bottom-note{display:flex;align-items:center;gap:10px;margin-top:13px;padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+#view-editor .ve-bottom-note>span{font-size:17px}
+#view-editor .ve-bottom-note p{flex:1;margin:0;color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:1100px){#view-editor .ve-workspace{grid-template-columns:minmax(210px,260px) minmax(0,1fr)}#view-editor .ve-inspector{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}#view-editor .ve-inspector>.ve-panel-heading{grid-column:1/-1}#view-editor .ve-inspector-empty,#view-editor .ve-capability-card,#view-editor .ve-not-ready{margin:0}}
+@media(max-width:720px){#view-editor .ve-workspace{grid-template-columns:1fr}#view-editor .ve-assets-panel{order:2}#view-editor .ve-main-column{order:1}#view-editor .ve-inspector{order:3;grid-template-columns:1fr}#view-editor .ve-inspector>.ve-panel-heading{grid-column:auto}#view-editor .ve-project-bar{grid-template-columns:1fr 1fr}#view-editor .ve-project-bar label:first-child{grid-column:1/-1}#view-editor .ve-project-bar button{grid-column:1/-1;width:100%}#view-editor .ve-preview{min-height:190px}#view-editor .ve-bottom-note{align-items:flex-start;flex-wrap:wrap}#view-editor .ve-bottom-note p{min-width:calc(100% - 40px)}#view-editor .ve-bottom-note button{width:100%;justify-content:center}}
+@media(max-width:420px){#view-editor .ve-project-bar{grid-template-columns:1fr}#view-editor .ve-project-bar label:first-child{grid-column:auto}#view-editor .ve-ruler{padding-left:54px}#view-editor .timeline-track{grid-template-columns:45px minmax(0,1fr)}#view-editor .ve-panel-heading{align-items:flex-start}}
