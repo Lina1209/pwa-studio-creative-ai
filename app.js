@@ -942,7 +942,7 @@ const movieHistoryStyle = document.createElement("style");
       guestspace:["Помоги подготовить гостевой черновик","Объясни ограничения гостевого режима","Подскажи, как сохранить работу после входа"]
     };
     label.textContent = workspaceLabels[activeWorkspaceId] || "Главная";
-    const buttons = $(".suggestion-row [data-assist]");
+    const buttons = $$(".suggestion-row [data-assist]");
     (suggestions[activeWorkspaceId] || suggestions.home).forEach((prompt, index) => {
       if (!buttons[index]) return;
       buttons[index].textContent = prompt.length > 31 ? prompt.slice(0, 29) + "…" : prompt;
@@ -952,7 +952,7 @@ const movieHistoryStyle = document.createElement("style");
     });
   }
   updatePixelWorkspaceLabel();
-  $(".nav-item[data-view]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.view)));
+  $$(".nav-item[data-view]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.view)));
   $$("[data-go]").forEach(btn => btn.addEventListener("click", () => navigate(btn.dataset.go)));
   $(".profile").addEventListener("click", () => navigate("account"));
   $("#topAvatar")?.addEventListener("click", () => navigate("account"));
