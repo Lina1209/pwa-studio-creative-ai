@@ -922,7 +922,7 @@ const movieHistoryStyle = document.createElement("style");
   function updatePixelWorkspaceLabel() {
     const label = $("#pixelWorkspaceLabel");
     if (!label) return;
-    const workspaceLabels = {home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",showcase:"Афиша",characters:"Библиотека персонажей",account:"Личный кабинет",voice:"Голос и музыка",scenes:"Сценарий и сцены",guide:"Путеводитель",rules:"Правила и безопасность",settings:"Настройки"};
+    const workspaceLabels = {home:"Главная",create:"Создать видео",movie:"Миникиностудия",editor:"Видеоредактор",prompts:"Prompt Studio",library:"Медиатека",showcase:"Афиша",characters:"Библиотека персонажей",account:"Личный кабинет",voice:"Голос и музыка",scenes:"Сценарий и сцены",guide:"Путеводитель",rules:"Правила и безопасность",settings:"Настройки",about:"О студии",guestspace:"Гостевое пространство"};
     const suggestions = {
       home:["Составь план работы в студии","Помоги выбрать инструмент","Придумай творческий проект"],
       create:["Подготовь идею короткого видео","Составь подробный промт для видео","Проверь мой замысел перед генерацией"],
