@@ -87,4 +87,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run isolated browser tests
-        run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js
+        run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js tests/frontend/pixel-context-handoff.spec.js
