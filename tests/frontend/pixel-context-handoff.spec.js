@@ -115,3 +115,13 @@ test("clearing the Pixel preview invalidates its plan and disables handoff", () 
   expect(clearPreview).toContain("currentPixelPlan = null;");
   expect(clearPreview).toContain("pixelPlanHandoffButton.disabled = true;");
 });
+
+test("navigating to another Pixel workspace invalidates its old preview and handoff", () => {
+  const source = fs.readFileSync(path.resolve("app.js"), "utf8");
+  const navigate = source.slice(source.indexOf("function navigate(view)"), source.indexOf("function updatePixelWorkspaceLabel"));
+  expect(navigate).toContain("activeWorkspaceId !== view");
+  expect(navigate).toContain("pixelPreviewGeneration += 1;");
+  expect(navigate).toContain("currentPixelPlan = null;");
+  expect(navigate).toContain('const handoff = $("#pixelPlanHandoffButton"); if (handoff) handoff.disabled = true;');
+  expect(navigate).toContain('const previewPanel = $("#pixelPreviewPanel"); if (previewPanel) previewPanel.hidden = true;');
+});
