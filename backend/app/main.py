@@ -555,6 +555,8 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
+    if payload.workspace_context and payload.workspace_context.user_goal:
+        check_content(payload.workspace_context.user_goal)
     workspace_hint = ""
     if payload.workspace_context is not None:
         context = payload.workspace_context
