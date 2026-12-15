@@ -1237,6 +1237,37 @@ const movieHistoryStyle = document.createElement("style");
   const pixelPreviewPanel = $("#pixelPreviewPanel");
   const pixelPreviewStatus = $("#pixelPreviewStatus");
   const pixelPreviewActionLabels = { explain: "Объяснить", create: "Подготовить", edit: "Предложить правку", check: "Проверить", organize: "Организовать" };
+  const pixelPlanHandoffButton = $("#pixelPlanHandoffButton");
+  let currentPixelPlan = null;
+  pixelPlanHandoffButton?.addEventListener("click", () => {
+    const plan = currentPixelPlan;
+    const input = $("#assistantInput");
+    if (!plan || !input) return;
+    const stillCurrent = authSession?.user?.id === plan.userId &&
+      authContextVersion === plan.authVersion &&
+      activeWorkspaceId === plan.workspaceId &&
+      ($("#pixelActionMode")?.value || "explain") === plan.action &&
+      ($("#assistantInput")?.value || "").trim().slice(0, 1000) === plan.userGoal;
+    if (!stillCurrent) {
+      currentPixelPlan = null;
+      pixelPlanHandoffButton.disabled = true;
+      if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План устарел: раздел, запрос, режим или аккаунт изменился. Сформируйте новый план.";
+      return;
+    }
+    const result = window.PWAPixelPlanHandoff?.prepare({
+      workspaceTitle: plan.workspaceTitle,
+      workspaceId: plan.workspaceId,
+      actionLabel: pixelPreviewActionLabels[plan.action] || "План задачи",
+      userGoal: plan.userGoal,
+      objective: plan.objective,
+      suggestedSteps: plan.suggestedSteps
+    }, input);
+    if (!result) {
+      if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Не удалось подготовить текст для Кати. План не отправлен.";
+      return;
+    }
+    if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План перенесён в поле Кати. Проверьте текст и нажмите «Отправить». Автоматической отправки нет.";
+  });
   const clearPixelPreview = () => {
     pixelPreviewGeneration += 1;
     if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
@@ -1262,6 +1293,8 @@ const movieHistoryStyle = document.createElement("style");
       ($("#pixelActionMode")?.value || "explain") === action &&
       ($("#assistantInput")?.value || "").trim().slice(0, 1000) === userGoal;
     pixelPreviewButton.disabled = true;
+    currentPixelPlan = null;
+    if (pixelPlanHandoffButton) pixelPlanHandoffButton.disabled = true;
     if (pixelPreviewStatus) pixelPreviewStatus.textContent = "Pixel готовит план…";
     if (pixelPreviewPanel) pixelPreviewPanel.hidden = true;
     try {
@@ -1281,6 +1314,13 @@ const movieHistoryStyle = document.createElement("style");
         steps.appendChild(item);
       });
       if (pixelPreviewPanel) pixelPreviewPanel.hidden = false;
+      currentPixelPlan = {
+        userId: requestUserId, authVersion: requestVersion, workspaceId: requestWorkspaceId,
+        action, userGoal, workspaceTitle: String(preview.workspace_title || "Рабочий раздел").slice(0, 120),
+        objective: String(preview.objective || "Цель не указана.").slice(0, 1000),
+        suggestedSteps: Array.isArray(preview.suggested_steps) ? preview.suggested_steps.slice(0, 8).map(step => String(step).slice(0, 500)) : []
+      };
+      if (pixelPlanHandoffButton) pixelPlanHandoffButton.disabled = false;
       if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План готов. Это предварительный просмотр без выполнения.";
     } catch (error) {
       if (!requestIsCurrent()) return;
