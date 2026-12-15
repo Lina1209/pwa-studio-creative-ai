@@ -11,6 +11,9 @@
     : null;
   let authSession = null;
   let authContextVersion = 0;
+  // Message profile cache is viewer-scoped and invalidated on account changes.
+  const messageProfileCache = new Map();
+  const messageProfilePending = new Map();
   // Shared invalidation state: auth changes must invalidate in-flight Pixel previews.
   let pixelPreviewGeneration = 0;
   let currentPixelPlan = null;
@@ -55,6 +58,8 @@
       activeMessagePartnerId = null;
       assistantUserId = nextUserId;
       authContextVersion += 1;
+      messageProfileCache.clear();
+      messageProfilePending.clear();
       assistantHistoryBusyVersion = null;
       activeAssistantConversationId = null;
       const history = $("#assistantHistoryList");
@@ -514,24 +519,40 @@ const movieHistoryStyle = document.createElement("style");
   });
 
   const messagesFeedback = message => { const el = $("#messagesFeedback"); if (el) el.textContent = message; };
-  const messageProfileCache = new Map();
-  const messageProfilePending = new Map();
+  const messageProfileCacheKey = userId => String(authSession?.user?.id || "") + ":" + String(userId || "");
   const messageDisplayName = userId => {
-    const profile = messageProfileCache.get(userId);
+    const profile = messageProfileCache.get(messageProfileCacheKey(userId));
     return profile?.display_name || profile?.username || ("Пользователь · " + String(userId || "").slice(0, 8) + "…");
   };
   const loadMessageProfile = async userId => {
-    if (!userId || messageProfileCache.has(userId)) return messageProfileCache.get(userId);
-    if (messageProfilePending.has(userId)) return messageProfilePending.get(userId);
-    const pending = apiRequest("/api/community/profiles/" + encodeURIComponent(userId))
-      .then(profile => { messageProfileCache.set(userId, profile || {}); return profile; })
-      .catch(() => { messageProfileCache.set(userId, {}); return null; })
-      .finally(() => messageProfilePending.delete(userId));
-    messageProfilePending.set(userId, pending);
+    const viewerId = authSession?.user?.id;
+    const requestVersion = authContextVersion;
+    if (!viewerId || !userId) return null;
+    const cacheKey = viewerId + ":" + userId;
+    if (messageProfileCache.has(cacheKey)) return messageProfileCache.get(cacheKey);
+    if (messageProfilePending.has(cacheKey)) return messageProfilePending.get(cacheKey);
+    const requestIsCurrent = () => authSession?.user?.id === viewerId && authContextVersion === requestVersion;
+    let pending;
+    pending = apiRequest("/api/community/profiles/" + encodeURIComponent(userId))
+      .then(profile => {
+        if (requestIsCurrent()) messageProfileCache.set(cacheKey, profile || {});
+        return requestIsCurrent() ? profile : null;
+      })
+      .catch(() => {
+        if (requestIsCurrent()) messageProfileCache.set(cacheKey, {});
+        return null;
+      })
+      .finally(() => {
+        if (messageProfilePending.get(cacheKey) === pending) messageProfilePending.delete(cacheKey);
+      });
+    messageProfilePending.set(cacheKey, pending);
     return pending;
   };
   const messagePartnerId = thread => thread.user_a_id === authSession?.user?.id ? thread.user_b_id : thread.user_a_id;
   const renderConversations = threads => {
+    const renderUserId = authSession?.user?.id;
+    const renderVersion = authContextVersion;
+    const renderIsCurrent = () => authSession?.user?.id === renderUserId && authContextVersion === renderVersion;
     conversationsCache = Array.isArray(threads) ? threads : [];
     const list = $("#conversationList"); if (!list) return;
     list.replaceChildren();
@@ -544,7 +565,7 @@ const movieHistoryStyle = document.createElement("style");
       button.append(adminNode("b","", messageDisplayName(partnerId)));
       button.append(adminNode("small","",thread.last_message_at ? "Последнее сообщение · "+formatAdminDate(thread.last_message_at) : "Диалог создан"));
       button.addEventListener("click",()=>openConversation(thread.id,partnerId));
-      loadMessageProfile(partnerId).then(()=>{const title=button.querySelector("b");if(title)title.textContent=messageDisplayName(partnerId);if(thread.id===activeMessageThreadId)$( "#conversationTitle" ).textContent="Диалог с "+messageDisplayName(partnerId);});
+      loadMessageProfile(partnerId).then(()=>{if(!renderIsCurrent())return;const title=button.querySelector("b");if(title)title.textContent=messageDisplayName(partnerId);if(thread.id===activeMessageThreadId)$( "#conversationTitle" ).textContent="Диалог с "+messageDisplayName(partnerId);});
       list.append(button);
     });
   };
