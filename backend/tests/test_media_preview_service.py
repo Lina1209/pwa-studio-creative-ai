@@ -23,7 +23,8 @@ class PrivateMediaPreviewValidationTests(unittest.TestCase):
         self.assertEqual(_parse_range("bytes=100-"), (100, None))
 
     def test_rejects_invalid_and_oversized_ranges(self):
-        for value in ("items=0-1", "bytes=-0", "bytes=20-10", f"bytes=0-{MAX_PREVIEW_BYTES}"):
+        huge_number = "9" * 5000
+        for value in ("items=0-1", "bytes=-0", "bytes=20-10", f"bytes=0-{MAX_PREVIEW_BYTES}", f"bytes={huge_number}-", f"bytes=-{huge_number}"):
             with self.subTest(value=value), self.assertRaises(HTTPException) as caught:
                 _parse_range(value)
             self.assertEqual(caught.exception.status_code, 416)
@@ -101,6 +102,22 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
         self.assertEqual(response.media_type, "video/mp4")
         self.assertEqual(response.headers["cache-control"], "private, no-store, max-age=0")
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+
+    def test_range_request_rejects_storage_response_that_ignores_range(self):
+        from unittest.mock import patch
+        from app.services.media_preview_service import preview_media
+
+        clients = self._mock_clients([
+            {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+             "storage_path": f"{OWNER}/uploads/clip.mp4", "file_type": "video/mp4"}
+        ], storage_status=200, storage_headers={"content-length": "4"})
+        with patch("app.services.media_preview_service.httpx.Client", side_effect=clients[:2]):
+            with self.assertRaises(HTTPException) as caught:
+                preview_media(self._settings(), str(OWNER),
+                              "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bytes=0-3")
+        self.assertEqual(caught.exception.status_code, 502)
+        clients[3].close.assert_called_once()
+        clients[1].close.assert_called_once()
 
     def test_foreign_owner_storage_path_is_rejected_before_storage_fetch(self):
         from unittest.mock import patch
