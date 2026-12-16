@@ -57,3 +57,22 @@ test("editor imports local files for preview and builds an exportable plan witho
   await expect(page.locator("#editorVideoTrack .timeline-clip b")).toHaveText("shot.mp4");
   await expect(page.locator("#editorImportStatus")).toContainText("не загружаются");
 });
+
+
+test("video editor inspector reports local preview state without enabling fake editing controls", async ({ page }) => {
+  await page.setContent(`
+    <section id="view-editor">
+      <div id="editorInspector" class="ve-inspector-empty"><span>✧</span><b>Рабочая область</b><p>Выберите материал.</p></div>
+      <span id="editorPreviewCaption">Пока ничего не выбрано.</span>
+      <div id="editorPreview"></div>
+      <div id="editorAssetList"></div>
+    </section>
+  `);
+  await page.addScriptTag({ path: path.resolve("video-editor-interface.js") });
+  await expect(page.locator("#editorInspector")).toContainText("Рабочая область");
+  await page.locator("#editorPreviewCaption").evaluate(node => { node.textContent = "clip.mp4 · предпросмотр только на этом устройстве"; });
+  await page.locator("#editorPreview").evaluate(node => { node.append(document.createElement("video")); });
+  await expect(page.locator("#editorInspector")).toContainText("Выбранный материал");
+  await expect(page.locator("#editorInspector")).toContainText("clip.mp4");
+  await expect(page.locator("#editorInspector")).toContainText("не загружен на сервер");
+});
