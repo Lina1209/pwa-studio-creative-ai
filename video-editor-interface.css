@@ -58,3 +58,9 @@
 #view-editor .timeline-duration-control{display:grid;gap:4px;color:var(--muted);font-size:9px}
 #view-editor .timeline-duration-control input{width:100%;min-width:0;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text);font:inherit}
 #view-editor .timeline-duration-control input:focus-visible{outline:2px solid #a98cff;outline-offset:2px}
+
+#view-editor .timeline-trim-controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0}
+#view-editor .timeline-trim-controls label{display:grid;gap:3px;color:var(--muted);font-size:9px}
+#view-editor .timeline-trim-controls input{width:100%;min-width:0;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text);font:inherit}
+#view-editor .timeline-trim-controls input:focus-visible{outline:2px solid #a98cff;outline-offset:2px}
+#view-editor .timeline-clip button:disabled{opacity:.4;cursor:not-allowed}
