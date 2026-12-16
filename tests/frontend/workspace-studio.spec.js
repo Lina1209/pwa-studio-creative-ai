@@ -76,3 +76,30 @@ test("video editor inspector reports local preview state without enabling fake e
   await expect(page.locator("#editorInspector")).toContainText("clip.mp4");
   await expect(page.locator("#editorInspector")).toContainText("не загружен на сервер");
 });
+
+
+test("editor clip duration controls clamp, persist and update the total plan duration", async ({ page }) => {
+  await page.route("https://studio-editor.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
+  await page.goto("https://studio-editor.test/");
+  await page.evaluate(() => localStorage.setItem("pwa-studio-edit-plan-v1", JSON.stringify({
+    name: "Тестовый монтаж", aspect: "16:9", transition: "cut", showTitles: true,
+    clips: [{ id: "clip-1", kind: "video", title: "shot.mp4", duration: 10 }]
+  })));
+  await page.setContent(`
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select>
+    <select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox">
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div>
+    <span id="editorTimelineStatus"></span>
+  `);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  const duration = page.getByRole("spinbutton", { name: "Длительность: shot.mp4" });
+  await expect(duration).toHaveValue("10");
+  await duration.fill("45");
+  await duration.dispatchEvent("change");
+  await expect(page.locator("#editorTimelineStatus")).toContainText("0:45 общей длительности");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("pwa-studio-edit-plan-v1")).clips[0].duration)).toBe(45);
+  await duration.fill("99999");
+  await duration.dispatchEvent("change");
+  await expect(page.getByRole("spinbutton", { name: "Длительность: shot.mp4" })).toHaveValue("3600");
+  await expect(page.locator("#editorTimelineStatus")).toContainText("60:00 общей длительности");
+});
