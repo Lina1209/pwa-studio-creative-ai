@@ -79,6 +79,7 @@ test("video editor inspector reports local preview state without enabling fake e
 
 
 test("editor clip duration controls clamp, persist and update the total plan duration", async ({ page }) => {
+  await page.route("https://studio-editor.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
   await page.goto("https://studio-editor.test/");
   await page.evaluate(() => localStorage.setItem("pwa-studio-edit-plan-v1", JSON.stringify({
     name: "Тестовый монтаж", aspect: "16:9", transition: "cut", showTitles: true,
