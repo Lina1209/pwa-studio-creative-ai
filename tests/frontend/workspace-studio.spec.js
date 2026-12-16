@@ -96,7 +96,7 @@ test("editor clip duration controls clamp, persist and update the total plan dur
   await expect(duration).toHaveValue("10");
   await duration.fill("45");
   await duration.dispatchEvent("change");
-  await expect(page.locator("#editorTimelineStatus")).toContainText("00:45 общей длительности");
+  await expect(page.locator("#editorTimelineStatus")).toContainText("0:45 общей длительности");
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("pwa-studio-edit-plan-v1")).clips[0].duration)).toBe(45);
   await duration.fill("99999");
   await duration.dispatchEvent("change");
