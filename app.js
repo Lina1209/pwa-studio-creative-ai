@@ -18,6 +18,8 @@
   let pixelPreviewGeneration = 0;
   let currentPixelPlan = null;
   let activeAssistantConversationId = null;
+  let activeAssistantId = "kati";
+  let assistantSpaceVersion = 0;
   let assistantHistoryBusyVersion = null;
   let assistantUserId = null;
   let activeWorkspaceId = "home";
@@ -1784,7 +1786,8 @@ const movieHistoryStyle = document.createElement("style");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
     text.className = "assistant-message-content";
-    text.textContent = (role === "user" ? "Вы: " : "Кати: ") + content;
+    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+    text.textContent = (role === "user" ? "Вы: " : assistantName + ": ") + content;
     bubble.appendChild(text);
     if (role !== "user" && specialistPlan && Array.isArray(specialistPlan.roles) && specialistPlan.roles.length) {
       const team = document.createElement("div");
@@ -1810,7 +1813,8 @@ const movieHistoryStyle = document.createElement("style");
     if (assistantMessages) assistantMessages.replaceChildren();
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = false;
-    setKatiPresence("idle", "Кати рядом · готова общаться");
+    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+    setKatiPresence("idle", assistantName + " рядом · готов(а) общаться");
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
     if (suggestions) suggestions.hidden = false;
   };
@@ -1818,11 +1822,13 @@ const movieHistoryStyle = document.createElement("style");
     if (!supabaseClient || !authSession?.user || !conversationId) return;
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
     const { data, error } = await supabaseClient.from("assistant_messages")
       .select("id,role,content,created_at").eq("conversation_id", conversationId)
       .eq("user_id", requestUserId).order("created_at", { ascending: true });
     if (error) throw error;
-    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
+    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion ||
+        assistantSpaceVersion !== requestSpaceVersion) return;
     clearAssistantMessages();
     (data || []).forEach(message => renderAssistantMessage(message.role, message.content));
     activeAssistantConversationId = conversationId;
@@ -1836,13 +1842,17 @@ const movieHistoryStyle = document.createElement("style");
     }
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
-    const requestIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
-    if (assistantHistoryBusyVersion === requestVersion) return;
-    assistantHistoryBusyVersion = requestVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
+    const requestKey = String(requestVersion) + ":" + String(requestSpaceVersion);
+    const requestIsCurrent = () => authSession?.user?.id === requestUserId &&
+      authContextVersion === requestVersion && assistantSpaceVersion === requestSpaceVersion;
+    if (assistantHistoryBusyVersion === requestKey) return;
+    assistantHistoryBusyVersion = requestKey;
     setAssistantStatus("Загружаем ваши диалоги…");
     try {
       const { data, error } = await supabaseClient.from("assistant_conversations")
-        .select("id,title,updated_at").eq("user_id", requestUserId)
+        .select("id,title,updated_at,assistant_id").eq("user_id", requestUserId)
+        .eq("assistant_id", activeAssistantId)
         .order("updated_at", { ascending: false });
       if (error) throw error;
       if (!requestIsCurrent()) return;
@@ -1882,21 +1892,24 @@ const movieHistoryStyle = document.createElement("style");
         await loadAssistantMessages(data[0].id);
         if (!requestIsCurrent()) return;
       }
-      setAssistantStatus((data || []).length ? "Диалоги сохраняются в вашем аккаунте." : "Пока нет сохранённых диалогов. Начните новый разговор.");
+      const assistantName = activeAssistantId === "pixel" ? "Пикселя" : "Кати";
+      setAssistantStatus((data || []).length ? "Диалоги " + assistantName + " сохраняются отдельно в вашем аккаунте." : "У " + assistantName + " пока нет диалогов. Начните новый разговор.");
     } catch (error) {
       if (requestIsCurrent()) setAssistantStatus("История пока недоступна. Проверьте, применена ли миграция Supabase. " + error.message);
     } finally {
-      if (assistantHistoryBusyVersion === requestVersion) assistantHistoryBusyVersion = null;
+      if (assistantHistoryBusyVersion === requestKey) assistantHistoryBusyVersion = null;
     }
   };
   const startAssistantConversation = async () => {
     if (!authSession?.user || !supabaseClient) throw new Error("Сначала войдите в аккаунт.");
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
     const { data, error } = await supabaseClient.from("assistant_conversations")
-      .insert({ user_id: requestUserId, title: "Новый диалог" }).select("id").single();
+      .insert({ user_id: requestUserId, assistant_id: activeAssistantId, title: "Новый диалог" }).select("id").single();
     if (error) throw error;
-    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
+    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion ||
+        assistantSpaceVersion !== requestSpaceVersion) return;
     activeAssistantConversationId = data.id; clearAssistantMessages();
     await renderAssistantHistory();
     if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
@@ -1906,6 +1919,66 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  const assistantModeSelect = $("#assistantMode");
+  const applyAssistantModeUi = () => {
+    const isPixel = activeAssistantId === "pixel";
+    const assistantName = isPixel ? "Пиксель" : "Кати";
+    const title = $("#assistantModeTitle");
+    const description = $("#assistantModeDescription");
+    const welcomeTitle = $("#assistantWelcomeTitle");
+    const welcomeDescription = $("#assistantWelcomeDescription");
+    const input = $("#assistantInput");
+    const helper = $("#assistantChatHelper");
+    const stage = document.querySelector(".kati-stage");
+    const contextBar = document.querySelector(".pixel-context-bar");
+    const previewTools = document.querySelector(".pixel-preview-tools");
+    const previewPanel = $("#pixelPreviewPanel");
+    const presence = document.querySelector(".kati-presence");
+    if (title) title.textContent = assistantName;
+    if (description) description.textContent = isPixel
+      ? "Технический помощник рабочего пространства: анализ, безопасные планы, проверка и организация."
+      : "Творческая помощница студии: идеи, истории, сценарии, промты и медиатека.";
+    if (welcomeTitle) welcomeTitle.textContent = isPixel
+      ? "Привет, я Пиксель. Помогу разобраться с рабочим пространством."
+      : "Привет, я Кати! Добро пожаловать в нашу творческую вселенную.";
+    if (welcomeDescription) welcomeDescription.textContent = isPixel
+      ? "Сформулируйте задачу и выберите режим. Пиксель анализирует и предлагает план, но не меняет файлы и настройки автоматически."
+      : "Не знаешь, с чего начать? Помогу придумать идею, превратить её в сценарий, сцены и промты, а ещё разобраться с инструментами студии.";
+    if (input) {
+      input.placeholder = isPixel ? "Опишите задачу в рабочем пространстве…" : "Расскажите, что хотите создать…";
+      input.setAttribute("aria-label", isPixel ? "Сообщение Пикселю" : "Сообщение Кати");
+    }
+    if (helper) helper.textContent = isPixel
+      ? "Пиксель консультирует и предлагает планы. Автоматическое выполнение действий отключено."
+      : "Текстовый режим Кати подключён к AI-серверу студии. Микрофон не включается автоматически.";
+    if (stage) stage.hidden = isPixel;
+    if (presence) presence.hidden = isPixel;
+    if (contextBar) contextBar.hidden = !isPixel;
+    if (previewTools) previewTools.hidden = !isPixel;
+    if (previewPanel && !isPixel) previewPanel.hidden = true;
+    $(".assistant-memory-panel[data-assistant]").forEach(panel => {
+      panel.hidden = panel.dataset.assistant !== activeAssistantId;
+    });
+    const stateLabel = $("#katiStateLabel");
+    if (stateLabel) stateLabel.querySelector("span:last-child").textContent =
+      isPixel ? "Пиксель готов помочь с задачей" : "Кати рядом · готова общаться";
+  };
+  const changeAssistantMode = async nextMode => {
+    const next = nextMode === "pixel" ? "pixel" : "kati";
+    if (next === activeAssistantId) return;
+    activeAssistantId = next;
+    assistantSpaceVersion += 1;
+    activeAssistantConversationId = null;
+    assistantHistoryBusyVersion = null;
+    clearAssistantMessages();
+    applyAssistantModeUi();
+    await renderAssistantHistory();
+  };
+  assistantModeSelect?.addEventListener("change", () => {
+    changeAssistantMode(assistantModeSelect.value).catch(error =>
+      setAssistantStatus("Не удалось переключить помощника: " + error.message));
+  });
+  applyAssistantModeUi();
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
@@ -1913,7 +1986,9 @@ const movieHistoryStyle = document.createElement("style");
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
-    const contextIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
+    const contextIsCurrent = () => authSession?.user?.id === requestUserId &&
+      authContextVersion === requestVersion && assistantSpaceVersion === requestSpaceVersion;
     try {
       if (!activeAssistantConversationId) await startAssistantConversation();
       if (!contextIsCurrent()) return;
@@ -1931,7 +2006,8 @@ const movieHistoryStyle = document.createElement("style");
       if (userSaveError) throw userSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("user", value);
-      setKatiPresence("thinking", "Кати обдумывает ответ…");
+      const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+      setKatiPresence("thinking", assistantName + " обдумывает ответ…");
       const { data: titleRow } = await supabaseClient.from("assistant_conversations")
         .select("title").eq("id", conversationId).eq("user_id", requestUserId).single();
       if (!contextIsCurrent()) return;
@@ -1940,15 +2016,23 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory, workspace_context: { workspace_id: activeWorkspaceId, action: $("#pixelActionMode")?.value || "explain", user_goal: value.slice(0, 1000) } }) });
+      const chatPayload = { message: value, history: chatHistory };
+      if (activeAssistantId === "pixel") {
+        chatPayload.workspace_context = {
+          workspace_id: activeWorkspaceId,
+          action: $("#pixelActionMode")?.value || "explain",
+          user_goal: value.slice(0, 1000)
+        };
+      }
+      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify(chatPayload) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply, result.specialist_plan);
-      setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
+      setKatiPresence("answering", assistantName + " ответил(а) · можно продолжать"); await renderAssistantHistory();
+    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : "Кати") + " готов(а) попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   // Pixel task preview: authenticated, bounded and strictly read-only.
@@ -1985,6 +2069,10 @@ const movieHistoryStyle = document.createElement("style");
       return;
     }
     if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План перенесён в поле Кати. Проверьте текст и нажмите «Отправить». Автоматической отправки нет.";
+    if (assistantModeSelect && assistantModeSelect.value !== "kati") {
+      assistantModeSelect.value = "kati";
+      assistantModeSelect.dispatchEvent(new Event("change"));
+    }
     currentPixelPlan = null;
     pixelPlanHandoffButton.disabled = true;
   });
