@@ -11,7 +11,7 @@ from app.schemas import (AgentPlanRequest, AgentReviewRequest, ChatRequest, Chat
 from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan, classify_chat_task, review_readonly_artifact
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
-from app.services.auth import StudioUser, get_current_user, require_admin, require_owner_workspace, require_owner_finance, require_owner_finance_execution
+from app.services.auth import StudioUser, get_current_user, require_owner_workspace, require_owner_finance, require_owner_finance_execution
 from app.services.owner_access_audit_service import audit_owner_access
 from app.services.content_safety import check_content
 from app.services.usage_service import record_ai_usage
