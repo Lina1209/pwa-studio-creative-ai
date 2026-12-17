@@ -31,6 +31,7 @@ from app.services.image_service import estimate_image, generate_and_store_image,
 from app.services.video_generation_service import prepare_video_request
 from app.services.kling_account_service import get_kling_account_balance
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
+from app.assistant_memory_api import router as assistant_memory_router
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -40,6 +41,8 @@ app = FastAPI(
     description="Private API for PWA Studio — Creative AI.",
     version="0.3.0",
 )
+
+app.include_router(assistant_memory_router)
 
 app.add_middleware(
     UploadBodyLimitMiddleware,
@@ -590,12 +593,22 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     )
     system += workspace_hint
     try:
-        messages = [{"role": "system", "content": system}]
-        messages.extend(
-            {"role": turn.role, "content": turn.content}
-            for turn in payload.history[-20:]
+        assistant_id = "pixel" if payload.workspace_context is not None else "kati"
+        memory_notes = []
+        if settings.assistant_memory_enabled:
+            try:
+                from app.services.memory_service import list_enabled_memory_notes
+                memory_notes = list_enabled_memory_notes(settings, user.user_id, assistant_id)
+            except HTTPException as memory_error:
+                logger.warning("Assistant memory unavailable for %s: %s", assistant_id, memory_error.detail)
+        from app.services.context_service import build_chat_messages
+        messages = build_chat_messages(
+            system,
+            memory_notes,
+            [{"role": turn.role, "content": turn.content} for turn in payload.history[-20:]],
+            payload.message,
+            assistant_id=assistant_id,
         )
-        messages.append({"role": "user", "content": payload.message})
         result = ask_ai(settings, messages, user.user_id)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
                         provider=settings.ai_provider, result=result)
