@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     assistant_memory_enabled: bool = False
     # AI accountant chat is separately disabled until owner-approved provider rollout.
     owner_accountant_enabled: bool = False
+    # Separate Kati/Pixel persistent conversations require migration 0045.
+    assistant_spaces_enabled: bool = False
     # Financial mutations stay disabled; the accountant is read-only.
     owner_finance_execution_enabled: bool = False
 
