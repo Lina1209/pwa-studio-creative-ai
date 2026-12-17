@@ -23,6 +23,7 @@ on:
       - "supabase/tests/0041_kling_finance_allowlist_assertions.sql"
       - "supabase/tests/0042_kling_atomic_video_admission_assertions.sql"
       - "supabase/tests/0043_kling_worker_lifecycle_assertions.sql"
+      - "supabase/tests/0044_assistant_memory_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
@@ -114,7 +115,7 @@ jobs:
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
           if [ "${#migrations[@]}" -ne 43 ]; then
-            echo "Expected 43 ordered migration files; found ${#migrations[@]}"
+            echo "Expected 44 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -200,6 +201,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0041_kling_finance_allowlist_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0042_kling_atomic_video_admission_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0043_kling_worker_lifecycle_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0044_assistant_memory_assertions.sql
 
       - name: Set up Python for backend integration
         uses: actions/setup-python@v7
