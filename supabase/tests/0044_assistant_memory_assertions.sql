@@ -73,3 +73,35 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- The finance auditor space is never directly readable with a browser JWT;
+-- the owner-only API performs the fresh MFA check before using service_role.
+BEGIN;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+INSERT INTO public.assistant_memory_settings(user_id,assistant_id,enabled)
+VALUES ('10000000-0000-0000-0000-000000000091','finance_auditor',true)
+ON CONFLICT (user_id,assistant_id) DO UPDATE SET enabled=true;
+INSERT INTO public.assistant_memories(user_id,assistant_id,category,content)
+VALUES ('10000000-0000-0000-0000-000000000091','finance_auditor','workflow','Owner-only note');
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000091',true);
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $$
+DECLARE
+  visible_notes integer;
+  visible_settings integer;
+BEGIN
+  SELECT count(*) INTO visible_notes FROM public.assistant_memories
+   WHERE user_id='10000000-0000-0000-0000-000000000091'
+     AND assistant_id='finance_auditor';
+  SELECT count(*) INTO visible_settings FROM public.assistant_memory_settings
+   WHERE user_id='10000000-0000-0000-0000-000000000091'
+     AND assistant_id='finance_auditor';
+  IF visible_notes <> 0 OR visible_settings <> 0 THEN
+    RAISE EXCEPTION 'browser JWT must not read finance auditor memory or consent settings';
+  END IF;
+END;
+$$;
+ROLLBACK;
