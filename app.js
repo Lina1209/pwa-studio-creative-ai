@@ -1883,9 +1883,12 @@ const movieHistoryStyle = document.createElement("style");
       setAssistantStatus("Войдите в аккаунт, чтобы сохранять историю диалогов.");
       clearAssistantMessages(); activeAssistantConversationId = null; return;
     }
+    const initialUserId = authSession.user.id;
+    const initialAuthVersion = authContextVersion;
     await ensureAssistantSpacesReady();
-    const requestUserId = authSession.user.id;
-    const requestVersion = authContextVersion;
+    if (authSession?.user?.id !== initialUserId || authContextVersion !== initialAuthVersion) return;
+    const requestUserId = initialUserId;
+    const requestVersion = initialAuthVersion;
     const requestSpaceVersion = assistantSpaceVersion;
     const requestKey = String(requestVersion) + ":" + String(requestSpaceVersion);
     const requestIsCurrent = () => authSession?.user?.id === requestUserId &&
