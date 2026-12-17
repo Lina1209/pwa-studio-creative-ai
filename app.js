@@ -1857,7 +1857,7 @@ const movieHistoryStyle = document.createElement("style");
     }
     const modeStatus = $("#assistantModeStatus");
     if (modeStatus) modeStatus.textContent = assistantSpacesReady
-      ? "Истории и память Кати и Пикселя разделены."
+      ? "Истории Кати и Пикселя разделены; память включается отдельно."
       : "Отдельный чат Пикселя включится после применения миграции 0045 и включения ASSISTANT_SPACES_ENABLED. План Pixel доступен отдельно.";
     applyAssistantModeUi();
     return assistantSpacesReady;
@@ -1993,7 +1993,7 @@ const movieHistoryStyle = document.createElement("style");
     if (contextBar) contextBar.hidden = false;
     if (previewTools) previewTools.hidden = false;
     $(".assistant-memory-panel[data-assistant]").forEach(panel => {
-      panel.hidden = !assistantSpacesReady || panel.dataset.assistant !== activeAssistantId;
+      panel.hidden = panel.dataset.assistant !== activeAssistantId || (panel.dataset.assistant === "pixel" && !assistantSpacesReady);
     });
     const stateLabel = $("#katiStateLabel");
     if (stateLabel) stateLabel.querySelector("span:last-child").textContent =
