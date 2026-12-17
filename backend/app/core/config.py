@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     pixel_preview_enabled: bool = False
     # Explicitly consented assistant memory; disabled until migration 0044 is deployed.
     assistant_memory_enabled: bool = False
+    # AI accountant chat is separately disabled until owner-approved provider rollout.
+    owner_accountant_enabled: bool = False
     # Financial mutations stay disabled; the accountant is read-only.
     owner_finance_execution_enabled: bool = False
 
