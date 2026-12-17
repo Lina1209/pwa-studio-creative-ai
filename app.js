@@ -1836,7 +1836,19 @@ const movieHistoryStyle = document.createElement("style");
     activeAssistantConversationId = conversationId;
   };
   const ensureAssistantSpacesReady = async () => {
-    if (assistantSpacesStatusLoaded) return assistantSpacesReady;
+    if (assistantSpacesStatusLoaded) {
+      if (!assistantSpacesReady && activeAssistantId === "pixel") {
+        activeAssistantId = "kati";
+        assistantSpaceVersion += 1;
+        activeAssistantConversationId = null;
+      }
+      if (assistantModeSelect) {
+        assistantModeSelect.disabled = !assistantSpacesReady;
+        if (!assistantSpacesReady) assistantModeSelect.value = "kati";
+      }
+      applyAssistantModeUi();
+      return assistantSpacesReady;
+    }
     if (!authSession?.access_token) return false;
     try {
       const status = await apiRequest("/api/assistant-spaces/status");
