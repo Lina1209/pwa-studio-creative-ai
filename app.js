@@ -20,6 +20,8 @@
   let activeAssistantConversationId = null;
   let activeAssistantId = "kati";
   let assistantSpaceVersion = 0;
+  let assistantSpacesReady = false;
+  let assistantSpacesStatusLoaded = false;
   let assistantHistoryBusyVersion = null;
   let assistantUserId = null;
   let activeWorkspaceId = "home";
@@ -1833,13 +1835,43 @@ const movieHistoryStyle = document.createElement("style");
     (data || []).forEach(message => renderAssistantMessage(message.role, message.content));
     activeAssistantConversationId = conversationId;
   };
+  const ensureAssistantSpacesReady = async () => {
+    if (assistantSpacesStatusLoaded) return assistantSpacesReady;
+    if (!authSession?.access_token) return false;
+    try {
+      const status = await apiRequest("/api/assistant-spaces/status");
+      assistantSpacesReady = status.enabled === true;
+    } catch {
+      // Keep the legacy Kati history path working if the new status route is not deployed yet.
+      assistantSpacesReady = false;
+    }
+    assistantSpacesStatusLoaded = true;
+    if (!assistantSpacesReady && activeAssistantId === "pixel") {
+      activeAssistantId = "kati";
+      assistantSpaceVersion += 1;
+      activeAssistantConversationId = null;
+    }
+    if (assistantModeSelect) {
+      assistantModeSelect.disabled = !assistantSpacesReady;
+      if (!assistantSpacesReady) assistantModeSelect.value = "kati";
+    }
+    const modeStatus = $("#assistantModeStatus");
+    if (modeStatus) modeStatus.textContent = assistantSpacesReady
+      ? "Истории и память Кати и Пикселя разделены."
+      : "Отдельный чат Пикселя включится после применения миграции 0045 и включения ASSISTANT_SPACES_ENABLED. План Pixel доступен отдельно.";
+    applyAssistantModeUi();
+    return assistantSpacesReady;
+  };
+
   const renderAssistantHistory = async () => {
     if (!assistantHistoryList) return;
     if (!authSession?.user || !supabaseClient) {
+      if (assistantModeSelect) assistantModeSelect.disabled = true;
       assistantHistoryList.replaceChildren();
       setAssistantStatus("Войдите в аккаунт, чтобы сохранять историю диалогов.");
       clearAssistantMessages(); activeAssistantConversationId = null; return;
     }
+    await ensureAssistantSpacesReady();
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
     const requestSpaceVersion = assistantSpaceVersion;
@@ -1850,10 +1882,11 @@ const movieHistoryStyle = document.createElement("style");
     assistantHistoryBusyVersion = requestKey;
     setAssistantStatus("Загружаем ваши диалоги…");
     try {
-      const { data, error } = await supabaseClient.from("assistant_conversations")
-        .select("id,title,updated_at,assistant_id").eq("user_id", requestUserId)
-        .eq("assistant_id", activeAssistantId)
-        .order("updated_at", { ascending: false });
+      let conversationQuery = supabaseClient.from("assistant_conversations")
+        .select(assistantSpacesReady ? "id,title,updated_at,assistant_id" : "id,title,updated_at")
+        .eq("user_id", requestUserId);
+      if (assistantSpacesReady) conversationQuery = conversationQuery.eq("assistant_id", activeAssistantId);
+      const { data, error } = await conversationQuery.order("updated_at", { ascending: false });
       if (error) throw error;
       if (!requestIsCurrent()) return;
       assistantHistoryList.replaceChildren();
@@ -1905,8 +1938,10 @@ const movieHistoryStyle = document.createElement("style");
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
     const requestSpaceVersion = assistantSpaceVersion;
+    const conversationPayload = { user_id: requestUserId, title: "Новый диалог" };
+    if (assistantSpacesReady) conversationPayload.assistant_id = activeAssistantId;
     const { data, error } = await supabaseClient.from("assistant_conversations")
-      .insert({ user_id: requestUserId, assistant_id: activeAssistantId, title: "Новый диалог" }).select("id").single();
+      .insert(conversationPayload).select("id").single();
     if (error) throw error;
     if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion ||
         assistantSpaceVersion !== requestSpaceVersion) return;
@@ -1921,7 +1956,7 @@ const movieHistoryStyle = document.createElement("style");
   });
   const assistantModeSelect = $("#assistantMode");
   const applyAssistantModeUi = () => {
-    const isPixel = activeAssistantId === "pixel";
+    const isPixel = assistantSpacesReady && activeAssistantId === "pixel";
     const assistantName = isPixel ? "Пиксель" : "Кати";
     const title = $("#assistantModeTitle");
     const description = $("#assistantModeDescription");
@@ -1955,11 +1990,10 @@ const movieHistoryStyle = document.createElement("style");
       : "Текстовый режим Кати подключён к AI-серверу студии. Микрофон не включается автоматически.";
     if (stage) stage.hidden = isPixel;
     if (presence) presence.hidden = isPixel;
-    if (contextBar) contextBar.hidden = !isPixel;
-    if (previewTools) previewTools.hidden = !isPixel;
-    if (previewPanel && !isPixel) previewPanel.hidden = true;
+    if (contextBar) contextBar.hidden = false;
+    if (previewTools) previewTools.hidden = false;
     $(".assistant-memory-panel[data-assistant]").forEach(panel => {
-      panel.hidden = panel.dataset.assistant !== activeAssistantId;
+      panel.hidden = !assistantSpacesReady || panel.dataset.assistant !== activeAssistantId;
     });
     const stateLabel = $("#katiStateLabel");
     if (stateLabel) stateLabel.querySelector("span:last-child").textContent =
@@ -1967,7 +2001,7 @@ const movieHistoryStyle = document.createElement("style");
   };
   const changeAssistantMode = async nextMode => {
     const next = nextMode === "pixel" ? "pixel" : "kati";
-    if (next === activeAssistantId) return;
+    if (next === activeAssistantId || (next === "pixel" && !assistantSpacesReady)) return;
     activeAssistantId = next;
     assistantSpaceVersion += 1;
     activeAssistantConversationId = null;
@@ -2019,7 +2053,7 @@ const movieHistoryStyle = document.createElement("style");
       }
       if (!contextIsCurrent()) return;
       const chatPayload = { message: value, history: chatHistory };
-      if (activeAssistantId === "pixel") {
+      if (assistantSpacesReady && activeAssistantId === "pixel") {
         chatPayload.workspace_context = {
           workspace_id: activeWorkspaceId,
           action: $("#pixelActionMode")?.value || "explain",
