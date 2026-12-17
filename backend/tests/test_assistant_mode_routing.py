@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app import main
+from app import main, assistant_memory_api as api
 from app.core.config import Settings
 from app.services.auth import StudioUser, get_current_user
 
@@ -19,6 +19,23 @@ class AssistantModeRoutingTests(unittest.TestCase):
         )
         self.addCleanup(self.client.close)
         self.addCleanup(main.app.dependency_overrides.clear)
+
+    def test_assistant_spaces_status_is_private_and_disabled_by_default(self):
+        settings = Settings(app_env="test", assistant_spaces_enabled=False)
+        with patch.object(api, "get_settings", return_value=settings):
+            response = self.client.get("/api/assistant-spaces/status")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertFalse(response.json()["enabled"])
+        self.assertEqual(response.json()["spaces"], ["kati"])
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_assistant_spaces_status_exposes_pixel_only_after_rollout_flag(self):
+        settings = Settings(app_env="test", assistant_spaces_enabled=True)
+        with patch.object(api, "get_settings", return_value=settings):
+            response = self.client.get("/api/assistant-spaces/status")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["enabled"])
+        self.assertEqual(response.json()["spaces"], ["kati", "pixel"])
 
     def test_kati_and_pixel_use_distinct_prompts_and_memory_spaces(self):
         settings = Settings(
