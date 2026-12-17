@@ -35,6 +35,7 @@
     ownerFinanceMfaExpiryTimer = null;
     financeAuditorMemoryManager?.setUnlocked?.(false);
     const summary = $("#ownerFinanceSummary"); if (summary) summary.hidden = true;
+    const financeChatSubmit = $("#ownerFinanceChatForm button[type=submit]"); if (financeChatSubmit) financeChatSubmit.disabled = false;
     const financeChatMessages = $("#ownerFinanceChatMessages"); if (financeChatMessages) financeChatMessages.replaceChildren();
     const financeChatInput = $("#ownerFinanceChatInput"); if (financeChatInput) financeChatInput.value = "";
     const financeChatStatus = $("#ownerFinanceChatStatus"); if (financeChatStatus) financeChatStatus.textContent = "Финансовый кабинет закрыт до повторного подтверждения MFA.";
@@ -1462,6 +1463,7 @@ const movieHistoryStyle = document.createElement("style");
     card.append(adminNode("small", "", role === "owner" ? "Вы" : "Finance Guardian"));
     card.append(adminNode("p", "", content));
     list.append(card);
+    while (list.children.length > 20) list.firstElementChild?.remove();
   };
 
   $("#ownerFinanceChatForm")?.addEventListener("submit", async event => {
