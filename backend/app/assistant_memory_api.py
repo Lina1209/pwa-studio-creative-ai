@@ -71,6 +71,20 @@ def _authorize_space(assistant_id: str, user: StudioUser) -> None:
         )
 
 
+@router.get(f"{get_settings().api_prefix}/assistant-spaces/status")
+def assistant_spaces_status(
+    response: Response, user: StudioUser = Depends(get_current_user),
+):
+    """Tell the signed-in client whether migration 0045 is active before filtering chat history."""
+    _set_private_no_store(response)
+    settings = get_settings()
+    return {
+        "enabled": settings.assistant_spaces_enabled,
+        "spaces": ["kati", "pixel"] if settings.assistant_spaces_enabled else ["kati"],
+        "migration": "0045",
+    }
+
+
 @router.get(f"{get_settings().api_prefix}/assistant-memory/{{assistant_id}}")
 def assistant_memory_bundle(
     assistant_id: str, response: Response, user: StudioUser = Depends(get_current_user),
