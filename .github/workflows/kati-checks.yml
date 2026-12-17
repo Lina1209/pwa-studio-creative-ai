@@ -52,9 +52,12 @@ jobs:
               "иллюстрация Кати": 'kati-avatar-large' in html,
               "индикатор состояния": 'katiStateLabel' in html,
               "анимация Кати": '.kati-stage{' in css,
-              "состояние ожидания": 'Кати обдумывает ответ' in js,
-              "имя в сообщениях": '"Кати: "' in js,
+              "состояние ожидания": 'assistantName + " обдумывает ответ' in js,
+              "имя в сообщениях": 'assistantName + ": "' in js,
               "русская личность на сервере": 'Тебя зовут Кати' in backend,
+              "отдельная личность Пикселя": 'Тебя зовут Пиксель' in backend,
+              "переключатель помощников": 'id="assistantMode"' in html,
+              "раздельная память": 'id="pixelMemoryPanel"' in html or 'id="pixelMemoryHeading"' in html,
           }
           for name, ok in required.items():
               print(("OK" if ok else "ОШИБКА") + ": " + name)
