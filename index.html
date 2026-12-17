@@ -716,6 +716,15 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
               <div class="owner-finance-substatus" id="ownerFinanceSubstatus"></div>
               <h4>Расходы по AI-провайдерам</h4><div id="ownerFinanceProviders" class="admin-list"></div>
               <h4>Предупреждения и рекомендации</h4><div id="ownerFinanceRecommendations" class="admin-list"></div>
+              <section class="admin-section owner-finance-chat" aria-labelledby="ownerFinanceChatHeading">
+                <h4 id="ownerFinanceChatHeading">Вопрос финансовому аудитору</h4>
+                <p id="ownerFinanceChatStatus" class="admin-item-meta" role="status" aria-live="polite">AI-чат отключён до отдельной проверки источников, провайдера и тарификации.</p>
+                <div id="ownerFinanceChatMessages" class="owner-finance-chat-messages" aria-live="polite"></div>
+                <form id="ownerFinanceChatForm" class="owner-finance-chat-form" hidden>
+                  <textarea id="ownerFinanceChatInput" rows="3" maxlength="4000" placeholder="Например: какие расходы требуют внимания и почему?" required></textarea>
+                  <button class="primary-button" type="submit">Спросить аудитора</button>
+                </form>
+              </section>
               <section class="admin-section" id="financeAuditorMemoryPanel" aria-labelledby="financeAuditorMemoryHeading" hidden>
                 <div class="admin-section-heading"><div><h4 id="financeAuditorMemoryHeading">Память финансового аудитора</h4><p>Только владелец после свежей MFA-проверки. Не смешивается с памятью Кати и Пикселя.</p></div><button class="secondary-button" id="financeAuditorMemoryRefresh" type="button">Проверить статус</button></div>
                 <p id="financeAuditorMemoryStatus" class="admin-feedback" role="status" aria-live="polite">Память не запрашивалась.</p>
