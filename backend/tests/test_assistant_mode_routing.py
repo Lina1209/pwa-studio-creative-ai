@@ -37,11 +37,26 @@ class AssistantModeRoutingTests(unittest.TestCase):
         self.assertTrue(response.json()["enabled"])
         self.assertEqual(response.json()["spaces"], ["kati", "pixel"])
 
+    def test_pixel_chat_is_server_blocked_until_assistant_spaces_rollout(self):
+        settings = Settings(app_env="test", ai_provider="deepseek", assistant_spaces_enabled=False)
+        with patch.object(main, "settings", settings), \
+             patch.object(main, "ensure_user_not_suspended"), \
+             patch.object(main, "require_paid_operation"), \
+             patch.object(main, "ask_ai") as ask:
+            response = self.client.post("/api/chat", json={
+                "message": "Проверь задачу",
+                "history": [],
+                "workspace_context": {"workspace_id": "home", "action": "check"},
+            })
+        self.assertEqual(response.status_code, 404)
+        ask.assert_not_called()
+
     def test_kati_and_pixel_use_distinct_prompts_and_memory_spaces(self):
         settings = Settings(
             app_env="test",
             ai_provider="deepseek",
             assistant_memory_enabled=True,
+            assistant_spaces_enabled=True,
         )
         ai_result = SimpleNamespace(text="Ответ готов.", actual_model="test-model")
         with patch.object(main, "settings", settings), \
