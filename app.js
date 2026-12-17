@@ -35,6 +35,12 @@
     ownerFinanceMfaExpiryTimer = null;
     financeAuditorMemoryManager?.setUnlocked?.(false);
     const summary = $("#ownerFinanceSummary"); if (summary) summary.hidden = true;
+    const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
+    ["#adminReportsList", "#adminSuspensionsList", "#klingBalancePackages"].forEach(selector => {
+      const node = $(selector); if (node) node.replaceChildren();
+    });
+    const adminFeedbackNode = $("#adminFeedback");
+    if (adminFeedbackNode) adminFeedbackNode.textContent = "Данные владельца скрыты. Подтвердите MFA повторно.";
     const openButton = $("#ownerFinanceOpen"); if (openButton) openButton.disabled = false;
     const submitButton = $("#ownerFinanceMfaForm button[type=submit]"); if (submitButton) submitButton.disabled = false;
     const otp = $("#ownerFinanceOtp"); if (otp) otp.value = "";
