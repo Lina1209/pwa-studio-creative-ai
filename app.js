@@ -1816,7 +1816,7 @@ const movieHistoryStyle = document.createElement("style");
     const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
     setKatiPresence("idle", assistantName + " рядом · готов(а) общаться");
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
-    if (suggestions) suggestions.hidden = false;
+    if (suggestions) suggestions.hidden = activeAssistantId === "pixel";
   };
   const loadAssistantMessages = async conversationId => {
     if (!supabaseClient || !authSession?.user || !conversationId) return;
@@ -1934,6 +1934,8 @@ const movieHistoryStyle = document.createElement("style");
     const previewTools = document.querySelector(".pixel-preview-tools");
     const previewPanel = $("#pixelPreviewPanel");
     const presence = document.querySelector(".kati-presence");
+    const katiSuggestions = document.querySelector(".assistant-panel .suggestion-row");
+    if (katiSuggestions) katiSuggestions.hidden = isPixel;
     if (title) title.textContent = assistantName;
     if (description) description.textContent = isPixel
       ? "Технический помощник рабочего пространства: анализ, безопасные планы, проверка и организация."
