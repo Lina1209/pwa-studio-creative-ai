@@ -970,7 +970,7 @@ const movieHistoryStyle = document.createElement("style");
       remove.addEventListener("click", async () => {
         if (!confirm("Удалить эту заметку из памяти Кати?")) return;
         const context = captureMemoryAuthContext();
-        if (!context.userId || !katiMemoryEnabled) return;
+        if (!context.userId || !katiMemoryAvailable) return;
         remove.disabled = true;
         try {
           await apiRequest("/api/assistant-memory/kati/notes/" + encodeURIComponent(note.id), { method: "DELETE" });
