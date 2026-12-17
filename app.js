@@ -1354,10 +1354,13 @@ const movieHistoryStyle = document.createElement("style");
     });
     const chatForm = $("#ownerFinanceChatForm");
     const chatStatus = $("#ownerFinanceChatStatus");
-    if (chatForm) chatForm.hidden = data.accountant_chat_enabled !== true;
-    if (chatStatus) chatStatus.textContent = data.accountant_chat_enabled === true
+    const chatEnabled = data.accountant_chat_enabled === true && data.status === "available";
+    if (chatForm) chatForm.hidden = !chatEnabled;
+    if (chatStatus) chatStatus.textContent = chatEnabled
       ? "Вопросы обрабатываются только по текущей проверенной сводке. Финансовые действия недоступны."
-      : "AI-чат аудитора выключен. Для запуска нужны подтверждённые источники, провайдер и отдельное включение OWNER_ACCOUNTANT_ENABLED.";
+      : data.status !== "available"
+        ? "AI-чат недоступен: сначала нужно подтвердить полноту финансовых источников."
+        : "AI-чат аудитора выключен до отдельного включения OWNER_ACCOUNTANT_ENABLED.";
   };
 
   const beginOwnerFinanceMfa = async () => {
