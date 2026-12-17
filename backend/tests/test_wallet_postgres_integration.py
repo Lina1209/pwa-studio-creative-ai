@@ -398,7 +398,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                             (uncertain_quote,),
                         )
                     app.dependency_overrides[get_current_user] = lambda: StudioUser(
-                        user_id=OWNER_ID, email="owner@example.invalid", role="admin"
+                        user_id=OWNER_ID, email="owner@example.invalid", role="admin",
+                        assurance_level="aal2", mfa_verified_at=int(time.time())
                     )
                     from app.services import financial_reconciliation_service
                     with patch(
