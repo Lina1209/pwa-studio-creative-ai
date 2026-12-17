@@ -1,6 +1,6 @@
 # Assistant memory and owner finance API
 
-This document describes the review-only implementation on PR #292. Migrations 0044 and 0045 are not applied to production by this branch. The feature flag `ASSISTANT_MEMORY_ENABLED` defaults to `false`; API routes remain disabled and Kati chat does not query memory until the migration is separately applied and the rollout is approved.
+This document describes the selective mainline integration proposed in PR #307. Migrations 0044 and 0045 are not applied to production by this branch. The feature flag `ASSISTANT_MEMORY_ENABLED` defaults to `false`; API routes remain disabled and Kati chat does not query memory until the migration is separately applied and the rollout is approved.
 
 ## Isolated assistant memory
 
@@ -25,9 +25,9 @@ All requests require a verified Supabase user Bearer token.
 
 The database enforces at most 30 notes and 6,000 total characters per user per assistant; one note is limited to 300 characters. Notes cannot be created or edited until consent is enabled. Turning consent off stops chat retrieval but does not silently destroy saved notes; use the delete endpoints to erase them.
 
-The Kati page includes explicit consent controls, note creation, and individual/all-note deletion; the UI does not persist memory in browser storage. The Pixel page provides the same memory-management controls, and Pixel chat retrieves only the Pixel space when consent is enabled. The Finance Auditor page lets the owner manage that assistant's isolated notes after MFA; the optional Finance Guardian chat retrieves those notes only when both memory rollout and consent are enabled. The browser receives no service-role credential and has no direct insert/update/delete grant. The API derives the owner UUID from a verified JWT; it never accepts a caller-supplied user ID. Memory content is injected into chat as bounded, escaped, explicitly untrusted reference data, never as system instructions. Kati chat continues without saved context if the optional memory store is unavailable.
+The Kati page includes explicit consent controls, note creation, and individual/all-note deletion; the UI does not persist memory in browser storage. The Pixel mode provides separate memory-management controls, and Pixel chat retrieves only the Pixel space when consent is enabled and migration 0045 is active. The Finance Auditor page lets the owner manage that assistant's isolated notes after MFA; the optional Finance Guardian chat retrieves those notes only when both memory rollout and consent are enabled. The browser receives no service-role credential and has no direct insert/update/delete grant. The API derives the owner UUID from a verified JWT; it never accepts a caller-supplied user ID. Memory content is injected into chat as bounded, escaped, explicitly untrusted reference data, never as system instructions. Kati chat continues without saved context if the optional memory store is unavailable.
 
-The `finance_auditor` space is stricter: every operation requires the configured immutable `OWNER_USER_ID`, AAL2, and a second-factor timestamp no older than ten minutes. Access is written to the append-only admin audit log before the memory operation. Email-based admin fallback is insufficient.
+The `finance_auditor` space is stricter and is excluded from direct authenticated browser SELECT policies:  every operation requires the configured immutable `OWNER_USER_ID`, AAL2, and a second-factor timestamp no older than ten minutes. Access is written to the append-only admin audit log before the memory operation. Email-based admin fallback is insufficient.
 
 ## Separate Kati and Pixel conversation history
 
