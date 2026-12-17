@@ -35,13 +35,14 @@ grant all on public.assistant_memory_settings, public.assistant_memories to serv
 drop policy if exists "Users read own assistant memory settings" on public.assistant_memory_settings;
 create policy "Users read own assistant memory settings"
   on public.assistant_memory_settings for select to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id and assistant_id <> 'finance_auditor');
 
 drop policy if exists "Users read enabled assistant memories" on public.assistant_memories;
 create policy "Users read enabled assistant memories"
   on public.assistant_memories for select to authenticated
   using (
     (select auth.uid()) = user_id
+    and assistant_id <> 'finance_auditor'
     and exists (
       select 1 from public.assistant_memory_settings s
       where s.user_id = assistant_memories.user_id
