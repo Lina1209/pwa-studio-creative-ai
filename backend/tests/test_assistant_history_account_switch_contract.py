@@ -24,8 +24,10 @@ class AssistantHistoryAccountSwitchContractTests(unittest.TestCase):
         self.assertIn("let assistantHistoryBusyVersion = null;", self.js)
 
     def test_history_request_is_scoped_to_captured_user_and_auth_generation(self):
-        self.assertIn("const requestUserId = authSession.user.id;", self.history)
-        self.assertIn("const requestVersion = authContextVersion;", self.history)
+        self.assertIn("const initialUserId = authSession.user.id;", self.history)
+        self.assertIn("const initialAuthVersion = authContextVersion;", self.history)
+        self.assertIn("const requestUserId = initialUserId;", self.history)
+        self.assertIn("const requestVersion = initialAuthVersion;", self.history)
         self.assertIn("const requestSpaceVersion = assistantSpaceVersion;", self.history)
         self.assertIn("authContextVersion === requestVersion && assistantSpaceVersion === requestSpaceVersion", self.history)
         self.assertIn('.eq("user_id", requestUserId)', self.history)
