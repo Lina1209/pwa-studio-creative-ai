@@ -445,3 +445,16 @@ body.light .nature-sound-hero{background:#edf6ef;color:#263c30}
 .assistant-memory-note small{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
 .assistant-memory-note button{flex:0 0 auto}
 @media(max-width:680px){.assistant-memory-form{grid-template-columns:1fr}.assistant-memory-note{flex-direction:column}}
+
+
+.owner-finance-chat{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px}
+.owner-finance-chat h4{margin:0 0 8px}
+.owner-finance-chat-messages{display:grid;gap:9px;margin:12px 0}
+.owner-finance-chat-message{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(125,105,190,.05)}
+.owner-finance-chat-message.owner{border-left:3px solid var(--purple)}
+.owner-finance-chat-message.assistant{border-left:3px solid #75b9ee}
+.owner-finance-chat-message small{display:block;color:var(--muted);font-size:10px}
+.owner-finance-chat-message p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;font-size:12px;line-height:1.55}
+.owner-finance-chat-form{display:grid;gap:9px}
+.owner-finance-chat-form textarea{width:100%;min-width:0;resize:vertical;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:inherit;font-size:12px}
+.owner-finance-chat-form button{justify-self:start}
