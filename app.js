@@ -38,6 +38,11 @@
     ["#adminReportsList", "#adminSuspensionsList", "#klingBalancePackages"].forEach(selector => {
       const node = $(selector); if (node) node.replaceChildren();
     });
+    ["#adminReportCount", "#adminSuspensionCount"].forEach(selector => {
+      const node = $(selector); if (node) node.textContent = "—";
+    });
+    const klingFeedback = $("#klingBalanceFeedback");
+    if (klingFeedback) klingFeedback.textContent = "Данные скрыты до повторного подтверждения MFA.";
     const adminFeedbackNode = $("#adminFeedback");
     if (adminFeedbackNode) adminFeedbackNode.textContent = "Данные владельца скрыты. Подтвердите MFA повторно.";
     const openButton = $("#ownerFinanceOpen"); if (openButton) openButton.disabled = false;
