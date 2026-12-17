@@ -7,7 +7,7 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import get_settings
 from app.services.auth import (
@@ -30,15 +30,18 @@ ASSISTANT_SPACES = {"kati", "pixel", "finance_auditor"}
 
 
 class MemoryConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     enabled: bool
 
 
 class MemoryNoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     category: Literal["project", "workflow", "preference", "other"] = "other"
     content: str = Field(min_length=1, max_length=300)
 
 
 class AccountantChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     message: str = Field(min_length=1, max_length=4000)
 
 
