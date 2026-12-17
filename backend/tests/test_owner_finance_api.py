@@ -70,7 +70,7 @@ class OwnerFinanceApiTests(unittest.TestCase):
         audit.assert_not_called()
         snapshot.assert_not_called()
 
-    def test_moderation_reads_require_owner_mfa_and_audit_before_data(self):
+    def test_moderation_reads_require_admin_role_and_audit_before_data(self):
         main.app.dependency_overrides[get_current_user] = lambda: self.owner()
         with patch.object(main, "audit_owner_access") as audit, \
              patch.object(main, "list_user_reports", return_value=[]) as reports, \
