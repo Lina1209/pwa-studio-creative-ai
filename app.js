@@ -35,7 +35,6 @@
     ownerFinanceMfaExpiryTimer = null;
     financeAuditorMemoryManager?.setUnlocked?.(false);
     const summary = $("#ownerFinanceSummary"); if (summary) summary.hidden = true;
-    const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
     ["#adminReportsList", "#adminSuspensionsList", "#klingBalancePackages"].forEach(selector => {
       const node = $(selector); if (node) node.replaceChildren();
     });
