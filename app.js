@@ -35,6 +35,9 @@
     ownerFinanceMfaExpiryTimer = null;
     financeAuditorMemoryManager?.setUnlocked?.(false);
     const summary = $("#ownerFinanceSummary"); if (summary) summary.hidden = true;
+    const financeChatMessages = $("#ownerFinanceChatMessages"); if (financeChatMessages) financeChatMessages.replaceChildren();
+    const financeChatInput = $("#ownerFinanceChatInput"); if (financeChatInput) financeChatInput.value = "";
+    const financeChatStatus = $("#ownerFinanceChatStatus"); if (financeChatStatus) financeChatStatus.textContent = "Финансовый кабинет закрыт до повторного подтверждения MFA.";
     ["#adminReportsList", "#adminSuspensionsList", "#klingBalancePackages"].forEach(selector => {
       const node = $(selector); if (node) node.replaceChildren();
     });
@@ -91,6 +94,9 @@
     if (nextUserId !== assistantUserId) {
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
       const financeSummary = $("#ownerFinanceSummary"); if (financeSummary) financeSummary.hidden = true;
+      const financeChatMessages = $("#ownerFinanceChatMessages"); if (financeChatMessages) financeChatMessages.replaceChildren();
+      const financeChatInput = $("#ownerFinanceChatInput"); if (financeChatInput) financeChatInput.value = "";
+      const financeChatStatus = $("#ownerFinanceChatStatus"); if (financeChatStatus) financeChatStatus.textContent = "Финансовые данные не запрашивались.";
       const financeMfa = $("#ownerFinanceMfa"); if (financeMfa) financeMfa.hidden = true;
       const financeQr = $("#ownerFinanceQr"); if (financeQr) financeQr.removeAttribute("src");
       const financeSecret = $("#ownerFinanceSecret"); if (financeSecret) financeSecret.textContent = "";
@@ -1346,6 +1352,12 @@ const movieHistoryStyle = document.createElement("style");
       card.append(adminNode("p", "admin-item-text", item.detail || ""));
       recommendations.append(card);
     });
+    const chatForm = $("#ownerFinanceChatForm");
+    const chatStatus = $("#ownerFinanceChatStatus");
+    if (chatForm) chatForm.hidden = data.accountant_chat_enabled !== true;
+    if (chatStatus) chatStatus.textContent = data.accountant_chat_enabled === true
+      ? "Вопросы обрабатываются только по текущей проверенной сводке. Финансовые действия недоступны."
+      : "AI-чат аудитора выключен. Для запуска нужны подтверждённые источники, провайдер и отдельное включение OWNER_ACCOUNTANT_ENABLED.";
   };
 
   const beginOwnerFinanceMfa = async () => {
@@ -1439,6 +1451,49 @@ const movieHistoryStyle = document.createElement("style");
       if (isCurrent() && button) button.disabled = false;
     }
   };
+
+  const appendOwnerFinanceChatMessage = (role, content) => {
+    const list = $("#ownerFinanceChatMessages");
+    if (!list) return;
+    const card = adminNode("article", "owner-finance-chat-message " + role);
+    card.append(adminNode("small", "", role === "owner" ? "Вы" : "Finance Guardian"));
+    card.append(adminNode("p", "", content));
+    list.append(card);
+  };
+
+  $("#ownerFinanceChatForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!ownerFinanceMfaIsFresh()) return;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) return;
+    const input = $("#ownerFinanceChatInput");
+    const message = (input?.value || "").trim();
+    if (!message || message.length > 4000) {
+      const status = $("#ownerFinanceChatStatus");
+      if (status) status.textContent = "Введите вопрос длиной от 1 до 4000 символов.";
+      return;
+    }
+    const form = $("#ownerFinanceChatForm");
+    const submit = form?.querySelector("button[type=submit]");
+    if (submit) submit.disabled = true;
+    const status = $("#ownerFinanceChatStatus");
+    if (status) status.textContent = "Проверяем сводку и готовим ответ аудитора…";
+    try {
+      const data = await apiRequest("/api/owner/finance/accountant/chat", {
+        method: "POST", body: JSON.stringify({ message })
+      });
+      if (!context.isCurrent() || !ownerFinanceMfaIsFresh()) return;
+      appendOwnerFinanceChatMessage("owner", message);
+      appendOwnerFinanceChatMessage("assistant", data.reply || "Аудитор не вернул текст ответа.");
+      if (input) input.value = "";
+      if (status) status.textContent = "Ответ подготовлен по текущей финансовой сводке. Действия не выполнялись.";
+    } catch (error) {
+      if (!context.isCurrent()) return;
+      if (status) status.textContent = "Не удалось получить ответ: " + error.message;
+    } finally {
+      if (context.isCurrent() && submit) submit.disabled = false;
+    }
+  });
 
   $("#ownerFinanceOpen")?.addEventListener("click", beginOwnerFinanceMfa);
   $("#ownerFinanceMfaForm")?.addEventListener("submit", async event => {
