@@ -33,7 +33,8 @@ class KlingAccountBalanceApiTests(unittest.TestCase):
             user_id=OWNER, email="owner@example.invalid", role="admin",
             assurance_level="aal2", mfa_verified_at=int(time.time())
         )
-        with patch("app.services.auth.get_settings", return_value=Settings(owner_user_id=OWNER)):
+        with patch("app.services.auth.get_settings", return_value=Settings(owner_user_id=OWNER)), \
+             patch.object(main, "audit_owner_access"):
             response = self.client.get("/api/admin/kling/account-balance")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["provider"], "kling")
