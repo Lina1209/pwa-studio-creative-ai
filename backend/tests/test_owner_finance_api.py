@@ -1,5 +1,6 @@
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -104,6 +105,73 @@ class OwnerFinanceApiTests(unittest.TestCase):
             response = self.client.get("/api/admin/reports")
         self.assertEqual(response.status_code, 503)
         reports.assert_not_called()
+
+
+    def test_finance_chat_is_disabled_by_default_and_audited(self):
+        main.app.dependency_overrides[get_current_user] = lambda: self.owner()
+        with patch.object(api, "get_settings", return_value=self.settings), \
+             patch.object(api, "audit_owner_access") as audit, \
+             patch.object(api, "collect_owner_finance_snapshot") as snapshot, \
+             patch.object(api, "ask_ai") as ask:
+            response = self.client.post(
+                "/api/owner/finance/accountant/chat",
+                json={"message": "Why did spending increase?"},
+            )
+        self.assertEqual(response.status_code, 503)
+        audit.assert_called_once_with(self.settings, OWNER, "owner.finance.accountant.chat", "accountant_chat")
+        snapshot.assert_not_called()
+        ask.assert_not_called()
+
+    def test_finance_chat_refuses_incomplete_snapshot_without_guessing(self):
+        settings = Settings(app_env="test", owner_user_id=OWNER, owner_accountant_enabled=True)
+        main.app.dependency_overrides[get_current_user] = lambda: self.owner()
+        with patch.object(api, "get_settings", return_value=settings), \
+             patch.object(auth, "get_settings", return_value=settings), \
+             patch.object(api, "audit_owner_access"), \
+             patch.object(api, "collect_owner_finance_snapshot",
+                          return_value={"status": "not_ready", "missing_sources": ["credit_ledger"]}), \
+             patch.object(api, "ask_ai") as ask:
+            response = self.client.post(
+                "/api/owner/finance/accountant/chat",
+                json={"message": "How much revenue did we make?"},
+            )
+        self.assertEqual(response.status_code, 503)
+        ask.assert_not_called()
+
+    def test_finance_chat_uses_fresh_snapshot_and_only_opted_in_memory(self):
+        settings = Settings(
+            app_env="test", owner_user_id=OWNER, owner_accountant_enabled=True,
+            assistant_memory_enabled=True, ai_provider="deepseek",
+        )
+        main.app.dependency_overrides[get_current_user] = lambda: self.owner()
+        snapshot_data = {
+            "status": "available", "read_only": True,
+            "totals": {"actual_spend_today_usd": "2.000000"},
+            "revenue": {"status": "not_connected"},
+        }
+        result = SimpleNamespace(text="Расходы сегодня составили 2 USD.", actual_model="deepseek-flash")
+        with patch.object(api, "get_settings", return_value=settings), \
+             patch.object(auth, "get_settings", return_value=settings), \
+             patch.object(api, "audit_owner_access") as audit, \
+             patch.object(api, "collect_owner_finance_snapshot", return_value=snapshot_data), \
+             patch.object(api, "require_paid_operation") as paid, \
+             patch.object(api, "ask_ai", return_value=result) as ask, \
+             patch.object(api, "record_ai_usage") as usage, \
+             patch("app.services.memory_service.list_enabled_memory_notes",
+                   return_value=[{"category": "preference", "content": "Use concise reports"}]):
+            response = self.client.post(
+                "/api/owner/finance/accountant/chat",
+                json={"message": "Summarize today's spend."},
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["reply"], result.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        audit.assert_called_once_with(settings, OWNER, "owner.finance.accountant.chat", "accountant_chat")
+        paid.assert_called_once()
+        usage.assert_called_once()
+        messages = ask.call_args.args[1]
+        self.assertIn("finance_snapshot", messages[1]["content"])
+        self.assertIn("Use concise reports", messages[1]["content"])
 
 
 if __name__ == "__main__":
