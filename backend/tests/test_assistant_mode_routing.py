@@ -1,0 +1,65 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app import main
+from app.core.config import Settings
+from app.services.auth import StudioUser, get_current_user
+
+USER_ID = "123e4567-e89b-12d3-a456-426614174000"
+
+
+class AssistantModeRoutingTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(main.app)
+        main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
+            user_id=USER_ID, email="user@example.invalid", role="creator"
+        )
+        self.addCleanup(self.client.close)
+        self.addCleanup(main.app.dependency_overrides.clear)
+
+    def test_kati_and_pixel_use_distinct_prompts_and_memory_spaces(self):
+        settings = Settings(
+            app_env="test",
+            ai_provider="deepseek",
+            assistant_memory_enabled=True,
+        )
+        ai_result = SimpleNamespace(text="Ответ готов.", actual_model="test-model")
+        with patch.object(main, "settings", settings), \
+             patch.object(main, "ensure_user_not_suspended"), \
+             patch.object(main, "require_paid_operation"), \
+             patch.object(main, "ask_ai", return_value=ai_result) as ask, \
+             patch.object(main, "record_ai_usage"), \
+             patch("app.services.memory_service.list_enabled_memory_notes",
+                   side_effect=[
+                       [{"category": "preference", "content": "Творческий стиль"}],
+                       [{"category": "workflow", "content": "Проверяй тесты"}],
+                   ]) as memory:
+            kati = self.client.post("/api/chat", json={"message": "Придумай идею", "history": []})
+            pixel = self.client.post("/api/chat", json={
+                "message": "Проверь рабочее пространство",
+                "history": [],
+                "workspace_context": {
+                    "workspace_id": "home", "action": "check",
+                    "user_goal": "Проверь рабочее пространство",
+                },
+            })
+
+        self.assertEqual(kati.status_code, 200, kati.text)
+        self.assertEqual(pixel.status_code, 200, pixel.text)
+        self.assertEqual(memory.call_args_list[0].args, (settings, USER_ID, "kati"))
+        self.assertEqual(memory.call_args_list[1].args, (settings, USER_ID, "pixel"))
+        kati_system = ask.call_args_list[0].args[1][0]["content"]
+        pixel_system = ask.call_args_list[1].args[1][0]["content"]
+        self.assertIn("Тебя зовут Кати", kati_system)
+        self.assertIn("Тебя зовут Пиксель", pixel_system)
+        self.assertIn("Творческий стиль", ask.call_args_list[0].args[1][1]["content"])
+        self.assertIn("Проверяй тесты", ask.call_args_list[1].args[1][1]["content"])
+        self.assertNotIn("Проверяй тесты", ask.call_args_list[0].args[1][1]["content"])
+        self.assertNotIn("Творческий стиль", ask.call_args_list[1].args[1][1]["content"])
+
+
+if __name__ == "__main__":
+    unittest.main()
