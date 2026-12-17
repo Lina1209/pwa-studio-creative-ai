@@ -576,6 +576,8 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     if payload.workspace_context and payload.workspace_context.user_goal:
         check_content(payload.workspace_context.user_goal)
     assistant_id = "pixel" if payload.workspace_context is not None else "kati"
+    if assistant_id == "pixel" and not settings.assistant_spaces_enabled:
+        raise HTTPException(status_code=404, detail="Pixel chat is disabled until assistant-space migration 0045 is enabled.")
     workspace_hint = ""
     if payload.workspace_context is not None:
         context = payload.workspace_context
