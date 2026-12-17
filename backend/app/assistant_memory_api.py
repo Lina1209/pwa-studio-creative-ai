@@ -45,6 +45,11 @@ class AccountantChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
+def _set_private_no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+
 def _require_memory_enabled() -> None:
     if not get_settings().assistant_memory_enabled:
         raise HTTPException(
@@ -68,8 +73,9 @@ def _authorize_space(assistant_id: str, user: StudioUser) -> None:
 
 @router.get(f"{get_settings().api_prefix}/assistant-memory/{{assistant_id}}")
 def assistant_memory_bundle(
-    assistant_id: str, user: StudioUser = Depends(get_current_user),
+    assistant_id: str, response: Response, user: StudioUser = Depends(get_current_user),
 ):
+    _set_private_no_store(response)
     _require_memory_enabled()
     _authorize_space(assistant_id, user)
     return get_memory_bundle(get_settings(), user.user_id, assistant_id)
@@ -77,9 +83,10 @@ def assistant_memory_bundle(
 
 @router.put(f"{get_settings().api_prefix}/assistant-memory/{{assistant_id}}/consent")
 def assistant_memory_consent(
-    assistant_id: str, payload: MemoryConsentRequest,
+    assistant_id: str, payload: MemoryConsentRequest, response: Response,
     user: StudioUser = Depends(get_current_user),
 ):
+    _set_private_no_store(response)
     _require_memory_enabled()
     _authorize_space(assistant_id, user)
     return set_memory_consent(get_settings(), user.user_id, assistant_id, payload.enabled)
@@ -87,9 +94,10 @@ def assistant_memory_consent(
 
 @router.post(f"{get_settings().api_prefix}/assistant-memory/{{assistant_id}}/notes", status_code=201)
 def assistant_memory_create_note(
-    assistant_id: str, payload: MemoryNoteRequest,
+    assistant_id: str, payload: MemoryNoteRequest, response: Response,
     user: StudioUser = Depends(get_current_user),
 ):
+    _set_private_no_store(response)
     _require_memory_enabled()
     _authorize_space(assistant_id, user)
     return create_memory_note(
@@ -99,9 +107,10 @@ def assistant_memory_create_note(
 
 @router.patch(f"{get_settings().api_prefix}/assistant-memory/{{assistant_id}}/notes/{{note_id}}")
 def assistant_memory_update_note(
-    assistant_id: str, note_id: UUID, payload: MemoryNoteRequest,
+    assistant_id: str, note_id: UUID, payload: MemoryNoteRequest, response: Response,
     user: StudioUser = Depends(get_current_user),
 ):
+    _set_private_no_store(response)
     _require_memory_enabled()
     _authorize_space(assistant_id, user)
     return update_memory_note(
@@ -111,8 +120,9 @@ def assistant_memory_update_note(
 
 @router.delete(f"{get_settings().api_prefix}/assistant-memory/{{assistant_id}}/notes/{{note_id}}")
 def assistant_memory_delete_note(
-    assistant_id: str, note_id: UUID, user: StudioUser = Depends(get_current_user),
+    assistant_id: str, note_id: UUID, response: Response, user: StudioUser = Depends(get_current_user),
 ):
+    _set_private_no_store(response)
     _require_memory_enabled()
     _authorize_space(assistant_id, user)
     return delete_memory_note(get_settings(), user.user_id, assistant_id, str(note_id))
@@ -120,8 +130,9 @@ def assistant_memory_delete_note(
 
 @router.delete(f"{get_settings().api_prefix}/assistant-memory/{{assistant_id}}/notes")
 def assistant_memory_delete_all(
-    assistant_id: str, user: StudioUser = Depends(get_current_user),
+    assistant_id: str, response: Response, user: StudioUser = Depends(get_current_user),
 ):
+    _set_private_no_store(response)
     _require_memory_enabled()
     _authorize_space(assistant_id, user)
     return delete_all_memory(get_settings(), user.user_id, assistant_id)
