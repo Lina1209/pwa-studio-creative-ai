@@ -8,6 +8,7 @@ provider or Supabase request can be made by this test.
 from __future__ import annotations
 
 import os
+import time
 import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -235,6 +236,7 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
             supabase_url="http://supabase.test.invalid",
             supabase_service_role_key="fake-service-role-test-only",
             owner_user_id=OWNER_ID,
+            owner_finance_execution_enabled=True,
         )
 
         def fake_image_rest(_settings, method, path, **kwargs):
@@ -272,6 +274,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
         try:
             with (
                 patch("app.main.settings", settings),
+                patch("app.services.auth.get_settings", return_value=settings),
+                patch("app.main.audit_owner_access"),
                 patch("app.main.ensure_user_not_suspended"),
                 patch("app.main.require_paid_operation"),
                 patch("app.services.credit_service.httpx.post", side_effect=self._rest_post),
@@ -323,7 +327,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                     # Refund only after the settled generation. The RPC executes
                     # against the real migrated PostgreSQL function and tables.
                     app.dependency_overrides[get_current_user] = lambda: StudioUser(
-                        user_id=OWNER_ID, email="owner@example.invalid", role="admin"
+                        user_id=OWNER_ID, email="owner@example.invalid", role="admin",
+                        assurance_level="aal2", mfa_verified_at=int(time.time())
                     )
                     refund_payload = {
                         "quote_id": quote_id,
@@ -393,7 +398,8 @@ class WalletPostgresApiIntegrationTests(unittest.TestCase):
                             (uncertain_quote,),
                         )
                     app.dependency_overrides[get_current_user] = lambda: StudioUser(
-                        user_id=OWNER_ID, email="owner@example.invalid", role="admin"
+                        user_id=OWNER_ID, email="owner@example.invalid", role="admin",
+                        assurance_level="aal2", mfa_verified_at=int(time.time())
                     )
                     from app.services import financial_reconciliation_service
                     with patch(

@@ -18,12 +18,68 @@
   let pixelPreviewGeneration = 0;
   let currentPixelPlan = null;
   let activeAssistantConversationId = null;
+  let activeAssistantId = "kati";
+  let assistantSpaceVersion = 0;
+  let assistantSpacesReady = false;
+  let assistantSpacesStatusLoaded = false;
   let assistantHistoryBusyVersion = null;
   let assistantUserId = null;
   let activeWorkspaceId = "home";
   let activeMessageThreadId = null;
   let activeMessagePartnerId = null;
   let conversationsCache = [];
+  let ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+  let ownerFinanceMfaExpiresAt = 0;
+  let ownerFinanceMfaExpiryTimer = null;
+  let ownerFinanceMfaGeneration = 0;
+  const lockOwnerFinanceMfaUi = (message = "Срок подтверждения MFA истёк. Подтвердите второй фактор снова.") => {
+    ownerFinanceMfaGeneration += 1;
+    ownerFinanceMfaExpiresAt = 0;
+    if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
+    ownerFinanceMfaExpiryTimer = null;
+    financeAuditorMemoryManager?.setUnlocked?.(false);
+    const summary = $("#ownerFinanceSummary"); if (summary) summary.hidden = true;
+    const financeChatSubmit = $("#ownerFinanceChatForm button[type=submit]"); if (financeChatSubmit) financeChatSubmit.disabled = false;
+    const financeChatMessages = $("#ownerFinanceChatMessages"); if (financeChatMessages) financeChatMessages.replaceChildren();
+    const financeChatInput = $("#ownerFinanceChatInput"); if (financeChatInput) financeChatInput.value = "";
+    const financeChatStatus = $("#ownerFinanceChatStatus"); if (financeChatStatus) financeChatStatus.textContent = "Финансовый кабинет закрыт до повторного подтверждения MFA.";
+    ["#adminReportsList", "#adminSuspensionsList", "#klingBalancePackages"].forEach(selector => {
+      const node = $(selector); if (node) node.replaceChildren();
+    });
+    ["#adminReportCount", "#adminSuspensionCount"].forEach(selector => {
+      const node = $(selector); if (node) node.textContent = "—";
+    });
+    const klingFeedback = $("#klingBalanceFeedback");
+    if (klingFeedback) klingFeedback.textContent = "Данные скрыты до повторного подтверждения MFA.";
+    const adminFeedbackNode = $("#adminFeedback");
+    if (adminFeedbackNode) adminFeedbackNode.textContent = "Данные владельца скрыты. Подтвердите MFA повторно.";
+    const openButton = $("#ownerFinanceOpen"); if (openButton) openButton.disabled = false;
+    const submitButton = $("#ownerFinanceMfaForm button[type=submit]"); if (submitButton) submitButton.disabled = false;
+    const otp = $("#ownerFinanceOtp"); if (otp) otp.value = "";
+    const qrWrap = $("#ownerFinanceQrWrap"); if (qrWrap) qrWrap.hidden = true;
+    const qr = $("#ownerFinanceQr"); if (qr) qr.removeAttribute("src");
+    const secret = $("#ownerFinanceSecret"); if (secret) secret.textContent = "";
+    if (message) ownerFinanceFeedback(message);
+  };
+  const armOwnerFinanceMfaExpiry = () => {
+    ownerFinanceMfaGeneration += 1;
+    ownerFinanceMfaExpiresAt = Date.now() + 10 * 60 * 1000;
+    if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
+    ownerFinanceMfaExpiryTimer = setTimeout(() => lockOwnerFinanceMfaUi(), 10 * 60 * 1000);
+  };
+  const ownerFinanceMfaIsFresh = () => {
+    if (!ownerFinanceMfaExpiresAt || Date.now() >= ownerFinanceMfaExpiresAt) {
+      lockOwnerFinanceMfaUi();
+      return false;
+    }
+    return true;
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ownerFinanceMfaExpiresAt && Date.now() >= ownerFinanceMfaExpiresAt) lockOwnerFinanceMfaUi();
+  });
+  let katiMemoryEnabled = false;
+  let katiMemoryAvailable = false;
+  let katiMemoryRequestVersion = 0;
   const setAuthMessage = (message, isError = false) => {
     if (authFeedback) { authFeedback.textContent = message; authFeedback.style.color = isError ? "#ff9b9b" : "#b9e6c8"; }
   };
@@ -42,6 +98,29 @@
     const nextUserId = session?.user?.id || null;
     if (nextUserId !== assistantUserId) {
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
+      const financeSummary = $("#ownerFinanceSummary"); if (financeSummary) financeSummary.hidden = true;
+      const financeChatMessages = $("#ownerFinanceChatMessages"); if (financeChatMessages) financeChatMessages.replaceChildren();
+      const financeChatInput = $("#ownerFinanceChatInput"); if (financeChatInput) financeChatInput.value = "";
+      const financeChatStatus = $("#ownerFinanceChatStatus"); if (financeChatStatus) financeChatStatus.textContent = "Финансовые данные не запрашивались.";
+      const financeMfa = $("#ownerFinanceMfa"); if (financeMfa) financeMfa.hidden = true;
+      const financeQr = $("#ownerFinanceQr"); if (financeQr) financeQr.removeAttribute("src");
+      const financeSecret = $("#ownerFinanceSecret"); if (financeSecret) financeSecret.textContent = "";
+      const financeOtp = $("#ownerFinanceOtp"); if (financeOtp) financeOtp.value = "";
+      const financeFeedback = $("#ownerFinanceFeedback"); if (financeFeedback) financeFeedback.textContent = "Финансовые данные не запрашивались.";
+      katiMemoryEnabled = false;
+      katiMemoryAvailable = false;
+      pixelMemoryManager?.reset?.();
+      financeAuditorMemoryManager?.setUnlocked?.(false);
+      const memoryConsent = $("#katiMemoryConsent"); if (memoryConsent) { memoryConsent.checked = false; memoryConsent.disabled = true; }
+      const memoryForm = $("#katiMemoryForm"); if (memoryForm) memoryForm.hidden = true;
+      const memoryNotes = $("#katiMemoryNotes"); if (memoryNotes) memoryNotes.replaceChildren();
+      const memoryStatus = $("#katiMemoryStatus"); if (memoryStatus) memoryStatus.textContent = "Войдите в аккаунт, чтобы управлять личной памятью Кати.";
+      const memoryDeleteAll = $("#katiMemoryDeleteAll"); if (memoryDeleteAll) memoryDeleteAll.disabled = true;
+      ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+      ownerFinanceMfaGeneration += 1;
+      ownerFinanceMfaExpiresAt = 0;
+      if (ownerFinanceMfaExpiryTimer) clearTimeout(ownerFinanceMfaExpiryTimer);
+      ownerFinanceMfaExpiryTimer = null;
       const notificationPanel = $("#notificationPanel"); if (notificationPanel) notificationPanel.hidden = true;
       const notificationList = $("#notificationList"); if (notificationList) notificationList.replaceChildren();
       const notificationBadge = $("#notificationUnread"); if (notificationBadge) notificationBadge.hidden = true;
@@ -267,7 +346,7 @@ const movieHistoryStyle = document.createElement("style");
       if (version !== authContextVersion || authSession?.user?.id !== userId) return;
       $("#accountRole").textContent = data.role === "admin" ? "Владелец студии" : "Автор";
       panel.hidden = data.role !== "admin";
-      if (data.role === "admin") loadAdminWorkspace();
+      if (data.role === "admin") adminFeedback("Панель владельца защищена свежей MFA-проверкой. Нажмите «Подтвердить и открыть» для доступа к данным.");
     } catch {
       if (version === authContextVersion && authSession?.user?.id === userId) panel.hidden = true;
     }
@@ -877,6 +956,589 @@ const movieHistoryStyle = document.createElement("style");
       button.disabled = false;
     }
   };
+
+
+  const katiMemoryStatus = message => { const el = $("#katiMemoryStatus"); if (el) el.textContent = message; };
+  const captureMemoryAuthContext = () => {
+    const userId = authSession?.user?.id || null;
+    const version = authContextVersion;
+    return { userId, version, isCurrent: () => version === authContextVersion && userId === (authSession?.user?.id || null) };
+  };
+  const renderKatiMemoryNotes = notes => {
+    const list = $("#katiMemoryNotes"), deleteAll = $("#katiMemoryDeleteAll");
+    if (!list) return;
+    list.replaceChildren();
+    const rows = Array.isArray(notes) ? notes : [];
+    if (!rows.length) list.append(adminNode("div", "admin-empty", "Сохранённых заметок пока нет."));
+    const labels = { project: "Проект", workflow: "Рабочий процесс", preference: "Предпочтение", other: "Другое" };
+    rows.forEach(note => {
+      const card = adminNode("article", "assistant-memory-note");
+      const body = document.createElement("div");
+      body.append(adminNode("small", "", labels[note.category] || "Заметка"));
+      body.append(adminNode("p", "", note.content || ""));
+      const remove = adminNode("button", "secondary-button", "Удалить");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        if (!confirm("Удалить эту заметку из памяти Кати?")) return;
+        const context = captureMemoryAuthContext();
+        if (!context.userId || !katiMemoryAvailable) return;
+        remove.disabled = true;
+        try {
+          await apiRequest("/api/assistant-memory/kati/notes/" + encodeURIComponent(note.id), { method: "DELETE" });
+          if (!context.isCurrent()) return;
+          await loadKatiMemory();
+        } catch (error) {
+          if (!context.isCurrent()) return;
+          katiMemoryStatus("Не удалось удалить заметку: " + error.message);
+          remove.disabled = false;
+        }
+      });
+      card.append(body, remove);
+      list.append(card);
+    });
+    if (deleteAll) deleteAll.disabled = !katiMemoryAvailable || rows.length === 0;
+  };
+
+  const setKatiMemoryControls = enabled => {
+    katiMemoryEnabled = enabled === true;
+    const form = $("#katiMemoryForm"), content = $("#katiMemoryContent");
+    const category = $("#katiMemoryCategory"), consent = $("#katiMemoryConsent");
+    if (form) form.hidden = !katiMemoryEnabled;
+    if (content) content.disabled = !katiMemoryEnabled;
+    if (category) category.disabled = !katiMemoryEnabled;
+    if (consent) consent.checked = katiMemoryEnabled;
+  };
+
+  const loadKatiMemory = async () => {
+    const requestVersion = ++katiMemoryRequestVersion;
+    const requestUserId = authSession?.user?.id || null;
+    const requestAuthVersion = authContextVersion;
+    const isCurrent = () => requestVersion === katiMemoryRequestVersion &&
+      requestAuthVersion === authContextVersion && requestUserId === (authSession?.user?.id || null);
+    const refresh = $("#katiMemoryRefresh"), consent = $("#katiMemoryConsent");
+    if (!authSession?.user) {
+      katiMemoryStatus("Войдите в аккаунт, чтобы управлять личной памятью Кати.");
+      if (consent) consent.disabled = true;
+      setKatiMemoryControls(false);
+      return;
+    }
+    if (refresh) refresh.disabled = true;
+    katiMemoryStatus("Проверяем доступность отдельного пространства памяти Кати…");
+    try {
+      const bundle = await apiRequest("/api/assistant-memory/kati");
+      if (!isCurrent()) return;
+      katiMemoryAvailable = true;
+      if (consent) consent.disabled = false;
+      setKatiMemoryControls(bundle.enabled === true);
+      renderKatiMemoryNotes(bundle.notes || []);
+      katiMemoryStatus(bundle.enabled
+        ? "Память включена по вашему согласию. Заметки доступны только Кати и только вашему аккаунту."
+        : "Память выключена. Существующие заметки не используются в диалогах, пока вы не дадите согласие.");
+    } catch (error) {
+      if (!isCurrent()) return;
+      katiMemoryAvailable = false;
+      setKatiMemoryControls(false);
+      if (consent) consent.disabled = true;
+      const list = $("#katiMemoryNotes"); if (list) list.replaceChildren(adminNode("div", "admin-empty", "Память пока недоступна."));
+      const deleteAll = $("#katiMemoryDeleteAll"); if (deleteAll) deleteAll.disabled = true;
+      katiMemoryStatus("Память пока выключена на сервере до отдельного безопасного запуска. " + error.message);
+    } finally {
+      if (isCurrent() && refresh) refresh.disabled = false;
+    }
+  };
+
+  $("#katiMemoryRefresh")?.addEventListener("click", loadKatiMemory);
+  $("#katiMemoryConsent")?.addEventListener("change", async event => {
+    const consent = event.currentTarget, desired = consent.checked;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) { consent.checked = false; return; }
+    consent.disabled = true;
+    katiMemoryStatus(desired ? "Сохраняем ваше согласие…" : "Отключаем использование памяти…");
+    try {
+      await apiRequest("/api/assistant-memory/kati/consent", {
+        method: "PUT", body: JSON.stringify({ enabled: desired })
+      });
+      if (!context.isCurrent()) return;
+      await loadKatiMemory();
+    } catch (error) {
+      if (!context.isCurrent()) return;
+      consent.checked = !desired;
+      consent.disabled = false;
+      katiMemoryStatus("Не удалось изменить согласие: " + error.message);
+    }
+  });
+  $("#katiMemoryForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!katiMemoryEnabled) return;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) return;
+    const content = ($("#katiMemoryContent")?.value || "").trim();
+    if (!content || content.length > 300) {
+      katiMemoryStatus("Заметка должна содержать от 1 до 300 символов.");
+      return;
+    }
+    const submit = $("#katiMemoryForm button[type=submit]");
+    if (submit) submit.disabled = true;
+    try {
+      await apiRequest("/api/assistant-memory/kati/notes", {
+        method: "POST",
+        body: JSON.stringify({ category: $("#katiMemoryCategory").value, content })
+      });
+      if (!context.isCurrent()) return;
+      $("#katiMemoryContent").value = "";
+      await loadKatiMemory();
+    } catch (error) {
+      if (!context.isCurrent()) return;
+      katiMemoryStatus("Не удалось сохранить заметку: " + error.message);
+    } finally {
+      if (context.isCurrent() && submit) submit.disabled = !katiMemoryEnabled;
+    }
+  });
+  $("#katiMemoryDeleteAll")?.addEventListener("click", async () => {
+    if (!katiMemoryEnabled || !confirm("Удалить все заметки из памяти Кати?")) return;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) return;
+    const button = $("#katiMemoryDeleteAll"); if (button) button.disabled = true;
+    try {
+      const result = await apiRequest("/api/assistant-memory/kati/notes", { method: "DELETE" });
+      if (!context.isCurrent()) return;
+      katiMemoryStatus("Удалено заметок: " + (result.deleted ?? 0) + ".");
+      await loadKatiMemory();
+    } catch (error) {
+      if (!context.isCurrent()) return;
+      katiMemoryStatus("Не удалось удалить заметки: " + error.message);
+      if (button) button.disabled = false;
+    }
+  });
+
+  const createAssistantMemoryManager = ({ assistantId, prefix, title, requiresOwnerMfa = false }) => {
+    let available = false;
+    let enabled = false;
+    let unlocked = !requiresOwnerMfa;
+    let requestVersion = 0;
+    const el = suffix => $("#" + prefix + suffix);
+    const status = message => { const node = el("Status"); if (node) node.textContent = message; };
+    const setUnlocked = value => {
+      unlocked = value === true;
+      const panel = el("Panel");
+      if (panel) panel.hidden = !unlocked;
+      if (!unlocked) reset();
+    };
+    const reset = () => {
+      requestVersion += 1;
+      available = false;
+      enabled = false;
+      const consent = el("Consent"); if (consent) { consent.checked = false; consent.disabled = true; }
+      const form = el("Form"); if (form) form.hidden = true;
+      const content = el("Content"); if (content) { content.value = ""; content.disabled = true; }
+      const category = el("Category"); if (category) category.disabled = true;
+      const notes = el("Notes"); if (notes) notes.replaceChildren();
+      const removeAll = el("DeleteAll"); if (removeAll) removeAll.disabled = true;
+      status(requiresOwnerMfa ? "Память откроется после успешной проверки MFA." : "Память не запрашивалась.");
+    };
+    const render = rows => {
+      const list = el("Notes"), removeAll = el("DeleteAll");
+      if (!list) return;
+      list.replaceChildren();
+      const notes = Array.isArray(rows) ? rows : [];
+      if (!notes.length) list.append(adminNode("div", "admin-empty", "Сохранённых заметок пока нет."));
+      const labels = { project: "Проект", workflow: "Рабочий процесс", preference: "Предпочтение", other: "Другое" };
+      notes.forEach(note => {
+        const card = adminNode("article", "assistant-memory-note");
+        const body = document.createElement("div");
+        body.append(adminNode("small", "", labels[note.category] || "Заметка"));
+        body.append(adminNode("p", "", note.content || ""));
+        const remove = adminNode("button", "secondary-button", "Удалить");
+        remove.type = "button";
+        remove.addEventListener("click", async () => {
+          if (!confirm("Удалить эту заметку из пространства «" + title + "»?")) return;
+          const context = captureMemoryAuthContext();
+          if (!context.userId || !available || (requiresOwnerMfa && !unlocked)) return;
+          remove.disabled = true;
+          try {
+            await apiRequest("/api/assistant-memory/" + assistantId + "/notes/" + encodeURIComponent(note.id), { method: "DELETE" });
+            if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+            await load();
+          } catch (error) {
+            if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+            status("Не удалось удалить заметку: " + error.message);
+            remove.disabled = false;
+          }
+        });
+        card.append(body, remove);
+        list.append(card);
+      });
+      if (removeAll) removeAll.disabled = !available || notes.length === 0;
+    };
+    const setControls = value => {
+      enabled = value === true;
+      const form = el("Form"), content = el("Content"), category = el("Category"), consent = el("Consent");
+      if (form) form.hidden = !enabled;
+      if (content) content.disabled = !enabled;
+      if (category) category.disabled = !enabled;
+      if (consent) consent.checked = enabled;
+    };
+    const load = async () => {
+      const currentRequest = ++requestVersion;
+      const requestUserId = authSession?.user?.id || null;
+      const requestAuthVersion = authContextVersion;
+      const isCurrent = () => currentRequest === requestVersion &&
+        requestAuthVersion === authContextVersion && requestUserId === (authSession?.user?.id || null);
+      if (!authSession?.user) {
+        status("Войдите в аккаунт, чтобы управлять этим пространством памяти.");
+        return;
+      }
+      if (requiresOwnerMfa && !unlocked) {
+        status("Сначала подтвердите MFA в кабинете владельца.");
+        return;
+      }
+      const refresh = el("Refresh"), consent = el("Consent");
+      if (refresh) refresh.disabled = true;
+      status("Проверяем изолированное пространство памяти «" + title + "»…");
+      try {
+        const bundle = await apiRequest("/api/assistant-memory/" + assistantId);
+        if (!isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+        available = true;
+        if (consent) consent.disabled = false;
+        setControls(bundle.enabled === true);
+        render(bundle.notes || []);
+        status(bundle.enabled
+          ? "Память включена по вашему согласию. Заметки доступны только этому помощнику и вашему аккаунту."
+          : "Память выключена. Заметки не используются, пока вы не дадите согласие.");
+      } catch (error) {
+        if (!isCurrent()) return;
+        available = false;
+        setControls(false);
+        if (consent) consent.disabled = true;
+        const list = el("Notes"); if (list) list.replaceChildren(adminNode("div", "admin-empty", "Память пока недоступна."));
+        const removeAll = el("DeleteAll"); if (removeAll) removeAll.disabled = true;
+        status("Пространство памяти пока недоступно: " + error.message);
+      } finally {
+        if (isCurrent() && refresh) refresh.disabled = false;
+      }
+    };
+    el("Refresh")?.addEventListener("click", load);
+    el("Consent")?.addEventListener("change", async event => {
+      const consent = event.currentTarget, desired = consent.checked;
+      const context = captureMemoryAuthContext();
+      if (!context.userId || (requiresOwnerMfa && !unlocked)) { consent.checked = false; return; }
+      consent.disabled = true;
+      status(desired ? "Сохраняем согласие…" : "Отключаем использование памяти…");
+      try {
+        await apiRequest("/api/assistant-memory/" + assistantId + "/consent", {
+          method: "PUT", body: JSON.stringify({ enabled: desired })
+        });
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+        await load();
+      } catch (error) {
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+        consent.checked = !desired;
+        consent.disabled = false;
+        status("Не удалось изменить согласие: " + error.message);
+      }
+    });
+    el("Form")?.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!enabled || (requiresOwnerMfa && !unlocked)) return;
+      const context = captureMemoryAuthContext();
+      if (!context.userId) return;
+      const content = (el("Content")?.value || "").trim();
+      if (!content || content.length > 300) {
+        status("Заметка должна содержать от 1 до 300 символов.");
+        return;
+      }
+      const submit = el("Form button[type=submit]");
+      if (submit) submit.disabled = true;
+      try {
+        await apiRequest("/api/assistant-memory/" + assistantId + "/notes", {
+          method: "POST", body: JSON.stringify({ category: el("Category").value, content })
+        });
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+        el("Content").value = "";
+        await load();
+      } catch (error) {
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+        status("Не удалось сохранить заметку: " + error.message);
+      } finally {
+        if (context.isCurrent() && !(requiresOwnerMfa && !unlocked) && submit) submit.disabled = !enabled;
+      }
+    });
+    el("DeleteAll")?.addEventListener("click", async () => {
+      if (!available || (requiresOwnerMfa && !unlocked) || !confirm("Удалить все заметки из пространства «" + title + "»?")) return;
+      const context = captureMemoryAuthContext();
+      if (!context.userId) return;
+      const button = el("DeleteAll"); if (button) button.disabled = true;
+      try {
+        const result = await apiRequest("/api/assistant-memory/" + assistantId + "/notes", { method: "DELETE" });
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+        status("Удалено заметок: " + (result.deleted ?? 0) + ".");
+        await load();
+      } catch (error) {
+        if (!context.isCurrent() || (requiresOwnerMfa && !unlocked)) return;
+        status("Не удалось удалить заметки: " + error.message);
+        if (button) button.disabled = false;
+      }
+    });
+    if (requiresOwnerMfa) setUnlocked(false);
+    return { load, reset, setUnlocked };
+  };
+
+  const pixelMemoryManager = createAssistantMemoryManager({
+    assistantId: "pixel", prefix: "pixelMemory", title: "Пиксель"
+  });
+  const financeAuditorMemoryManager = createAssistantMemoryManager({
+    assistantId: "finance_auditor", prefix: "financeAuditorMemory",
+    title: "Финансовый аудитор", requiresOwnerMfa: true
+  });
+
+  const ownerFinanceFeedback = message => { const el = $("#ownerFinanceFeedback"); if (el) el.textContent = message; };
+  const financeUsd = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(Number(value) || 0);
+  const financeCount = value => value == null ? "—" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(value) || 0);
+
+  const renderOwnerFinanceSummary = data => {
+    const root = $("#ownerFinanceSummary"), totals = $("#ownerFinanceTotals");
+    const providers = $("#ownerFinanceProviders"), recommendations = $("#ownerFinanceRecommendations");
+    const substatus = $("#ownerFinanceSubstatus");
+    if (!root || !totals || !providers || !recommendations || !substatus) return;
+    root.hidden = false;
+    totals.replaceChildren();
+    providers.replaceChildren();
+    recommendations.replaceChildren();
+    substatus.replaceChildren();
+    const total = data.totals || {};
+    const cards = [
+      ["Расходы сегодня", financeUsd(total.actual_spend_today_usd)],
+      ["Расходы за месяц", financeUsd(total.actual_spend_month_usd)],
+      ["Открытые резервы", financeUsd(total.open_provider_reservations_usd)],
+      ["Кредитные обязательства", financeCount(total.credit_liability_credits) + " кредитов"],
+      ["Доступные кредиты", financeCount(total.available_credits)],
+      ["Токены за 7 дней", financeCount(total.ai_tokens_7d)]
+    ];
+    cards.forEach(([label, value]) => {
+      const card = adminNode("article", "owner-finance-stat");
+      card.append(adminNode("small", "", label), adminNode("b", "", value));
+      totals.append(card);
+    });
+    const statusLabel = data.status === "available" ? "Данные доступны" : "Источники не готовы";
+    const chips = [
+      statusLabel + " · полнота: " + (data.completeness || "—"),
+      "Баланс провайдеров: " + (data.provider_balances?.status === "unverified" ? "не подтверждён" : data.provider_balances?.status || "—"),
+      "Выручка: " + (data.revenue?.status === "not_connected" ? "не подключена" : data.revenue?.status || "—"),
+      "Подписки: " + (data.subscriptions?.status === "not_connected" ? "не подключены" : data.subscriptions?.status || "—")
+    ];
+    chips.forEach(label => substatus.append(adminNode("span", "owner-finance-chip", label)));
+    if (Array.isArray(data.missing_sources) && data.missing_sources.length) {
+      substatus.append(adminNode("span", "owner-finance-chip", "Не хватает: " + data.missing_sources.join(", ")));
+    }
+    const providerRows = Array.isArray(data.providers) ? data.providers : [];
+    if (!providerRows.length) providers.append(adminNode("div", "admin-empty", "Провайдерские расходы пока недоступны."));
+    providerRows.forEach(item => {
+      const card = adminNode("article", "admin-item");
+      const head = adminNode("div", "admin-item-head");
+      head.append(adminNode("b", "", String(item.provider || "AI-провайдер").toUpperCase()),
+        adminNode("span", "admin-status", item.enabled ? "Включён в бюджете" : "Не включён"));
+      card.append(head);
+      card.append(adminNode("p", "admin-item-meta", "Сегодня: " + financeUsd(item.actual_spend_today_usd) +
+        " · Месяц: " + financeUsd(item.actual_spend_month_usd)));
+      card.append(adminNode("p", "admin-item-meta", "Резервы: " + financeUsd(item.open_reservations_usd) +
+        " · Неопределённые: " + financeCount(item.uncertain_reservations)));
+      card.append(adminNode("p", "admin-item-meta", "Лимит на день: " +
+        (item.daily_budget_usd == null ? "не задан" : financeUsd(item.daily_budget_usd)) +
+        " · на месяц: " + (item.monthly_budget_usd == null ? "не задан" : financeUsd(item.monthly_budget_usd))));
+      card.append(adminNode("p", "admin-item-meta", "Баланс у провайдера: не подтверждён."));
+      providers.append(card);
+    });
+    const items = Array.isArray(data.recommendations) ? data.recommendations : [];
+    if (!items.length) recommendations.append(adminNode("div", "admin-empty", "Новых рекомендаций нет."));
+    items.forEach(item => {
+      const card = adminNode("article", "admin-item owner-finance-recommendation");
+      card.dataset.severity = item.severity || "info";
+      card.append(adminNode("div", "admin-item-head", item.title || "Рекомендация"));
+      card.append(adminNode("p", "admin-item-text", item.detail || ""));
+      recommendations.append(card);
+    });
+    const chatForm = $("#ownerFinanceChatForm");
+    const chatStatus = $("#ownerFinanceChatStatus");
+    const chatEnabled = data.accountant_chat_enabled === true && data.status === "available";
+    if (chatForm) chatForm.hidden = !chatEnabled;
+    if (chatStatus) chatStatus.textContent = chatEnabled
+      ? "Вопросы обрабатываются только по текущей проверенной сводке. Финансовые действия недоступны."
+      : data.status !== "available"
+        ? "AI-чат недоступен: сначала нужно подтвердить полноту финансовых источников."
+        : "AI-чат аудитора выключен до отдельного включения OWNER_ACCOUNTANT_ENABLED.";
+  };
+
+  const beginOwnerFinanceMfa = async () => {
+    const mfaPanel = $("#ownerFinanceMfa"), form = $("#ownerFinanceMfaForm");
+    const qrWrap = $("#ownerFinanceQrWrap"), qr = $("#ownerFinanceQr"), secret = $("#ownerFinanceSecret");
+    const open = $("#ownerFinanceOpen");
+    if (!supabaseClient || !authSession?.user) {
+      ownerFinanceFeedback("Для финансового кабинета войдите в аккаунт через PWA Studio.");
+      return;
+    }
+    if (open) open.disabled = true;
+    ownerFinanceFeedback("Проверяем фактор MFA владельца…");
+    if (mfaPanel) mfaPanel.hidden = true;
+    if (form) form.hidden = true;
+    if (qrWrap) qrWrap.hidden = true;
+    ownerFinanceMfaState = { factorId: null, challengeId: null, enrolling: false };
+    try {
+      const { data: factorData, error: factorError } = await supabaseClient.auth.mfa.listFactors();
+      if (factorError) throw factorError;
+      let factor = (factorData?.totp || []).find(item => item.status === "verified");
+      if (!factor) {
+        ownerFinanceFeedback("Для владельца ещё не подключён TOTP-аутентификатор. Создаём защищённую привязку…");
+        const { data: enrolled, error: enrollError } = await supabaseClient.auth.mfa.enroll({
+          factorType: "totp", friendlyName: "PWA Studio Finance Office"
+        });
+        if (enrollError) throw enrollError;
+        factor = { id: enrolled.id };
+        ownerFinanceMfaState.enrolling = true;
+        const qrCode = enrolled.totp?.qr_code || "";
+        if (qr && qrCode) {
+          qr.src = qrCode.startsWith("data:") ? qrCode :
+            "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrCode);
+          qr.hidden = false;
+        }
+        if (secret) secret.textContent = enrolled.totp?.secret || "Секрет не предоставлен провайдером.";
+        if (qrWrap) qrWrap.hidden = false;
+      }
+      ownerFinanceMfaState.factorId = factor.id;
+      const { data: challenge, error: challengeError } = await supabaseClient.auth.mfa.challenge({ factorId: factor.id });
+      if (challengeError) throw challengeError;
+      ownerFinanceMfaState.challengeId = challenge.id;
+      if (mfaPanel) mfaPanel.hidden = false;
+      if (form) form.hidden = false;
+      $("#ownerFinanceOtp")?.focus();
+      ownerFinanceFeedback(ownerFinanceMfaState.enrolling
+        ? "Отсканируйте QR-код, затем введите шестизначный код из приложения."
+        : "Введите свежий шестизначный код из приложения-аутентификатора.");
+    } catch (error) {
+      ownerFinanceFeedback("Не удалось подготовить MFA: " + (error.message || "проверьте настройки входа."));
+    } finally {
+      if (open) open.disabled = false;
+    }
+  };
+
+  const loadOwnerFinanceSummary = async () => {
+    const button = $("#ownerFinanceOpen");
+    if (!ownerFinanceMfaIsFresh()) return false;
+    const requestUserId = authSession?.user?.id || null;
+    const requestAuthVersion = authContextVersion;
+    const requestMfaGeneration = ownerFinanceMfaGeneration;
+    const isCurrent = () => requestAuthVersion === authContextVersion &&
+      requestUserId === (authSession?.user?.id || null) &&
+      requestMfaGeneration === ownerFinanceMfaGeneration;
+    if (!requestUserId) return false;
+    if (button) button.disabled = true;
+    ownerFinanceFeedback("Проверяем доступ владельца и загружаем финансовую сводку…");
+    try {
+      const data = await apiRequest("/api/admin/finance/summary");
+      // A slow response must never re-open private data after account switch or MFA expiry.
+      if (!isCurrent() || !ownerFinanceMfaIsFresh()) return false;
+      renderOwnerFinanceSummary(data);
+      financeAuditorMemoryManager.setUnlocked(true);
+      await financeAuditorMemoryManager.load();
+      // Memory loading is another async boundary; re-check before leaving any owner UI visible.
+      if (!isCurrent() || !ownerFinanceMfaIsFresh()) {
+        lockOwnerFinanceMfaUi();
+        return false;
+      }
+      ownerFinanceFeedback(data.status === "available"
+        ? "✓ Сводка обновлена. Это отчёт только для чтения; реальные балансы провайдеров не подтверждены."
+        : "Сводка открыта безопасно, но часть канонических источников ещё не готова: " +
+          ((data.missing_sources || []).join(", ") || "см. рекомендации ниже") + ".");
+      const mfaPanel = $("#ownerFinanceMfa"); if (mfaPanel) mfaPanel.hidden = true;
+      return true;
+    } catch (error) {
+      if (!isCurrent()) return false;
+      ownerFinanceFeedback("Доступ не открыт: " + error.message +
+        (String(error.message).includes("MFA") ? " Нажмите «Подтвердить и открыть» и пройдите проверку ещё раз." : ""));
+      return false;
+    } finally {
+      if (isCurrent() && button) button.disabled = false;
+    }
+  };
+
+  const appendOwnerFinanceChatMessage = (role, content) => {
+    const list = $("#ownerFinanceChatMessages");
+    if (!list) return;
+    const card = adminNode("article", "owner-finance-chat-message " + role);
+    card.append(adminNode("small", "", role === "owner" ? "Вы" : "Finance Guardian"));
+    card.append(adminNode("p", "", content));
+    list.append(card);
+    while (list.children.length > 20) list.firstElementChild?.remove();
+  };
+
+  $("#ownerFinanceChatForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!ownerFinanceMfaIsFresh()) return;
+    const context = captureMemoryAuthContext();
+    if (!context.userId) return;
+    const input = $("#ownerFinanceChatInput");
+    const message = (input?.value || "").trim();
+    if (!message || message.length > 4000) {
+      const status = $("#ownerFinanceChatStatus");
+      if (status) status.textContent = "Введите вопрос длиной от 1 до 4000 символов.";
+      return;
+    }
+    const form = $("#ownerFinanceChatForm");
+    const submit = form?.querySelector("button[type=submit]");
+    if (submit) submit.disabled = true;
+    const status = $("#ownerFinanceChatStatus");
+    if (status) status.textContent = "Проверяем сводку и готовим ответ аудитора…";
+    try {
+      const data = await apiRequest("/api/owner/finance/accountant/chat", {
+        method: "POST", body: JSON.stringify({ message })
+      });
+      if (!context.isCurrent() || !ownerFinanceMfaIsFresh()) return;
+      appendOwnerFinanceChatMessage("owner", message);
+      appendOwnerFinanceChatMessage("assistant", data.reply || "Аудитор не вернул текст ответа.");
+      if (input) input.value = "";
+      if (status) status.textContent = "Ответ подготовлен по текущей финансовой сводке. Действия не выполнялись.";
+    } catch (error) {
+      if (!context.isCurrent()) return;
+      if (status) status.textContent = "Не удалось получить ответ: " + error.message;
+    } finally {
+      if (context.isCurrent() && submit) submit.disabled = false;
+    }
+  });
+
+  $("#ownerFinanceOpen")?.addEventListener("click", beginOwnerFinanceMfa);
+  $("#ownerFinanceMfaForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const code = ($("#ownerFinanceOtp")?.value || "").replace(/\D/g, "");
+    if (!/^\d{6}$/.test(code) || !ownerFinanceMfaState.factorId || !ownerFinanceMfaState.challengeId) {
+      ownerFinanceFeedback("Введите шестизначный код из приложения-аутентификатора.");
+      return;
+    }
+    const submit = $("#ownerFinanceMfaForm button[type=submit]");
+    if (submit) submit.disabled = true;
+    ownerFinanceFeedback("Подтверждаем второй фактор…");
+    try {
+      const { error } = await supabaseClient.auth.mfa.verify({
+        factorId: ownerFinanceMfaState.factorId,
+        challengeId: ownerFinanceMfaState.challengeId,
+        code
+      });
+      if (error) throw error;
+      armOwnerFinanceMfaExpiry();
+      const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+      if (sessionError) throw sessionError;
+      authSession = sessionData.session || authSession;
+      $("#ownerFinanceOtp").value = "";
+      const qrWrap = $("#ownerFinanceQrWrap"); if (qrWrap) qrWrap.hidden = true;
+      const qr = $("#ownerFinanceQr"); if (qr) qr.removeAttribute("src");
+      const secret = $("#ownerFinanceSecret"); if (secret) secret.textContent = "";
+      const opened = await loadOwnerFinanceSummary();
+      if (opened) await loadAdminWorkspace();
+    } catch (error) {
+      ownerFinanceFeedback("Код не принят: " + (error.message || "попробуйте ещё раз."));
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
   const renderAdminReports = reports => {
     const list = $("#adminReportsList"); if (!list) return;
     $("#adminReportCount").textContent = String(reports.length);
@@ -924,7 +1586,7 @@ const movieHistoryStyle = document.createElement("style");
       list.append(card);
     });
   };
-  $("#adminRefresh")?.addEventListener("click",loadAdminWorkspace);
+  $("#adminRefresh")?.addEventListener("click",beginOwnerFinanceMfa);
   $("#klingBalanceRefresh")?.addEventListener("click",loadKlingAccountBalance);
   $("#adminSuspensionForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
@@ -1126,7 +1788,8 @@ const movieHistoryStyle = document.createElement("style");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
     text.className = "assistant-message-content";
-    text.textContent = (role === "user" ? "Вы: " : "Кати: ") + content;
+    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+    text.textContent = (role === "user" ? "Вы: " : assistantName + ": ") + content;
     bubble.appendChild(text);
     if (role !== "user" && specialistPlan && Array.isArray(specialistPlan.roles) && specialistPlan.roles.length) {
       const team = document.createElement("div");
@@ -1152,40 +1815,93 @@ const movieHistoryStyle = document.createElement("style");
     if (assistantMessages) assistantMessages.replaceChildren();
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = false;
-    setKatiPresence("idle", "Кати рядом · готова общаться");
+    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+    setKatiPresence("idle", assistantName + " рядом · готов(а) общаться");
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
-    if (suggestions) suggestions.hidden = false;
+    if (suggestions) suggestions.hidden = activeAssistantId === "pixel";
   };
   const loadAssistantMessages = async conversationId => {
     if (!supabaseClient || !authSession?.user || !conversationId) return;
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
     const { data, error } = await supabaseClient.from("assistant_messages")
       .select("id,role,content,created_at").eq("conversation_id", conversationId)
       .eq("user_id", requestUserId).order("created_at", { ascending: true });
     if (error) throw error;
-    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
+    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion ||
+        assistantSpaceVersion !== requestSpaceVersion) return;
     clearAssistantMessages();
     (data || []).forEach(message => renderAssistantMessage(message.role, message.content));
     activeAssistantConversationId = conversationId;
   };
+  const ensureAssistantSpacesReady = async () => {
+    if (assistantSpacesStatusLoaded) {
+      if (!assistantSpacesReady && activeAssistantId === "pixel") {
+        activeAssistantId = "kati";
+        assistantSpaceVersion += 1;
+        activeAssistantConversationId = null;
+      }
+      if (assistantModeSelect) {
+        assistantModeSelect.disabled = !assistantSpacesReady;
+        if (!assistantSpacesReady) assistantModeSelect.value = "kati";
+      }
+      applyAssistantModeUi();
+      return assistantSpacesReady;
+    }
+    if (!authSession?.access_token) return false;
+    try {
+      const status = await apiRequest("/api/assistant-spaces/status");
+      assistantSpacesReady = status.enabled === true;
+    } catch {
+      // Keep the legacy Kati history path working if the new status route is not deployed yet.
+      assistantSpacesReady = false;
+    }
+    assistantSpacesStatusLoaded = true;
+    if (!assistantSpacesReady && activeAssistantId === "pixel") {
+      activeAssistantId = "kati";
+      assistantSpaceVersion += 1;
+      activeAssistantConversationId = null;
+    }
+    if (assistantModeSelect) {
+      assistantModeSelect.disabled = !assistantSpacesReady;
+      if (!assistantSpacesReady) assistantModeSelect.value = "kati";
+    }
+    const modeStatus = $("#assistantModeStatus");
+    if (modeStatus) modeStatus.textContent = assistantSpacesReady
+      ? "Истории Кати и Пикселя разделены; память включается отдельно."
+      : "Отдельный чат Пикселя включится после применения миграции 0045 и включения ASSISTANT_SPACES_ENABLED. План Pixel доступен отдельно.";
+    applyAssistantModeUi();
+    return assistantSpacesReady;
+  };
+
   const renderAssistantHistory = async () => {
     if (!assistantHistoryList) return;
     if (!authSession?.user || !supabaseClient) {
+      if (assistantModeSelect) assistantModeSelect.disabled = true;
       assistantHistoryList.replaceChildren();
       setAssistantStatus("Войдите в аккаунт, чтобы сохранять историю диалогов.");
       clearAssistantMessages(); activeAssistantConversationId = null; return;
     }
-    const requestUserId = authSession.user.id;
-    const requestVersion = authContextVersion;
-    const requestIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
-    if (assistantHistoryBusyVersion === requestVersion) return;
-    assistantHistoryBusyVersion = requestVersion;
+    const initialUserId = authSession.user.id;
+    const initialAuthVersion = authContextVersion;
+    await ensureAssistantSpacesReady();
+    if (authSession?.user?.id !== initialUserId || authContextVersion !== initialAuthVersion) return;
+    const requestUserId = initialUserId;
+    const requestVersion = initialAuthVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
+    const requestKey = String(requestVersion) + ":" + String(requestSpaceVersion);
+    const requestIsCurrent = () => authSession?.user?.id === requestUserId &&
+      authContextVersion === requestVersion && assistantSpaceVersion === requestSpaceVersion;
+    if (assistantHistoryBusyVersion === requestKey) return;
+    assistantHistoryBusyVersion = requestKey;
     setAssistantStatus("Загружаем ваши диалоги…");
     try {
-      const { data, error } = await supabaseClient.from("assistant_conversations")
-        .select("id,title,updated_at").eq("user_id", requestUserId)
-        .order("updated_at", { ascending: false });
+      let conversationQuery = supabaseClient.from("assistant_conversations")
+        .select(assistantSpacesReady ? "id,title,updated_at,assistant_id" : "id,title,updated_at")
+        .eq("user_id", requestUserId);
+      if (assistantSpacesReady) conversationQuery = conversationQuery.eq("assistant_id", activeAssistantId);
+      const { data, error } = await conversationQuery.order("updated_at", { ascending: false });
       if (error) throw error;
       if (!requestIsCurrent()) return;
       assistantHistoryList.replaceChildren();
@@ -1224,21 +1940,26 @@ const movieHistoryStyle = document.createElement("style");
         await loadAssistantMessages(data[0].id);
         if (!requestIsCurrent()) return;
       }
-      setAssistantStatus((data || []).length ? "Диалоги сохраняются в вашем аккаунте." : "Пока нет сохранённых диалогов. Начните новый разговор.");
+      const assistantName = activeAssistantId === "pixel" ? "Пикселя" : "Кати";
+      setAssistantStatus((data || []).length ? "Диалоги " + assistantName + " сохраняются отдельно в вашем аккаунте." : "У " + assistantName + " пока нет диалогов. Начните новый разговор.");
     } catch (error) {
       if (requestIsCurrent()) setAssistantStatus("История пока недоступна. Проверьте, применена ли миграция Supabase. " + error.message);
     } finally {
-      if (assistantHistoryBusyVersion === requestVersion) assistantHistoryBusyVersion = null;
+      if (assistantHistoryBusyVersion === requestKey) assistantHistoryBusyVersion = null;
     }
   };
   const startAssistantConversation = async () => {
     if (!authSession?.user || !supabaseClient) throw new Error("Сначала войдите в аккаунт.");
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
+    const conversationPayload = { user_id: requestUserId, title: "Новый диалог" };
+    if (assistantSpacesReady) conversationPayload.assistant_id = activeAssistantId;
     const { data, error } = await supabaseClient.from("assistant_conversations")
-      .insert({ user_id: requestUserId, title: "Новый диалог" }).select("id").single();
+      .insert(conversationPayload).select("id").single();
     if (error) throw error;
-    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
+    if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion ||
+        assistantSpaceVersion !== requestSpaceVersion) return;
     activeAssistantConversationId = data.id; clearAssistantMessages();
     await renderAssistantHistory();
     if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;
@@ -1248,6 +1969,67 @@ const movieHistoryStyle = document.createElement("style");
     try { await startAssistantConversation(); $("#assistantInput").focus(); }
     catch (error) { setAssistantStatus("Не удалось создать диалог: " + error.message); }
   });
+  const assistantModeSelect = $("#assistantMode");
+  const applyAssistantModeUi = () => {
+    const isPixel = assistantSpacesReady && activeAssistantId === "pixel";
+    const assistantName = isPixel ? "Пиксель" : "Кати";
+    const title = $("#assistantModeTitle");
+    const description = $("#assistantModeDescription");
+    const welcomeTitle = $("#assistantWelcomeTitle");
+    const welcomeDescription = $("#assistantWelcomeDescription");
+    const input = $("#assistantInput");
+    const helper = $("#assistantChatHelper");
+    const stage = document.querySelector(".kati-stage");
+    const contextBar = document.querySelector(".pixel-context-bar");
+    const previewTools = document.querySelector(".pixel-preview-tools");
+    const previewPanel = $("#pixelPreviewPanel");
+    const presence = document.querySelector(".kati-presence");
+    const katiSuggestions = document.querySelector(".assistant-panel .suggestion-row");
+    if (katiSuggestions) katiSuggestions.hidden = isPixel;
+    if (title) title.textContent = assistantName;
+    if (description) description.textContent = isPixel
+      ? "Технический помощник рабочего пространства: анализ, безопасные планы, проверка и организация."
+      : "Творческая помощница студии: идеи, истории, сценарии, промты и медиатека.";
+    if (welcomeTitle) welcomeTitle.textContent = isPixel
+      ? "Привет, я Пиксель. Помогу разобраться с рабочим пространством."
+      : "Привет, я Кати! Добро пожаловать в нашу творческую вселенную.";
+    if (welcomeDescription) welcomeDescription.textContent = isPixel
+      ? "Сформулируйте задачу и выберите режим. Пиксель анализирует и предлагает план, но не меняет файлы и настройки автоматически."
+      : "Не знаешь, с чего начать? Помогу придумать идею, превратить её в сценарий, сцены и промты, а ещё разобраться с инструментами студии.";
+    if (input) {
+      input.placeholder = isPixel ? "Опишите задачу в рабочем пространстве…" : "Расскажите, что хотите создать…";
+      input.setAttribute("aria-label", isPixel ? "Сообщение Пикселю" : "Сообщение Кати");
+    }
+    if (helper) helper.textContent = isPixel
+      ? "Пиксель консультирует и предлагает планы. Автоматическое выполнение действий отключено."
+      : "Текстовый режим Кати подключён к AI-серверу студии. Микрофон не включается автоматически.";
+    if (stage) stage.hidden = isPixel;
+    if (presence) presence.hidden = isPixel;
+    if (contextBar) contextBar.hidden = false;
+    if (previewTools) previewTools.hidden = false;
+    $(".assistant-memory-panel[data-assistant]").forEach(panel => {
+      panel.hidden = panel.dataset.assistant !== activeAssistantId || (panel.dataset.assistant === "pixel" && !assistantSpacesReady);
+    });
+    const stateLabel = $("#katiStateLabel");
+    if (stateLabel) stateLabel.querySelector("span:last-child").textContent =
+      isPixel ? "Пиксель готов помочь с задачей" : "Кати рядом · готова общаться";
+  };
+  const changeAssistantMode = async nextMode => {
+    const next = nextMode === "pixel" ? "pixel" : "kati";
+    if (next === activeAssistantId || (next === "pixel" && !assistantSpacesReady)) return;
+    activeAssistantId = next;
+    assistantSpaceVersion += 1;
+    activeAssistantConversationId = null;
+    assistantHistoryBusyVersion = null;
+    clearAssistantMessages();
+    applyAssistantModeUi();
+    await renderAssistantHistory();
+  };
+  assistantModeSelect?.addEventListener("change", () => {
+    changeAssistantMode(assistantModeSelect.value).catch(error =>
+      setAssistantStatus("Не удалось переключить помощника: " + error.message));
+  });
+  applyAssistantModeUi();
   $("#assistantForm").addEventListener("submit", async event => {
     event.preventDefault();
     const input = $("#assistantInput"); const value = input.value.trim(); if (!value) return;
@@ -1255,7 +2037,9 @@ const movieHistoryStyle = document.createElement("style");
     const button = $("#assistantForm button"); button.disabled = true; input.disabled = true; input.value = "";
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
-    const contextIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;
+    const requestSpaceVersion = assistantSpaceVersion;
+    const contextIsCurrent = () => authSession?.user?.id === requestUserId &&
+      authContextVersion === requestVersion && assistantSpaceVersion === requestSpaceVersion;
     try {
       if (!activeAssistantConversationId) await startAssistantConversation();
       if (!contextIsCurrent()) return;
@@ -1273,7 +2057,8 @@ const movieHistoryStyle = document.createElement("style");
       if (userSaveError) throw userSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("user", value);
-      setKatiPresence("thinking", "Кати обдумывает ответ…");
+      const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+      setKatiPresence("thinking", assistantName + " обдумывает ответ…");
       const { data: titleRow } = await supabaseClient.from("assistant_conversations")
         .select("title").eq("id", conversationId).eq("user_id", requestUserId).single();
       if (!contextIsCurrent()) return;
@@ -1282,15 +2067,23 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify({ message: value, history: chatHistory, workspace_context: { workspace_id: activeWorkspaceId, action: $("#pixelActionMode")?.value || "explain", user_goal: value.slice(0, 1000) } }) });
+      const chatPayload = { message: value, history: chatHistory };
+      if (assistantSpacesReady && activeAssistantId === "pixel") {
+        chatPayload.workspace_context = {
+          workspace_id: activeWorkspaceId,
+          action: $("#pixelActionMode")?.value || "explain",
+          user_goal: value.slice(0, 1000)
+        };
+      }
+      const result = await apiRequest("/api/chat", { method: "POST", body: JSON.stringify(chatPayload) });
       if (!contextIsCurrent()) return;
       const { error: assistantSaveError } = await supabaseClient.from("assistant_messages")
         .insert({ conversation_id: conversationId, user_id: requestUserId, role: "assistant", content: result.reply });
       if (assistantSaveError) throw assistantSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply, result.specialist_plan);
-      setKatiPresence("answering", "Кати ответила · можно продолжать"); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", "Кати готова попробовать ещё раз"); }
+      setKatiPresence("answering", assistantName + " ответил(а) · можно продолжать"); await renderAssistantHistory();
+    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : "Кати") + " готов(а) попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   // Pixel task preview: authenticated, bounded and strictly read-only.
@@ -1327,6 +2120,10 @@ const movieHistoryStyle = document.createElement("style");
       return;
     }
     if (pixelPreviewStatus) pixelPreviewStatus.textContent = "План перенесён в поле Кати. Проверьте текст и нажмите «Отправить». Автоматической отправки нет.";
+    if (assistantModeSelect && assistantModeSelect.value !== "kati") {
+      assistantModeSelect.value = "kati";
+      assistantModeSelect.dispatchEvent(new Event("change"));
+    }
     currentPixelPlan = null;
     pixelPlanHandoffButton.disabled = true;
   });

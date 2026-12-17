@@ -24,15 +24,19 @@ class AssistantHistoryAccountSwitchContractTests(unittest.TestCase):
         self.assertIn("let assistantHistoryBusyVersion = null;", self.js)
 
     def test_history_request_is_scoped_to_captured_user_and_auth_generation(self):
-        self.assertIn("const requestUserId = authSession.user.id;", self.history)
-        self.assertIn("const requestVersion = authContextVersion;", self.history)
-        self.assertIn("const requestIsCurrent = () => authSession?.user?.id === requestUserId && authContextVersion === requestVersion;", self.history)
+        self.assertIn("const initialUserId = authSession.user.id;", self.history)
+        self.assertIn("const initialAuthVersion = authContextVersion;", self.history)
+        self.assertIn("const requestUserId = initialUserId;", self.history)
+        self.assertIn("const requestVersion = initialAuthVersion;", self.history)
+        self.assertIn("const requestSpaceVersion = assistantSpaceVersion;", self.history)
+        self.assertIn("authContextVersion === requestVersion && assistantSpaceVersion === requestSpaceVersion", self.history)
         self.assertIn('.eq("user_id", requestUserId)', self.history)
 
     def test_stale_history_response_and_errors_cannot_update_current_ui(self):
         self.assertIn("if (!requestIsCurrent()) return;", self.history)
         self.assertIn("if (requestIsCurrent()) setAssistantStatus(", self.history)
-        self.assertIn("if (assistantHistoryBusyVersion === requestVersion) assistantHistoryBusyVersion = null;", self.history)
+        self.assertIn("const requestKey = String(requestVersion) + \":\" + String(requestSpaceVersion);", self.history)
+        self.assertIn("if (assistantHistoryBusyVersion === requestKey) assistantHistoryBusyVersion = null;", self.history)
 
     def test_rename_is_pinned_to_originating_user_and_checks_session_after_await(self):
         self.assertIn('.update({ title: cleanTitle }).eq("id", conversation.id).eq("user_id", requestUserId)', self.history)
@@ -41,7 +45,8 @@ class AssistantHistoryAccountSwitchContractTests(unittest.TestCase):
     def test_new_conversation_does_not_switch_active_chat_after_account_change(self):
         self.assertIn("const requestUserId = authSession.user.id;", self.start)
         self.assertIn("user_id: requestUserId", self.start)
-        self.assertIn("if (authSession?.user?.id !== requestUserId || authContextVersion !== requestVersion) return;", self.start)
+        self.assertIn("const requestSpaceVersion = assistantSpaceVersion;", self.start)
+        self.assertIn("assistantSpaceVersion !== requestSpaceVersion", self.start)
 
 
 if __name__ == "__main__":
