@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # Deterministic read-only code/design review endpoint; disabled until rollout approval.
     agent_review_enabled: bool = False
     pixel_preview_enabled: bool = False
+    # Explicitly consented assistant memory; disabled until migration 0044 is deployed.
+    assistant_memory_enabled: bool = False
+    # Financial mutations stay disabled; the accountant is read-only.
+    owner_finance_execution_enabled: bool = False
 
     ai_provider: str = "deepseek"
     ai_model: str = "deepseek-flash"
