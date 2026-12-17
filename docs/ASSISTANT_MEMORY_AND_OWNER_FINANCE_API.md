@@ -1,6 +1,6 @@
 # Assistant memory and owner finance API
 
-This document describes the review-only implementation on PR #292. Migration 0044 is not applied to production by this branch. The feature flag `ASSISTANT_MEMORY_ENABLED` defaults to `false`; API routes remain disabled and Kati chat does not query memory until the migration is separately applied and the rollout is approved.
+This document describes the review-only implementation on PR #292. Migrations 0044 and 0045 are not applied to production by this branch. The feature flag `ASSISTANT_MEMORY_ENABLED` defaults to `false`; API routes remain disabled and Kati chat does not query memory until the migration is separately applied and the rollout is approved.
 
 ## Isolated assistant memory
 
@@ -28,6 +28,10 @@ The database enforces at most 30 notes and 6,000 total characters per user per a
 The Kati page includes explicit consent controls, note creation, and individual/all-note deletion; the UI does not persist memory in browser storage. The Pixel page provides the same memory-management controls, and Pixel chat retrieves only the Pixel space when consent is enabled. The Finance Auditor page lets the owner manage that assistant's isolated notes after MFA; the optional Finance Guardian chat retrieves those notes only when both memory rollout and consent are enabled. The browser receives no service-role credential and has no direct insert/update/delete grant. The API derives the owner UUID from a verified JWT; it never accepts a caller-supplied user ID. Memory content is injected into chat as bounded, escaped, explicitly untrusted reference data, never as system instructions. Kati chat continues without saved context if the optional memory store is unavailable.
 
 The `finance_auditor` space is stricter: every operation requires the configured immutable `OWNER_USER_ID`, AAL2, and a second-factor timestamp no older than ten minutes. Access is written to the append-only admin audit log before the memory operation. Email-based admin fallback is insufficient.
+
+## Separate Kati and Pixel conversation history
+
+Migration 0045 adds an immutable `assistant_id` space to persistent conversations. Existing conversations default to `kati`; Pixel conversations are stored separately and the browser filters history by the selected assistant. The API chooses the Kati or Pixel system identity and memory namespace from the explicit chat mode. A database trigger prevents moving a saved conversation from one assistant space to the other.
 
 ## Owner finance summary and Finance Guardian
 
