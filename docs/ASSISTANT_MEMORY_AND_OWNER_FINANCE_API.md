@@ -31,7 +31,7 @@ The `finance_auditor` space is stricter: every operation requires the configured
 
 ## Separate Kati and Pixel conversation history
 
-Migration 0045 adds an immutable `assistant_id` space to persistent conversations. The client keeps the legacy Kati history path until `ASSISTANT_SPACES_ENABLED=true` is set after the migration is applied; the Pixel selector stays disabled before that. Existing conversations default to `kati`; Pixel conversations are stored separately and the browser filters history by the selected assistant. The API chooses the Kati or Pixel system identity and memory namespace from the explicit chat mode. A database trigger prevents moving a saved conversation from one assistant space to the other.
+Migration 0045 adds an immutable `assistant_id` space to persistent conversations. The client checks `GET /api/assistant-spaces/status` and keeps the legacy Kati history path until `ASSISTANT_SPACES_ENABLED=true` is set after the migration is applied; the Pixel selector stays disabled before that. The chat API also rejects Pixel workspace-context requests server-side while the flag is off. Existing conversations default to `kati`; Pixel conversations are stored separately and the browser filters history by the selected assistant. The API chooses the Kati or Pixel system identity and memory namespace from the explicit chat mode. A database trigger prevents moving a saved conversation from one assistant space to the other.
 
 ## Owner finance summary and Finance Guardian
 
