@@ -125,9 +125,11 @@ def assistant_memory_delete_all(
 
 
 @router.get(f"{get_settings().api_prefix}/admin/finance/summary")
-def owner_finance_summary(user: StudioUser = Depends(require_owner_finance)):
+def owner_finance_summary(response: Response, user: StudioUser = Depends(require_owner_finance)):
     """Fresh-MFA, immutable-owner, audited, read-only finance snapshot."""
     settings = get_settings()
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     audit_owner_access(settings, user.user_id, "owner.finance.read", "finance_summary")
     snapshot = collect_owner_finance_snapshot(settings)
     snapshot["accountant"] = "Finance Guardian"
