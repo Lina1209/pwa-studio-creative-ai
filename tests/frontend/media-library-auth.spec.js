@@ -234,7 +234,7 @@ test("metadata updates are aborted and cannot cross an account switch", async ({
   }));
   await expect.poll(() => page.evaluate(() => window.__detailActionAborted)).toBe(true);
   await expect(page.locator("#mediaDetailPanel")).toBeHidden();
-  await expect(page.locator("#mediaLibraryStatus")).toContainText("Каталог готов");
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружено материалов: 1");
 });
 
 test("private downloads are aborted and never delivered after an account switch", async ({ page }) => {
