@@ -19,7 +19,7 @@ class MediaMetadataServiceTests(unittest.TestCase):
     @patch("app.services.media_metadata_service._load_raw_asset")
     def test_updates_only_owner_scoped_asset_and_preserves_existing_metadata(self, get_raw_asset, client_factory):
         get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm",
-                                  "metadata": {"size_bytes": 1200, "source": "recording", "provenance": {"creator_user_id": OWNER, "studio": "voice", "origin": "uploaded", "attribution_version": 1}}}
+                                  "metadata": {"size_bytes": 1200, "source": "recording", "storage_path": f"{OWNER}/audio/voice.webm", "bucket_id": "studio-media", "deletion_status": "active", "provenance": {"creator_user_id": OWNER, "studio": "voice", "origin": "uploaded", "attribution_version": 1}}}
         client = MagicMock()
         client.__enter__.return_value = client
         client.__exit__.return_value = None
@@ -54,23 +54,46 @@ class MediaMetadataServiceTests(unittest.TestCase):
                          {"id": f"eq.{ASSET}", "owner_id": f"eq.{OWNER}"})
         self.assertEqual(client.patch.call_args.kwargs["headers"]["Prefer"], "return=representation")
 
-    @patch("app.services.media_metadata_service.get_media")
+    @patch("app.services.media_metadata_service.httpx.Client")
+    def test_raw_lookup_is_owner_scoped_and_keeps_private_metadata(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = [{
+            "id": ASSET, "file_name": "voice.webm",
+            "metadata": {"storage_path": f"{OWNER}/audio/voice.webm", "bucket_id": "studio-media", "deletion_status": "active"},
+        }]
+        response.raise_for_status.return_value = None
+        client.get.return_value = response
+        client_factory.return_value = client
+
+        from uuid import UUID
+        result = _load_raw_asset(self.settings, UUID(OWNER), UUID(ASSET))
+
+        self.assertEqual(result["metadata"]["storage_path"], f"{OWNER}/audio/voice.webm")
+        params = client.get.call_args.kwargs["params"]
+        self.assertEqual(params["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(params["id"], f"eq.{ASSET}")
+        self.assertEqual(params["or"], "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)")
+
+    @patch("app.services.media_metadata_service._load_raw_asset")
     def test_rejects_invalid_tags(self, get_raw_asset):
-        get_media.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
+        get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
         with self.assertRaises(HTTPException) as caught:
             update_media_metadata(self.settings, OWNER, ASSET, {"tags": [""]})
         self.assertEqual(caught.exception.status_code, 422)
 
-    @patch("app.services.media_metadata_service.get_media")
+    @patch("app.services.media_metadata_service._load_raw_asset")
     def test_rejects_path_separators_in_file_name(self, get_raw_asset):
-        get_media.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
+        get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
         with self.assertRaises(HTTPException) as caught:
             update_media_metadata(self.settings, OWNER, ASSET, {"file_name": "../private.webm"})
         self.assertEqual(caught.exception.status_code, 422)
 
-    @patch("app.services.media_metadata_service.get_media")
+    @patch("app.services.media_metadata_service._load_raw_asset")
     def test_rejects_unknown_category(self, get_raw_asset):
-        get_media.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
+        get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {}}
         with self.assertRaises(HTTPException) as caught:
             update_media_metadata(self.settings, OWNER, ASSET, {"category": "secret"})
         self.assertEqual(caught.exception.status_code, 422)
