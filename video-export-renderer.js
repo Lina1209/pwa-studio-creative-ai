@@ -10,6 +10,7 @@
   const LIBRARY_INTEGRITY = "sha256-RE2Ll6rlG5xwKz66VQasRbKu6WvEHZ52Ul5/uVe8tl0=";
   let libraryPromise = null;
   let activeConversion = null;
+  let exportInProgress = false;
 
   function loadLibrary() {
     if (root.Mediabunny) return Promise.resolve(root.Mediabunny);
@@ -44,22 +45,35 @@
     const file = opts.file;
     const signal = opts.signal;
     if (!file || typeof file.slice !== "function") throw new TypeError("Исходный видеофайл не найден.");
-    if (activeConversion) throw new Error("Экспорт уже выполняется. Дождитесь завершения или отмените его.");
+    if (exportInProgress) throw new Error("Экспорт уже выполняется. Дождитесь завершения или отмените его.");
     if (signal && signal.aborted) throw new Error("Экспорт отменён.");
+    exportInProgress = true;
+    let conversion = null;
+    let abortHandler;
 
+    try {
     const library = await loadLibrary();
     if (signal && signal.aborted) throw new Error("Экспорт отменён.");
     const required = ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"];
     const missing = required.filter(key => !library[key]);
     if (missing.length) throw new Error("В модуле MP4 отсутствуют компоненты: " + missing.join(", "));
 
-    const start = Math.max(0, Number(opts.trimStart) || 0);
-    const requestedEnd = Number(opts.trimEnd);
-    const end = Number.isFinite(requestedEnd) && requestedEnd > start ? requestedEnd : undefined;
-    if (end !== undefined && end - start < 0.1) throw new Error("Выбранный фрагмент слишком короткий.");
+    const startValue = opts.trimStart;
+    const start = startValue === undefined || startValue === null || startValue === "" ? 0 : Number(startValue);
+    if (!Number.isFinite(start) || start < 0) throw new Error("Начало фрагмента должно быть неотрицательным числом.");
+    const hasEnd = opts.trimEnd !== undefined && opts.trimEnd !== null && opts.trimEnd !== "";
+    const requestedEnd = hasEnd ? Number(opts.trimEnd) : undefined;
+    if (hasEnd && (!Number.isFinite(requestedEnd) || requestedEnd <= start)) {
+      throw new Error("Конец фрагмента должен быть больше начала.");
+    }
+    if (hasEnd && requestedEnd - start < 0.1) throw new Error("Выбранный фрагмент слишком короткий.");
 
     opts.onStatus?.("Проверяем исходное видео…");
     const input = new library.Input({ formats: library.ALL_FORMATS, source: new library.BlobSource(file) });
+    const duration = await input.computeDuration();
+    if (!Number.isFinite(duration) || duration <= 0 || start >= duration || (hasEnd && requestedEnd > duration + 0.0001)) {
+      throw new Error("Границы фрагмента выходят за длительность исходного видео.");
+    }
     const videoTrack = await input.getPrimaryVideoTrack();
     if (!videoTrack) throw new Error("В исходном файле не найдена видеодорожка.");
     const audioTrack = await input.getPrimaryAudioTrack();
@@ -72,10 +86,9 @@
       input,
       output,
       tracks: "primary",
-      trim: start > 0 || end !== undefined ? { start, end } : undefined
+      trim: start > 0 || hasEnd ? { start, end: requestedEnd } : undefined
     });
     activeConversion = conversion;
-    let abortHandler;
     if (signal && signal.aborted) {
       await conversion.cancel();
       activeConversion = null;
@@ -86,7 +99,6 @@
       signal.addEventListener("abort", abortHandler, { once: true });
     }
 
-    try {
       if (!conversion.isValid) {
         const reasons = (conversion.discardedTracks || []).map(item => item.reason).filter(Boolean);
         throw new Error("Этот файл нельзя корректно собрать в MP4 на данном устройстве." + (reasons.length ? " Причина: " + [...new Set(reasons)].join(", ") + "." : ""));
@@ -124,6 +136,9 @@
     } finally {
       if (signal && abortHandler) signal.removeEventListener("abort", abortHandler);
       activeConversion = null;
+    }
+    } finally {
+      exportInProgress = false;
     }
   }
 
