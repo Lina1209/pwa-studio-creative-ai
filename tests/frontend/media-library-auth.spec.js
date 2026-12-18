@@ -88,6 +88,10 @@ test("an in-flight upload is canceled on account switch and cannot overwrite the
     </div>
   `);
   await page.evaluate(() => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: { getItem: () => null, setItem() {}, removeItem() {} }
+    });
     const sessionA = { access_token: "token-account-a", user: { id: "account-a" } };
     window.__sessionCallback = null;
     window.PWA_SUPABASE_CONFIG = { url: "https://supabase.example", publishableKey: "public-test-key" };
