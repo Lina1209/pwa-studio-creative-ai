@@ -12,7 +12,7 @@
     const hasEncoder = typeof env.VideoEncoder === "function";
     const hasDecoder = typeof env.VideoDecoder === "function";
     const secure = env.isSecureContext === true;
-    const muxerReady = codecs.mp4MuxerIntegrated === true;
+    const muxerReady = codecs.mp4MuxerIntegrated === true || Boolean(env.PWAStudioVideoExportRenderer);
     const pipelineVerified = codecs.endToEndVerified === true;
 
     // WebCodecs alone cannot create an MP4 container. Never report MP4-ready
@@ -30,7 +30,9 @@
       canExportMp4: mp4Ready,
       message: mp4Ready
         ? "Экспорт MP4 доступен."
-        : "Доступен предпросмотр. Экспорт MP4 ещё не подключён или не проверен."
+        : muxerReady
+          ? "Экспорт MP4 подключён. Проверьте его на этом устройстве перед рабочим использованием."
+          : "Доступен предпросмотр. Модуль экспорта MP4 ещё не подключён."
     });
   }
 

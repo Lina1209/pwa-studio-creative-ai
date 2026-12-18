@@ -46,3 +46,16 @@ test("gracefully falls back when WebCodecs APIs are absent", () => {
   assert.equal(result.webCodecs, false);
   assert.match(result.message, /предпросмотр/i);
 });
+
+test("reports the integrated renderer without claiming device-verified export", () => {
+  const result = detectCapabilities({
+    isSecureContext: true,
+    VideoEncoder: function VideoEncoder() {},
+    VideoDecoder: function VideoDecoder() {},
+    PWAStudioVideoExportRenderer: {}
+  });
+  assert.equal(result.mp4MuxerIntegrated, true);
+  assert.equal(result.endToEndVerified, false);
+  assert.equal(result.canExportMp4, false);
+  assert.match(result.message, /подключён/i);
+});
