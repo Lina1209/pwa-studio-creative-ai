@@ -12,6 +12,7 @@ from app.services.character_service import (
     list_character_references,
     remove_character_reference,
     update_character,
+    _is_owned_image_path,
 )
 
 OWNER = "11111111-1111-4111-8111-111111111111"
@@ -92,7 +93,36 @@ class CharacterLibraryTests(unittest.TestCase):
     def test_reference_rejects_non_image_asset(self, request):
         request.side_effect = [
             [{"id": CHARACTER}],
-            [{"id": ASSET, "file_type": "video/mp4"}],
+            [{"id": ASSET, "file_type": "video/mp4", "storage_path": f"{OWNER}/videos/clip.mp4"}],
+        ]
+        with self.assertRaises(HTTPException) as caught:
+            add_character_reference(self.settings, OWNER, CHARACTER, ASSET)
+        self.assertEqual(caught.exception.status_code, 415)
+
+    def test_storage_path_must_be_inside_the_authenticated_owner_namespace(self):
+        self.assertTrue(_is_owned_image_path(f"{OWNER}/images/portrait.png", OWNER))
+        self.assertFalse(_is_owned_image_path(f"{OTHER}/images/portrait.png", OWNER))
+        self.assertFalse(_is_owned_image_path(f"{OWNER}/images/../other.png", OWNER))
+        self.assertFalse(_is_owned_image_path(f"{OWNER}//images/portrait.png", OWNER))
+        self.assertFalse(_is_owned_image_path(f"/{OWNER}/images/portrait.png", OWNER))
+        self.assertFalse(_is_owned_image_path(f"{OWNER}\\\\images\\\\portrait.png", OWNER))
+
+    @patch("app.services.character_service._request")
+    def test_reference_rejects_asset_path_outside_owner_namespace(self, request):
+        request.side_effect = [
+            [{"id": CHARACTER}],
+            [{"id": ASSET, "file_type": "image/png", "storage_path": f"{OTHER}/images/portrait.png"}],
+        ]
+        with self.assertRaises(HTTPException) as caught:
+            add_character_reference(self.settings, OWNER, CHARACTER, ASSET)
+        self.assertEqual(caught.exception.status_code, 404)
+        self.assertEqual(request.call_count, 2)
+
+    @patch("app.services.character_service._request")
+    def test_reference_rejects_unsafe_image_mime_type(self, request):
+        request.side_effect = [
+            [{"id": CHARACTER}],
+            [{"id": ASSET, "file_type": "image/svg+xml", "storage_path": f"{OWNER}/images/portrait.svg"}],
         ]
         with self.assertRaises(HTTPException) as caught:
             add_character_reference(self.settings, OWNER, CHARACTER, ASSET)
@@ -102,7 +132,7 @@ class CharacterLibraryTests(unittest.TestCase):
     def test_duplicate_reference_is_idempotent(self, request):
         request.side_effect = [
             [{"id": CHARACTER}],
-            [{"id": ASSET, "file_type": "image/png"}],
+            [{"id": ASSET, "file_type": "image/png", "storage_path": f"{OWNER}/images/portrait.png"}],
             [{"id": "existing-reference"}],
         ]
         result = add_character_reference(self.settings, OWNER, CHARACTER, ASSET)
@@ -113,7 +143,7 @@ class CharacterLibraryTests(unittest.TestCase):
     def test_concurrent_duplicate_reference_is_idempotent(self, request):
         request.side_effect = [
             [{"id": CHARACTER}],
-            [{"id": ASSET, "file_type": "image/png"}],
+            [{"id": ASSET, "file_type": "image/png", "storage_path": f"{OWNER}/images/portrait.png"}],
             [],
             HTTPException(status_code=409, detail="Duplicate."),
             [{"id": "winner-reference"}],
@@ -127,7 +157,7 @@ class CharacterLibraryTests(unittest.TestCase):
         request.side_effect = [
             [{"id": CHARACTER}],
             [{"asset_id": ASSET, "created_at": "now"}],
-            [{"id": ASSET, "file_name": "portrait.png", "file_type": "image/png"}],
+            [{"id": ASSET, "file_name": "portrait.png", "file_type": "image/png", "storage_path": f"{OWNER}/images/portrait.png"}],
         ]
         result = list_character_references(self.settings, OWNER, CHARACTER)
         self.assertEqual(result[0]["file_name"], "portrait.png")
