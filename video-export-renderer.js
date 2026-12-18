@@ -99,6 +99,7 @@
       signal.addEventListener("abort", abortHandler, { once: true });
     }
 
+    try {
       if (!conversion.isValid) {
         const reasons = (conversion.discardedTracks || []).map(item => item.reason).filter(Boolean);
         throw new Error("Этот файл нельзя корректно собрать в MP4 на данном устройстве." + (reasons.length ? " Причина: " + [...new Set(reasons)].join(", ") + "." : ""));
