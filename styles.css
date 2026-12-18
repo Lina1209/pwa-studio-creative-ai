@@ -407,3 +407,10 @@ body.light .owner-workspace-card{background:#fff;border-color:#e4deef}
 .owner-finance-mfa button{margin-top:8px}
 body.light .owner-finance-mfa{background:#fff;border-color:#e4deef}
 body.light .owner-finance-mfa input{background:#fff;color:#211b32}
+
+
+.owner-health-card{margin:14px 0;padding:15px 17px;border:1px solid #8e6ff233;border-radius:13px;background:linear-gradient(135deg,#1d1a2c,#171522)}
+.owner-health-card h3{margin:0 0 8px;font:700 13px Manrope,sans-serif}
+.owner-health-card p{margin:0;color:var(--text);font-size:11px;line-height:1.8}
+.owner-health-card small{display:block;margin-top:7px;color:#a79dbb;font-size:9px;line-height:1.6}
+body.light .owner-health-card{background:#fff;border-color:#e4deef}

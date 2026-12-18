@@ -865,6 +865,29 @@ const movieHistoryStyle = document.createElement("style");
         const stamp = data?.as_of ? formatAdminDate(data.as_of) : "время не указано";
         asOf.textContent = "Состояние проверено: " + stamp + ". Бухгалтерия пока закрыта и не получает финансовые данные.";
       }
+      const healthStatus = $("#ownerWorkspaceHealthStatus");
+      const healthMeta = $("#ownerWorkspaceHealthMeta");
+      try {
+        const health = await apiRequest("/api/owner/workspace/health");
+        if (version !== authContextVersion || !authSession?.user) return;
+        const platform = health?.platform || {};
+        const ai = health?.ai || {};
+        const dependencies = health?.dependencies || {};
+        if (healthStatus) {
+          healthStatus.textContent = [
+            "API: " + (platform.api_process === "responding" ? "отвечает" : "не подтверждено"),
+            "Авторизация: " + (platform.authentication_configured ? "настроена" : "не настроена"),
+            "AI: " + (ai.configured_provider || "не определён") + " · ключ: " + (ai.active_provider_configuration_present ? "присутствует" : "не обнаружена"),
+            "База данных: " + (dependencies.database_connectivity === "not_probed" ? "проверка не выполнялась" : "нет подтверждённых данных"),
+            "Очереди: " + (dependencies.queue_health === "not_available" ? "телеметрия не подключена" : "статус неизвестен")
+          ].join(" · ");
+        }
+        if (healthMeta) {
+          healthMeta.textContent = "Источник: конфигурация backend · " + (health.completeness === "partial" ? "частичные данные" : "полнота не подтверждена") + " · внешние сервисы не проверялись.";
+        }
+      } catch {
+        if (version === authContextVersion && healthStatus) healthStatus.textContent = "Снимок состояния сервисов пока недоступен. Рабочая зона остаётся доступной.";
+      }
     } catch (error) {
       if (version !== authContextVersion) return;
       panel.hidden = true;

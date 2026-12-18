@@ -624,6 +624,11 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <button class="secondary-button" id="ownerWorkspaceRefresh" type="button">↻ Обновить</button>
           </div>
           <p class="owner-workspace-status" id="ownerWorkspaceStatus" role="status" aria-live="polite">Проверяем доступ владельца…</p>
+          <section class="owner-health-card" aria-labelledby="ownerWorkspaceHealthTitle">
+            <h3 id="ownerWorkspaceHealthTitle">Состояние студии</h3>
+            <p id="ownerWorkspaceHealthStatus" role="status" aria-live="polite">Загружаем безопасный снимок конфигурации…</p>
+            <small id="ownerWorkspaceHealthMeta">Будут показаны только подтверждённые настройки backend; доступность внешних сервисов не предполагается.</small>
+          </section>
           <div class="owner-workspace-grid">
             <article class="owner-workspace-card">
               <span>✦</span><h3>Мой аккаунт</h3>

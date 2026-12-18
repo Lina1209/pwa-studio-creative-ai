@@ -15,6 +15,7 @@ on:
       - "movie-character-link-ui.js"
       - "tests/frontend/image-generator-wallet.spec.js"
       - "tests/frontend/owner-finance-mfa-regression.test.js"
+      - "tests/frontend/owner-workspace-health-ui.test.js"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
@@ -66,6 +67,8 @@ jobs:
           node --check ../movie-character-link-ui.js
       - name: Run owner finance MFA regression tests
         run: node --test ../tests/frontend/owner-finance-mfa-regression.test.js
+      - name: Run owner workspace health UI tests
+        run: node --test ../tests/frontend/owner-workspace-health-ui.test.js
 
   image-wallet-browser:
     runs-on: ubuntu-latest
