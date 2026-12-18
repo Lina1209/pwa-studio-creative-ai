@@ -2,7 +2,7 @@
   "use strict";
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
-  if (root) root.PWAStudioVideoExportCapabilities = api;
+  if (root) { root.PWAStudioVideoExportCapabilities = api; if (root.document) api.mountStatus(root.document); }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
@@ -34,5 +34,24 @@
     });
   }
 
-  return Object.freeze({ detectCapabilities });
+  function mountStatus(documentObject) {
+    const doc = documentObject || (typeof document !== "undefined" ? document : null);
+    const root = doc && doc.getElementById("view-editor");
+    if (!root || root.querySelector("[data-video-export-capability]")) return;
+    const result = detectCapabilities(
+      typeof globalThis !== "undefined" ? globalThis : {},
+      null
+    );
+    const status = doc.createElement("p");
+    status.dataset.videoExportCapability = "true";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.textContent = result.message;
+    status.style.cssText = "margin:10px 0;padding:9px 11px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.5";
+    const inspector = root.querySelector("#editorInspector");
+    if (inspector) inspector.insertAdjacentElement("afterend", status);
+    else root.prepend(status);
+  }
+
+  return Object.freeze({ detectCapabilities, mountStatus });
 });
