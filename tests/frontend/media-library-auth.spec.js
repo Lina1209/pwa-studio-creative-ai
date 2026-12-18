@@ -44,3 +44,21 @@ test("private media previews are invalidated when the detail closes or the accou
   expect(show).toContain("generation !== state.detailGeneration || session !== state.session || state.current?.id !== item.id");
   expect(show).toContain("generation === state.detailGeneration && session === state.session && state.current?.id === item.id");
 });
+
+test("media uploads stay bound to the session that started them", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  const upload = source.slice(source.indexOf("const uploadFile ="), source.indexOf("const uploadBlob ="));
+  expect(upload).toContain("const session = state.session;");
+  expect(upload).toContain("const generation = state.loadGeneration;");
+  expect(upload).toContain("signal:controller.signal");
+  expect(upload).toContain('},session);');
+  expect(upload).toContain("generation !== state.loadGeneration || session !== state.session");
+});
+
+test("account changes abort in-flight private media uploads", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  expect(source).toContain("uploadControllers:new Set()");
+  const sync = source.slice(source.indexOf("const syncSession ="), source.indexOf("if(!client)"));
+  expect(sync).toContain("state.uploadControllers.forEach(controller => controller.abort());");
+  expect(sync).toContain("state.uploadControllers.clear();");
+});
