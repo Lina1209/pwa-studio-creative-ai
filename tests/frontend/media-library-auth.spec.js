@@ -62,3 +62,84 @@ test("account changes abort in-flight private media uploads", () => {
   expect(sync).toContain("state.uploadControllers.forEach(controller => controller.abort());");
   expect(sync).toContain("state.uploadControllers.clear();");
 });
+
+
+test("an in-flight upload is canceled on account switch and cannot overwrite the new account UI", async ({ page }) => {
+  await page.setContent(`
+    <div id="mediaLibraryApp">
+      <div id="mediaLibraryStatus"></div>
+      <input id="mediaUploadInput" type="file" />
+      <button id="mediaLoadMore"></button>
+      <div id="mediaLibraryGrid"></div>
+      <div id="mediaStatTotal"></div><div id="mediaStatVideo"></div>
+      <div id="mediaStatAudio"></div><div id="mediaStatImage"></div>
+      <input id="mediaSearch" /><select id="mediaSort"><option value="newest">newest</option></select>
+      <aside id="mediaDetailPanel" hidden>
+        <div id="mediaDetailTitle"></div><div id="mediaDetailFacts"></div>
+        <div id="mediaDetailPreview"></div><div id="mediaDetailStatus"></div>
+        <form id="mediaMetadataForm">
+          <input id="mediaEditName" /><select id="mediaEditCategory"></select>
+          <input id="mediaEditCollection" /><input id="mediaEditTags" />
+          <textarea id="mediaEditDescription"></textarea><button id="mediaMetadataSave"></button>
+        </form>
+        <button id="mediaFavoriteToggle"></button><button id="mediaArchiveToggle"></button>
+        <button id="mediaDownload"></button><button id="mediaUseInAudio"></button>
+      </aside>
+    </div>
+  `);
+  await page.evaluate(() => {
+    const sessionA = { access_token: "token-account-a", user: { id: "account-a" } };
+    window.__sessionCallback = null;
+    window.PWA_SUPABASE_CONFIG = { url: "https://supabase.example", publishableKey: "public-test-key" };
+    window.supabase = {
+      createClient: () => ({
+        auth: {
+          getSession: async () => ({ data: { session: sessionA } }),
+          onAuthStateChange: callback => { window.__sessionCallback = callback; return { data: { subscription: { unsubscribe() {} } } }; }
+        }
+      })
+    };
+    window.__uploadAuth = null;
+    window.__listAuth = [];
+    window.__uploadAborted = false;
+    window.fetch = (url, options = {}) => {
+      const headers = new Headers(options.headers || {});
+      if (String(url).includes("/api/media/upload")) {
+        window.__uploadAuth = headers.get("Authorization");
+        return new Promise((resolve, reject) => {
+          options.signal.addEventListener("abort", () => {
+            window.__uploadAborted = true;
+            reject(new DOMException("Upload aborted after account change", "AbortError"));
+          }, { once: true });
+        });
+      }
+      if (String(url).includes("/api/media?")) {
+        window.__listAuth.push(headers.get("Authorization"));
+        return Promise.resolve(new Response(JSON.stringify({ items: [] }), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        }));
+      }
+      return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
+    };
+  });
+  await page.addScriptTag({ path: path.resolve("media-library.js") });
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Каталог готов");
+  await page.locator("#mediaUploadInput").setInputFiles({
+    name: "private-sample.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("sample-image-bytes")
+  });
+  await expect.poll(() => page.evaluate(() => window.__uploadAuth)).toBe("Bearer token-account-a");
+
+  await page.evaluate(() => {
+    window.__sessionCallback("SIGNED_IN", {
+      access_token: "token-account-b",
+      user: { id: "account-b" }
+    });
+  });
+
+  await expect.poll(() => page.evaluate(() => window.__uploadAborted)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__listAuth.includes("Bearer token-account-b"))).toBe(true);
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Каталог готов");
+  await expect(page.locator("#mediaLibraryStatus")).not.toContainText("Не удалось загрузить");
+});
