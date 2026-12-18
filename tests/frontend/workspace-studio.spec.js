@@ -103,3 +103,34 @@ test("editor clip duration controls clamp, persist and update the total plan dur
   await expect(page.getByRole("spinbutton", { name: "Длительность: shot.mp4" })).toHaveValue("3600");
   await expect(page.locator("#editorTimelineStatus")).toContainText("60:00 общей длительности");
 });
+
+
+test("video clip in and out points persist and recalculate the selected segment duration", async ({ page }) => {
+  await page.route("https://studio-editor-trim.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
+  await page.goto("https://studio-editor-trim.test/");
+  await page.evaluate(() => localStorage.setItem("pwa-studio-edit-plan-v1", JSON.stringify({
+    name: "Trim test", aspect: "16:9", transition: "cut", showTitles: true,
+    clips: [{ id: "clip-trim", kind: "video", title: "source.mp4", duration: 20, sourceDuration: 120, trimStart: 5, trimEnd: 25 }]
+  })));
+  await page.setContent(`
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select>
+    <select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox">
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div>
+    <div id="editorPreview"></div><span id="editorPreviewCaption"></span><span id="editorTimelineStatus"></span>
+  `);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  const inPoint = page.getByRole("spinbutton", { name: "Начало, сек.: source.mp4" });
+  const outPoint = page.getByRole("spinbutton", { name: "Конец, сек.: source.mp4" });
+  await expect(inPoint).toHaveValue("5");
+  await expect(outPoint).toHaveValue("25");
+  await inPoint.fill("8");
+  await inPoint.dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("pwa-studio-edit-plan-v1")).clips[0].duration)).toBe(17);
+  await outPoint.fill("20");
+  await outPoint.dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => {
+    const clip = JSON.parse(localStorage.getItem("pwa-studio-edit-plan-v1")).clips[0];
+    return [clip.trimStart, clip.trimEnd, clip.duration];
+  })).toEqual([8, 20, 12]);
+  await expect(page.locator("#editorTimelineStatus")).toContainText("0:12 общей длительности");
+});
