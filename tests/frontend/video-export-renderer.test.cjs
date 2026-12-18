@@ -83,6 +83,17 @@ test("rejects a second export while the first one is still being prepared", asyn
   await first;
 });
 
+test("rejects a second export while the first is still in asynchronous setup", async () => {
+  const env = makeEnvironment();
+  const first = renderer.exportClip({ file: new Blob(["first"], { type: "video/mp4" }) });
+  await assert.rejects(
+    renderer.exportClip({ file: new Blob(["second"], { type: "video/mp4" }) }),
+    /Экспорт уже выполняется/
+  );
+  await first;
+  assert.equal(env.downloads(), 1);
+});
+
 test("sanitizes the exported filename", () => {
   assert.equal(renderer.safeFileName("../my:movie.mov"),"..-my-movie.mp4");
 });
