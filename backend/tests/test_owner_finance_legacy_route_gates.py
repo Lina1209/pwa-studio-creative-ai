@@ -5,9 +5,10 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import main
+from app.core.config import Settings
 from app.services.auth import (
     StudioUser,
-    require_admin,
+    get_current_user,
     require_owner_finance,
     require_owner_workspace,
 )
@@ -49,12 +50,13 @@ class LegacyFinanceRouteGateTests(unittest.TestCase):
 
     def test_generic_admin_role_cannot_read_legacy_finance_routes(self):
         generic_admin = StudioUser(GENERIC_ADMIN, "admin@example.com", "admin", "aal2", 2_000_000_000)
-        main.app.dependency_overrides[require_admin] = lambda: generic_admin
-        main.app.dependency_overrides[require_owner_workspace] = lambda: (
-            (_ for _ in ()).throw(HTTPException(status_code=403, detail="Owner only"))
-        )
-        with patch.object(main, "get_controls") as get_controls:
-            response = self.client.get("/api/admin/financial-controls")
+        # Remove the owner override installed by setUp: otherwise this test
+        # bypasses the real owner/MFA dependency and tests only its own fixture.
+        main.app.dependency_overrides.pop(require_owner_finance, None)
+        main.app.dependency_overrides[get_current_user] = lambda: generic_admin
+        with patch("app.services.auth.get_settings", return_value=Settings(owner_user_id=OWNER)):
+            with patch.object(main, "get_controls") as get_controls:
+                response = self.client.get("/api/admin/financial-controls")
         self.assertEqual(response.status_code, 403)
         get_controls.assert_not_called()
         self.audit_mock.assert_not_called()
