@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 
 def _load_raw_asset(settings: Settings, owner: UUID, asset: UUID) -> dict:
     """Read the owner-scoped raw row so public metadata filtering cannot erase private DB state."""
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Media library is not configured.")
     endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
     try:
         with httpx.Client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
@@ -35,7 +37,7 @@ def _load_raw_asset(settings: Settings, owner: UUID, asset: UUID) -> dict:
         logger.warning("Media metadata lookup failed: error_type=%s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Media metadata could not be loaded.") from exc
 
-    if not isinstance(rows, list) or not rows:
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
         raise HTTPException(status_code=404, detail="Media asset not found.")
     return rows[0]
 
