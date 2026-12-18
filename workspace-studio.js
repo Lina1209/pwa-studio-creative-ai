@@ -3,7 +3,16 @@
 const $=id=>document.getElementById(id), SCENES="pwa-studio-storyboard-v1", PLAN="pwa-studio-edit-plan-v1";
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch{return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
-const uid=()=>crypto.randomUUID?.()||"item-"+Date.now()+"-"+Math.random().toString(16).slice(2);
+let fallbackIdCounter=0;
+const uid=()=>{
+ const cryptoApi=globalThis.crypto;
+ if(typeof cryptoApi?.randomUUID==="function")return cryptoApi.randomUUID();
+ if(typeof cryptoApi?.getRandomValues==="function"){
+  const bytes=new Uint8Array(16);cryptoApi.getRandomValues(bytes);
+  return "item-"+Array.from(bytes,value=>value.toString(16).padStart(2,"0")).join("");
+ }
+ return "item-"+Date.now()+"-"+(++fallbackIdCounter);
+};
 const secs=n=>{n=Math.max(0,Number(n)||0);return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")};
 let scenes=read(SCENES,[]),plan=read(PLAN,{name:"Мой монтаж",aspect:"16:9",transition:"cut",showTitles:true,clips:[]}),assets=[],previewUrl=null,activePreviewClipId=null;
 const note=(id,msg)=>{const el=$(id);if(el)el.textContent=msg};
