@@ -15,7 +15,7 @@ function makeEnvironment(options = {}) {
     async cancel() { this.cancelled = true; }
   };
   globalThis.Mediabunny = {
-    Input: class { constructor(){} async getPrimaryVideoTrack(){return options.noVideo?null:{}} async getPrimaryAudioTrack(){return options.audio?{}:null} },
+    Input: class { constructor(){} async computeDuration(){return options.duration || 12} async getPrimaryVideoTrack(){return options.noVideo?null:{}} async getPrimaryAudioTrack(){return options.audio?{}:null} },
     ALL_FORMATS: [],
     BlobSource: class { constructor(file){this.file=file} },
     Output: class { constructor(){this.target={buffer}} },
@@ -61,6 +61,26 @@ test("rejects output that does not contain an MP4 ftyp signature", async () => {
   const env=makeEnvironment();
   globalThis.Mediabunny.Output=class {constructor(){this.target={buffer:new ArrayBuffer(24)}}};
   await assert.rejects(renderer.exportClip({file:new Blob(["x"])}),/не прошёл проверку MP4/);
+});
+
+test("rejects invalid and out-of-range trim boundaries", async () => {
+  makeEnvironment({duration: 12});
+  const file = new Blob(["x"], {type: "video/mp4"});
+  await assert.rejects(renderer.exportClip({file, trimStart: 5, trimEnd: 4}), /Конец фрагмента/);
+  await assert.rejects(renderer.exportClip({file, trimStart: 13}), /выходят за длительность/);
+  await assert.rejects(renderer.exportClip({file, trimStart: 2, trimEnd: 13}), /выходят за длительность/);
+});
+
+test("rejects a second export while the first one is still being prepared", async () => {
+  const env = makeEnvironment();
+  let release;
+  env.conversion.execute = () => new Promise(resolve => { release = resolve; });
+  const file = new Blob(["x"], {type: "video/mp4"});
+  const first = renderer.exportClip({file, fileName: "first.mp4"});
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(renderer.exportClip({file, fileName: "second.mp4"}), /уже выполняется/);
+  release();
+  await first;
 });
 
 test("sanitizes the exported filename", () => {
