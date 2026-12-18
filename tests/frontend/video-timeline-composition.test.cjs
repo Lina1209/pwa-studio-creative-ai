@@ -1,0 +1,56 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { compileTimeline } = require("../../video-timeline-composition.js");
+
+const file = name => ({ name, size: 10, type: "video/mp4" });
+
+test("compiles multiple video clips sequentially with trim ranges", () => {
+  const result = compileTimeline(
+    { clips: [
+      { id: "a", kind: "video", title: "Первый", trimStart: 2, trimEnd: 7 },
+      { id: "b", kind: "video", title: "Второй", duration: 4, trimStart: 1, trimEnd: 5 }
+    ] },
+    [{ id: "a", kind: "video", file: file("a.mp4") }, { id: "b", kind: "video", file: file("b.mp4") }]
+  );
+  assert.equal(result.video.length, 2);
+  assert.deepEqual(result.video.map(x => [x.timelineStart, x.timelineEnd]), [[0, 5], [5, 9]]);
+  assert.equal(result.videoDuration, 9);
+  assert.equal(result.readyForVideoRender, true);
+});
+
+test("keeps audio on its own sequential timeline and reports overall duration", () => {
+  const result = compileTimeline(
+    { clips: [
+      { id: "v", kind: "video", trimStart: 0, trimEnd: 8 },
+      { id: "a1", kind: "audio", duration: 3 },
+      { id: "a2", kind: "audio", duration: 7 }
+    ] },
+    [
+      { id: "v", kind: "video", file: file("v.mp4") },
+      { id: "a1", kind: "audio", file: { name: "a1.mp3", size: 1, type: "audio/mpeg" } },
+      { id: "a2", kind: "audio", file: { name: "a2.mp3", size: 1, type: "audio/mpeg" } }
+    ]
+  );
+  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[0, 3], [3, 10]]);
+  assert.equal(result.videoDuration, 8);
+  assert.equal(result.duration, 10);
+});
+
+test("does not silently export storyboard placeholders or missing source files", () => {
+  const result = compileTimeline(
+    { clips: [{ id: "scene-1", kind: "scene", title: "Сцена" }, { id: "missing", kind: "video" }] },
+    []
+  );
+  assert.equal(result.video.length, 0);
+  assert.deepEqual(result.unsupported.map(x => x.reason), ["scene_has_no_media", "source_file_missing"]);
+  assert.equal(result.readyForVideoRender, false);
+});
+
+test("rejects invalid trim ranges and unsupported image assets explicitly", () => {
+  const result = compileTimeline(
+    { clips: [{ id: "bad", kind: "video", trimStart: 9, trimEnd: 4 }, { id: "img", kind: "image" }] },
+    [{ id: "bad", kind: "video", file: file("bad.mp4") }, { id: "img", kind: "image", file: { name: "img.png", size: 1, type: "image/png" } }]
+  );
+  assert.deepEqual(result.unsupported.map(x => x.reason), ["invalid_trim_range", "unsupported_media_type"]);
+});
