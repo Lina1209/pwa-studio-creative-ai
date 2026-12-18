@@ -12,7 +12,7 @@
   const client = window.supabase && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey)
     : null;
-  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0};
+  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0, uploadControllers:new Set()};
   const say = (message, error=false) => { status.textContent = message; status.dataset.state = error ? "error" : "info"; };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const humanSize = value => {
@@ -146,23 +146,49 @@
   };
   const uploadFile = async (rawFile, extra={}) => {
     const file = normalizeFile(rawFile);
-    const form = new FormData();
-    form.append("file",file,file.name || "media-upload");
-    const idempotencyKey = await makeIdempotencyKey(file);
-    say("Загружаем «"+file.name+"» в вашу приватную медиатеку…");
-    const response = await request("/api/media/upload",{method:"POST",headers:{"Idempotency-Key":idempotencyKey},body:form});
-    const item = await response.json();
-    if (extra.category) {
-      try {
-        const updated=await request("/api/media/"+encodeURIComponent(item.id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:extra.category})});
-        Object.assign(item,await updated.json());
-      } catch {}
+    const session = state.session;
+    const generation = state.loadGeneration;
+    if (!session?.access_token) throw new Error("Войдите в аккаунт, чтобы загружать материалы.");
+    const controller = new AbortController();
+    state.uploadControllers.add(controller);
+    try {
+      const form = new FormData();
+      form.append("file",file,file.name || "media-upload");
+      const idempotencyKey = await makeIdempotencyKey(file);
+      if (generation !== state.loadGeneration || session !== state.session) {
+        throw new DOMException("Account changed during media upload.","AbortError");
+      }
+      say("Загружаем «"+file.name+"» в вашу приватную медиатеку…");
+      const response = await request("/api/media/upload",{
+        method:"POST",headers:{"Idempotency-Key":idempotencyKey},body:form,signal:controller.signal
+      },session);
+      const item = await response.json();
+      if (generation !== state.loadGeneration || session !== state.session) {
+        throw new DOMException("Account changed during media upload.","AbortError");
+      }
+      if (extra.category) {
+        try {
+          const updated=await request("/api/media/"+encodeURIComponent(item.id),{
+            method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:extra.category}),signal:controller.signal
+          },session);
+          Object.assign(item,await updated.json());
+        } catch (error) {
+          if (error?.name === "AbortError" || generation !== state.loadGeneration || session !== state.session) throw error;
+        }
+      }
+      if (generation !== state.loadGeneration || session !== state.session) {
+        throw new DOMException("Account changed during media upload.","AbortError");
+      }
+      const refreshed=await load(false);
+      if (generation === state.loadGeneration && session === state.session) {
+        say(refreshed
+          ? "Файл «"+file.name+"» сохранён в медиатеке."
+          : "Файл «"+file.name+"» сохранён, но каталог не удалось обновить. Нажмите «Повторить».",!refreshed);
+      }
+      return item;
+    } finally {
+      state.uploadControllers.delete(controller);
     }
-    const refreshed=await load(false);
-    say(refreshed
-      ? "Файл «"+file.name+"» сохранён в медиатеке."
-      : "Файл «"+file.name+"» сохранён, но каталог не удалось обновить. Нажмите «Повторить».",!refreshed);
-    return item;
   };
   const uploadBlob = async (blob,name,category="voice") => {
     const mime = String(blob.type || "audio/webm").split(";")[0];
@@ -221,7 +247,7 @@
     if(!files.length)return;
     for(let i=0;i<files.length;i++){
       try{await uploadFile(files[i]);}
-      catch(error){say("Не удалось загрузить «"+files[i].name+"»: "+error.message,true);break;}
+      catch(error){if(error?.name!=="AbortError")say("Не удалось загрузить «"+files[i].name+"»: "+error.message,true);break;}
     }
   });
   let searchTimer=null;
@@ -290,6 +316,8 @@
   window.PWAStudioMediaLibrary={uploadBlob,refresh:()=>load(false)};
   const syncSession = session => {
     state.loadGeneration += 1;
+    state.uploadControllers.forEach(controller => controller.abort());
+    state.uploadControllers.clear();
     state.busy = false;
     state.session=session||null;
     state.items=[];
