@@ -76,6 +76,11 @@
     });
     activeConversion = conversion;
     let abortHandler;
+    if (signal && signal.aborted) {
+      await conversion.cancel();
+      activeConversion = null;
+      throw new Error("Экспорт отменён.");
+    }
     if (signal) {
       abortHandler = () => { void conversion.cancel(); };
       signal.addEventListener("abort", abortHandler, { once: true });
