@@ -1,0 +1,126 @@
+(function (root, factory) {
+  "use strict";
+  const api = factory(root);
+  if (typeof module === "object" && module.exports) module.exports = api;
+  if (root) root.PWAStudioVideoExportRenderer = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (root) {
+  "use strict";
+
+  const LIBRARY_URL = "https://github.com/Vanilagy/mediabunny/releases/download/v1.66.8/mediabunny.min.cjs";
+  const LIBRARY_INTEGRITY = "sha256-RE2Ll6rlG5xwKz66VQasRbKu6WvEHZ52Ul5/uVe8tl0=";
+  let libraryPromise = null;
+  let activeConversion = null;
+
+  function loadLibrary() {
+    if (root.Mediabunny) return Promise.resolve(root.Mediabunny);
+    if (libraryPromise) return libraryPromise;
+    if (!root.document) return Promise.reject(new Error("Экспорт MP4 доступен только в браузере."));
+    libraryPromise = new Promise((resolve, reject) => {
+      const script = root.document.createElement("script");
+      script.src = LIBRARY_URL;
+      script.integrity = LIBRARY_INTEGRITY;
+      script.crossOrigin = "anonymous";
+      script.async = true;
+      script.onload = () => root.Mediabunny
+        ? resolve(root.Mediabunny)
+        : reject(new Error("Библиотека MP4 загрузилась, но её API недоступен."));
+      script.onerror = () => reject(new Error("Не удалось загрузить модуль MP4. Проверьте подключение к интернету и повторите попытку."));
+      root.document.head.append(script);
+    }).catch(error => {
+      libraryPromise = null;
+      throw error;
+    });
+    return libraryPromise;
+  }
+
+  function safeFileName(value) {
+    const base = String(value || "video").replace(/\\.[^.]+$/, "");
+    const clean = base.replace(/[\\/:*?"<>|\\u0000-\\u001f]/g, "-").trim().slice(0, 90);
+    return (clean || "video") + ".mp4";
+  }
+
+  async function exportClip(options) {
+    const opts = options || {};
+    const file = opts.file;
+    const signal = opts.signal;
+    if (!file || typeof file.slice !== "function") throw new TypeError("Исходный видеофайл не найден.");
+    if (activeConversion) throw new Error("Экспорт уже выполняется. Дождитесь завершения или отмените его.");
+    if (signal && signal.aborted) throw new Error("Экспорт отменён.");
+
+    const library = await loadLibrary();
+    if (signal && signal.aborted) throw new Error("Экспорт отменён.");
+    const required = ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"];
+    const missing = required.filter(key => !library[key]);
+    if (missing.length) throw new Error("В модуле MP4 отсутствуют компоненты: " + missing.join(", "));
+
+    const start = Math.max(0, Number(opts.trimStart) || 0);
+    const requestedEnd = Number(opts.trimEnd);
+    const end = Number.isFinite(requestedEnd) && requestedEnd > start ? requestedEnd : undefined;
+    if (end !== undefined && end - start < 0.1) throw new Error("Выбранный фрагмент слишком короткий.");
+
+    opts.onStatus?.("Проверяем исходное видео…");
+    const input = new library.Input({ formats: library.ALL_FORMATS, source: new library.BlobSource(file) });
+    const videoTrack = await input.getPrimaryVideoTrack();
+    if (!videoTrack) throw new Error("В исходном файле не найдена видеодорожка.");
+    const audioTrack = await input.getPrimaryAudioTrack();
+
+    const output = new library.Output({
+      format: new library.Mp4OutputFormat(),
+      target: new library.BufferTarget()
+    });
+    const conversion = await library.Conversion.init({
+      input,
+      output,
+      tracks: "primary",
+      trim: start > 0 || end !== undefined ? { start, end } : undefined
+    });
+    activeConversion = conversion;
+    let abortHandler;
+    if (signal) {
+      abortHandler = () => { void conversion.cancel(); };
+      signal.addEventListener("abort", abortHandler, { once: true });
+    }
+
+    try {
+      if (!conversion.isValid) {
+        const reasons = (conversion.discardedTracks || []).map(item => item.reason).filter(Boolean);
+        throw new Error("Этот файл нельзя корректно собрать в MP4 на данном устройстве." + (reasons.length ? " Причина: " + [...new Set(reasons)].join(", ") + "." : ""));
+      }
+      if (audioTrack && (conversion.discardedTracks || []).length) {
+        throw new Error("Часть дорожек исходного видео не поддерживается. Экспорт остановлен, чтобы не потерять звук или изображение.");
+      }
+      opts.onStatus?.("Подготавливаем MP4…");
+      conversion.onProgress = value => opts.onProgress?.(Math.max(0, Math.min(1, Number(value) || 0)));
+      await conversion.execute();
+      if (signal && signal.aborted) throw new Error("Экспорт отменён.");
+      const buffer = output.target && output.target.buffer;
+      if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 16) {
+        throw new Error("MP4 не был создан: выходной файл пуст.");
+      }
+      const bytes = new Uint8Array(buffer, 4, 4);
+      if (String.fromCharCode(...bytes) !== "ftyp") {
+        throw new Error("Полученный файл не прошёл проверку MP4-контейнера.");
+      }
+      const blob = new Blob([buffer], { type: "video/mp4" });
+      opts.onStatus?.("MP4 готов. Сохраняем файл…");
+      const url = root.URL.createObjectURL(blob);
+      try {
+        const anchor = root.document.createElement("a");
+        anchor.href = url;
+        anchor.download = safeFileName(opts.fileName || file.name);
+        anchor.hidden = true;
+        root.document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        root.setTimeout(() => root.URL.revokeObjectURL(url), 30000);
+      }
+      return { blob, fileName: safeFileName(opts.fileName || file.name), hasAudio: Boolean(audioTrack) };
+    } finally {
+      if (signal && abortHandler) signal.removeEventListener("abort", abortHandler);
+      activeConversion = null;
+    }
+  }
+
+  return Object.freeze({ exportClip, loadLibrary, safeFileName, LIBRARY_URL, LIBRARY_INTEGRITY });
+});
