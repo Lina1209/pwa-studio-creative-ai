@@ -147,3 +147,104 @@ test("an in-flight upload is canceled on account switch and cannot overwrite the
   await expect(page.locator("#mediaLibraryStatus")).toContainText("Каталог готов");
   await expect(page.locator("#mediaLibraryStatus")).not.toContainText("Не удалось загрузить");
 });
+
+
+async function mountMediaLibraryForDetailRace(page, actionPath) {
+  await page.setContent(`
+    <div id="mediaLibraryApp">
+      <div id="mediaLibraryStatus"></div>
+      <input id="mediaUploadInput" type="file" />
+      <button id="mediaLoadMore"></button>
+      <div id="mediaLibraryGrid"></div>
+      <div id="mediaStatTotal"></div><div id="mediaStatVideo"></div>
+      <div id="mediaStatAudio"></div><div id="mediaStatImage"></div>
+      <input id="mediaSearch" /><select id="mediaSort"><option value="newest">newest</option></select>
+      <aside id="mediaDetailPanel" hidden>
+        <div id="mediaDetailTitle"></div><div id="mediaDetailFacts"></div>
+        <div id="mediaDetailPreview"></div><div id="mediaDetailStatus"></div>
+        <form id="mediaMetadataForm">
+          <input id="mediaEditName" /><select id="mediaEditCategory"><option value="image">image</option></select>
+          <input id="mediaEditCollection" /><input id="mediaEditTags" />
+          <textarea id="mediaEditDescription"></textarea><button id="mediaMetadataSave"></button>
+        </form>
+        <button id="mediaFavoriteToggle"></button><button id="mediaArchiveToggle"></button>
+        <button id="mediaDownload"></button><button id="mediaUseInAudio"></button>
+      </aside>
+    </div>
+  `);
+  await page.evaluate((path) => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: { getItem: () => null, setItem() {}, removeItem() {} }
+    });
+    const sessionA = { access_token: "token-account-a", user: { id: "account-a" } };
+    window.__sessionCallback = null;
+    window.__detailActionStarted = false;
+    window.__detailActionAborted = false;
+    window.__downloadClicks = 0;
+    window.PWA_SUPABASE_CONFIG = { url: "https://supabase.example", publishableKey: "public-test-key" };
+    window.supabase = {
+      createClient: () => ({
+        auth: {
+          getSession: async () => ({ data: { session: sessionA } }),
+          onAuthStateChange: callback => { window.__sessionCallback = callback; return { data: { subscription: { unsubscribe() {} } } }; }
+        }
+      })
+    };
+    window.URL.createObjectURL = () => "blob:private-test";
+    window.URL.revokeObjectURL = () => {};
+    window.HTMLAnchorElement.prototype.click = function () { window.__downloadClicks += 1; };
+    window.fetch = (url, options = {}) => {
+      const headers = new Headers(options.headers || {});
+      if (String(url).includes("/api/media?")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          items: [{
+            id: "asset-a", file_name: "private.png", file_type: "image/png",
+            created_at: "2026-12-18T00:00:00Z", metadata: { size_bytes: 12 }
+          }]
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (String(url).includes("/preview")) {
+        return Promise.resolve(new Response(new Blob(["preview"], { type: "image/png" }), { status: 200 }));
+      }
+      if (String(url).includes(path)) {
+        window.__detailActionStarted = headers.get("Authorization") === "Bearer token-account-a";
+        return new Promise((resolve, reject) => {
+          options.signal.addEventListener("abort", () => {
+            window.__detailActionAborted = true;
+            reject(new DOMException("Private action aborted after account switch", "AbortError"));
+          }, { once: true });
+        });
+      }
+      return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
+    };
+  }, actionPath);
+  await page.addScriptTag({ path: path.resolve("media-library.js") });
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружено материалов: 1");
+  await page.locator('[data-media-open="asset-a"]').click();
+  await expect(page.locator("#mediaDetailStatus")).toContainText("Приватный предпросмотр готов");
+}
+
+test("metadata updates are aborted and cannot cross an account switch", async ({ page }) => {
+  await mountMediaLibraryForDetailRace(page, "/api/media/asset-a");
+  await page.locator("#mediaFavoriteToggle").click();
+  await expect.poll(() => page.evaluate(() => window.__detailActionStarted)).toBe(true);
+  await page.evaluate(() => window.__sessionCallback("SIGNED_IN", {
+    access_token: "token-account-b", user: { id: "account-b" }
+  }));
+  await expect.poll(() => page.evaluate(() => window.__detailActionAborted)).toBe(true);
+  await expect(page.locator("#mediaDetailPanel")).toBeHidden();
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Каталог готов");
+});
+
+test("private downloads are aborted and never delivered after an account switch", async ({ page }) => {
+  await mountMediaLibraryForDetailRace(page, "/api/media/asset-a/download");
+  await page.locator("#mediaDownload").click();
+  await expect.poll(() => page.evaluate(() => window.__detailActionStarted)).toBe(true);
+  await page.evaluate(() => window.__sessionCallback("SIGNED_IN", {
+    access_token: "token-account-b", user: { id: "account-b" }
+  }));
+  await expect.poll(() => page.evaluate(() => window.__detailActionAborted)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__downloadClicks)).toBe(0);
+  await expect(page.locator("#mediaDetailPanel")).toBeHidden();
+});
