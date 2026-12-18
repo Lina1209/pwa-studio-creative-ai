@@ -2316,6 +2316,7 @@ const movieHistoryStyle = document.createElement("style");
         .from("projects")
         .select("id, owner_id, title, description, project_type, status, settings, created_at, updated_at")
         .eq("project_type", "movie")
+        .eq("owner_id", userId)
         .order("updated_at", { ascending: false });
       if (error) throw error;
       if (!requestIsCurrent()) return;
@@ -2422,7 +2423,13 @@ const movieHistoryStyle = document.createElement("style");
     }
   };
   const movieId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "movie-" + Date.now() + "-" + Math.random().toString(36).slice(2,9);
-  const movieSnapshot = project => { const copy={...project}; delete copy.versions; return copy; };
+  // Movie projects are JSON-persisted. Deep-clone the snapshot so later nested
+  // scene/cast/reference edits cannot mutate an earlier history entry by reference.
+  const movieSnapshot = project => {
+    const copy=JSON.parse(JSON.stringify(project));
+    delete copy.versions;
+    return copy;
+  };
   const addMovieVersion = project => {
     const versions=Array.isArray(project.versions)?project.versions:[];
     versions.unshift({savedAt:new Date().toISOString(),data:movieSnapshot(project)});
@@ -2905,9 +2912,30 @@ const movieHistoryStyle = document.createElement("style");
             if(!window.confirm("Восстановить версию от "+movieDate(entry.savedAt)+"? Текущая версия будет сохранена в истории перед заменой."))return;
             const latest=movieRead(); const live=latest.find(item=>item.id===project.id); if(!live)return;
             const restored=versions[selectedIndex].data;
+            if(!restored || typeof restored!=="object" || Array.isArray(restored)){
+              $("#movieFeedback").textContent="Не удалось восстановить эту версию: снимок повреждён.";
+              return;
+            }
             addMovieVersion(live); const keepVersions=live.versions;
-            latest[latest.findIndex(item=>item.id===project.id)]={...restored,versions:keepVersions,updatedAt:new Date().toISOString()};
-            if(movieWrite(latest)){overlay.remove();renderMovieProjects();$("#movieFeedback").textContent="Предыдущая версия восстановлена. Текущая версия сохранена в истории.";}
+            const restoredProject={...restored,id:live.id,versions:keepVersions,updatedAt:new Date().toISOString()};
+            latest[latest.findIndex(item=>item.id===project.id)]=restoredProject;
+            const workflowPanel=$("#movieWorkflowPanel");
+            const wasWorkbenchVisible=!!workflowPanel&&!workflowPanel.hidden;
+            const previousView=workflowPanel?.getAttribute("data-active-stage")||"";
+            if(movieWrite(latest)){
+              activeMovieId=live.id; editingMovieId=live.id;
+              overlay.remove();renderMovieProjects();updateMovieStageCards();
+              if(wasWorkbenchVisible){
+                if(previousView==="details")openMovieDetailsStage(live.id);
+                else if(previousView==="overview"||previousView==="complete"||!previousView)openMovieOverview(live.id);
+                else {
+                  const stageIndex=movieStages.findIndex(stage=>stage.key===previousView);
+                  if(stageIndex>=0)openMovieStage(live.id,stageIndex);
+                  else openMovieOverview(live.id);
+                }
+              }
+              $("#movieFeedback").textContent="Предыдущая версия восстановлена вместе со сценами и назначениями персонажей. Рабочая панель обновлена. Текущая версия сохранена в истории.";
+            }
           });
           restore.classList.add("movie-history-restore"); preview.append(restore);
         };
