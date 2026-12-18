@@ -3,7 +3,15 @@
 const $=id=>document.getElementById(id), SCENES="pwa-studio-storyboard-v1", PLAN="pwa-studio-edit-plan-v1";
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch{return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
-const uid=()=>crypto.randomUUID?.()||"item-"+Date.now()+"-"+Math.random().toString(16).slice(2);
+const uid=()=>{
+ const cryptoApi=globalThis.crypto;
+ if(typeof cryptoApi?.randomUUID==="function")return cryptoApi.randomUUID();
+ if(typeof cryptoApi?.getRandomValues==="function"){
+  const bytes=new Uint8Array(16);cryptoApi.getRandomValues(bytes);
+  return "item-"+Array.from(bytes,value=>value.toString(16).padStart(2,"0")).join("");
+ }
+ throw new Error("Безопасный генератор идентификаторов недоступен в этом браузере.");
+};
 const secs=n=>{n=Math.max(0,Number(n)||0);return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")};
 let scenes=read(SCENES,[]),plan=read(PLAN,{name:"Мой монтаж",aspect:"16:9",transition:"cut",showTitles:true,clips:[]}),assets=[],previewUrl=null,activePreviewClipId=null;
 const note=(id,msg)=>{const el=$(id);if(el)el.textContent=msg};
@@ -45,12 +53,43 @@ $("storySceneCancel")?.addEventListener("click",resetForm);
 $("storyClearAll")?.addEventListener("click",()=>{if(scenes.length&&confirm("Удалить все сцены из локального сценария?")){scenes=[];persistScenes();renderScenes();resetForm();note("storySceneFeedback","Сценарий очищен.")}});
 $("storySendToEditor")?.addEventListener("click",()=>{scenes.forEach(addToPlan);document.querySelector('[data-view="editor"]')?.click()});
 $("storyExport")?.addEventListener("click",()=>download("pwa-studio-storyboard.json",{title:"Сценарий PWA Studio",scenes}));
-$("editorMediaInput")?.addEventListener("change",e=>{[...e.target.files].forEach(file=>assets.push({id:uid(),name:file.name,size:file.size,kind:file.type.startsWith("video/")?"video":file.type.startsWith("audio/")?"audio":"image",file}));renderAssets();note("editorImportStatus","Файлы доступны только до обновления страницы и не загружаются на сервер.");e.target.value=""});
+const mediaStorage=window.PWAStudioVideoExportStorage?.createMediaStorage();
+async function restoreLocalMedia(){
+ if(!mediaStorage)return;
+ try{
+  const records=await mediaStorage.list();
+  for(const record of records){
+   const stored=await mediaStorage.get(record.id);
+   if(stored?.blob&&!assets.some(asset=>asset.id===stored.id)){
+    assets.push({id:stored.id,name:stored.name,size:stored.size,kind:stored.type.startsWith("video/")?"video":stored.type.startsWith("audio/")?"audio":"image",file:stored.blob});
+   }
+  }
+  renderAssets();
+  if(records.length)note("editorImportStatus","Восстановлено локально: "+records.length+" файлов. Они не загружались на сервер.");
+ }catch(error){note("editorImportStatus","Не удалось восстановить файлы: "+error.message);}
+}
+$("editorMediaInput")?.addEventListener("change",async e=>{
+ const files=[...e.target.files];
+ let saved=0,failed=0;
+ for(const file of files){
+  const id=uid(),kind=file.type.startsWith("video/")?"video":file.type.startsWith("audio/")?"audio":"image";
+  if(mediaStorage){
+   try{await mediaStorage.save(id,file);saved++;}
+   catch(error){failed++;note("editorImportStatus","Не удалось сохранить "+file.name+": "+error.message);}
+  }else failed++;
+  assets.push({id,name:file.name,size:file.size,kind,file});
+ }
+ renderAssets();
+ if(mediaStorage)note("editorImportStatus",failed?"Сохранено локально: "+saved+"; не удалось сохранить: "+failed+". Предпросмотр импортированных файлов доступен до закрытия страницы. Файлы не загружаются на сервер.":"Сохранено на устройстве: "+saved+" файлов. Файлы не загружаются на сервер.");
+ else note("editorImportStatus","Файлы доступны только до обновления страницы: локальная база браузера недоступна. Файлы не загружаются на сервер.");
+ e.target.value="";
+});
+
 ["editorProjectName","editorAspect","editorTransition","editorShowTitles"].forEach(id=>$(id)?.addEventListener("change",savePlan));
 $("editorSavePlan")?.addEventListener("click",()=>{savePlan();note("editorTimelineStatus","План сохранён локально.")});
 $("editorLoadScenes")?.addEventListener("click",()=>scenes.forEach(addToPlan));
 $("editorClearTimeline")?.addEventListener("click",()=>{if(plan.clips.length&&confirm("Очистить монтажную шкалу?")){plan.clips=[];write(PLAN,plan);renderTimeline()}});
 $("editorExportPlan")?.addEventListener("click",()=>{savePlan();download("pwa-studio-edit-plan.json",{...plan,exportNote:"Это монтажный план, не видеофайл. MP4-рендеринг не подключён."})});
 if($("editorProjectName"))$("editorProjectName").value=plan.name||"Мой монтаж";if($("editorAspect"))$("editorAspect").value=plan.aspect||"16:9";if($("editorTransition"))$("editorTransition").value=plan.transition||"cut";if($("editorShowTitles"))$("editorShowTitles").checked=plan.showTitles!==false;
-renderScenes();renderTimeline();renderAssets();window.addEventListener("beforeunload",()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)});
+renderScenes();renderTimeline();renderAssets();restoreLocalMedia();window.addEventListener("beforeunload",()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)});
 })();
