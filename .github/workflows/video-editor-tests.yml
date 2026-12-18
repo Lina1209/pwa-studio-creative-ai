@@ -1,13 +1,12 @@
-name: Video editor capability tests
+name: Video editor capability and storage tests
 on:
   pull_request:
     paths:
       - "video-export-capabilities.js"
       - "video-export-storage.js"
-      - "tests/frontend/video-export-storage.test.cjs"
-      - "video-export-storage.js"
-      - "tests/frontend/video-export-storage.test.cjs"
+      - "workspace-studio.js"
       - "tests/frontend/video-export-capabilities.test.cjs"
+      - "tests/frontend/video-export-storage.test.cjs"
       - ".github/workflows/video-editor-tests.yml"
       - "index.html"
   push:
@@ -15,11 +14,14 @@ on:
       - "main"
     paths:
       - "video-export-capabilities.js"
+      - "video-export-storage.js"
+      - "workspace-studio.js"
       - "tests/frontend/video-export-capabilities.test.cjs"
+      - "tests/frontend/video-export-storage.test.cjs"
       - ".github/workflows/video-editor-tests.yml"
       - "index.html"
 jobs:
-  capability-tests:
+  capability-and-storage-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,5 +32,6 @@ jobs:
         run: |
           node --check video-export-capabilities.js
           node --check video-export-storage.js
+          node --check workspace-studio.js
       - name: Run video editor tests
         run: node --test tests/frontend/video-export-capabilities.test.cjs tests/frontend/video-export-storage.test.cjs
