@@ -41,6 +41,9 @@ class MediaMetadataServiceTests(unittest.TestCase):
         })
 
         self.assertEqual(result["file_name"], "My voice.webm")
+        self.assertNotIn("storage_path", result["metadata"])
+        self.assertNotIn("bucket_id", result["metadata"])
+        self.assertNotIn("deletion_status", result["metadata"])
         body = client.patch.call_args.kwargs["json"]
         self.assertEqual(body["metadata"]["source"], "recording")
         self.assertEqual(body["metadata"]["size_bytes"], 1200)
