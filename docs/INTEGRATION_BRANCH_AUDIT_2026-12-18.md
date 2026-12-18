@@ -40,7 +40,7 @@
 
 ## 3. Canonical character library: PR #129 и зависимые ветки #177–183
 
-PR #129 основан на старой ветке `feature/mini-cinema-scene-generator-handoff`. В нём есть `media_asset_adapter.py`, `media_library_service.py`, а также отдельные `music_service.py`, `speech_service.py`, `video_service.py`. В текущем main эти же обязанности распределены по другим сервисам и маршрутам; прямое копирование создаст параллельные реализации и может обойти текущие финансовые/idempotency контракты.
+PR #129 основан на старой ветке `feature/mini-cinema-scene-generator-handoff`. В нём есть `media_asset_adapter.py`, `media_library_service.py`, а также отдельные `music_service.py`, `speech_service.py`, `video_service.py`. Медиатека, image generation и video generation в текущем main уже представлены другими сервисами и маршрутами; прямое копирование этих модулей создаст параллельные реализации. При этом полноценные backend-маршруты Lyria music и Gemini TTS в текущем main не обнаружены — это реальные функциональные пробелы, а не готовые интеграции. Старые модули из #129 нельзя переносить целиком: сначала нужно адаптировать их к текущим финансовым/idempotency контрактам, схеме media_assets и маршрутам.
 
 Связанный стек:
 - #177–178 — структурированные сцены и UI Mini Cinema;
