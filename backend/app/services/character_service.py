@@ -1,11 +1,30 @@
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 from uuid import UUID
 
 import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
+from app.services.media_service import VISIBLE_ASSET_OR_FILTER
 from app.services.supabase_rest import service_role_headers
+
+IMAGE_REFERENCE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+
+
+def _is_owned_image_path(value: object, owner_id: str) -> bool:
+    if not isinstance(value, str) or not value or "\\" in value:
+        return False
+    raw_parts = value.split("/")
+    if any(part in {"", ".", ".."} for part in raw_parts):
+        return False
+    path = PurePosixPath(value)
+    return (
+        not path.is_absolute()
+        and len(path.parts) >= 3
+        and path.parts[0] == owner_id
+        and all(part not in {"", ".", ".."} for part in path.parts)
+    )
 
 
 def _uuid(value: str, label: str) -> str:
@@ -131,15 +150,20 @@ def list_character_references(settings: Settings, owner_id: str, character_id: s
         return []
     asset_ids = [str(row["asset_id"]) for row in refs if row.get("asset_id")]
     assets = _request(settings, "GET", "media_assets", params={
-        "select": "id,file_name,file_type,created_at", "owner_id": f"eq.{uid}",
+        "select": "id,file_name,file_type,storage_path,created_at", "owner_id": f"eq.{uid}",
         "id": f"in.({','.join(asset_ids)})", "limit": "50",
+        "or": VISIBLE_ASSET_OR_FILTER,
     })
-    by_id = {str(row["id"]): row for row in assets}
+    by_id = {
+        str(row["id"]): row for row in assets
+        if _is_owned_image_path(row.get("storage_path"), uid)
+        and str(row.get("file_type", "")).lower() in IMAGE_REFERENCE_TYPES
+    }
     return [{
         "asset_id": str(ref["asset_id"]),
         "created_at": ref.get("created_at"),
-        "file_name": by_id.get(str(ref["asset_id"]), {}).get("file_name"),
-        "file_type": by_id.get(str(ref["asset_id"]), {}).get("file_type"),
+        "file_name": by_id[str(ref["asset_id"])].get("file_name"),
+        "file_type": by_id[str(ref["asset_id"])].get("file_type"),
     } for ref in refs if str(ref.get("asset_id")) in by_id]
 
 
@@ -149,12 +173,13 @@ def add_character_reference(settings: Settings, owner_id: str, character_id: str
     aid = _uuid(asset_id, "media asset")
     _owned_character(settings, uid, cid)
     assets = _request(settings, "GET", "media_assets", params={
-        "select": "id,file_type", "id": f"eq.{aid}", "owner_id": f"eq.{uid}", "limit": "1",
+        "select": "id,file_type,storage_path", "id": f"eq.{aid}", "owner_id": f"eq.{uid}",
+        "limit": "1", "or": VISIBLE_ASSET_OR_FILTER,
     })
-    if not assets:
+    if not assets or not _is_owned_image_path(assets[0].get("storage_path"), uid):
         raise HTTPException(status_code=404, detail="Private image asset not found.")
-    if not str(assets[0].get("file_type", "")).lower().startswith("image/"):
-        raise HTTPException(status_code=415, detail="Character references must be image files.")
+    if str(assets[0].get("file_type", "")).lower() not in IMAGE_REFERENCE_TYPES:
+        raise HTTPException(status_code=415, detail="Character references must be PNG, JPEG, WebP or GIF images.")
     existing = _request(settings, "GET", "character_media_references", params={
         "select": "id", "owner_id": f"eq.{uid}", "character_id": f"eq.{cid}",
         "asset_id": f"eq.{aid}", "limit": "1",
