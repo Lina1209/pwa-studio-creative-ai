@@ -5,10 +5,41 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.media_service import get_media
+from app.services.media_service import _public_asset, VISIBLE_ASSET_OR_FILTER
 from app.services.supabase_rest import service_role_headers
 
 logger = logging.getLogger(__name__)
+
+def _load_raw_asset(settings: Settings, owner: UUID, asset: UUID) -> dict:
+    """Read the owner-scoped raw row so public metadata filtering cannot erase private DB state."""
+    endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
+    try:
+        with httpx.Client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            response = client.get(
+                endpoint,
+                params={
+                    "select": "id,file_name,metadata",
+                    "id": f"eq.{asset}",
+                    "owner_id": f"eq.{owner}",
+                    "limit": "1",
+                    "or": VISIBLE_ASSET_OR_FILTER,
+                },
+                headers=service_role_headers(settings.supabase_service_role_key or "", prefer=None),
+            )
+            response.raise_for_status()
+            rows = response.json()
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Media metadata lookup failed: upstream_status=%s", exc.response.status_code)
+        raise HTTPException(status_code=502, detail="Media metadata could not be loaded.") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Media metadata lookup failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Media metadata could not be loaded.") from exc
+
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    return rows[0]
+
+
 
 _ALLOWED_CATEGORIES = {
     "image", "video", "audio", "voice", "music", "background", "sfx", "nature",
@@ -25,7 +56,7 @@ def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payl
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=404, detail="Media asset not found.") from exc
 
-    current = get_media(settings, str(owner), str(asset))
+    current = _load_raw_asset(settings, owner, asset)
     current_metadata = current.get("metadata") if isinstance(current.get("metadata"), dict) else {}
     metadata = dict(current_metadata)
 
@@ -93,5 +124,4 @@ def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payl
 
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Media asset not found.")
-    from app.services.media_service import _public_asset
     return _public_asset(rows[0])
