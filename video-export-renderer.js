@@ -34,8 +34,8 @@
   }
 
   function safeFileName(value) {
-    const base = String(value || "video").replace(/\\.[^.]+$/, "");
-    const clean = base.replace(/[\\/:*?"<>|\\u0000-\\u001f]/g, "-").trim().slice(0, 90);
+    const base = String(value || "video").replace(/\.[^.]+$/, "");
+    const clean = base.replace(/[\/:*?"<>|\u0000-\u001f]/g, "-").trim().slice(0, 90);
     return (clean || "video") + ".mp4";
   }
 
