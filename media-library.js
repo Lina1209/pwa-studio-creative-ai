@@ -247,7 +247,7 @@
     if(!files.length)return;
     for(let i=0;i<files.length;i++){
       try{await uploadFile(files[i]);}
-      catch(error){say("Не удалось загрузить «"+files[i].name+"»: "+error.message,true);break;}
+      catch(error){if(error?.name!=="AbortError")say("Не удалось загрузить «"+files[i].name+"»: "+error.message,true);break;}
     }
   });
   let searchTimer=null;
