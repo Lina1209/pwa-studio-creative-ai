@@ -1,0 +1,28 @@
+name: Video editor capability tests
+on:
+  pull_request:
+    paths:
+      - "video-export-capabilities.js"
+      - "tests/frontend/video-export-capabilities.test.cjs"
+      - ".github/workflows/video-editor-tests.yml"
+      - "index.html"
+  push:
+    branches:
+      - "main"
+    paths:
+      - "video-export-capabilities.js"
+      - "tests/frontend/video-export-capabilities.test.cjs"
+      - ".github/workflows/video-editor-tests.yml"
+      - "index.html"
+jobs:
+  capability-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: node --check video-export-capabilities.js
+      - name: Run capability tests
+        run: node --test tests/frontend/video-export-capabilities.test.cjs
