@@ -4,9 +4,11 @@ on:
     paths:
       - "video-export-capabilities.js"
       - "video-export-storage.js"
+      - "video-export-renderer.js"
       - "workspace-studio.js"
       - "tests/frontend/video-export-capabilities.test.cjs"
       - "tests/frontend/video-export-storage.test.cjs"
+      - "tests/frontend/video-export-renderer.test.cjs"
       - ".github/workflows/video-editor-tests.yml"
       - "index.html"
   push:
@@ -32,6 +34,7 @@ jobs:
         run: |
           node --check video-export-capabilities.js
           node --check video-export-storage.js
+          node --check video-export-renderer.js
           node --check workspace-studio.js
       - name: Run video editor tests
-        run: node --test tests/frontend/video-export-capabilities.test.cjs tests/frontend/video-export-storage.test.cjs
+        run: node --test tests/frontend/video-export-capabilities.test.cjs tests/frontend/video-export-storage.test.cjs tests/frontend/video-export-renderer.test.cjs
