@@ -12,7 +12,7 @@
   const client = window.supabase && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey)
     : null;
-  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0, uploadControllers:new Set()};
+  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0, uploadControllers:new Set(), privateRequestControllers:new Set()};
   const say = (message, error=false) => { status.textContent = message; status.dataset.state = error ? "error" : "info"; };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const humanSize = value => {
@@ -197,7 +197,7 @@
     return item;
   };
   const revokePreview = () => { if(state.previewUrl){URL.revokeObjectURL(state.previewUrl);state.previewUrl=null;} };
-  const closeDetail = () => { state.detailGeneration += 1; detail.hidden=true; revokePreview(); state.current=null; };
+  const closeDetail = () => { state.detailGeneration += 1; detail.hidden=true; state.privateRequestControllers.forEach(controller => controller.abort()); state.privateRequestControllers.clear(); revokePreview(); state.current=null; };
   const showDetail = async item => {
     const generation = ++state.detailGeneration;
     const session = state.session;
@@ -235,12 +235,25 @@
     }
   };
   const patchCurrent = async patch => {
-    if(!state.current) return;
-    const response=await request("/api/media/"+encodeURIComponent(state.current.id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
-    const updated=await response.json();
-    state.items=state.items.map(item=>item.id===updated.id?updated:item);
-    state.current=updated; updateStats(); render();
-    return updated;
+    const current=state.current;
+    const session=state.session;
+    const generation=state.loadGeneration;
+    const detailGeneration=state.detailGeneration;
+    if(!current || !session?.access_token) return null;
+    const controller=new AbortController();
+    state.privateRequestControllers.add(controller);
+    try {
+      const response=await request("/api/media/"+encodeURIComponent(current.id),{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch),signal:controller.signal
+      },session);
+      const updated=await response.json();
+      if(generation!==state.loadGeneration || session!==state.session || detailGeneration!==state.detailGeneration || state.current?.id!==current.id) return null;
+      state.items=state.items.map(item=>item.id===updated.id?updated:item);
+      state.current=updated; updateStats(); render();
+      return updated;
+    } finally {
+      state.privateRequestControllers.delete(controller);
+    }
   };
   input?.addEventListener("change",async()=>{
     const files=[...(input.files||[])]; input.value="";
@@ -285,23 +298,35 @@
         tags:$("#mediaEditTags").value.split(",").map(s=>s.trim()).filter(Boolean),
         description:$("#mediaEditDescription").value
       });
+      if(!updated)return;
       $("#mediaDetailTitle").textContent=updated.file_name;$("#mediaDetailStatus").textContent="Изменения сохранены.";
     }catch(error){$("#mediaDetailStatus").textContent=error.message;}
     finally{button.disabled=false;}
   });
   $("#mediaFavoriteToggle").addEventListener("click",async()=>{
-    try{const updated=await patchCurrent({is_favorite:!metadata(state.current).is_favorite});$("#mediaFavoriteToggle").textContent=updated.metadata.is_favorite?"★ В избранном":"☆ В избранное";}
-    catch(error){$("#mediaDetailStatus").textContent=error.message;}
+    const current=state.current;if(!current)return;
+    try{const updated=await patchCurrent({is_favorite:!metadata(current).is_favorite});if(!updated)return;$("#mediaFavoriteToggle").textContent=updated.metadata.is_favorite?"★ В избранном":"☆ В избранное";}
+    catch(error){if(error?.name!=="AbortError" && !detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
   });
   $("#mediaArchiveToggle").addEventListener("click",async()=>{
-    const next=!metadata(state.current).is_archived;
+    const current=state.current;if(!current)return;
+    const next=!metadata(current).is_archived;
     if(next&&!window.confirm("Переместить материал в архив? Оригинал останется сохранённым."))return;
-    try{await patchCurrent({is_archived:next});$("#mediaArchiveToggle").textContent=next?"Вернуть из архива":"В архив";$("#mediaDetailStatus").textContent=next?"Материал в архиве.":"Материал восстановлен.";}
-    catch(error){$("#mediaDetailStatus").textContent=error.message;}
+    try{const updated=await patchCurrent({is_archived:next});if(!updated)return;$("#mediaArchiveToggle").textContent=next?"Вернуть из архива":"В архив";$("#mediaDetailStatus").textContent=next?"Материал в архиве.":"Материал восстановлен.";}
+    catch(error){if(error?.name!=="AbortError" && !detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
   });
   $("#mediaDownload").addEventListener("click",async()=>{
-    try{const response=await request("/api/media/"+encodeURIComponent(state.current.id)+"/download",{method:"POST"});const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=state.current.file_name||"media";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$("#mediaDetailStatus").textContent="Скачивание подготовлено.";}
-    catch(error){$("#mediaDetailStatus").textContent=error.message;}
+    const current=state.current,session=state.session,generation=state.loadGeneration,detailGeneration=state.detailGeneration;
+    if(!current || !session?.access_token)return;
+    const controller=new AbortController();state.privateRequestControllers.add(controller);
+    try{
+      const response=await request("/api/media/"+encodeURIComponent(current.id)+"/download",{method:"POST",signal:controller.signal},session);
+      const blob=await response.blob();
+      if(generation!==state.loadGeneration || session!==state.session || detailGeneration!==state.detailGeneration || state.current?.id!==current.id)return;
+      const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=current.file_name||"media";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+      $("#mediaDetailStatus").textContent="Скачивание подготовлено.";
+    }catch(error){if(error?.name!=="AbortError" && !detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
+    finally{state.privateRequestControllers.delete(controller);}
   });
   $("#mediaUseInAudio").addEventListener("click",()=>{
     const type=typeOf(state.current);closeDetail();
@@ -318,6 +343,8 @@
     state.loadGeneration += 1;
     state.uploadControllers.forEach(controller => controller.abort());
     state.uploadControllers.clear();
+    state.privateRequestControllers.forEach(controller => controller.abort());
+    state.privateRequestControllers.clear();
     state.busy = false;
     state.session=session||null;
     state.items=[];
