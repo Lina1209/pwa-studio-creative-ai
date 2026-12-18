@@ -10,6 +10,7 @@
   const LIBRARY_INTEGRITY = "sha256-RE2Ll6rlG5xwKz66VQasRbKu6WvEHZ52Ul5/uVe8tl0=";
   let libraryPromise = null;
   let activeConversion = null;
+  let exportInProgress = false;
 
   function loadLibrary() {
     if (root.Mediabunny) return Promise.resolve(root.Mediabunny);
@@ -44,9 +45,13 @@
     const file = opts.file;
     const signal = opts.signal;
     if (!file || typeof file.slice !== "function") throw new TypeError("Исходный видеофайл не найден.");
-    if (activeConversion) throw new Error("Экспорт уже выполняется. Дождитесь завершения или отмените его.");
+    if (exportInProgress || activeConversion) throw new Error("Экспорт уже выполняется. Дождитесь завершения или отмените его.");
     if (signal && signal.aborted) throw new Error("Экспорт отменён.");
 
+    // Reserve the single export slot before the first await. Otherwise two
+    // clicks can both pass the guard while the library/input is still loading.
+    exportInProgress = true;
+    try {
     const library = await loadLibrary();
     if (signal && signal.aborted) throw new Error("Экспорт отменён.");
     const required = ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"];
@@ -123,6 +128,10 @@
       return { blob, fileName: safeFileName(opts.fileName || file.name), hasAudio: Boolean(audioTrack) };
     } finally {
       if (signal && abortHandler) signal.removeEventListener("abort", abortHandler);
+      activeConversion = null;
+    }
+    } finally {
+      exportInProgress = false;
       activeConversion = null;
     }
   }
