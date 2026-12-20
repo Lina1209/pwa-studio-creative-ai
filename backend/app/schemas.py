@@ -201,6 +201,7 @@ class ImageGenerateRequest(ImageEstimateRequest):
 class VideoGenerationPrepareRequest(BaseModel):
     """Provider-neutral video brief. This model never starts a paid provider job."""
 
+    project_id: UUID | None = None
     prompt: str = Field(min_length=10, max_length=5000)
     storyboard: str | None = Field(default=None, max_length=12000)
     aspect_ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4"] = "16:9"
