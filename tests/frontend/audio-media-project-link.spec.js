@@ -51,8 +51,6 @@ test("audio studio saves an imported Blob to the active project", async ({ page 
     <button id="audioSaveToLibrary" hidden>Сохранить в медиатеку</button>
     <div id="audioRecordStatus"></div>
     <div id="audioFileStatus"></div>
-    <div class="audio-lab-tabs"></div>
-    <div class="audio-lab-workspace"></div>
   `);
   await page.evaluate((activeProjectId) => {
     window.__savedAudio = null;
