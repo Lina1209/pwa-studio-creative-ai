@@ -67,11 +67,12 @@ class KlingVideoResultTests(unittest.TestCase):
             finally:
                 client.close()
 
+    @patch("app.services.kling_video_result_service.ensure_project_owned", return_value=None)
     @patch("app.services.kling_video_result_service.download_kling_mp4")
     @patch("app.services.media_service._public_asset", side_effect=lambda row: row)
     @patch("app.services.kling_video_result_service.httpx.Client")
     def test_stores_result_in_private_bucket_with_generated_provenance(
-        self, client_factory, _public_asset, download,
+        self, client_factory, _public_asset, download, ensure_project,
     ):
         payload = mp4_bytes()
         download.return_value = (io.BytesIO(payload), len(payload))
@@ -108,7 +109,9 @@ class KlingVideoResultTests(unittest.TestCase):
         self.assertEqual(storage_call.kwargs["headers"]["x-upsert"], "true")
         metadata = client.post.call_args_list[1].kwargs["json"]
         self.assertEqual(metadata["owner_id"], OWNER)
+        self.assertIsNone(metadata["project_id"])
         self.assertEqual(metadata["generation_job_id"], JOB)
+        ensure_project.assert_called_once_with(unittest.mock.ANY, OWNER, None)
         self.assertEqual(metadata["file_type"], "video/mp4")
         self.assertEqual(metadata["metadata"]["moderation_status"], "pending")
         provenance = metadata["metadata"]["provenance"]
