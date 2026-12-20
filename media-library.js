@@ -330,10 +330,44 @@
     }catch(error){if(error?.name!=="AbortError" && !detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
     finally{state.privateRequestControllers.delete(controller);}
   });
-  $("#mediaUseInAudio").addEventListener("click",()=>{
-    const type=typeOf(state.current);closeDetail();
-    if(type==="audio"){document.querySelector('[data-view="voice"]')?.click();setTimeout(()=>document.querySelector('[data-audio-tab="mixer"]')?.click(),80);}
-    else if(type==="video"){document.querySelector('[data-view="editor"]')?.click();}
+  $("#mediaUseInAudio").addEventListener("click",async()=>{
+    const item=state.current;
+    const type=typeOf(item);
+    if(type==="audio"){
+      const session=state.session;
+      const previewUrl=state.previewUrl;
+      if(!item || !previewUrl || !session?.access_token){
+        $("#mediaDetailStatus").textContent="Сначала дождитесь загрузки предпросмотра аудио.";
+        return;
+      }
+      const button=$("#mediaUseInAudio");
+      button.disabled=true;
+      $("#mediaDetailStatus").textContent="Передаём аудио в Аудиостудию…";
+      try{
+        const response=await fetch(previewUrl);
+        if(!response.ok)throw new Error("Не удалось прочитать предпросмотр аудио.");
+        const blob=await response.blob();
+        if(session!==state.session || state.current?.id!==item.id) return;
+        const name=item.file_name || "Аудиозапись из медиатеки";
+        closeDetail();
+        document.querySelector('[data-view="voice"]')?.click();
+        setTimeout(()=>{
+          try{
+            if(!window.PWAStudioAudioLab?.loadMediaBlob)throw new Error("Аудиостудия ещё загружается. Повторите попытку.");
+            window.PWAStudioAudioLab.loadMediaBlob(blob,name);
+          }catch(error){
+            say(error.message || "Не удалось открыть аудио в Аудиостудии.",true);
+          }
+        },120);
+      }catch(error){
+        if(!detail.hidden)$("#mediaDetailStatus").textContent=error.message || "Не удалось передать аудио.";
+      }finally{
+        button.disabled=false;
+      }
+      return;
+    }
+    closeDetail();
+    if(type==="video"){document.querySelector('[data-view="editor"]')?.click();}
     else if(type==="image"){document.querySelector('[data-view="characters"]')?.click();}
   });
   document.addEventListener("keydown",event=>{
