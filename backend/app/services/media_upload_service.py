@@ -132,6 +132,20 @@ def _project_is_owned(settings: Settings, owner_id: UUID, project_id: UUID) -> b
         raise HTTPException(status_code=503, detail="Media library is temporarily unavailable.") from exc
 
 
+def ensure_project_owned(settings: Settings, owner_id: str, project_id: str | None) -> UUID | None:
+    """Validate an optional project link before any paid generation starts."""
+    if project_id is None:
+        return None
+    try:
+        owner_uuid = UUID(owner_id)
+        project_uuid = UUID(project_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Project not found.") from exc
+    if not _project_is_owned(settings, owner_uuid, project_uuid):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    return project_uuid
+
+
 def _rpc(settings: Settings, function: str, payload: dict, *, timeout: float = 12.0):
     endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/{function}"
     with httpx.Client(timeout=timeout) as client:

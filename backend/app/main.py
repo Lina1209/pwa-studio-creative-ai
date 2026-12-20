@@ -200,6 +200,7 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
         image_size=payload.image_size, quote_id=payload.quote_id,
         reference_image_base64=payload.reference_image_base64,
         reference_image_mime=payload.reference_image_mime,
+        project_id=str(payload.project_id) if payload.project_id else None,
     )
 
 

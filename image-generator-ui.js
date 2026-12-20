@@ -141,8 +141,11 @@
         return;
       }
       say("Генерируем изображение и сохраняем его в вашу приватную медиатеку…");
+      const handoff = window.PWAMovieGeneratorHandoff?.read(session?.user?.id);
+      const projectLink = handoff && selected?.character?.id === handoff.characterId
+        ? { project_id: handoff.projectId } : {};
       const result = await request("/api/generation/image", {
-        ...payload, quote_id: estimate.quote_id, confirm_provider_charge: true
+        ...payload, ...projectLink, quote_id: estimate.quote_id, confirm_provider_charge: true
       });
       // The backend has completed and charged the generation. Refresh the
       // wallet before attempting preview so a preview/network failure cannot
