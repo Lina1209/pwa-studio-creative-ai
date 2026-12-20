@@ -283,6 +283,7 @@ test("media archive can be restored without deleting the original asset", async 
     };
   });
 
+  page.on("dialog", dialog => dialog.accept());
   await page.locator("#mediaArchiveToggle").click();
   await expect.poll(() => page.evaluate(() => window.__archivePatches.length)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__archivePatches[0].is_archived)).toBe(true);
