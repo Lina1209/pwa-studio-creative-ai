@@ -53,8 +53,11 @@ class MediaMetadataServiceTests(unittest.TestCase):
         self.assertEqual(body["metadata"]["provenance"]["creator_user_id"], OWNER)
         self.assertEqual(body["metadata"]["provenance"]["studio"], "voice")
         self.assertEqual(body["metadata"]["tags"], ["voice", "personal"])
-        self.assertEqual(client.patch.call_args.kwargs["params"],
-                         {"id": f"eq.{ASSET}", "owner_id": f"eq.{OWNER}"})
+        self.assertEqual(client.patch.call_args.kwargs["params"], {
+            "id": f"eq.{ASSET}",
+            "owner_id": f"eq.{OWNER}",
+            "or": "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)",
+        })
         self.assertEqual(client.patch.call_args.kwargs["headers"]["Prefer"], "return=representation")
 
     @patch("app.services.media_metadata_service.httpx.Client")
@@ -158,6 +161,32 @@ class MediaMetadataServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             set_media_deletion_status(self.settings, OWNER, ASSET)
         self.assertEqual(caught.exception.status_code, 409)
+
+    @patch("app.services.media_metadata_service.httpx.Client")
+    @patch("app.services.media_metadata_service._load_raw_asset")
+    def test_metadata_update_loses_race_to_trash_without_reviving_asset(self, get_raw_asset, client_factory):
+        get_raw_asset.return_value = {
+            "id": ASSET, "file_name": "voice.webm",
+            "metadata": {"deletion_status": "active", "tags": ["old"]},
+        }
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = []
+        response.raise_for_status.return_value = None
+        client.patch.return_value = response
+        client_factory.return_value = client
+
+        with self.assertRaises(HTTPException) as caught:
+            update_media_metadata(self.settings, OWNER, ASSET, {"tags": ["new"]})
+
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(client.patch.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(
+            client.patch.call_args.kwargs["params"]["or"],
+            "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)",
+        )
 
     @patch("app.services.media_metadata_service._load_raw_asset")
     def test_rejects_invalid_tags(self, get_raw_asset):
