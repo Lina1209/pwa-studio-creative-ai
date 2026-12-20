@@ -235,6 +235,19 @@ async function mountMediaLibraryForDetailRace(page, actionPath) {
   await expect(page.locator("#mediaDetailStatus")).toContainText("Приватный предпросмотр готов");
 }
 
+test("trash and restore actions are aborted on account switch", async ({ page }) => {
+  await mountMediaLibraryForDetailRace(page, "/api/media/asset-a/trash");
+  page.on("dialog", dialog => dialog.accept());
+  await page.locator("#mediaTrashToggle").click();
+  await expect.poll(() => page.evaluate(() => window.__detailActionStarted)).toBe(true);
+  await page.evaluate(() => window.__sessionCallback("SIGNED_IN", {
+    access_token: "token-account-b", user: { id: "account-b" }
+  }));
+  await expect.poll(() => page.evaluate(() => window.__detailActionAborted)).toBe(true);
+  await expect(page.locator("#mediaDetailPanel")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__downloadClicks)).toBe(0);
+});
+
 test("metadata updates are aborted and cannot cross an account switch", async ({ page }) => {
   await mountMediaLibraryForDetailRace(page, "/api/media/asset-a");
   await page.locator("#mediaFavoriteToggle").click();
