@@ -6,6 +6,8 @@ on:
       - "showfactory*.css"
       - "tests/showfactory-core.test.cjs"
       - "app.js"
+      - "movie-character-context.js"
+      - "tests/movie-character-context.test.cjs"
       - "index.html"
       - "video-generation-ui.js"
       - ".github/workflows/showfactory-tests.yml"
@@ -28,8 +30,11 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check app.js
+          node --check movie-character-context.js
           node --check video-generation-ui.js
           node --check showfactory.js
           node --check showfactory-core.js
       - name: Run ShowFactory core tests
         run: node --test tests/showfactory-core.test.cjs
+      - name: Run Mini Cinema character context tests
+        run: node --test tests/movie-character-context.test.cjs
