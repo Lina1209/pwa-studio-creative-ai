@@ -2653,12 +2653,18 @@ const movieHistoryStyle = document.createElement("style");
         const edit=String(latest.edit||"").slice(0,7000);
         let prompt="";
         let libraryCharacterContext="";
-        if(stage.key==="characters" && latest.characterLinks?.ownerId===authSession?.user?.id){
-          if(!window.PWAMovieCharacterContext?.build)throw new Error("Модуль связи с Библиотекой персонажей не загружен. Обновите страницу и повторите попытку.");
-          aiStatus.textContent="Проверяю выбранных персонажей в вашей личной библиотеке…";
-          const libraryCharacters=await apiRequest("/api/characters?limit=100");
-          libraryCharacterContext=window.PWAMovieCharacterContext.build(latest,authSession.user.id,libraryCharacters);
-          if(!libraryCharacterContext)throw new Error("Не удалось подтвердить выбранных персонажей. Проверьте аккаунт и привязки проекта.");
+        try{
+          if(stage.key==="characters" && latest.characterLinks?.ownerId===authSession?.user?.id){
+            if(!window.PWAMovieCharacterContext?.build)throw new Error("Модуль связи с Библиотекой персонажей не загружен. Обновите страницу и повторите попытку.");
+            aiStatus.textContent="Проверяю выбранных персонажей в вашей личной библиотеке…";
+            const libraryCharacters=await apiRequest("/api/characters?limit=100");
+            libraryCharacterContext=window.PWAMovieCharacterContext.build(latest,authSession.user.id,libraryCharacters);
+            if(!libraryCharacterContext)throw new Error("Не удалось подтвердить выбранных персонажей. Проверьте аккаунт и привязки проекта.");
+          }
+        }catch(error){
+          aiStatus.textContent="Не удалось проверить персонажей: "+(error?.message||"ошибка API")+". Проверьте подключение и повторите попытку; можно заполнить поля самостоятельно.";
+          aiButton.disabled=false;manualButton.disabled=false;aiButton.textContent="✦ Создать с Studio AI";
+          return;
         }
         if(stage.key==="story"){
           prompt=[
