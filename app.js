@@ -370,6 +370,9 @@ const movieHistoryStyle = document.createElement("style");
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {
     async generate({ transcript, outputType, language, sourceKind, fileName }) {
+      if (!authSession?.access_token) {
+        throw new Error("Войдите в аккаунт, чтобы создавать материал с Studio AI. Гостевой режим сохраняет только локальные черновики.");
+      }
       const clean = String(transcript || "").trim();
       if (!clean) throw new Error("Добавьте распознанный текст или описание аудио.");
       const labels = { movie:"сценарий короткометражного фильма с названием, персонажами, сценами, диалогами и финалом", story:"цельный художественный рассказ с названием, развитием и завершённой концовкой", lyrics:"оригинальный текст песни: куплеты, припев и при необходимости бридж" };
