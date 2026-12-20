@@ -65,6 +65,11 @@
       characterHint.textContent = characterOptions.length
         ? "Используется первый прикреплённый референс выбранного персонажа. Файл останется приватным."
         : "Пока нет персонажей с изображениями-референсами. Добавьте изображение в Библиотеке персонажей.";
+      const handoff = window.PWAMovieGeneratorHandoff?.read(session?.user?.id);
+      if (handoff && characterOptions.some(item => item.character.id === handoff.characterId && handoff.referenceAssetIds.includes(item.reference.asset_id))) {
+        characterSelect.value = handoff.characterId;
+        characterHint.textContent = "✓ Персонаж из Миникиностудии выбран. Его приватный референс будет использован после подтверждения стоимости.";
+      }
     } catch (error) {
       if (token === characterLoadToken) characterHint.textContent = "Не удалось загрузить персонажей: " + error.message;
     }
