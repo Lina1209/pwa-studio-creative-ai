@@ -327,16 +327,20 @@
     catch(error){if(error?.name!=="AbortError" && !detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
   });
   $("#mediaTrashToggle").addEventListener("click",async()=>{
-    const current=state.current;if(!current)return;
+    const current=state.current,session=state.session,generation=state.loadGeneration,detailGeneration=state.detailGeneration;
+    if(!current || !session?.access_token)return;
     const restore=$("#mediaTrashToggle").dataset.restore==="true";
     const prompt=restore?"Восстановить материал из корзины?":"Переместить материал в корзину? Файл не будет удалён окончательно.";
     if(!window.confirm(prompt))return;
+    const controller=new AbortController();state.privateRequestControllers.add(controller);
     try{
-      await request("/api/media/"+encodeURIComponent(current.id)+(restore?"/restore":"/trash"),{method:"POST"});
+      await request("/api/media/"+encodeURIComponent(current.id)+(restore?"/restore":"/trash"),{method:"POST",signal:controller.signal},session);
+      if(generation!==state.loadGeneration || session!==state.session || detailGeneration!==state.detailGeneration || state.current?.id!==current.id)return;
       closeDetail();
       await load(false);
-      say(restore?"Материал восстановлен.":"Материал перемещён в корзину. Оригинал сохранён.");
-    }catch(error){if(!detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
+      if(generation===state.loadGeneration && session===state.session)say(restore?"Материал восстановлен.":"Материал перемещён в корзину. Оригинал сохранён.");
+    }catch(error){if(error?.name!=="AbortError" && generation===state.loadGeneration && session===state.session && !detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
+    finally{state.privateRequestControllers.delete(controller);}
   });
   $("#mediaDownload").addEventListener("click",async()=>{
     const current=state.current,session=state.session,generation=state.loadGeneration,detailGeneration=state.detailGeneration;
