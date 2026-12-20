@@ -1,0 +1,65 @@
+# PWA Studio — полный аудит веток и карта запуска
+Дата среза: 2026-12-20
+Базовая ветка: main
+Базовый commit: 90e124a0efc2f8e1351e91ffaf0c8e5189310458
+
+## Объём проверенного среза
+- Получено 346 имён веток через GitHub Branch Search (5 страниц, без следующего cursor).
+- Получено 161 открытый PR: 100 в первой странице GitHub Search и 61 во второй странице REST API.
+- На main зафиксирован commit 90e124a0.
+- Для этого commit успешно завершились Pages build/deployment, CodeQL security analysis и «Проверка Кати».
+- На предыдущем main commit bef73d31 успешно проходили Backend unit tests и Graphify read-only audit.
+- Graphify workflow существует: .github/workflows/graphify-readonly-audit.yml; статический граф не заменяет runtime/device/security tests.
+
+## Важное ограничение
+Это инвентаризационный аудит Git refs, открытых PR, документов статуса и выборочной метаинформации PR. Это НЕ построчная проверка всех 346 деревьев и НЕ доказательство runtime готовности. Production, Supabase schema/data, Render secrets и платные AI вызовы не менялись.
+
+## Основные подтверждённые факты
+1. Main обновлён интеграционным аудитом от 18 декабря. В нём отмечены уже включённые PR #325, #326, #327, #328 и #330.
+2. PR #314 (export capability preflight) и #315 (локальный MP4 export одного trimmed clip) открыты и помечены Draft. #315 зависит от #314. Это не полноценный multi-clip renderer.
+3. PR #313 документирует архитектуру/route map, не является реализацией рендера.
+4. PR #316 / feature/multi-clip-timeline-composition-2026-12-18 описан как timeline plan compiler, а не общий MP4 renderer и пока не подключён к workspace-studio.js.
+5. PR #129 (character library alignment) открыт Draft. Интеграционный аудит предупреждает, что старые сервисы/схемы нельзя переносить целиком поверх canonical main.
+6. PR #275 и #276 открыты Draft и имеют mergeable=false на момент проверки; требуют разрешения конфликтов и security review.
+7. PR #280, #265, #225, #233 — части Mem0/memory/outbox/gateway стека. Нельзя объединять частями без проверки consent fencing, приватного gateway, порядка событий и удаления/отзыва согласия.
+8. PR #88 и #2 — крупные integration PR с сотнями изменённых файлов и mergeable=false; не использовать как shortcut массового объединения.
+9. Ветки содержат семейства альтернативных реализаций: media library (#118/#122/#133), character library (#129 и #177–183), Kati voice (#184–195), generation finance/recovery (#137–166), owner office (#264–280), memory/Mem0 (#225–280), video editor (#313–316). Каждая ветка требует diff-level review.
+
+## Карта рисков и решений
+| Направление | Решение | Следующий критерий |
+|---|---|---|
+| Mainline fixes #325–330 | Считать включёнными согласно integration audit | Проверить deployment/runtime на устройстве |
+| Video export #314–316 | Не объявлять готовым видеоредактором | PR-specific checks, Android smoke test, настоящий multi-clip render, playable MP4 |
+| Character library #129, #177–183 | Не переносить stacked ветки целиком | Canonical schema, media IDs, RLS, owner scope, актуальный UI |
+| Media library #118/#122/#133 | Не вводить вторую модель хранения/архива | Единая schema/API, private upload/preview/download/delete, account switch |
+| Kati voice #184–195 | Сравнить варианты, не включать все | Consent, permissions, fallback, rate limits, mock tests |
+| Mem0 / memory #225–280 | Оставить opt-in/feature flags выключенными | Consent fencing, deletion, namespaces, gateway auth/mTLS, tests |
+| Owner office #264–276 | Не объединять пока есть конфликты | Server-side owner/MFA, no secret leakage, audit trail |
+| Generation billing #137–166 | Отдельный критичный поток | Atomic reservations, idempotency, ambiguous submit recovery, actual cost |
+| Mega-PR #2/#88 | Не использовать для массового merge | Малые PR от актуального main с узким diff |
+
+## Безопасный порядок дальнейшей работы
+1. Сформировать branch inventory: имя, HEAD SHA, ahead/behind main, общий ancestor, PR, changed files.
+2. Для активных PR получить полный diff, файлы, проверки, ревью и сравнить с main.
+3. Группировать ветки по функциям и выбирать один canonical путь на модуль.
+4. Создавать свежие ветки от актуального main и переносить минимальные изменения; не merge старые stacked цепочки.
+5. Запускать unit, integration, PostgreSQL migration replay, CodeQL, Graphify и browser/device smoke tests.
+6. Только после зелёных проверок и review — PR в main. Production миграции и секреты не менять без отдельного плана.
+7. После merge проверить Pages/Render deployment, health, auth/account isolation, private media, generation lifecycle и mobile UX.
+
+## Release gates
+- Auth: login/logout/account switching и изоляция двух аккаунтов.
+- AI: реальные provider requests проверены с backend secrets; ключи не во frontend.
+- Media: private upload/list/preview/download/delete, MIME/size checks, owner scope.
+- Character library: CRUD, reference privacy, continuity across scenes.
+- Mini Cinema: save/restore, cloud conflict/deletion, scene-to-asset links.
+- Video: actual multi-clip render, playable MP4 verification, Android/browser matrix.
+- Audio: upload, TTS/music/SFX jobs, cost/quota handling, export.
+- Billing: idempotency, refunds, provider actual cost, no duplicate charges.
+- Owner tools: server-side authorization, MFA freshness, audit records.
+- Safety/community: moderation, reports, rate limits, appeals, privacy/retention.
+- PWA: install, offline/cache recovery, accessibility, Android touch input.
+- Operations: monitoring, backup/restore, health checks, deployment rollback.
+
+## Следующий приоритет
+Diff-level review: PR #314/#315/#316; затем #129 vs canonical character/media implementation; затем конфликтные owner PR #275/#276 и memory stack #225–280. Не выполнять массовый merge и не удалять ветки.
