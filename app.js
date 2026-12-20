@@ -96,7 +96,9 @@
   };
   const refreshAuthUI = session => {
     const nextUserId = session?.user?.id || null;
+    window.PWAStudioCurrentUserId = nextUserId;
     if (nextUserId !== assistantUserId) {
+      window.PWAMovieGeneratorHandoff?.clear?.();
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
       const financeSummary = $("#ownerFinanceSummary"); if (financeSummary) financeSummary.hidden = true;
       const financeChatMessages = $("#ownerFinanceChatMessages"); if (financeChatMessages) financeChatMessages.replaceChildren();
@@ -198,7 +200,7 @@
       const topAvatar = $(".top-avatar");
       if (topAvatar) topAvatar.textContent = "L";
     }
-    window.dispatchEvent(new CustomEvent("pwa-auth-ready", { detail: { authenticated: Boolean(user) } }));
+    window.dispatchEvent(new CustomEvent("pwa-auth-ready", { detail: { authenticated: Boolean(user), userId: user?.id || null } }));
   };
   if (!supabaseClient) {
     authGate.hidden = false;
@@ -2751,6 +2753,49 @@ const movieHistoryStyle = document.createElement("style");
         }
       });
       aiTools.append(aiButton,manualButton,aiStatus);
+    }
+    if(stage.key==="characters"){
+      const handoffTools=document.createElement("div"); handoffTools.className="movie-stage-ai-tools";
+      const handoffSelect=document.createElement("select"); handoffSelect.setAttribute("aria-label","Персонаж для передачи в генератор");
+      handoffSelect.style.cssText="min-width:220px;max-width:100%;padding:10px;border-radius:9px;background:#17152a;color:#eee9fa;border:1px solid rgba(166,154,187,.35);";
+      handoffSelect.add(new Option("Загрузка выбранных персонажей…",""));
+      const handoffButton=document.createElement("button"); handoffButton.type="button"; handoffButton.className="secondary-button"; handoffButton.textContent="Передать в генератор";
+      const handoffStatus=document.createElement("p"); handoffStatus.className="movie-stage-feedback"; handoffStatus.setAttribute("role","status"); handoffStatus.style.cssText="flex-basis:100%;margin:4px 0;";
+      handoffTools.append(handoffSelect,handoffButton,handoffStatus); aiTools.append(handoffTools);
+      const handoffOwner=authSession?.user?.id||null;
+      const handoffProject=movieRead().find(item=>item.id===projectId)||project;
+      const handoffLinks=handoffProject.characterLinks?.ownerId===handoffOwner?handoffProject.characterLinks:null;
+      const selectedIds=Array.isArray(handoffLinks?.characterIds)?[...new Set(handoffLinks.characterIds)].slice(0,20):[];
+      handoffButton.disabled=true;
+      if(!handoffOwner){handoffSelect.replaceChildren(new Option("Войдите в аккаунт",""));handoffStatus.textContent="Передача доступна только владельцу проекта после входа.";}
+      else if(!selectedIds.length){handoffSelect.replaceChildren(new Option("Сначала привяжите персонажа",""));handoffStatus.textContent="Сначала сохраните связь с персонажем из личной Библиотеки.";}
+      else{
+        apiRequest("/api/characters?limit=100").then(rows=>{
+          if(authSession?.user?.id!==handoffOwner)return;
+          const available=(Array.isArray(rows)?rows:[]).filter(item=>selectedIds.includes(item.id)&&!item.is_archived);
+          handoffSelect.replaceChildren();
+          available.forEach(item=>handoffSelect.add(new Option(item.name||"Персонаж",item.id)));
+          handoffButton.disabled=!available.length;
+          handoffStatus.textContent=available.length?"Выберите одного героя. Его приватные референсы будут проверены сервером; платная генерация не запускается.":"Среди привязанных персонажей нет активных профилей.";
+        }).catch(error=>{handoffSelect.replaceChildren(new Option("Библиотека недоступна",""));handoffStatus.textContent="Не удалось загрузить персонажей: "+(error.message||"ошибка");});
+      }
+      handoffButton.addEventListener("click",async()=>{
+        const ownerId=authSession?.user?.id||null, characterId=handoffSelect.value;
+        if(!ownerId||ownerId!==handoffOwner||!characterId){handoffStatus.textContent="Аккаунт изменился или персонаж не выбран. Обновите этап.";return;}
+        handoffButton.disabled=true;handoffStatus.textContent="Проверяю приватные референсы…";
+        try{
+          const latest=movieRead().find(item=>item.id===projectId);
+          if(!latest||latest.characterLinks?.ownerId!==ownerId||!latest.characterLinks.characterIds?.includes(characterId))throw new Error("Связь персонажа с проектом больше не подтверждена.");
+          const refs=await apiRequest("/api/characters/"+encodeURIComponent(characterId)+"/references");
+          if(authSession?.user?.id!==ownerId)throw new Error("Аккаунт изменился. Повторите передачу после обновления.");
+          const allowed=(Array.isArray(refs)?refs:[]).filter(ref=>/^image\/(png|jpeg|webp|gif)$/i.test(ref.file_type||"")&&typeof ref.asset_id==="string").slice(0,8);
+          if(!allowed.length)throw new Error("У выбранного персонажа нет поддерживаемых изображений-референсов. Добавьте PNG, JPEG, WebP или GIF в Библиотеке персонажей.");
+          if(!window.PWAMovieGeneratorHandoff?.write({ownerId,projectId:String(projectId),characterId,referenceAssetIds:allowed.map(ref=>ref.asset_id)}))throw new Error("Не удалось сохранить временную передачу. Проверьте поддержку sessionStorage.");
+          navigate("create");
+          handoffStatus.textContent="✓ Персонаж передан. В генераторе проверьте выбор и параметры; генерация не запускалась.";
+        }catch(error){handoffStatus.textContent="Не удалось передать персонажа: "+(error.message||"ошибка");}
+        finally{handoffButton.disabled=false;}
+      });
     }
     const actions=document.createElement("div"); actions.className="movie-stage-actions";
     const draft=document.createElement("button"); draft.type="button"; draft.className="secondary-button"; draft.textContent="Сохранить черновик";
