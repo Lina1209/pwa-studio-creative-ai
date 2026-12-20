@@ -82,11 +82,38 @@ class VideoGenerationPreparationTests(unittest.TestCase):
         )
 
     @patch("app.services.video_generation_service._request")
-    def test_prepare_without_references_is_provider_disabled_and_non_mutating(self, request):
+    @patch("app.services.video_generation_service.ensure_project_owned", return_value=None)
+    def test_prepare_without_references_is_provider_disabled_and_non_mutating(self, ensure_project, request):
         result = prepare_video_request(self.settings, OWNER, self.payload)
         self.assertEqual(result["status"], "prepared")
         self.assertFalse(result["provider_submission_enabled"])
         self.assertEqual(result["reference_assets"], [])
+        self.assertIsNone(result["project_id"])
+        ensure_project.assert_called_once_with(self.settings, OWNER, None)
+        request.assert_not_called()
+
+    @patch("app.services.video_generation_service._request")
+    @patch("app.services.video_generation_service.ensure_project_owned", return_value="55555555-5555-4555-8555-555555555555")
+    def test_prepare_preserves_verified_owned_project_without_provider_submission(self, ensure_project, request):
+        project_id = "55555555-5555-4555-8555-555555555555"
+        payload = self.payload.model_copy(update={"project_id": project_id})
+        result = prepare_video_request(self.settings, OWNER, payload)
+        self.assertEqual(result["project_id"], project_id)
+        ensure_project.assert_called_once_with(self.settings, OWNER, project_id)
+        self.assertFalse(result["provider_submission_enabled"])
+        request.assert_not_called()
+
+    @patch("app.services.video_generation_service._request")
+    @patch("app.services.video_generation_service.ensure_project_owned", side_effect=HTTPException(status_code=404, detail="Project not found."))
+    def test_unowned_project_is_rejected_before_reference_lookup(self, ensure_project, request):
+        payload = self.payload.model_copy(update={
+            "project_id": "55555555-5555-4555-8555-555555555555",
+            "reference_asset_ids": [ASSET],
+        })
+        with self.assertRaises(HTTPException) as caught:
+            prepare_video_request(self.settings, OWNER, payload)
+        self.assertEqual(caught.exception.status_code, 404)
+        ensure_project.assert_called_once()
         request.assert_not_called()
 
     @patch("app.services.video_generation_service._request")
