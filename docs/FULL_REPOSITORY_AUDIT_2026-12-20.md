@@ -70,3 +70,33 @@ Diff-level review: PR #314/#315/#316; затем #129 vs canonical character/med
 - После исправления запущены новые Actions на commit `1b360629`: ShowFactory, Graphify, Video editor tests, Backend unit tests. На момент записи все 4 queued; результат ещё не подтверждён.
 - У PR #314 ранее зафиксирован CodeQL success на commit `12106c0e`; поэтому старое замечание о высоком CodeQL alert в историческом аудите не считать подтверждённым для текущего head без повторного finding.
 - PR #315 остаётся Draft и основан на PR #314; merge не выполнялся.
+
+
+## Дополнительная проверка 2026-12-20
+
+### Результаты CI после исправления PR #315
+
+Для head-коммита `1b360629542e0cc5011aa0b523022486c154ea27` завершились успешно:
+- Video editor capability and storage tests;
+- ShowFactory tests;
+- Backend unit tests;
+- Graphify read-only architecture audit.
+
+Исправленный workflow теперь явно проверяет синтаксис `video-timeline-composition.js` и запускает тесты компилятора таймлайна вместе с renderer/capability/storage тестами. Это CI-проверка, не Android/browser E2E.
+
+### Проверка PR #314–#316
+
+- PR #314 остаётся Draft, base `main`; он добавляет capability preflight и локальное IndexedDB-хранилище.
+- PR #315 остаётся Draft, base — feature-ветка PR #314; на head `1b360629` все четыре перечисленных workflow завершились успешно.
+- PR #316 закрыт как merged в feature-ветку PR #315 (merge commit `7df08c8178fac08ddaedfd78ccef6339af987954`), а не в `main`.
+- PR #315 умеет экспортировать один выбранный видеофайл с trim in/out. Компилятор нескольких дорожек вычисляет последовательные позиции, но его результат не подключён к renderer как полноценный multi-clip render pipeline. В коде явно указано `renderImplemented: false`; общий фильм из нескольких клипов не создаётся.
+- `workspace-studio.js` подключает renderer к действию «Экспорт MP4» для одного clip; интеграции `PWAStudioTimelineComposition.compileTimeline` в рендерный путь не найдено.
+- Нужен реальный smoke test на Android и других целевых браузерах/кодеках до снятия release gate.
+
+### PR #129 — не интегрировать
+
+PR #129 остаётся Draft и основан на старой ветке `feature/mini-cinema-scene-generator-handoff`, а не на `main`. Его собственное описание указывает, что канонические character/media API и migrations 0013–0024 уже обновлены в main; старый generation service несовместим с текущими jobs/finance. Ветка годится только как источник отдельных идей/адаптеров Google Lyria, Gemini TTS и Gemini Omni Video. Перенос возможен только отдельными адаптерами с повторной интеграцией через текущие owner-scoped jobs, reservation/settlement, media upload и idempotency. Целиком PR не переносить.
+
+### Security gate
+
+Для PR #314 в описании сохранено предупреждение об одном high-severity CodeQL alert на более раннем head-коммите. CodeQL workflow на зафиксированном head `12106c0e` завершился success, но это само по себе не доказывает, что отдельный alert закрыт. До получения точных деталей alert и проверки текущего состояния security gate PR #314 не считать готовым к merge.
