@@ -159,7 +159,7 @@ test("an in-flight upload is canceled on account switch and cannot overwrite the
 });
 
 
-async function mountMediaLibraryForDetailRace(page, actionPath) {
+async function mountMediaLibraryForDetailRace(page, actionPath, mediaType = "image/png", mediaName = "private.png") {
   await page.setContent(`
     <div id="mediaLibraryApp">
       <div id="mediaLibraryStatus"></div>
@@ -182,7 +182,7 @@ async function mountMediaLibraryForDetailRace(page, actionPath) {
       </aside>
     </div>
   `);
-  await page.evaluate((path) => {
+  await page.evaluate(({ actionPath: path, mediaType, mediaName }) => {
     Object.defineProperty(window, "localStorage", {
       configurable: true,
       value: { getItem: () => null, setItem() {}, removeItem() {} }
@@ -209,13 +209,13 @@ async function mountMediaLibraryForDetailRace(page, actionPath) {
       if (String(url).includes("/api/media?")) {
         return Promise.resolve(new Response(JSON.stringify({
           items: [{
-            id: "asset-a", file_name: "private.png", file_type: "image/png",
+            id: "asset-a", file_name: mediaName, file_type: mediaType,
             created_at: "2026-12-18T00:00:00Z", metadata: { size_bytes: 12 }
           }]
         }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
       if (String(url).includes("/preview")) {
-        return Promise.resolve(new Response(new Blob(["preview"], { type: "image/png" }), { status: 200 }));
+        return Promise.resolve(new Response(new Blob(["preview-audio-bytes"], { type: mediaType }), { status: 200 }));
       }
       if (String(url).includes(path)) {
         window.__detailActionStarted = headers.get("Authorization") === "Bearer token-account-a";
@@ -228,7 +228,7 @@ async function mountMediaLibraryForDetailRace(page, actionPath) {
       }
       return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
     };
-  }, actionPath);
+  }, { actionPath, mediaType, mediaName });
   await page.addScriptTag({ path: path.resolve("media-library.js") });
   await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружено материалов: 1");
   await page.locator('[data-media-open="asset-a"]').click();
@@ -319,4 +319,30 @@ test("media archive can be restored without deleting the original asset", async 
   await expect(page.locator("#mediaArchiveToggle")).toHaveText("В архив");
   await expect(page.locator("#mediaDetailStatus")).toHaveText("Материал восстановлен.");
   await expect.poll(() => page.evaluate(() => window.__archivePatches.length)).toBe(2);
+});
+
+
+test("audio media opens in the audio studio as a local Blob without re-uploading", async ({ page }) => {
+  await mountMediaLibraryForDetailRace(page, "/unused-action", "audio/webm", "voice-take.webm");
+  await page.evaluate(() => {
+    window.__audioHandoff = null;
+    window.PWAStudioAudioLab = {
+      loadMediaBlob(blob, name) {
+        window.__audioHandoff = {
+          isBlob: blob instanceof Blob,
+          type: blob.type,
+          size: blob.size,
+          name
+        };
+      }
+    };
+  });
+  await page.locator("#mediaUseInAudio").click();
+  await expect.poll(() => page.evaluate(() => window.__audioHandoff)).toEqual({
+    isBlob: true,
+    type: "audio/webm",
+    size: 19,
+    name: "voice-take.webm"
+  });
+  await expect(page.locator("#mediaDetailPanel")).toBeHidden();
 });
