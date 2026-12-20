@@ -2,6 +2,16 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
 
+test("media trash UI uses authenticated trash and restore endpoints", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  const html = fs.readFileSync(path.resolve("index.html"), "utf8");
+  expect(html).toContain('data-media-filter="trash"');
+  expect(html).toContain('id="mediaTrashToggle"');
+  expect(source).toContain('"/restore":"/trash"');
+  expect(source).toContain('method:"POST"');
+  expect(source).toContain('state.filter==="trash"');
+});
+
 test("media library pins list requests to the originating session", () => {
   const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
   expect(source).toContain('const request = async (path, options={}, session=state.session)');
