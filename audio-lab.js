@@ -422,6 +422,18 @@
     }
   });
 
+  window.PWAStudioAudioLab = {
+    loadMediaBlob(blob, name) {
+      if (!(blob instanceof Blob) || !blob.size || !String(blob.type || "").startsWith("audio/")) {
+        throw new Error("Не удалось открыть аудиофайл из медиатеки.");
+      }
+      showPreview(blob, name || "Аудиозапись из медиатеки");
+      activateTab("mixer");
+      if (fileStatus) fileStatus.textContent = "Аудиофайл открыт из приватной медиатеки. Исходник не загружался повторно.";
+      if (recordStatus) recordStatus.textContent = "Файл из медиатеки готов к прослушиванию и дальнейшей работе.";
+    }
+  };
+
   window.addEventListener("beforeunload", () => {
     mediaStream?.getTracks().forEach((track) => track.stop());
     if (recordingTimer) clearInterval(recordingTimer);
