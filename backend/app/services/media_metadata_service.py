@@ -170,7 +170,12 @@ def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payl
         with httpx.Client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
             response = client.patch(
                 endpoint,
-                params={"id": f"eq.{asset}", "owner_id": f"eq.{owner}"},
+                params={
+                    "id": f"eq.{asset}",
+                    "owner_id": f"eq.{owner}",
+                    # Metadata edits must not race a trash transition or revive a trashed row.
+                    "or": "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)",
+                },
                 json={"file_name": file_name, "metadata": metadata},
                 headers=service_role_headers(settings.supabase_service_role_key or "", prefer="return=representation"),
             )
@@ -184,5 +189,7 @@ def update_media_metadata(settings: Settings, owner_id: str, asset_id: str, payl
         raise HTTPException(status_code=502, detail="Media metadata could not be saved.") from exc
 
     if not isinstance(rows, list) or not rows:
-        raise HTTPException(status_code=404, detail="Media asset not found.")
+        # The asset existed during the owner-scoped read, but may have entered
+        # the trash before this conditional update reached Postgres.
+        raise HTTPException(status_code=409, detail="Media asset status changed. Restore it before editing.")
     return _public_asset(rows[0])
