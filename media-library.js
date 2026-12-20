@@ -53,7 +53,7 @@
       const meta = metadata(item), type = typeOf(item);
       if (state.filter === "favorite" && !meta.is_favorite) return false;
       if (state.filter === "archived" && !meta.is_archived) return false;
-      if (!["favorite","archived"].includes(state.filter) && meta.is_archived) return false;
+      if (state.filter !== "trash" && !["favorite","archived"].includes(state.filter) && meta.is_archived) return false;
       if (["image","video","audio"].includes(state.filter) && type !== state.filter) return false;
       if (state.filter.startsWith("video:") && (type !== "video" || categoryFor(item) !== state.filter.split(":")[1])) return false;
       if (state.query) {
@@ -213,10 +213,19 @@
     $("#mediaEditDescription").value=metadata(item).description || "";
     $("#mediaFavoriteToggle").textContent=metadata(item).is_favorite?"★ В избранном":"☆ В избранное";
     $("#mediaArchiveToggle").textContent=metadata(item).is_archived?"Вернуть из архива":"В архив";
-    $("#mediaDetailStatus").textContent="Загружаем безопасный предпросмотр…";
+    $("#mediaTrashToggle").textContent=state.filter==="trash"?"Восстановить из корзины":"В корзину";
+    $("#mediaTrashToggle").dataset.restore=String(state.filter==="trash");
+    const isTrashView=state.filter==="trash";
+    $("#mediaArchiveToggle").disabled=isTrashView;
+    $("#mediaDownload").disabled=isTrashView;
+    $("#mediaUseInAudio").disabled=isTrashView;
+    $("#mediaMetadataSave").disabled=isTrashView;
+    $("#mediaFavoriteToggle").disabled=isTrashView;
+    $("#mediaDetailStatus").textContent=isTrashView?"Материал находится в корзине. Восстановите его, чтобы открыть или использовать.":"Загружаем безопасный предпросмотр…";
     $("#mediaUseInAudio").textContent=typeOf(item)==="audio"?"Открыть в аудиостудии":typeOf(item)==="video"?"Открыть в видеоредакторе":"Использовать в проекте";
     $("#mediaDetailPreview").replaceChildren();
     revokePreview();
+    if(isTrashView)return;
     try {
       const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview",{},session);
       const blob=await response.blob();
@@ -316,6 +325,18 @@
     if(next&&!window.confirm("Переместить материал в архив? Оригинал останется сохранённым."))return;
     try{const updated=await patchCurrent({is_archived:next});if(!updated)return;$("#mediaArchiveToggle").textContent=next?"Вернуть из архива":"В архив";$("#mediaDetailStatus").textContent=next?"Материал в архиве.":"Материал восстановлен.";}
     catch(error){if(error?.name!=="AbortError" && !detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
+  });
+  $("#mediaTrashToggle").addEventListener("click",async()=>{
+    const current=state.current;if(!current)return;
+    const restore=$("#mediaTrashToggle").dataset.restore==="true";
+    const prompt=restore?"Восстановить материал из корзины?":"Переместить материал в корзину? Файл не будет удалён окончательно.";
+    if(!window.confirm(prompt))return;
+    try{
+      await request("/api/media/"+encodeURIComponent(current.id)+(restore?"/restore":"/trash"),{method:"POST"});
+      closeDetail();
+      await load(false);
+      say(restore?"Материал восстановлен.":"Материал перемещён в корзину. Оригинал сохранён.");
+    }catch(error){if(!detail.hidden)$("#mediaDetailStatus").textContent=error.message;}
   });
   $("#mediaDownload").addEventListener("click",async()=>{
     const current=state.current,session=state.session,generation=state.loadGeneration,detailGeneration=state.detailGeneration;

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.services.media_metadata_service import update_media_metadata, _load_raw_asset
+from app.services.media_metadata_service import update_media_metadata, _load_raw_asset, set_media_deletion_status
 
 OWNER = "11111111-1111-4111-8111-111111111111"
 ASSET = "22222222-2222-4222-8222-222222222222"
@@ -79,6 +79,58 @@ class MediaMetadataServiceTests(unittest.TestCase):
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["id"], f"eq.{ASSET}")
         self.assertEqual(params["or"], "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)")
+
+
+    @patch("app.services.media_metadata_service.httpx.Client")
+    @patch("app.services.media_metadata_service._load_raw_asset")
+    def test_trash_marks_owner_asset_without_deleting_storage(self, get_raw_asset, client_factory):
+        get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {"deletion_status": "active", "storage_path": f"{OWNER}/audio/voice.webm"}}
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = [{"id": ASSET, "file_name": "voice.webm", "file_type": "audio/webm", "metadata": {"deletion_status": "trashed"}}]
+        response.raise_for_status.return_value = None
+        client.patch.return_value = response
+        client_factory.return_value = client
+
+        result = set_media_deletion_status(self.settings, OWNER, ASSET)
+
+        self.assertEqual(result["id"], ASSET)
+        self.assertNotIn("deletion_status", result["metadata"])
+        get_raw_asset.assert_called_once()
+        self.assertTrue(get_raw_asset.call_args.kwargs["include_deleted"])
+        self.assertEqual(client.patch.call_args.kwargs["params"], {"id": f"eq.{ASSET}", "owner_id": f"eq.{OWNER}"})
+        self.assertEqual(client.patch.call_args.kwargs["json"]["metadata"]["deletion_status"], "trashed")
+        self.assertIn("deletion_requested_at", client.patch.call_args.kwargs["json"]["metadata"])
+        client.delete.assert_not_called()
+
+    @patch("app.services.media_metadata_service.httpx.Client")
+    @patch("app.services.media_metadata_service._load_raw_asset")
+    def test_restore_only_accepts_trashed_asset(self, get_raw_asset, client_factory):
+        get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {"deletion_status": "trashed", "deletion_requested_at": "2026-12-20T00:00:00+00:00"}}
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = [{"id": ASSET, "file_name": "voice.webm", "file_type": "audio/webm", "metadata": {"deletion_status": "active"}}]
+        response.raise_for_status.return_value = None
+        client.patch.return_value = response
+        client_factory.return_value = client
+
+        set_media_deletion_status(self.settings, OWNER, ASSET, restore=True)
+
+        body = client.patch.call_args.kwargs["json"]["metadata"]
+        self.assertEqual(body["deletion_status"], "active")
+        self.assertNotIn("deletion_requested_at", body)
+        client.delete.assert_not_called()
+
+    @patch("app.services.media_metadata_service._load_raw_asset")
+    def test_rejects_repeated_trash_request(self, get_raw_asset):
+        get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {"deletion_status": "trashed"}}
+        with self.assertRaises(HTTPException) as caught:
+            set_media_deletion_status(self.settings, OWNER, ASSET)
+        self.assertEqual(caught.exception.status_code, 409)
 
     @patch("app.services.media_metadata_service._load_raw_asset")
     def test_rejects_invalid_tags(self, get_raw_asset):

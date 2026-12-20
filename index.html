@@ -299,6 +299,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
             <button type="button" data-media-filter="audio" aria-pressed="false">Аудио</button>
             <button type="button" data-media-filter="favorite" aria-pressed="false">Избранное</button>
             <button type="button" data-media-filter="archived" aria-pressed="false">Архив</button>
+            <button type="button" data-media-filter="trash" aria-pressed="false">Корзина</button>
           </div>
           <div class="media-library-status" id="mediaLibraryStatus" role="status" aria-live="polite">Подключаем вашу медиатеку…</div>
           <div class="media-library-grid" id="mediaLibraryGrid"><div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Проверяем доступ к вашему приватному каталогу.</small></div></div>
@@ -318,7 +319,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
                 <label>Описание<textarea id="mediaEditDescription" maxlength="500" rows="3" placeholder="Краткое описание и заметки…"></textarea></label>
                 <div class="media-detail-actions"><button type="submit" class="primary-button" id="mediaMetadataSave">Сохранить изменения</button><button type="button" class="secondary-button" id="mediaFavoriteToggle">☆ В избранное</button></div>
               </form>
-              <div class="media-detail-footer"><button type="button" class="secondary-button" id="mediaArchiveToggle">В архив</button><button type="button" class="secondary-button" id="mediaDownload">Скачать оригинал</button><button type="button" class="primary-button" id="mediaUseInAudio">Открыть в аудиостудии</button></div>
+              <div class="media-detail-footer"><button type="button" class="secondary-button" id="mediaArchiveToggle">В архив</button><button type="button" class="secondary-button" id="mediaTrashToggle">В корзину</button><button type="button" class="secondary-button" id="mediaDownload">Скачать оригинал</button><button type="button" class="primary-button" id="mediaUseInAudio">Открыть в аудиостудии</button></div>
               <p class="media-detail-status" id="mediaDetailStatus" role="status" aria-live="polite"></p>
             </div>
           </aside>
@@ -848,7 +849,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./movie-generator-handoff.js?v=20261220-1" defer></script>
   <script src="./app.js?v=20261220-2" defer></script>
   <script src="./audio-lab.js?v=20261211-3" defer></script>
-  <script src="./media-library.js?v=20261210-1" defer></script>
+  <script src="./media-library.js?v=20261220-1" defer></script>
   <script src="./image-generator-ui.js?v=20261220-1" defer></script>
   <script src="./video-generation-ui.js?v=20261220-1" defer></script>
   <script src="./workspace-studio.js?v=20261215-1" defer></script>\n  <script src="./video-editor-interface.js?v=20261215-1" defer></script>

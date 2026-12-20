@@ -78,6 +78,25 @@ class MediaLibraryQueryTests(unittest.TestCase):
         self.assertIn("file_type.like.video/*", params["and"])
         self.assertIn("metadata->>category.eq.mini_film", params["and"])
 
+    @patch("app.services.media_service.httpx.Client")
+    def test_trash_filter_only_returns_trashed_owner_assets(self, client_factory):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = []
+        response.raise_for_status.return_value = None
+        client.get.return_value = response
+        client_factory.return_value = client
+
+        list_media(self.settings, OWNER, media_filter="trash")
+
+        params = client.get.call_args.kwargs["params"]
+        self.assertEqual(params["owner_id"], f"eq.{OWNER}")
+        self.assertIn("metadata->>deletion_status.eq.trashed", params["and"])
+        self.assertNotIn("deletion_status.is.null", params["and"])
+        self.assertNotIn("metadata->>is_archived.eq.true", params["and"])
+
     def test_rejects_unknown_filter_and_sort(self):
         with self.assertRaises(HTTPException) as bad_filter:
             list_media(self.settings, OWNER, media_filter="unknown")
