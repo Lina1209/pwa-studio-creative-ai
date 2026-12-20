@@ -381,5 +381,26 @@ class ImageServiceTests(unittest.TestCase):
         self.assertFalse(any(len(call.args) > 1 and call.args[1] == "DELETE"
                              for call in rest.call_args_list))
 
+
+    @patch("app.services.image_service.ensure_project_owned", side_effect=HTTPException(status_code=404, detail="Project not found."))
+    @patch("app.services.image_service._consume")
+    @patch("app.services.image_service.generate_gemini_image")
+    def test_unowned_project_is_rejected_before_quote_consumption_or_provider_call(
+        self, generate, consume, ensure_project
+    ):
+        with self.assertRaises(HTTPException) as caught:
+            generate_and_store_image(
+                self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444",
+                project_id="55555555-5555-4555-8555-555555555555",
+            )
+        self.assertEqual(caught.exception.status_code, 404)
+        ensure_project.assert_called_once_with(
+            self.settings, OWNER, "55555555-5555-4555-8555-555555555555"
+        )
+        consume.assert_not_called()
+        generate.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
