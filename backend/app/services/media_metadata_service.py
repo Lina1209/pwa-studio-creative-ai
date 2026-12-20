@@ -97,7 +97,8 @@ def set_media_deletion_status(settings: Settings, owner_id: str, asset_id: str, 
         logger.warning("Media trash update failed: error_type=%s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Media asset status could not be saved.") from exc
     if not isinstance(rows, list) or not rows:
-        raise HTTPException(status_code=404, detail="Media asset not found.")
+        # The owner-scoped lookup found the asset, but another request changed its state.
+        raise HTTPException(status_code=409, detail="Media asset status changed. Refresh and try again.")
     return _public_asset(rows[0])
 
 
