@@ -38,3 +38,57 @@ test("audio project context is optional and never embeds credentials or private 
   expect(media).toContain("const uploadBlob = async (blob,name,category=\"voice\",projectId=null)");
   expect(audio).not.toMatch(/projectId[^;]*(access_token|storage_path|signed_url|base64)/i);
 });
+
+
+test("audio studio saves an imported Blob to the active project", async ({ page }) => {
+  const projectId = "123e4567-e89b-42d3-a456-426614174000";
+  await page.setContent(`
+    <button data-audio-tab="mixer" role="tab"></button>
+    <section data-audio-panel="mixer" hidden></section>
+    <audio id="audioVoicePreview"></audio>
+    <span id="audioPreviewName"></span>
+    <button id="audioClearPreview" disabled></button>
+    <button id="audioSaveToLibrary" hidden>Сохранить в медиатеку</button>
+    <div id="audioRecordStatus"></div>
+    <div id="audioFileStatus"></div>
+  `);
+  await page.evaluate((activeProjectId) => {
+    window.__savedAudio = null;
+    window.PWAStudioShowFactoryBridge = {
+      getActiveProjectId: () => activeProjectId
+    };
+    window.PWAStudioMediaLibrary = {
+      uploadBlob: async (...args) => {
+        window.__savedAudio = {
+          isBlob: args[0] instanceof Blob,
+          type: args[0].type,
+          size: args[0].size,
+          name: args[1],
+          category: args[2],
+          projectId: args[3]
+        };
+        return { file_name: args[1] };
+      }
+    };
+  }, projectId);
+  await page.addScriptTag({ path: path.resolve("audio-lab.js") });
+  await page.evaluate(() => {
+    window.PWAStudioAudioLab.loadMediaBlob(
+      new Blob(["audio-sample-data"], { type: "audio/webm" }),
+      "imported-take.webm"
+    );
+  });
+  await expect(page.locator('[data-audio-tab="mixer"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#audioVoicePreview")).toBeVisible();
+  await expect(page.locator("#audioPreviewName")).toHaveText("imported-take.webm");
+  await page.locator("#audioSaveToLibrary").click();
+  await expect.poll(() => page.evaluate(() => window.__savedAudio)).toEqual({
+    isBlob: true,
+    type: "audio/webm",
+    size: 17,
+    name: "imported-take.webm",
+    category: "voice",
+    projectId
+  });
+  await expect(page.locator("#audioRecordStatus")).toContainText("сохранён в медиатеке");
+});
