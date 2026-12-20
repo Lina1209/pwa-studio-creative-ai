@@ -2652,6 +2652,14 @@ const movieHistoryStyle = document.createElement("style");
         const voices=String(latest.voices||"").slice(0,9000);
         const edit=String(latest.edit||"").slice(0,7000);
         let prompt="";
+        let libraryCharacterContext="";
+        if(stage.key==="characters" && latest.characterLinks?.ownerId===authSession?.user?.id){
+          if(!window.PWAMovieCharacterContext?.build)throw new Error("Модуль связи с Библиотекой персонажей не загружен. Обновите страницу и повторите попытку.");
+          aiStatus.textContent="Проверяю выбранных персонажей в вашей личной библиотеке…";
+          const libraryCharacters=await apiRequest("/api/characters?limit=100");
+          libraryCharacterContext=window.PWAMovieCharacterContext.build(latest,authSession.user.id,libraryCharacters);
+          if(!libraryCharacterContext)throw new Error("Не удалось подтвердить выбранных персонажей. Проверьте аккаунт и привязки проекта.");
+        }
         if(stage.key==="story"){
           prompt=[
             "Ты — сценарист и режиссёр раскадровки PWA Studio.",
@@ -2676,6 +2684,7 @@ const movieHistoryStyle = document.createElement("style");
             "Пиши по-русски, структурированно и практически, чтобы описание можно было использовать как основу для генерации изображений и видео.",
             "\nСЦЕНАРИЙ:\n"+story,
             "\nРАСКАДРОВКА:\n"+storyboard,
+            "\nПЕРСОНАЖИ ИЗ ЛИЧНОЙ БИБЛИОТЕКИ (ПРОВЕРЕНЫ ДЛЯ ТЕКУЩЕГО АККАУНТА):\n"+(libraryCharacterContext||"Пользователь не связал персонажей из библиотеки с этим фильмом."),
             "\nТЕКУЩИЕ ОПИСАНИЯ ПЕРСОНАЖЕЙ:\n"+String(inputs.characters?.value||characters).slice(0,7000)
           ].join("\n");
         }else if(stage.key==="voices"){
