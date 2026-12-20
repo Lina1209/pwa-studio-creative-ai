@@ -231,6 +231,8 @@
           <input class="audio-file-input" id="audioStoryFile" type="file" accept="audio/*">
           <p class="audio-live-status" id="audioStoryFileStatus" role="status">Файл остаётся на устройстве и пока используется только для прослушивания.</p>
           <audio id="audioStoryPreview" controls hidden></audio>
+          <button class="audio-record-button" id="audioStoryAnalyze" type="button" disabled>📊 Проанализировать аудио на устройстве</button>
+          <p class="audio-live-status" id="audioStoryAnalysisStatus" role="status" aria-live="polite">Технический анализ выполняется локально: файл не отправляется на сервер.</p>
         </section>
         <section class="audio-card-inner">
           <div class="audio-card-icon">🗣</div><h4>2. Получите текст записи</h4>
@@ -291,6 +293,59 @@
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(file); preview.src = previewUrl; preview.hidden = false;
       fileStatus.textContent = "Выбран файл: " + file.name + ". Он не загружается на сервер.";
+    });
+    const analyzeButton = document.querySelector("#audioStoryAnalyze");
+    const analysisStatus = document.querySelector("#audioStoryAnalysisStatus");
+    input.addEventListener("change", () => { analyzeButton.disabled = !selectedFile; });
+    analyzeButton.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        analysisStatus.textContent = "Браузер не поддерживает локальный аудиоанализ. Можно прослушать файл и добавить описание вручную.";
+        return;
+      }
+      analyzeButton.disabled = true;
+      analysisStatus.textContent = "Анализирую файл на устройстве…";
+      let context;
+      try {
+        context = new AudioContextClass();
+        const buffer = await context.decodeAudioData(await selectedFile.arrayBuffer());
+        let peak = 0, sumSquares = 0, sampled = 0, silent = 0;
+        const stride = Math.max(1, Math.floor(buffer.length / 250000));
+        for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+          const data = buffer.getChannelData(channel);
+          for (let i = 0; i < data.length; i += stride) {
+            const value = Math.abs(data[i]);
+            if (value > peak) peak = value;
+            sumSquares += value * value;
+            if (value < 0.001) silent++;
+            sampled++;
+          }
+        }
+        const rms = sampled ? Math.sqrt(sumSquares / sampled) : 0;
+        const db = value => value > 0 ? (20 * Math.log10(value)).toFixed(1) + " dBFS" : "−∞ dBFS";
+        const minutes = Math.floor(buffer.duration / 60), seconds = Math.floor(buffer.duration % 60);
+        const report = [
+          "Локальный технический анализ аудио",
+          "Файл: " + selectedFile.name,
+          "Длительность: " + minutes + ":" + String(seconds).padStart(2, "0"),
+          "Частота дискретизации: " + buffer.sampleRate + " Гц",
+          "Каналы: " + buffer.numberOfChannels,
+          "Пиковый уровень: " + db(peak),
+          "Средний уровень RMS: " + db(rms),
+          "Почти тишина (оценка по выборке): " + (sampled ? (silent / sampled * 100).toFixed(1) : "0.0") + "%",
+          "",
+          "Это технические показатели, не распознавание речи и не определение жанра/настроения. Для расшифровки и музыкальной интерпретации нужен отдельный AI-провайдер."
+        ].join("\n");
+        analysisStatus.textContent = report;
+        transcript.value = [transcript.value.trim(), report].filter(Boolean).join("\n\n");
+        count.textContent = transcript.value.length + " / 12000";
+      } catch (error) {
+        analysisStatus.textContent = "Не удалось прочитать аудио. Проверьте формат файла и попробуйте другой файл.";
+      } finally {
+        if (context) await context.close().catch(() => {});
+        analyzeButton.disabled = !selectedFile;
+      }
     });
     transcript.addEventListener("input",()=>count.textContent=transcript.value.length+" / 12000");
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
