@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 _MEDIA_SELECT = "id,project_id,file_name,file_type,created_at,metadata"
 VISIBLE_ASSET_OR_FILTER = "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)"
 _VIDEO_CONTENT_FILTERS = {"ad", "social", "education", "coach", "mini_film", "music_video", "documentary", "scene", "export"}
-_ALLOWED_MEDIA_FILTERS = {"all", "image", "video", "audio", "favorite", "archived"} | {f"video:{item}" for item in _VIDEO_CONTENT_FILTERS}
+_ALLOWED_MEDIA_FILTERS = {"all", "image", "video", "audio", "favorite", "archived", "trash"} | {f"video:{item}" for item in _VIDEO_CONTENT_FILTERS}
 _ALLOWED_MEDIA_SORTS = {"newest": "created_at.desc,id.desc", "oldest": "created_at.asc,id.asc", "name": "file_name.asc,id.asc"}
 
 _PRIVATE_METADATA_KEYS = {
@@ -71,11 +71,14 @@ def _request(settings: Settings, *, asset_id: UUID | None = None, owner_id: UUID
         params["id"] = f"eq.{asset_id}"
         params["limit"] = "1"
     else:
-        conditions = [f"or{VISIBLE_ASSET_OR_FILTER}"]
-        if media_filter == "archived":
-            conditions.append("metadata->>is_archived.eq.true")
+        if media_filter == "trash":
+            conditions = ["metadata->>deletion_status.eq.trashed"]
         else:
-            conditions.append("or(metadata->>is_archived.is.null,metadata->>is_archived.eq.false)")
+            conditions = [f"or{VISIBLE_ASSET_OR_FILTER}"]
+            if media_filter == "archived":
+                conditions.append("metadata->>is_archived.eq.true")
+            else:
+                conditions.append("or(metadata->>is_archived.is.null,metadata->>is_archived.eq.false)")
         if media_filter == "favorite":
             conditions.append("metadata->>is_favorite.eq.true")
         elif media_filter in {"image", "video", "audio"}:
