@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.schemas import VideoGenerationPrepareRequest
 from app.services.character_service import _owned_character, _request
+from app.services.media_upload_service import ensure_project_owned
 
 ALLOWED_REFERENCE_MIME_TYPES = {"image/png", "image/jpeg"}
 
@@ -75,6 +76,7 @@ def prepare_video_request(
 ) -> dict:
     """Validate ownership, consent declarations and media types before quoting."""
     owner = _uuid(owner_id, "account")
+    verified_project_id = ensure_project_owned(settings, owner, str(payload.project_id) if payload.project_id else None)
     if not payload.rights_confirmed:
         raise HTTPException(status_code=403, detail="Confirm that you have the rights to use this prompt and its materials.")
     if payload.uses_real_person and not payload.likeness_consent_confirmed:
@@ -127,6 +129,7 @@ def prepare_video_request(
         "status": "prepared",
         "provider_submission_enabled": False,
         "owner_id": owner,
+        "project_id": str(verified_project_id) if verified_project_id else None,
         "brief": {
             "prompt": payload.prompt.strip(),
             "storyboard": payload.storyboard.strip() if payload.storyboard else None,
