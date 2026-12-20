@@ -2777,7 +2777,7 @@ const movieHistoryStyle = document.createElement("style");
           available.forEach(item=>handoffSelect.add(new Option(item.name||"Персонаж",item.id)));
           handoffButton.disabled=!available.length;
           handoffStatus.textContent=available.length?"Выберите одного героя. Его приватные референсы будут проверены сервером; платная генерация не запускается.":"Среди привязанных персонажей нет активных профилей.";
-        }).catch(error=>{handoffSelect.replaceChildren(new Option("Библиотека недоступна",""));handoStatus.textContent="Не удалось загрузить персонажей: "+(error.message||"ошибка");});
+        }).catch(error=>{handoffSelect.replaceChildren(new Option("Библиотека недоступна",""));handoffStatus.textContent="Не удалось загрузить персонажей: "+(error.message||"ошибка");});
       }
       handoffButton.addEventListener("click",async()=>{
         const ownerId=authSession?.user?.id||null, characterId=handoffSelect.value;
