@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone
 from uuid import UUID
 
 import httpx
@@ -10,7 +11,7 @@ from app.services.supabase_rest import service_role_headers
 
 logger = logging.getLogger(__name__)
 
-def _load_raw_asset(settings: Settings, owner: UUID, asset: UUID) -> dict:
+def _load_raw_asset(settings: Settings, owner: UUID, asset: UUID, *, include_deleted: bool = False) -> dict:
     """Read the owner-scoped raw row so public metadata filtering cannot erase private DB state."""
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Media library is not configured.")
@@ -24,7 +25,7 @@ def _load_raw_asset(settings: Settings, owner: UUID, asset: UUID) -> dict:
                     "id": f"eq.{asset}",
                     "owner_id": f"eq.{owner}",
                     "limit": "1",
-                    "or": VISIBLE_ASSET_OR_FILTER,
+                    **({} if include_deleted else {"or": VISIBLE_ASSET_OR_FILTER}),
                 },
                 headers=service_role_headers(settings.supabase_service_role_key or "", prefer=None),
             )
@@ -41,6 +42,46 @@ def _load_raw_asset(settings: Settings, owner: UUID, asset: UUID) -> dict:
         raise HTTPException(status_code=404, detail="Media asset not found.")
     return rows[0]
 
+
+
+def set_media_deletion_status(settings: Settings, owner_id: str, asset_id: str, *, restore: bool = False) -> dict:
+    """Move an owner's asset to trash or restore it; never delete the Storage object."""
+    try:
+        owner = UUID(owner_id)
+        asset = UUID(asset_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Media asset not found.") from exc
+
+    current = _load_raw_asset(settings, owner, asset, include_deleted=True)
+    metadata = dict(current.get("metadata") if isinstance(current.get("metadata"), dict) else {})
+    status = metadata.get("deletion_status", "active")
+    if restore:
+        if status != "trashed":
+            raise HTTPException(status_code=409, detail="Media asset is not in the trash.")
+        metadata["deletion_status"] = "active"
+        metadata.pop("deletion_requested_at", None)
+        metadata.pop("deletion_error_code", None)
+    else:
+        if status != "active":
+            raise HTTPException(status_code=409, detail="Media asset is not active.")
+        metadata["deletion_status"] = "trashed"
+        metadata["deletion_requested_at"] = datetime.now(timezone.utc).isoformat()
+
+    endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
+    try:
+        with httpx.Client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            response = client.patch(endpoint, params={"id": f"eq.{asset}", "owner_id": f"eq.{owner}"}, json={"metadata": metadata}, headers=service_role_headers(settings.supabase_service_role_key or "", prefer="return=representation"))
+            response.raise_for_status()
+            rows = response.json()
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Media trash update failed: upstream_status=%s", exc.response.status_code)
+        raise HTTPException(status_code=502, detail="Media asset status could not be saved.") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Media trash update failed: error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Media asset status could not be saved.") from exc
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    return _public_asset(rows[0])
 
 
 _ALLOWED_CATEGORIES = {
