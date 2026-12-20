@@ -9,6 +9,7 @@
   const result = $("#videoPrepareResult");
   const realPerson = $("#videoUsesRealPerson");
   const likenessRow = $("#videoLikenessConsentRow");
+  let currentUserId = window.PWAStudioCurrentUserId || null;
   const setStatus = (message, error = false) => {
     status.textContent = message;
     status.dataset.state = error ? "error" : "ready";
@@ -28,6 +29,7 @@
         characterSelect.add(new Option(item.name || "Персонаж", item.id));
       });
       if ([...characterSelect.options].some(option => option.value === current)) characterSelect.value = current;
+      await applyMovieHandoff();
     } catch (error) {
       setStatus("Не удалось загрузить библиотеку персонажей: " + error.message, true);
     }
@@ -52,6 +54,19 @@
       referencesSelect.replaceChildren(new Option("Не удалось загрузить референсы", ""));
       setStatus("Не удалось загрузить референсы персонажа: " + error.message, true);
     }
+  };
+  const applyMovieHandoff = async () => {
+    const handoff = window.PWAMovieGeneratorHandoff?.read(currentUserId);
+    if (!handoff || ![...characterSelect.options].some(option => option.value === handoff.characterId)) return;
+    characterSelect.value = handoff.characterId;
+    await loadCharacterReferences(handoff.characterId);
+    if (currentUserId !== handoff.ownerId) return;
+    const wanted = new Set(handoff.referenceAssetIds);
+    [...referencesSelect.options].forEach(option => { option.selected = wanted.has(option.value); });
+    const applied = [...referencesSelect.selectedOptions].length;
+    setStatus(applied
+      ? "Персонаж и " + applied + " приватных референсов перенесены из Миникиностудии. Проверьте параметры и вручную нажмите «Проверить и подготовить задание»."
+      : "Персонаж перенесён из Миникиностудии, но выбранные референсы больше недоступны. Выберите их вручную.", !applied && handoff.referenceAssetIds.length > 0);
   };
   characterSelect.addEventListener("change", () => loadCharacterReferences(characterSelect.value));
   form.addEventListener("submit", async event => {
@@ -108,6 +123,7 @@
     }
   });
   window.addEventListener("pwa-auth-ready", event => {
+    currentUserId = event.detail?.userId || window.PWAStudioCurrentUserId || null;
     if (event.detail?.authenticated) { loadCharacters(); setStatus("Аккаунт подключён. Можно подготовить видеозадание без запуска генерации."); }
     else { characterSelect.replaceChildren(new Option("Войдите, чтобы выбрать персонажа", "")); referencesSelect.replaceChildren(new Option("Сначала выберите персонажа", "")); referencesSelect.disabled = true; setStatus("Войдите в аккаунт, чтобы подготовить видеозадание."); }
   });
