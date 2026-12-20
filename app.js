@@ -2789,6 +2789,7 @@ const movieHistoryStyle = document.createElement("style");
           const refs=await apiRequest("/api/characters/"+encodeURIComponent(characterId)+"/references");
           if(authSession?.user?.id!==ownerId)throw new Error("Аккаунт изменился. Повторите передачу после обновления.");
           const allowed=(Array.isArray(refs)?refs:[]).filter(ref=>/^image\/(png|jpeg|webp|gif)$/i.test(ref.file_type||"")&&typeof ref.asset_id==="string").slice(0,8);
+          if(!allowed.length)throw new Error("У выбранного персонажа нет поддерживаемых изображений-референсов. Добавьте PNG, JPEG, WebP или GIF в Библиотеке персонажей.");
           if(!window.PWAMovieGeneratorHandoff?.write({ownerId,projectId:String(projectId),characterId,referenceAssetIds:allowed.map(ref=>ref.asset_id)}))throw new Error("Не удалось сохранить временную передачу. Проверьте поддержку sessionStorage.");
           navigate("create");
           handoffStatus.textContent="✓ Персонаж передан. В генераторе проверьте выбор и параметры; генерация не запускалась.";
