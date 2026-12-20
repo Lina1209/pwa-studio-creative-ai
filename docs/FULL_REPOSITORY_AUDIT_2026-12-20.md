@@ -100,3 +100,28 @@ PR #129 остаётся Draft и основан на старой ветке `f
 ### Security gate
 
 Для PR #314 в описании сохранено предупреждение об одном high-severity CodeQL alert на более раннем head-коммите. CodeQL workflow на зафиксированном head `12106c0e` завершился success, но это само по себе не доказывает, что отдельный alert закрыт. До получения точных деталей alert и проверки текущего состояния security gate PR #314 не считать готовым к merge.
+
+
+### Дополнительный аудит Owner / Memory stack
+
+#### PR #275 — блокировать интеграцию целиком
+
+PR #275 остаётся Draft, не mergeable, 41 файл / около 4 тыс. добавлений. Его описание подтверждает критические расхождения с текущим main:
+- Ветка предлагает старую migration `0012_assistant_memories.sql`, тогда как canonical memory schema уже находится в migrations `0044` и `0045`.
+- В старой migration #275 отсутствует более строгая политика, исключающая `finance_auditor` из обычного authenticated read.
+- Workflow проверяет фиксированное число migration-файлов (38), в то время как актуальная main-ветка имеет более длинную цепочку.
+- Это не безопасный кандидат на массовый rebase/merge. Owner UI, finance, memory и health snapshot нужно портировать отдельными узкими PR от актуального main.
+
+#### PR #276 — только после пересборки родительской ветки
+
+PR #276 остаётся Draft и stacked на #275. Его health endpoint имеет полезную модель честного статуса: отделяет runtime-конфигурацию от непроверенных внешних зависимостей, использует no-store и аудит доступа. Но он не готов к main, пока родительская ветка не пересобрана и не пройдены owner auth/MFA и UI regression tests.
+
+#### PR #280 — Mem0 gateway
+
+PR #280 описывает более сильную архитектуру: отдельный приватный mTLS gateway, фиксированные authority pins, запрет redirects/proxy, отдельные service-role и Mem0 credentials, consent/lease fencing, минимизация содержимого outbox. Его собственные тесты описаны как прошедшие на конкретном feature head. Тем не менее PR остаётся Draft и не должен быть объединён изолированно: необходимо проверить всю migration ancestry, повторно прогнать актуальную полную цепочку миграций и проверить deployment topology/secret separation в staging. Никаких production migrations или secrets не менять.
+
+#### PR #225 / #233 / #265 — память ассистентов
+
+Ветка #225 не mergeable и основана на старой интеграционной ancestry. PR #233 зависит от нескольких Draft PR и описывает consent-gated retrieval для Кати, Pixel и финансового аудитора. PR #265 добавляет важную повторную проверку согласия после удалённого ответа Mem0 и перед fallback. Этот принцип обязателен для любой будущей интеграции: отзыв согласия во время запроса должен приводить к пустому контексту, без возврата stale remote или canonical memory.
+
+**Решение:** не объединять PR #225/#233/#265/#275/#276/#280 напрямую. Сначала построить актуальную dependency map и перенести проверенные функции отдельными PR на текущий main; сохранить stricter RLS, consent fencing, outbox minimization, private gateway и finance fail-closed defaults.
