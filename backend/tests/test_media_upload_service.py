@@ -92,6 +92,23 @@ class MediaUploadTests(unittest.TestCase):
             _validate_signature(io.BytesIO(b"not a png"), "image/png")
         self.assertEqual(caught.exception.status_code, 415)
 
+    def test_supported_audio_container_signatures_are_accepted(self):
+        samples = {
+            "audio/mpeg": b"ID3" + b"\x00" * 12,
+            "audio/wav": b"RIFF" + b"\x00" * 4 + b"WAVE" + b"\x00" * 12,
+            "audio/ogg": b"OggS" + b"\x00" * 12,
+            "audio/mp4": b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 8,
+            "audio/webm": b"\x1a\x45\xdf\xa3" + b"\x00" * 12,
+        }
+        for content_type, payload in samples.items():
+            with self.subTest(content_type=content_type):
+                _validate_signature(io.BytesIO(payload), content_type)
+
+    def test_audio_upload_rejects_a_mismatched_container_signature(self):
+        with self.assertRaises(HTTPException) as caught:
+            _validate_signature(io.BytesIO(self.png), "audio/mpeg")
+        self.assertEqual(caught.exception.status_code, 415)
+
     def test_oversized_file_is_rejected_before_storage(self):
         with self.assertRaises(HTTPException) as caught:
             upload_media(self.settings, OWNER, OversizedFile(), "large.png", "image/png")
