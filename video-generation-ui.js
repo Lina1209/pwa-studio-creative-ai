@@ -76,7 +76,13 @@
       setStatus("Сначала войдите в аккаунт. Подготовка доступна только авторизованным пользователям.", true);
       return;
     }
+    const handoff = window.PWAMovieGeneratorHandoff?.read(currentUserId);
+    const linkedProjectId = handoff && handoff.ownerId === currentUserId &&
+      handoff.characterId === (characterSelect.value || null)
+      ? handoff.projectId
+      : null;
     const payload = {
+      project_id: linkedProjectId,
       prompt: $("#videoPreparePrompt").value.trim(),
       storyboard: $("#videoPrepareStoryboard").value.trim() || null,
       aspect_ratio: $("#videoPrepareRatio").value,
