@@ -1,4 +1,5 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -192,6 +193,7 @@ class ImageEstimateRequest(BaseModel):
 
 
 class ImageGenerateRequest(ImageEstimateRequest):
+    project_id: UUID | None = None
     quote_id: str = Field(min_length=36, max_length=36)
     confirm_provider_charge: bool = False
 
