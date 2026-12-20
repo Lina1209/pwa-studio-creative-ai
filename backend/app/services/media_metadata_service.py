@@ -54,7 +54,7 @@ def set_media_deletion_status(settings: Settings, owner_id: str, asset_id: str, 
 
     current = _load_raw_asset(settings, owner, asset, include_deleted=True)
     metadata = dict(current.get("metadata") if isinstance(current.get("metadata"), dict) else {})
-    status = metadata.get("deletion_status", "active")
+    status = metadata.get("deletion_status") or "active"
     if restore:
         if status != "trashed":
             raise HTTPException(status_code=409, detail="Media asset is not in the trash.")
