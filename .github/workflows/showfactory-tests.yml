@@ -7,7 +7,10 @@ on:
       - "tests/showfactory-core.test.cjs"
       - "app.js"
       - "movie-character-context.js"
+      - "movie-generator-handoff.js"
       - "tests/movie-character-context.test.cjs"
+      - "movie-generator-handoff.js"
+      - "tests/movie-generator-handoff.test.cjs"
       - "index.html"
       - "video-generation-ui.js"
       - ".github/workflows/showfactory-tests.yml"
@@ -31,6 +34,7 @@ jobs:
         run: |
           node --check app.js
           node --check movie-character-context.js
+          node --check movie-generator-handoff.js
           node --check video-generation-ui.js
           node --check showfactory.js
           node --check showfactory-core.js
@@ -38,3 +42,6 @@ jobs:
         run: node --test tests/showfactory-core.test.cjs
       - name: Run Mini Cinema character context tests
         run: node --test tests/movie-character-context.test.cjs
+
+      - name: Run Mini Cinema generator handoff tests
+        run: node --test tests/movie-generator-handoff.test.cjs
