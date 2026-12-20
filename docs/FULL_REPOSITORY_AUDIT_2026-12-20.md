@@ -125,3 +125,31 @@ PR #280 описывает более сильную архитектуру: о�
 Ветка #225 не mergeable и основана на старой интеграционной ancestry. PR #233 зависит от нескольких Draft PR и описывает consent-gated retrieval для Кати, Pixel и финансового аудитора. PR #265 добавляет важную повторную проверку согласия после удалённого ответа Mem0 и перед fallback. Этот принцип обязателен для любой будущей интеграции: отзыв согласия во время запроса должен приводить к пустому контексту, без возврата stale remote или canonical memory.
 
 **Решение:** не объединять PR #225/#233/#265/#275/#276/#280 напрямую. Сначала построить актуальную dependency map и перенести проверенные функции отдельными PR на текущий main; сохранить stricter RLS, consent fencing, outbox minimization, private gateway и finance fail-closed defaults.
+
+
+
+### Интеграция персонажей и Mini Cinema — проверка 2026-12-20
+
+#### Уже безопасно перенесено в main: PR #327 и #328
+
+- PR #327 **merged** в main (merge commit `e0d99160b5e5571085f53677b6cf497b0dd8e3c1`). Перенесены глубокие snapshots истории Mini Cinema, owner-scoped загрузка облачных проектов и более надёжное восстановление версии/этапа.
+- PR #328 **merged** в main (merge commit `835e0726cad0954a5311a6c062782ddbd865f264`). Добавлена строгая проверка owner namespace для character reference paths, запрет traversal/absolute/backslash paths, allowlist PNG/JPEG/WebP/GIF и фильтрация удаляемых media assets. Storage path не выдаётся в публичном объекте reference.
+- Для обоих merge commits получены завершённые успешные push workflows: Graphify, Backend unit tests, CodeQL security analysis и «Проверка Кати». Это подтверждает указанные CI-проверки, но не заменяет Android/browser E2E и hosted Supabase round-trip.
+
+#### PR #177 / #179 / #180 — не переносить как есть
+
+- PR #177 (structured Mini Cinema scenes/project characters) остаётся Draft и не merged.
+- PR #179 (reusable character library) остаётся Draft и не merged.
+- PR #180 (Mini Cinema UI wiring) остаётся Draft и не merged; зависит от #179.
+- Их migrations #0026/#0027 относятся к старой последовательности и конфликтуют по номерам с текущим main: в main #0026 — media upload idempotency, #0027 — image generation quotes; текущая цепочка уже продолжается до #0045.
+- PR #180 обращается к таблице `character_library`, тогда как текущая каноническая библиотека в main использует `public.characters` и `character_media_references`. Нельзя объединять UI без пересборки схемы/API-контракта от текущего main.
+- Следовательно, эти PR — только источник продуктовых идей (повторное использование персонажа и project snapshots). Для интеграции нужно создать новую migration с актуальным следующим номером, определить совместимый контракт на базе существующей `characters`, затем добавить API/UI и тесты. Не применять старые migrations к hosted Supabase.
+
+#### Текущие границы проверки
+
+- Main HEAD на момент аудита: `90e124a0efc2f8e1351e91ffaf0c8e5189310458`.
+- Проверены character service, media upload/download service, canonical migrations #0022–#0026, UI auth regression tests и связанные Draft PR.
+- Подтверждены server-side owner scoping, приватное хранилище, signature validation, idempotency ledger и path/MIME validation для character references.
+- Не подтверждены реальный Android upload/preview/restore, межаккаунтный E2E на hosted Supabase и end-to-end handoff персонажа с reference asset в image/video generation и Mini Cinema.
+
+**Решение:** оставить #177/#179/#180 в Draft как исторические кандидаты; не мержить. Следующий безопасный этап — проследить фактический generation payload и Mini Cinema persistence в main и определить минимальный адаптер к существующей `characters`/media/jobs модели. Production не изменять.
