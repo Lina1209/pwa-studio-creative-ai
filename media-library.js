@@ -215,10 +215,17 @@
     $("#mediaArchiveToggle").textContent=metadata(item).is_archived?"Вернуть из архива":"В архив";
     $("#mediaTrashToggle").textContent=state.filter==="trash"?"Восстановить из корзины":"В корзину";
     $("#mediaTrashToggle").dataset.restore=String(state.filter==="trash");
-    $("#mediaDetailStatus").textContent="Загружаем безопасный предпросмотр…";
+    const isTrashView=state.filter==="trash";
+    $("#mediaArchiveToggle").disabled=isTrashView;
+    $("#mediaDownload").disabled=isTrashView;
+    $("#mediaUseInAudio").disabled=isTrashView;
+    $("#mediaMetadataSave").disabled=isTrashView;
+    $("#mediaFavoriteToggle").disabled=isTrashView;
+    $("#mediaDetailStatus").textContent=isTrashView?"Материал находится в корзине. Восстановите его, чтобы открыть или использовать.":"Загружаем безопасный предпросмотр…";
     $("#mediaUseInAudio").textContent=typeOf(item)==="audio"?"Открыть в аудиостудии":typeOf(item)==="video"?"Открыть в видеоредакторе":"Использовать в проекте";
     $("#mediaDetailPreview").replaceChildren();
     revokePreview();
+    if(isTrashView)return;
     try {
       const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview",{},session);
       const blob=await response.blob();
