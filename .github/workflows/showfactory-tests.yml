@@ -13,6 +13,7 @@ on:
       - "tests/movie-generator-handoff.test.cjs"
       - "index.html"
       - "video-generation-ui.js"
+      - "image-generator-ui.js"
       - ".github/workflows/showfactory-tests.yml"
   push:
     branches:
@@ -36,6 +37,7 @@ jobs:
           node --check movie-character-context.js
           node --check movie-generator-handoff.js
           node --check video-generation-ui.js
+          node --check image-generator-ui.js
           node --check showfactory.js
           node --check showfactory-core.js
       - name: Run ShowFactory core tests
