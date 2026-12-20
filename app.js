@@ -97,6 +97,7 @@
   const refreshAuthUI = session => {
     const nextUserId = session?.user?.id || null;
     if (nextUserId !== assistantUserId) {
+      window.PWAMovieGeneratorHandoff?.clear?.();
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
       const financeSummary = $("#ownerFinanceSummary"); if (financeSummary) financeSummary.hidden = true;
       const financeChatMessages = $("#ownerFinanceChatMessages"); if (financeChatMessages) financeChatMessages.replaceChildren();
