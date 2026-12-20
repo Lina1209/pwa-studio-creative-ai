@@ -70,7 +70,24 @@ def set_media_deletion_status(settings: Settings, owner_id: str, asset_id: str, 
     endpoint = f"{settings.supabase_url.rstrip('/')}/rest/v1/media_assets"
     try:
         with httpx.Client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
-            response = client.patch(endpoint, params={"id": f"eq.{asset}", "owner_id": f"eq.{owner}"}, json={"metadata": metadata}, headers=service_role_headers(settings.supabase_service_role_key or "", prefer="return=representation"))
+            # Conditional PATCH is the compare-and-set: Postgres updates the row
+            # only if it still has the state observed above. Competing transitions
+            # therefore cannot both succeed.
+            expected_state_filter = (
+                "(metadata->>deletion_status.eq.trashed)"
+                if restore
+                else "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)"
+            )
+            response = client.patch(
+                endpoint,
+                params={
+                    "id": "eq." + str(asset),
+                    "owner_id": "eq." + str(owner),
+                    "or": expected_state_filter,
+                },
+                json={"metadata": metadata},
+                headers=service_role_headers(settings.supabase_service_role_key or "", prefer="return=representation"),
+            )
             response.raise_for_status()
             rows = response.json()
     except httpx.HTTPStatusError as exc:
