@@ -82,7 +82,7 @@ test("an in-flight upload is canceled on account switch and cannot overwrite the
           <input id="mediaEditCollection" /><input id="mediaEditTags" />
           <textarea id="mediaEditDescription"></textarea><button id="mediaMetadataSave"></button>
         </form>
-        <button id="mediaFavoriteToggle"></button><button id="mediaArchiveToggle"></button>
+        <button id="mediaFavoriteToggle"></button><button id="mediaArchiveToggle"></button><button id="mediaTrashToggle"></button>
         <button id="mediaDownload"></button><button id="mediaUseInAudio"></button>
       </aside>
     </div>
