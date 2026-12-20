@@ -135,6 +135,8 @@ class MediaLibraryQueryTests(unittest.TestCase):
         params = client.get.call_args.kwargs["params"]
         self.assertEqual(params["owner_id"], f"eq.{OWNER}")
         self.assertEqual(params["id"], "eq.55555555-5555-4555-8555-555555555555")
+        # Direct metadata reads must not expose trashed assets by guessing their UUID.
+        self.assertEqual(params["or"], "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)")
 
     @patch("app.services.media_service.httpx.Client")
     def test_get_media_sanitizes_private_storage_fields(self, client_factory):

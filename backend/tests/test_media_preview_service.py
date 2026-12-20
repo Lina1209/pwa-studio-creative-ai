@@ -92,6 +92,8 @@ class PrivateMediaPreviewIntegrationTests(unittest.TestCase):
         query = clients[0].get.call_args.kwargs["params"]
         self.assertEqual(query["owner_id"], f"eq.{OWNER}")
         self.assertEqual(query["id"], f"eq.{asset_id}")
+        # Direct preview requests must hide trashed assets, not rely on UI filtering.
+        self.assertEqual(query["or"], "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)")
         self.assertEqual(clients[0].get.call_args.kwargs["headers"]["apikey"],
                          self._settings().supabase_service_role_key)
         request = clients[1].build_request.call_args
