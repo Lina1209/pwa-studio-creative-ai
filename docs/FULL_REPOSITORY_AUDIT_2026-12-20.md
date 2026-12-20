@@ -63,3 +63,10 @@
 
 ## Следующий приоритет
 Diff-level review: PR #314/#315/#316; затем #129 vs canonical character/media implementation; затем конфликтные owner PR #275/#276 и memory stack #225–280. Не выполнять массовый merge и не удалять ветки.
+
+## Исправление, внесённое в ходе аудита
+- В PR #315 найден дефект CI workflow: одна запись `paths` объединяла два имени тестов в одну строку, а команда `node --test` не запускала `video-timeline-composition.test.cjs`; push path filter также не включал timeline source/test.
+- Исправлено в ветке `feature/local-mp4-clip-export-2026-12-18`: commit `1b360629542e0cc5011aa0b523022486c154ea27`. Теперь timeline test включён отдельно в pull_request/push filters и в команду тестирования.
+- После исправления запущены новые Actions на commit `1b360629`: ShowFactory, Graphify, Video editor tests, Backend unit tests. На момент записи все 4 queued; результат ещё не подтверждён.
+- У PR #314 ранее зафиксирован CodeQL success на commit `12106c0e`; поэтому старое замечание о высоком CodeQL alert в историческом аудите не считать подтверждённым для текущего head без повторного finding.
+- PR #315 остаётся Draft и основан на PR #314; merge не выполнялся.
