@@ -110,7 +110,8 @@
     button.disabled = true;
     recordStatus.textContent = "Сохраняем аудио в вашу приватную медиатеку…";
     try {
-      const asset = await window.PWAStudioMediaLibrary.uploadBlob(currentAudioBlob, currentAudioName || "voice-recording.webm", "voice");
+      const projectId = window.PWAStudioShowFactoryBridge?.getActiveProjectId?.() || null;
+      const asset = await window.PWAStudioMediaLibrary.uploadBlob(currentAudioBlob, currentAudioName || "voice-recording.webm", "voice", projectId);
       recordStatus.textContent = "✓ «" + (asset.file_name || currentAudioName) + "» сохранён в медиатеке.";
       button.hidden = true;
     } catch (error) {
