@@ -9,7 +9,6 @@ on:
       - "movie-character-context.js"
       - "movie-generator-handoff.js"
       - "tests/movie-character-context.test.cjs"
-      - "movie-generator-handoff.js"
       - "tests/movie-generator-handoff.test.cjs"
       - "index.html"
       - "video-generation-ui.js"
