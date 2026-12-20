@@ -248,3 +248,52 @@ test("private downloads are aborted and never delivered after an account switch"
   await expect.poll(() => page.evaluate(() => window.__downloadClicks)).toBe(0);
   await expect(page.locator("#mediaDetailPanel")).toBeHidden();
 });
+
+test("media archive can be restored without deleting the original asset", async ({ page }) => {
+  await mountMediaLibraryForDetailRace(page, "/unused-action");
+  await page.evaluate(() => {
+    window.__archivePatches = [];
+    const asset = {
+      id: "asset-a",
+      file_name: "private.png",
+      file_type: "image/png",
+      created_at: "2026-12-18T00:00:00Z",
+      metadata: { size_bytes: 12, is_archived: false }
+    };
+    window.fetch = async (url, options = {}) => {
+      if (String(url).includes("/api/media/asset-a") && options.method === "PATCH") {
+        const patch = JSON.parse(options.body);
+        window.__archivePatches.push(patch);
+        asset.metadata = { ...asset.metadata, ...patch };
+        return new Response(JSON.stringify({ ...asset, metadata: { ...asset.metadata } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      if (String(url).includes("/api/media?")) {
+        return new Response(JSON.stringify({ items: [{ ...asset, metadata: { ...asset.metadata } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      if (String(url).includes("/preview")) {
+        return new Response(new Blob(["preview"], { type: "image/png" }), { status: 200 });
+      }
+      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+  });
+
+  page.on("dialog", dialog => dialog.accept());
+  await page.locator("#mediaArchiveToggle").click();
+  await expect.poll(() => page.evaluate(() => window.__archivePatches.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__archivePatches[0].is_archived)).toBe(true);
+  await expect(page.locator("#mediaArchiveToggle")).toHaveText("Вернуть из архива");
+  await expect(page.locator("#mediaDetailStatus")).toHaveText("Материал в архиве.");
+
+  await page.locator("#mediaArchiveToggle").click();
+  await expect.poll(() => page.evaluate(() => window.__archivePatches.length)).toBe(2);
+  await expect.poll(() => page.evaluate(() => window.__archivePatches[1].is_archived)).toBe(false);
+  await expect(page.locator("#mediaArchiveToggle")).toHaveText("В архив");
+  await expect(page.locator("#mediaDetailStatus")).toHaveText("Материал восстановлен.");
+  await expect.poll(() => page.evaluate(() => window.__archivePatches.length)).toBe(2);
+});
