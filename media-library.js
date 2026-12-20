@@ -133,8 +133,8 @@
     if (file.size > 50*1024*1024) throw new Error("Файл больше 50 МБ. Выберите файл меньшего размера.");
     return mime === file.type ? file : new File([file],file.name,{type:mime,lastModified:file.lastModified});
   };
-  const makeIdempotencyKey = async file => {
-    const identity = [file.name || "upload",file.size,file.lastModified || 0,file.type || ""].join("|");
+  const makeIdempotencyKey = async (file, projectId=null) => {
+    const identity = [file.name || "upload",file.size,file.lastModified || 0,file.type || "",projectId || ""].join("|");
     if (crypto.subtle?.digest) {
       const bytes = new TextEncoder().encode(identity);
       const digest = await crypto.subtle.digest("SHA-256",bytes);
@@ -154,7 +154,7 @@
     try {
       const form = new FormData();
       form.append("file",file,file.name || "media-upload");
-      const idempotencyKey = await makeIdempotencyKey(file);
+      const idempotencyKey = await makeIdempotencyKey(file, extra.projectId || null);
       if (generation !== state.loadGeneration || session !== state.session) {
         throw new DOMException("Account changed during media upload.","AbortError");
       }
@@ -191,7 +191,7 @@
       state.uploadControllers.delete(controller);
     }
   };
-  const uploadBlob = async (blob,name,category="voice") => {
+  const uploadBlob = async (blob,name,category="voice",projectId=null) => {
     const mime = String(blob.type || "audio/webm").split(";")[0];
     const file = new File([blob],name || ("voice-recording-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm"),{type:mime,lastModified:0});
     const safeProjectId = typeof projectId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId) ? projectId : null;
