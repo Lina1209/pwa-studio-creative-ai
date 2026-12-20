@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.authorship_policy import build_asset_provenance
 from app.services.supabase_rest import service_role_headers
+from app.services.media_upload_service import ensure_project_owned
 
 MAX_RESULT_BYTES = 50 * 1024 * 1024
 _ALLOWED_RESULT_HOST = "klingai.com"
@@ -98,7 +99,7 @@ def download_kling_mp4(video_url: str, *, client: httpx.Client | None = None):
 
 def store_generated_kling_video(
     settings: Settings, *, owner_id: str, generation_job_id: str,
-    video_url: str, rights_confirmed: bool,
+    video_url: str, rights_confirmed: bool, project_id: str | None = None,
     likeness_consent: bool = False, voice_consent: bool = False,
 ) -> dict:
     """Persist a generated MP4 privately and attach immutable generation provenance."""
@@ -117,6 +118,7 @@ def store_generated_kling_video(
         raise HTTPException(status_code=403, detail="Не подтверждены права или согласия для сохранения результата.") from exc
     if rights_confirmed is not True:
         raise HTTPException(status_code=403, detail="Подтвердите права на материалы видеогенерации.")
+    verified_project_id = ensure_project_owned(settings, str(owner), project_id)
 
     spool, size = download_kling_mp4(video_url)
     object_path = f"{owner}/generated/{job}.mp4"
@@ -164,6 +166,7 @@ def store_generated_kling_video(
                     params={"select": _MEDIA_SELECT, "on_conflict": "owner_id,storage_path"},
                     json={
                         "owner_id": str(owner),
+                        "project_id": str(verified_project_id) if verified_project_id else None,
                         "generation_job_id": str(job),
                         "file_name": safe_name,
                         "file_type": "video/mp4",

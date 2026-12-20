@@ -29,6 +29,7 @@ def job(provider_job_id=None):
         "provider": "kling", "provider_job_id": provider_job_id, "status": "processing",
         "request_snapshot": {
             "status": "prepared", "owner_id": OWNER,
+            "project_id": "55555555-5555-4555-8555-555555555555",
             "brief": {"prompt": "A phoenix", "duration_seconds": 8, "resolution": "720p", "aspect_ratio": "16:9"},
             "character": None, "reference_assets": [],
             "consent": {"rights_confirmed": True, "likeness_consent_confirmed": False, "voice_consent_confirmed": False},
@@ -124,6 +125,7 @@ class KlingWorkerTests(unittest.TestCase):
         self.assertEqual(result["outcome"], "succeeded")
         self.assertEqual(result["media_asset"]["id"], "asset-1")
         store.assert_called_once()
+        self.assertEqual(store.call_args.kwargs["project_id"], "55555555-5555-4555-8555-555555555555")
         self.assertEqual(rpc.call_args_list[1].args[1], "complete_kling_video_generation_job")
         self.assertFalse(result["provider_url_exposed"])
 

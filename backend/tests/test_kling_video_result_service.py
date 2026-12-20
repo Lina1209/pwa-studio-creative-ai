@@ -1,5 +1,6 @@
 import io
 import unittest
+from uuid import UUID
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -12,6 +13,7 @@ from app.services.kling_video_result_service import (
 
 OWNER = "11111111-1111-4111-8111-111111111111"
 JOB = "22222222-2222-4222-8222-222222222222"
+PROJECT = "55555555-5555-4555-8555-555555555555"
 
 
 def mp4_bytes():
@@ -67,11 +69,12 @@ class KlingVideoResultTests(unittest.TestCase):
             finally:
                 client.close()
 
+    @patch("app.services.kling_video_result_service.ensure_project_owned", return_value=UUID(PROJECT))
     @patch("app.services.kling_video_result_service.download_kling_mp4")
     @patch("app.services.media_service._public_asset", side_effect=lambda row: row)
     @patch("app.services.kling_video_result_service.httpx.Client")
     def test_stores_result_in_private_bucket_with_generated_provenance(
-        self, client_factory, _public_asset, download,
+        self, client_factory, _public_asset, download, ensure_project,
     ):
         payload = mp4_bytes()
         download.return_value = (io.BytesIO(payload), len(payload))
@@ -100,7 +103,7 @@ class KlingVideoResultTests(unittest.TestCase):
             ),
             owner_id=OWNER, generation_job_id=JOB,
             video_url="https://p2-kling.klingai.com/result.mp4",
-            rights_confirmed=True,
+            rights_confirmed=True, project_id=PROJECT,
         )
         self.assertEqual(result["id"], "asset-1")
         storage_call = client.post.call_args_list[0]
@@ -108,7 +111,9 @@ class KlingVideoResultTests(unittest.TestCase):
         self.assertEqual(storage_call.kwargs["headers"]["x-upsert"], "true")
         metadata = client.post.call_args_list[1].kwargs["json"]
         self.assertEqual(metadata["owner_id"], OWNER)
+        self.assertEqual(metadata["project_id"], PROJECT)
         self.assertEqual(metadata["generation_job_id"], JOB)
+        ensure_project.assert_called_once_with(unittest.mock.ANY, OWNER, PROJECT)
         self.assertEqual(metadata["file_type"], "video/mp4")
         self.assertEqual(metadata["metadata"]["moderation_status"], "pending")
         provenance = metadata["metadata"]["provenance"]

@@ -182,6 +182,7 @@ def run_kling_video_worker_once(
             settings, owner_id=owner_id, generation_job_id=job_id,
             video_url=task["video_url"],
             rights_confirmed=consent.get("rights_confirmed") is True,
+            project_id=snapshot.get("project_id"),
             likeness_consent=consent.get("likeness_consent_confirmed") is True,
             voice_consent=consent.get("voice_consent_confirmed") is True,
         )
