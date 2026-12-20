@@ -7,7 +7,7 @@ import httpx
 from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
-from app.services.media_upload_service import upload_media
+from app.services.media_upload_service import upload_media, ensure_project_owned
 from app.services.authorship_policy import build_asset_provenance
 from app.services.image_provider import generate_gemini_image, ImageProviderError
 from app.services.credit_service import get_credit_balance
@@ -142,11 +142,12 @@ def _patch_job(settings, owner_id, job_id, values, *, required=False):
 
 def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, aspect_ratio: str,
                              image_size: str, quote_id: str, reference_image_base64=None,
-                             reference_image_mime=None):
+                             reference_image_mime=None, project_id: str | None = None):
     try: UUID(quote_id)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail="Invalid quote ID.") from exc
     ref, ref_mime, ref_hash = _reference(reference_image_base64, reference_image_mime)
+    verified_project_id = ensure_project_owned(settings, owner_id, project_id)
     if image_size not in IMAGE_PRICES_USD:
         raise HTTPException(status_code=422, detail="Unsupported image size.")
     if not settings.gemini_api_key or settings.gemini_api_tier.strip().lower() != "paid":
@@ -156,7 +157,8 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
     fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost, credits)
     job_settings = {"provider": "gemini", "aspect_ratio": aspect_ratio, "image_size": image_size,
                     "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime,
-                    "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION}
+                    "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
+                    "project_id": str(verified_project_id) if verified_project_id else None}
 
     # Consume the one-time quote to obtain the durable owner-scoped job ID,
     # then atomically reserve customer credits + provider budget and bind both
@@ -196,6 +198,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         if not ext: raise HTTPException(status_code=502, detail="Gemini returned an unsupported image format.")
         asset = upload_media(settings, owner_id, io.BytesIO(generated.content),
                              f"generated-{job_id}.{ext}", generated.mime_type,
+                             project_id=str(verified_project_id) if verified_project_id else None,
                              idempotency_key=f"gen-image:{job_id}")
         _patch_job(settings, owner_id, job_id, {"settings": {**job_settings, "quote_id": quote_id,
                     "media_asset_id": asset["id"], "media_link_pending": True}}, required=True)
