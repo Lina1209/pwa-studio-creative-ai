@@ -153,3 +153,14 @@ PR #280 описывает более сильную архитектуру: о�
 - Не подтверждены реальный Android upload/preview/restore, межаккаунтный E2E на hosted Supabase и end-to-end handoff персонажа с reference asset в image/video generation и Mini Cinema.
 
 **Решение:** оставить #177/#179/#180 в Draft как исторические кандидаты; не мержить. Следующий безопасный этап — проследить фактический generation payload и Mini Cinema persistence в main и определить минимальный адаптер к существующей `characters`/media/jobs модели. Production не изменять.
+
+
+#### Сквозной handoff: Mini Cinema → генерация (дополнительная проверка)
+
+- В `app.js` Mini Cinema загружает список персонажей через `/api/characters`, а выбранные ID/имена сохраняет в `project.characterLinks` в JSON-проекте. В изученном участке это ещё не серверная связь `project_characters`/scene-character links; в проектный этап не передаются сами reference asset IDs.
+- Этап «Персонажи» в Mini Cinema формирует текстовый prompt для Studio AI (описание/continuity rules), но в проверенном handoff не обнаружено автоматического извлечения прикреплённых приватных reference images и передачи их image/video generation.
+- `image_service.py` принимает reference как base64 PNG/JPEG/WebP до 5 MiB. Проверенный контракт не принимает character_id/reference_asset_id напрямую и не загружает reference из приватной Media Library сам.
+- `video_generation_service.py` умеет валидировать owner-scoped character_id и reference_asset_ids, требует, чтобы выбранные assets были связаны с выбранным персонажем через `character_media_references`; однако ответ явно содержит `provider_submission_enabled: false`. Это подготовка/валидация заявки, а не фактическая отправка в видеопровайдер.
+- Отдельный `creative_asset_resolver.py` умеет разрешать персонажа, его референс, фон и narration из приватных библиотек, но это другой workflow contract; его наличие не доказывает, что Mini Cinema или image/video generator уже вызывают его в end-to-end цепочке.
+
+**Вывод:** текущие блоки хранения персонажей и приватных референсов существуют, но полный автоматический handoff из Mini Cinema в генерацию не подтверждён. Нужна отдельная интеграционная работа: передавать character_id + выбранные reference_asset_ids в единый backend request; на сервере повторно проверять owner/visibility/MIME/character linkage; безопасно читать reference из private storage; затем подключать к текущему quote/job/finance pipeline. Для image generation нужно расширить quote fingerprint и execution contract asset-based references, не помещая приватные URL или service-role credentials в браузер. Для Mini Cinema — сохранять связи в облачном проекте и сценах с owner/project constraints. Provider submission и реальные платные вызовы не включать до тестов и отдельного допуска.
