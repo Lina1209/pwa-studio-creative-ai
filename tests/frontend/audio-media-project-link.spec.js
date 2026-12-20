@@ -92,3 +92,17 @@ test("audio studio saves an imported Blob to the active project", async ({ page 
   });
   await expect(page.locator("#audioRecordStatus")).toContainText("сохранён в медиатеке");
 });
+
+
+test("audio-to-story AI bridge blocks guests before making an API request", () => {
+  const source = read("app.js");
+  const bridge = source.slice(
+    source.indexOf("window.PWAStudioAudioBridge ="),
+    source.indexOf("const communityFeedback")
+  );
+  const authGuard = bridge.indexOf("if (!authSession?.access_token)");
+  const apiCall = bridge.indexOf('apiRequest("/api/chat"');
+  expect(authGuard).toBeGreaterThanOrEqual(0);
+  expect(apiCall).toBeGreaterThan(authGuard);
+  expect(bridge).toContain("Гостевой режим сохраняет только локальные черновики.");
+});
