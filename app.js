@@ -2410,7 +2410,12 @@ const movieHistoryStyle = document.createElement("style");
   // ShowFactory bridge: extend the canonical movie project instead of creating a parallel data store.
   window.PWAStudioShowFactoryBridge = {
     listProjects() { return movieRead().map(({id,name,genre,updatedAt})=>({id,name,genre,updatedAt})); },
-    getProject(projectId) { return movieRead().find(project=>project.id===projectId) || null; },
+    getActiveProjectId() {
+      if (!authSession?.user || !activeMovieId) return null;
+      const active = movieRead().find(project => project.id === activeMovieId);
+      return active && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(active.id) ? active.id : null;
+    },
+     getProject(projectId) { return movieRead().find(project=>project.id===projectId) || null; },
     generateWritersRoom(payload) { return apiRequest("/api/showfactory/writers-room", { method: "POST", body: JSON.stringify(payload) }); },
     save(projectId, showFactory) {
       const projects=movieRead();
