@@ -159,7 +159,8 @@
         throw new DOMException("Account changed during media upload.","AbortError");
       }
       say("Загружаем «"+file.name+"» в вашу приватную медиатеку…");
-      const response = await request("/api/media/upload",{
+      const uploadUrl = "/api/media/upload" + (extra.projectId ? "?project_id=" + encodeURIComponent(extra.projectId) : "");
+      const response = await request(uploadUrl,{
         method:"POST",headers:{"Idempotency-Key":idempotencyKey},body:form,signal:controller.signal
       },session);
       const item = await response.json();
@@ -193,7 +194,8 @@
   const uploadBlob = async (blob,name,category="voice") => {
     const mime = String(blob.type || "audio/webm").split(";")[0];
     const file = new File([blob],name || ("voice-recording-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm"),{type:mime,lastModified:0});
-    const item = await uploadFile(file,{category});
+    const safeProjectId = typeof projectId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId) ? projectId : null;
+    const item = await uploadFile(file,{category,projectId:safeProjectId});
     return item;
   };
   const revokePreview = () => { if(state.previewUrl){URL.revokeObjectURL(state.previewUrl);state.previewUrl=null;} };
