@@ -100,7 +100,11 @@ class MediaMetadataServiceTests(unittest.TestCase):
         self.assertNotIn("deletion_status", result["metadata"])
         get_raw_asset.assert_called_once()
         self.assertTrue(get_raw_asset.call_args.kwargs["include_deleted"])
-        self.assertEqual(client.patch.call_args.kwargs["params"], {"id": f"eq.{ASSET}", "owner_id": f"eq.{OWNER}"})
+        self.assertEqual(client.patch.call_args.kwargs["params"], {
+            "id": f"eq.{ASSET}",
+            "owner_id": f"eq.{OWNER}",
+            "or": "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)",
+        })
         self.assertEqual(client.patch.call_args.kwargs["json"]["metadata"]["deletion_status"], "trashed")
         self.assertIn("deletion_requested_at", client.patch.call_args.kwargs["json"]["metadata"])
         client.delete.assert_not_called()
@@ -120,9 +124,32 @@ class MediaMetadataServiceTests(unittest.TestCase):
 
         set_media_deletion_status(self.settings, OWNER, ASSET, restore=True)
 
+        self.assertEqual(client.patch.call_args.kwargs["params"]["or"], "(metadata->>deletion_status.eq.trashed)")
         body = client.patch.call_args.kwargs["json"]["metadata"]
         self.assertEqual(body["deletion_status"], "active")
         self.assertNotIn("deletion_requested_at", body)
+        client.delete.assert_not_called()
+
+    @patch("app.services.media_metadata_service.httpx.Client")
+    @patch("app.services.media_metadata_service._load_raw_asset")
+    def test_concurrent_trash_transition_returns_conflict(self, get_raw_asset, client_factory):
+        get_raw_asset.return_value = {"id": ASSET, "file_name": "voice.webm", "metadata": {"deletion_status": "active"}}
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        response = MagicMock()
+        response.json.return_value = []
+        response.raise_for_status.return_value = None
+        client.patch.return_value = response
+        client_factory.return_value = client
+
+        with self.assertRaises(HTTPException) as caught:
+            set_media_deletion_status(self.settings, OWNER, ASSET)
+
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(client.patch.call_args.kwargs["params"]["owner_id"], f"eq.{OWNER}")
+        self.assertEqual(client.patch.call_args.kwargs["params"]["or"],
+                         "(metadata->>deletion_status.is.null,metadata->>deletion_status.eq.active)")
         client.delete.assert_not_called()
 
     @patch("app.services.media_metadata_service._load_raw_asset")
