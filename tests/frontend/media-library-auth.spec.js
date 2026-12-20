@@ -217,6 +217,9 @@ async function mountMediaLibraryForDetailRace(page, actionPath, mediaType = "ima
       if (String(url).includes("/preview")) {
         return Promise.resolve(new Response(new Blob(["preview-audio-bytes"], { type: mediaType }), { status: 200 }));
       }
+      if (String(url).startsWith("blob:")) {
+        return Promise.resolve(new Response(new Blob(["preview-audio-bytes"], { type: mediaType }), { status: 200 }));
+      }
       if (String(url).includes(path)) {
         window.__detailActionStarted = headers.get("Authorization") === "Bearer token-account-a";
         return new Promise((resolve, reject) => {
