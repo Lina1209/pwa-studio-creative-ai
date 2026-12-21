@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     gemini_api_tier: str = "unverified"
     gemini_image_model: str = "gemini-3.1-flash-image"
 
+    # Google Speech-to-Text stays disabled unless explicitly enabled server-side.
+    google_speech_enabled: bool = False
+    google_speech_paid_requests_enabled: bool = False
+    google_speech_service_account_json: str | None = None
+
     # Kling is intentionally disabled until finance controls, durable admission,
     # private-media transfer, polling and an isolated worker are deployed.
     kling_api_key: str | None = None
