@@ -106,3 +106,14 @@ test("audio-to-story AI bridge blocks guests before making an API request", () =
   expect(apiCall).toBeGreaterThan(authGuard);
   expect(bridge).toContain("Гостевой режим сохраняет только локальные черновики.");
 });
+
+
+test("audio story offers private in-browser technical analysis without uploading the source file", () => {
+  const source = read("audio-lab.js");
+  expect(source).toContain("new AudioContextClass()");
+  expect(source).toContain("context.decodeAudioData(await selectedFile.arrayBuffer())");
+  expect(source).toContain("Пиковый уровень:");
+  expect(source).toContain("Средний уровень RMS:");
+  expect(source).toContain("не отправляется на сервер");
+  expect(source).toContain("не распознавание речи");
+});
