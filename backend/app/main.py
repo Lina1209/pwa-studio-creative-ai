@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 import logging
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
@@ -33,6 +33,7 @@ from app.services.video_generation_service import prepare_video_request
 from app.services.kling_account_service import get_kling_account_balance
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 from app.assistant_memory_api import router as assistant_memory_router
+from app.services.google_speech_service import transcribe_wav
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -230,6 +231,26 @@ def prepare_video_generation_request(
     # Consent flags are declarations, not a substitute for moderation.
     check_content(json.dumps(payload.model_dump(), ensure_ascii=False))
     return prepare_video_request(settings, user.user_id, payload)
+
+
+@app.post(f"{settings.api_prefix}/audio/transcribe")
+def transcribe_audio(
+    file: UploadFile = File(...),
+    language_code: str = Form(default="ru-RU"),
+    confirm_provider_charge: bool = Form(default=False),
+    user: StudioUser = Depends(get_current_user),
+):
+    """Explicitly consented, short WAV transcription; never runs automatically."""
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    if not confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите отправку аудио в Google для распознавания.")
+    if file.content_type not in {"audio/wav", "audio/x-wav", "audio/wave"}:
+        raise HTTPException(status_code=415, detail="Пока поддерживается только PCM WAV.")
+    try:
+        audio_bytes = file.file.read(10 * 1024 * 1024 + 1)
+        return transcribe_wav(settings, audio_bytes, language_code)
+    finally:
+        file.file.close()
 
 
 @app.get("/")
