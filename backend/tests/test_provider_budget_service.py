@@ -24,6 +24,21 @@ class ProviderBudgetServiceTests(unittest.TestCase):
         self.assertEqual(rpc.call_args.args[1],"update_studio_provider_budget")
         self.assertEqual(rpc.call_args.args[2]["p_actor_user_id"],"owner-id")
 
+    @patch("app.services.provider_budget_service._rpc")
+    def test_google_speech_budget_update_is_supported(self, rpc):
+        rpc.return_value=[{"provider":"google_speech","daily_limit_usd":"1","monthly_limit_usd":"10"}]
+        row=budgets.update_provider_budget(self.settings,"google_speech","owner-id","1","10",True)
+        self.assertEqual(row["provider"],"google_speech")
+        self.assertEqual(rpc.call_args.args[1],"update_studio_provider_budget")
+
+    @patch("app.services.provider_budget_service.httpx.get")
+    def test_google_speech_spend_journal_filter_is_supported(self, get):
+        get.return_value.json.return_value=[{"status":"uncertain","provider":"google_speech"}]
+        get.return_value.raise_for_status.return_value=None
+        rows=budgets.list_provider_spend_reservations(self.settings,provider="google_speech")
+        self.assertEqual(rows[0]["provider"],"google_speech")
+        self.assertEqual(get.call_args.kwargs["params"]["provider"],"eq.google_speech")
+
     @patch("app.services.provider_budget_service.httpx.get")
     def test_spend_journal_filters_and_paginates(self, get):
         get.return_value.json.return_value=[{"status":"uncertain","provider":"gemini"}]
