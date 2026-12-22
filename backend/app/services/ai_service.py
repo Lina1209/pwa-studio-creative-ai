@@ -31,10 +31,14 @@ def _provider_credentials(settings: Settings) -> tuple[str, str | None]:
     if provider == "openai":
         return settings.ai_model, settings.openai_api_key
     if provider == "deepseek":
-        return settings.ai_model if settings.ai_model.startswith("deepseek/") else f"deepseek/{settings.ai_model}", settings.deepseek_api_key
+        model = settings.ai_model if settings.ai_model.startswith("deepseek/") else f"deepseek/{settings.ai_model}"
+        return model, settings.deepseek_api_key
     if provider in {"anthropic", "claude"}:
         model = settings.ai_model if settings.ai_model.startswith("anthropic/") else f"anthropic/{settings.ai_model}"
         return model, settings.anthropic_api_key
+    if provider == "gemini":
+        model = settings.ai_model if settings.ai_model.startswith("gemini/") else f"gemini/{settings.ai_model}"
+        return model, settings.gemini_api_key
     if provider == "ollama":
         model = settings.ai_model if settings.ai_model.startswith("ollama/") else f"ollama/{settings.ai_model}"
         return model, None
@@ -59,12 +63,15 @@ def _response_cost(response) -> Decimal | None:
 
 
 def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> AIResult:
+    provider = settings.ai_provider.strip().lower()
     model, api_key = _provider_credentials(settings)
-    if settings.ai_provider.lower() != "ollama" and not api_key:
+    if provider != "ollama" and not api_key:
         raise AIConfigurationError(
             f"AI provider '{settings.ai_provider}' is selected, but its API key is not configured."
         )
 
+    # The financial reservation is mandatory for every hosted text provider.
+    # Gemini and Anthropic remain fail-closed until exact model prices are configured.
     reservation = reserve_text_request(settings, user_id, messages)
     completion_options = {
         "model": model,
@@ -74,7 +81,7 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> 
         "max_retries": 0,
         "max_tokens": 2048,
     }
-    if settings.ai_provider.lower() == "ollama":
+    if provider == "ollama":
         completion_options["api_base"] = settings.ollama_api_base.rstrip("/")
 
     try:
@@ -84,25 +91,23 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> 
             settle_text_request(settings, reservation, failed=True)
         except Exception:
             logger.warning("AI spend reservation requires reconciliation after provider error")
-        # Log diagnostic metadata only; never log prompts, credentials, or raw provider errors.
         status_code = getattr(exc, "status_code", None)
         logger.error(
             "AI provider request failed: provider=%s model=%s error_type=%s status_code=%s",
-            settings.ai_provider,
-            model,
-            type(exc).__name__,
+            provider, model, type(exc).__name__,
             status_code if isinstance(status_code, (int, str)) else "unavailable",
         )
         raise
+
     content = response.choices[0].message.content
     if not isinstance(content, str) or not content.strip():
-        # The provider may have accepted and billed the request despite returning
-        # an unusable body. Keep both reservations held for reconciliation.
         try:
             settle_text_request(settings, reservation, failed=True)
         except Exception as settlement_error:
-            logger.warning("Empty AI response financial hold needs reconciliation: error_type=%s",
-                           type(settlement_error).__name__)
+            logger.warning(
+                "Empty AI response financial hold needs reconciliation: error_type=%s",
+                type(settlement_error).__name__,
+            )
         raise RuntimeError("The AI provider returned an empty response.")
 
     usage = getattr(response, "usage", None)
