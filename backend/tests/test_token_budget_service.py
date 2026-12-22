@@ -127,5 +127,60 @@ class TokenBudgetTests(unittest.TestCase):
         self.credit_settle_patch.assert_not_called()
 
 
+    @patch("app.services.token_budget_service.reserve_provider_spend")
+    @patch("app.services.token_budget_service.token_counter", return_value=1000)
+    def test_gemini_requires_exact_model_and_complete_verified_price_schedule(self, counter, reserve):
+        self.settings.ai_provider = "gemini"
+        self.settings.ai_model = "gemini-2.5-flash"
+        self.settings.gemini_text_priced_model = "gemini-2.5-flash"
+        self.settings.gemini_text_input_rate_usd_per_million = "0.30"
+        self.settings.gemini_text_output_rate_usd_per_million = "2.50"
+        self.settings.gemini_text_price_version = "owner-verified-2026-12"
+        quote = budget.reserve_text_request(self.settings, "owner-id", self.messages)
+        self.assertEqual(reserve.call_args.args[1], "gemini")
+        self.assertEqual(quote["price_version"], "owner-verified-2026-12")
+        self.assertEqual(self.credit_reserve_patch.call_args.kwargs["operation_snapshot"]["provider"], "gemini")
+
+    @patch("app.services.token_budget_service.reserve_provider_spend")
+    @patch("app.services.token_budget_service.token_counter", return_value=1000)
+    def test_claude_alias_reserves_under_anthropic_budget(self, counter, reserve):
+        self.settings.ai_provider = "claude"
+        self.settings.ai_model = "claude-sonnet-4"
+        self.settings.anthropic_text_priced_model = "claude-sonnet-4"
+        self.settings.anthropic_text_input_rate_usd_per_million = "3"
+        self.settings.anthropic_text_output_rate_usd_per_million = "15"
+        self.settings.anthropic_text_price_version = "owner-verified-2026-12"
+        quote = budget.reserve_text_request(self.settings, "owner-id", self.messages)
+        self.assertEqual(reserve.call_args.args[1], "anthropic")
+        self.assertEqual(quote["provider"], "anthropic")
+
+    @patch("app.services.token_budget_service.reserve_provider_spend")
+    def test_gemini_missing_or_mismatched_price_fails_closed(self, reserve):
+        self.settings.ai_provider = "gemini"
+        self.settings.ai_model = "gemini-2.5-flash"
+        self.settings.gemini_text_priced_model = "gemini-2.5-pro"
+        self.settings.gemini_text_input_rate_usd_per_million = "0.30"
+        self.settings.gemini_text_output_rate_usd_per_million = "2.50"
+        self.settings.gemini_text_price_version = "owner-verified"
+        with self.assertRaises(HTTPException) as caught:
+            budget.reserve_text_request(self.settings, "owner-id", self.messages)
+        self.assertEqual(caught.exception.status_code, 503)
+        reserve.assert_not_called()
+        self.credit_reserve_patch.assert_not_called()
+
+    @patch("app.services.token_budget_service.reserve_provider_spend")
+    def test_invalid_or_zero_configured_rate_fails_closed(self, reserve):
+        self.settings.ai_provider = "anthropic"
+        self.settings.ai_model = "claude-sonnet-4"
+        self.settings.anthropic_text_priced_model = "claude-sonnet-4"
+        self.settings.anthropic_text_input_rate_usd_per_million = "0"
+        self.settings.anthropic_text_output_rate_usd_per_million = "15"
+        self.settings.anthropic_text_price_version = "owner-verified"
+        with self.assertRaises(HTTPException):
+            budget.reserve_text_request(self.settings, "owner-id", self.messages)
+        reserve.assert_not_called()
+        self.credit_reserve_patch.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
