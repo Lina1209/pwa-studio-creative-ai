@@ -25,6 +25,7 @@ on:
       - "supabase/tests/0043_kling_worker_lifecycle_assertions.sql"
       - "supabase/tests/0044_assistant_memory_assertions.sql"
       - "supabase/tests/0045_assistant_conversation_space_assertions.sql"
+      - "supabase/tests/0047_google_speech_rate_limit_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
