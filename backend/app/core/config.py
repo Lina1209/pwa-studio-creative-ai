@@ -37,6 +37,17 @@ class Settings(BaseSettings):
     gemini_api_tier: str = "unverified"
     gemini_image_model: str = "gemini-3.1-flash-image"
 
+    # Text-provider price schedules must be explicitly verified and configured by the owner.
+    # Model matching is exact after removing a LiteLLM provider prefix.
+    gemini_text_priced_model: str | None = None
+    gemini_text_input_rate_usd_per_million: str | None = None
+    gemini_text_output_rate_usd_per_million: str | None = None
+    gemini_text_price_version: str | None = None
+    anthropic_text_priced_model: str | None = None
+    anthropic_text_input_rate_usd_per_million: str | None = None
+    anthropic_text_output_rate_usd_per_million: str | None = None
+    anthropic_text_price_version: str | None = None
+
     # Google Speech-to-Text stays disabled unless explicitly enabled server-side.
     google_speech_enabled: bool = False
     google_speech_paid_requests_enabled: bool = False
