@@ -20,7 +20,7 @@ BEGIN
   END IF;
 
   IF v_controls.provider_enabled IS DISTINCT FROM
-     '{"deepseek":false,"openai":false,"anthropic":false,"gemini":false,"kling":false}'::jsonb THEN
+     '{"deepseek":false,"openai":false,"anthropic":false,"gemini":false,"kling":false,"google_speech":false}'::jsonb THEN
     RAISE EXCEPTION 'finance_safe_defaults_external_providers_must_be_disabled';
   END IF;
 
