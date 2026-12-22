@@ -268,6 +268,7 @@ def health():
         bool(settings.openai_api_key) if provider == "openai"
         else bool(settings.deepseek_api_key) if provider == "deepseek"
         else bool(settings.anthropic_api_key) if provider in {"anthropic", "claude"}
+        else bool(settings.gemini_api_key) if provider == "gemini"
         else bool(settings.ollama_api_base) if provider == "ollama"
         else False
     )
