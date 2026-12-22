@@ -22,6 +22,9 @@ def _wav_bytes():
 class GoogleSpeechTranscriptionApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(main.app)
+        self.rate_limit_patch = patch.object(main, "consume_google_speech_rate_limit")
+        self.rate_limit_patch.start()
+        self.addCleanup(self.rate_limit_patch.stop)
         self.addCleanup(self.client.close)
         self.addCleanup(main.app.dependency_overrides.clear)
         main.app.dependency_overrides[get_current_user] = lambda: StudioUser(
