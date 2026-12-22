@@ -34,6 +34,7 @@ from app.services.kling_account_service import get_kling_account_balance
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 from app.assistant_memory_api import router as assistant_memory_router
 from app.services.google_speech_service import transcribe_wav
+from app.services.google_speech_rate_limit import consume_google_speech_rate_limit
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -246,6 +247,7 @@ def transcribe_audio(
         raise HTTPException(status_code=400, detail="Подтвердите отправку аудио в Google для распознавания.")
     if file.content_type not in {"audio/wav", "audio/x-wav", "audio/wave"}:
         raise HTTPException(status_code=415, detail="Пока поддерживается только PCM WAV.")
+    consume_google_speech_rate_limit(settings, user.user_id)
     require_paid_operation(settings, "google_speech")
     try:
         audio_bytes = file.file.read(10 * 1024 * 1024 + 1)
