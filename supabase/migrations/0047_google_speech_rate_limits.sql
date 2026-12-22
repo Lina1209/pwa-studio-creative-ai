@@ -20,9 +20,7 @@ declare
 begin
   if p_user_id is null then raise exception 'user_id_required'; end if;
   -- Maximum 10 requests per rolling fixed 5-minute bucket per account.
-  v_window_start := pg_catalog.to_timestamp(
-    pg_catalog.floor(pg_catalog.extract(epoch from pg_catalog.now()) / 300) * 300
-  );
+  v_window_start := to_timestamp(floor(extract(epoch from now()) / 300) * 300);
   insert into public.google_speech_rate_limits(user_id,window_started_at,hit_count,updated_at)
   values(p_user_id,v_window_start,1,pg_catalog.now())
   on conflict(user_id) do update
