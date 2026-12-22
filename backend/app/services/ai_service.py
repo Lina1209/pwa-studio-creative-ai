@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from litellm import completion
 from app.services.token_budget_service import reserve_text_request, settle_text_request
+from app.services.financial_controls_service import require_paid_operation
 
 from app.core.config import Settings
 
@@ -70,6 +71,8 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> 
             f"AI provider '{settings.ai_provider}' is selected, but its API key is not configured."
         )
 
+    # Enforce owner financial switches centrally so every route using ask_ai is covered.
+    require_paid_operation(settings, "anthropic" if provider == "claude" else provider)
     # The financial reservation is mandatory for every hosted text provider.
     # Gemini and Anthropic remain fail-closed until exact model prices are configured.
     reservation = reserve_text_request(settings, user_id, messages)
