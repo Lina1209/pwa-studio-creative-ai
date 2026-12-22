@@ -33,6 +33,7 @@ from app.services.video_generation_service import prepare_video_request
 from app.services.kling_account_service import get_kling_account_balance
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 from app.assistant_memory_api import router as assistant_memory_router
+from app.ai_provider_control_api import router as ai_provider_control_router
 from app.services.google_speech_service import transcribe_wav
 from app.services.google_speech_rate_limit import consume_google_speech_rate_limit
 
@@ -46,6 +47,7 @@ app = FastAPI(
 )
 
 app.include_router(assistant_memory_router)
+app.include_router(ai_provider_control_router)
 
 app.add_middleware(
     UploadBodyLimitMiddleware,
