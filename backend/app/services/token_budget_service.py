@@ -77,7 +77,12 @@ def reserve_text_request(settings: Settings, user_id: str, messages: list[dict[s
     model_name, input_rate, output_rate, price_version = schedule
 
     try:
-        input_tokens = token_counter(model=settings.ai_model, messages=messages)
+        counter_model = settings.ai_model
+        if provider == "gemini" and not counter_model.startswith("gemini/"):
+            counter_model = f"gemini/{counter_model}"
+        elif provider in {"anthropic", "claude"} and not counter_model.startswith("anthropic/"):
+            counter_model = f"anthropic/{counter_model}"
+        input_tokens = token_counter(model=counter_model, messages=messages)
         if not isinstance(input_tokens, int) or input_tokens < 0:
             raise ValueError("invalid_token_count")
     except Exception as exc:
