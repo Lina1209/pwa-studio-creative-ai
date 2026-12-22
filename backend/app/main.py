@@ -244,6 +244,7 @@ def transcribe_audio(
     ensure_user_not_suspended(settings, user.user_id, "assistant")
     if not confirm_provider_charge:
         raise HTTPException(status_code=400, detail="Подтвердите отправку аудио в Google для распознавания.")
+    require_paid_operation(settings, "google_speech")
     if file.content_type not in {"audio/wav", "audio/x-wav", "audio/wave"}:
         raise HTTPException(status_code=415, detail="Пока поддерживается только PCM WAV.")
     try:
