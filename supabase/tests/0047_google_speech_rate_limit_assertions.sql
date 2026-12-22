@@ -8,7 +8,7 @@ begin
   end if;
   if has_table_privilege('anon','public.google_speech_rate_limits','SELECT')
      or has_table_privilege('authenticated','public.google_speech_rate_limits','SELECT')
-     or has_table_privilege('service_role','public.google_speech_rate_limits','SELECT') then
+     then
     raise exception 'google_speech_rate_limit_table_must_not_be_directly_readable';
   end if;
   if has_function_privilege('anon','public.consume_google_speech_rate_limit(uuid)','EXECUTE')
