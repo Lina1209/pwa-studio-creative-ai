@@ -118,5 +118,35 @@ class MediaUploadRecoveryTests(unittest.TestCase):
         rpc.assert_called_once()
 
 
+    @patch("app.services.media_upload_reconciliation._rpc")
+    @patch("app.services.media_upload_reconciliation.httpx.Client")
+    def test_transient_storage_failure_is_deferred_without_marking_failed(self, client_factory, rpc):
+        rpc.return_value = [self.operation]
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.__exit__.return_value = None
+        metadata = MagicMock()
+        metadata.raise_for_status.return_value = None
+        metadata.json.return_value = []
+        client.get.return_value = metadata
+        client.head.side_effect = httpx.ReadTimeout("temporary storage timeout")
+        client_factory.return_value = client
+
+        with patch("app.services.media_upload_reconciliation._set_upload_state") as set_state:
+            result = reconcile_stale_media_uploads(self.settings)
+
+        self.assertEqual(result, {"claimed": 1, "completed": 0, "failed": 0, "deferred": 1})
+        set_state.assert_not_called()
+        client.post.assert_not_called()
+
+    def test_missing_server_credentials_fail_closed_before_claiming(self):
+        settings = Settings(supabase_url="https://example.supabase.co")
+        with patch("app.services.media_upload_reconciliation._rpc") as rpc:
+            with self.assertRaisesRegex(RuntimeError, "not configured"):
+                reconcile_stale_media_uploads(settings)
+        rpc.assert_not_called()
+
+
+
 if __name__ == "__main__":
     unittest.main()
