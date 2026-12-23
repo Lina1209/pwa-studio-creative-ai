@@ -7,7 +7,7 @@
 - **Frontend:** Vanilla JavaScript, HTML, CSS, Tailwind utilities; публикация через GitHub Pages.
 - **Backend:** Python 3.12, FastAPI, LiteLLM; отдельное развёртывание через Render.
 - **Authentication:** Supabase Auth; frontend использует только публичный publishable key.
-- **Database / Storage:** Supabase Postgres and private Storage. Mini Movie Studio cloud sync code targets `public.projects`; migration `0005_cloud_projects_and_storage.sql` defines its owner-scoped schema and a private media bucket (migration application and cross-device sync still require live verification). Media upload UI is not implemented yet.
+- **Database / Storage:** Supabase Postgres and private Storage. Mini Movie Studio uses local-first drafts with cloud sync to owner-scoped `public.projects`. The private Media Library has an authenticated upload/list/metadata/preview/download API and UI; production schema and cross-device behavior still require live verification.
 
 ## Что уже реализовано
 
@@ -16,7 +16,7 @@
 - Разделы студии: главная, создание видео, Миникиностудия, Prompt Studio, медиатека, голосовая мастерская, сценарий и сцены, Кати, личный кабинет, путеводитель и правила.
 - Supabase sign-in, sign-up and password reset request.
 - Mini Movie Studio: создание локальных черновиков, компактный список, редактирование параметров, копирование проекта, удаление с подтверждением, история версий и последовательные этапы сценария, персонажей, голосов и плана монтажа.
-- Черновики Миникиностудии сохраняются локально и автоматически синхронизируются с `public.projects` после применения миграции 0005; облачное сохранение и синхронизация между устройствами пока ожидают проверки в live Supabase.
+- Черновики Миникиностудии сохраняются локально отдельно для каждого пользователя и синхронизируются с `public.projects`; сохранение после обновления страницы ранее проверялось, но синхронизация между устройствами, конфликты и удаление требуют повторной end-to-end проверки.
 
 ### Backend
 - FastAPI health endpoint.
@@ -27,7 +27,8 @@
 
 ## Важные ограничения
 
-- Синхронизация проектов зависит от применения `supabase/migrations/0005_cloud_projects_and_storage.sql`; до проверки миграции и теста на втором устройстве не считайте облачную синхронизацию подтверждённой.
+- Облачная синхронизация Mini Movie Studio реализована, но её поведение между устройствами, при одновременном редактировании и удалении ещё не подтверждено полным end-to-end тестом.
+- Медиатека имеет приватный API и интерфейс; live-проверки загрузки/восстановления после сбоя и изоляции двух реальных аккаунтов ещё нужны.
 - AI-сценарист внутри этапов Миникиностудии, генерация изображений/видео, клонирование голоса, timeline editor and MP4 rendering are not connected yet. The stage editor currently saves and edits production notes/text locally.
 - История версий хранится вместе с локальным проектом в браузере; очистка данных браузера может удалить её.
 - AI endpoints require a deployed backend, valid Supabase URL, provider credentials and a signed-in session.
@@ -58,12 +59,12 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 ## Следующие крупные этапы
 
-1. Применить и проверить миграцию облачных проектов и приватного Supabase Storage.
-2. Реализовать интерфейс загрузки, просмотра и удаления медиафайлов.
-3. AI-сценарист и раскадровка с сохранением результатов в проекте.
-4. Character Library, согласие на использование внешности и голоса, Voice Studio.
-5. Подключение видеогенераторов, очереди задач, scene-level regeneration и MP4 export.
-6. Комплексная модерация, лимиты, резервное копирование, безопасность и тестирование перед публичным запуском.
+1. Повторно проверить облачную синхронизацию проектов на двух устройствах и двух аккаунтах; закрыть конфликты и синхронизацию удалений.
+2. Проверить медиатеку на живом staging: загрузка, повтор запроса, предпросмотр, скачивание, метаданные и изоляция владельцев.
+3. Проверить применение/согласованность актуальной цепочки миграций без повторного запуска старых миграций вслепую.
+4. Завершить Character Library и связать канонические медиафайлы с проектами.
+5. Подключить провайдеры аудио/видео, очереди задач, scene-level regeneration и MP4 export.
+6. Завершить модерацию, лимиты, резервное копирование, безопасность и тестирование перед публичным запуском.
 
 ## План дальнейшей реализации
 
