@@ -1,47 +1,49 @@
-# Supabase cloud storage setup
+# Облачное сохранение проектов и приватная медиатека
 
-## Current status
+## Текущее состояние репозитория (23.12.2026)
 
-The application currently stores Mini Movie Studio drafts in the browser's localStorage. The Supabase project and authentication are configured, but cloud project synchronization and private media storage are not yet connected.
+- Mini Movie Studio сохраняет черновики локально отдельно по ID пользователя и содержит синхронизацию с `public.projects`.
+- Ранее (21.11.2026) в основном Supabase-проекте проверялись таблица `public.projects`, приватный bucket `studio-media` и тестовый проект, переживший обновление страницы.
+- Синхронизация между двумя устройствами, конфликты одновременного редактирования и синхронизация удаления/восстановления требуют повторной end-to-end проверки.
+- Медиатека уже имеет интерфейс и авторизованный backend API: список, загрузка, фильтры, поиск, предпросмотр, скачивание, метаданные, избранное, архив и корзина.
+- Backend использует приватный Storage и не должен отдавать браузеру service-role key, внутренние storage paths или постоянные публичные ссылки.
 
-The live database must be inspected before project CRUD is implemented. The repository's original schema file may not match the tables already created manually in the Supabase dashboard.
+## Безопасная проверка — сначала только чтение
 
-## Step 1 — inspect, do not change
+Используйте только основной проект PWA Studio, URL которого заканчивается на `kpfhliahuhdwskldilrl.supabase.co`. Не выбирайте отдельный mirror-проект.
 
-Open the Supabase SQL Editor and run:
+Перед любыми изменениями в SQL Editor выполните read-only диагностику из:
 
 `supabase/diagnostics/inspect_cloud_storage.sql`
 
-This is a read-only diagnostic. It reports:
-- which of the expected table names exist;
-- exact columns in the project, character, scene, and media tables;
-- whether the two private storage buckets already exist;
-- whether the `public.is_admin()` helper exists.
+Сверьте:
+- существующие таблицы и точные колонки `projects`, `media_assets` и `media_upload_operations`;
+- политики RLS и права доступа;
+- bucket `studio-media` и его приватность;
+- наличие объектов с путями, начинающимися с UUID владельца;
+- соответствие live-схемы миграциям проекта.
 
-Keep the results available. They determine the safe mapping for cloud synchronization.
+## Медиатека: реализованный контракт
 
-## Step 2 — create private media buckets
+- Frontend отправляет запросы только с действующим Supabase access token.
+- Backend ограничивает записи ID владельца, проверяет допустимые типы/размеры и хранит файлы в приватном bucket.
+- Preview и download проходят через backend; внутренний storage path не возвращается клиенту.
+- Повторная загрузка использует idempotency key; для незавершённых операций предусмотрен recovery service.
+- Не считать восстановление после аварийного прерывания доказанным до теста worker/reconciliation в staging.
 
-After the diagnostic, run the contents of:
+## Что ещё проверить
 
-`supabase/migrations/0002_storage_and_moderation.sql`
+1. Два аккаунта: владелец A не может читать, менять, скачивать или удалять материалы владельца B.
+2. Android Chrome: запись микрофона → локальный предпросмотр → явное сохранение → закрыть/открыть медиатеку → воспроизвести.
+3. Загрузка и предпросмотр изображения, аудио и видео; проверить ограничения размера и ошибочные форматы.
+4. Повторный запрос с тем же idempotency key и восстановление после прерванной загрузки.
+5. Проекты: создать, изменить, переименовать, копировать, удалить, восстановить; затем открыть тот же аккаунт на втором устройстве.
+6. Одновременное редактирование и удаление: убедиться, что локальные черновики не теряются и конфликт виден пользователю.
 
-This migration creates or updates two **private** buckets:
-- `studio-media` for source images, audio, and video (250 MiB per object limit);
-- `studio-exports` for rendered exports (1 GiB per object limit).
+## Важные ограничения
 
-Object paths must begin with the authenticated user's UUID, for example:
-`<user-uuid>/projects/<project-uuid>/source/photo.webp`
-
-RLS policies restrict listing, reading, uploading, updating, and deleting to the owner of that UUID path. Do not make either bucket public.
-
-The configured object-size limits are application choices and do not override Supabase plan-level limits, storage quotas, or bandwidth limits.
-
-## Security and implementation notes
-
-- The browser may use only the Supabase publishable key. Never put a service-role/secret key in GitHub, HTML, JavaScript, or chat.
-- Private files must be accessed through authenticated Supabase Storage requests or short-lived signed URLs.
-- Postgres should hold project metadata and storage paths, not video binaries.
-- Do not connect the Mini Movie Studio to guessed column names. First inspect the live schema and then implement against the actual table definitions and RLS policies.
-- Storage setup does not itself enable cloud project sync. That is a separate frontend implementation and must be tested with two accounts to confirm isolation.
-- Moderation tables and admin review workflows are intentionally separate from this first storage step; they require a verified admin-role policy and will be reviewed before activation.
+- Наличие SQL-файла миграции в GitHub не доказывает, что он применён в live Supabase.
+- Не запускайте старые миграции повторно вслепую. Сначала сравните live-схему и пройдите preflight.
+- Не делайте buckets публичными и не переносите service-role key в браузер.
+- Не удаляйте существующие файлы и строки ради «очистки» без отдельной резервной копии и проверки владельца.
+- Миграция `0026_media_upload_idempotency.sql` и recovery script требуют отдельной проверки состояния live-БД и расписания запуска.
