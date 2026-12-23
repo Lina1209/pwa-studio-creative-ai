@@ -16,7 +16,7 @@ This document is the working source of truth for the next implementation stages.
 - AI usage telemetry writes to `public.ai_usage`; a real row was verified on 2026-11-21 (provider `deepseek`, model `deepseek-flash`, token counts and cost recorded).
 - The live database required an explicit `GRANT INSERT ON TABLE public.ai_usage TO service_role`; the privilege check returned true.
 - AI Companion history is connected to Supabase; a new conversation and both messages were visible after a browser refresh on 2026-11-21. RLS owner policies are present; logout/login, account-switch behavior, and two-account isolation still require end-to-end verification.
-- Mini Movie Studio has a local-first cloud sync implementation in `app.js`. Migration `0005_cloud_projects_and_storage.sql` was applied to live Supabase; `public.projects` and the private `studio-media` bucket were verified. A test movie row was independently confirmed in Supabase and remained visible after browser refresh. Cross-device persistence, conflict behavior, and deletion synchronization still require verification.
+- Mini Movie Studio has a local-first cloud sync implementation in `app.js`, with per-user local storage, owner-scoped cloud reads/writes, account-switch invalidation, merge-by-updatedAt behavior and deletion tracking. Migration `0005_cloud_projects_and_storage.sql`, `public.projects`, the private `studio-media` bucket and a test project row were previously verified in live Supabase (2026-11-21). Cross-device persistence, simultaneous-edit conflicts and deletion synchronization still require fresh end-to-end verification.
 - Audio Studio has a navigable UI and local microphone/file preview only. It does not yet upload media or call speech/music generation services.
 
 ## Кати — статус на 2026-11-29
@@ -34,12 +34,12 @@ This document is the working source of truth for the next implementation stages.
 Remaining verification: test logout/login and confirm that a second account cannot read or modify the first account's conversations. Existing AI replies continue to work.
 
 ### 2. Cloud project and media persistence
-**Current state:** local-first cloud sync code targets `public.projects`. Migration `0005_cloud_projects_and_storage.sql` has been applied and verified in live Supabase; the table, owner policies, private `studio-media` bucket, and a real test project row were checked. The project remained visible after browser refresh. Cross-device sync and deletion/conflict behavior are not yet verified. No media upload UI exists yet.
+**Current state:** local-first project persistence and Supabase cloud sync are implemented in `app.js`. The live `public.projects` table and private `studio-media` bucket, plus a test project surviving refresh, were previously verified (2026-11-21). Per-user storage namespacing, account-switch invalidation and cloud merge/deletion logic have automated contract coverage. Cross-device sync, concurrent-edit conflicts and deletion/restore behavior still need fresh end-to-end verification. The private Media Library UI and authenticated backend API now exist; see section 16.
 
 Next tasks:
 1. Test create, edit, rename, copy, and delete flows against Supabase; verify same-account cross-device persistence.
 2. Test conflict behavior and deletion synchronization without losing local drafts; review tombstone/restore behavior.
-3. Add a media library upload/list/delete UI using the private bucket; validate file size and MIME type in the client and enforce Storage limits/RLS server-side.
+3. Complete staging/live verification of the existing private Media Library upload/list/preview/download and metadata workflows; confirm file-size/MIME enforcement and owner isolation server-side.
 4. Add media metadata records and signed URL previews; never make user media public by default.
 
 Done when: cloud projects survive across devices, owner isolation is verified with two accounts, and private media can be uploaded and retrieved only by its owner.
@@ -141,16 +141,17 @@ The detailed policy and moderation plan is maintained in [ARCHITECTURE_SECURITY_
 \n\n### Music Studio workspace update (2026-12-09)\n- Reorganized the existing Audio Studio into nine navigable workspaces.\n- Added dedicated voice catalog, personal voice recording, text-to-speech, music library, orchestral collection, background music, sound-effects library, separate nature-sounds page, and mixer concept.\n- Expanded local recording UI with recording timer, pause/resume, sample script, microphone guidance, local preview and explicit privacy messaging.\n- Voice names remembered from earlier planning are marked as candidates to verify, not as connected/live voices.\n- All provider-backed generation, private audio upload, persistent voice profiles, sound playback catalog and mixing/export remain future work.\n
 
 ## 16. Media Library launch
-**Current state:** private owner-scoped upload/list/preview/download API and canonical media schema are in the consolidated draft integration PR #239. The premium UI, recording save flow, server-side search and filters are implemented in that branch; production activation is gated on migration reconciliation and approval. The new UI adds authenticated catalog, filters, search, grid/list, preview, metadata, tags, collections, favorites, archive and explicit save from local audio recording/import.
+**Current state (repository main, 2026-12-23):** private owner-scoped upload/list/preview/download API, metadata PATCH, authenticated catalog UI, search/filter/sort, grid/list, preview, tags, collections, favorites, archive/trash and explicit save from local audio recording/import are present. Upload requests use an idempotency key; backend upload/reconciliation services and unit tests exist. The UI limits supported formats and file size, while the backend validates uploads and proxies private preview/download without exposing storage paths or signed URLs. This confirms implementation in the repository, not a fresh live end-to-end verification of the production Supabase schema, buckets or two-account isolation.
 
 Tasks:
-1. Run the full migration chain in disposable PostgreSQL and review the legacy-row preflight for migration 0024.
-2. Verify the private upload/list/preview/download and metadata PATCH contract against isolated Supabase staging.
-3. Test image/audio/video preview and download with owner A vs owner B.
+1. Reconcile the complete migration chain in disposable PostgreSQL and compare it with the live project before applying anything; specifically review the preflight for migration 0024 and the upload ledger in migration 0026.
+2. Verify upload/list/preview/download and metadata PATCH against isolated Supabase staging, then confirm the production schema/bucket configuration read-only.
+3. Test image/audio/video access with owner A vs owner B; confirm foreign-owner IDs and paths fail closed.
 4. Test Android Chrome microphone recording → local preview → explicit save → catalog → reopen.
-5. Verify retry idempotency, pagination, archive, favorites and metadata persistence.
+5. Verify retry idempotency, interrupted-upload recovery, pagination, archive/trash/restore, favorites and metadata persistence.
+6. Confirm the scheduled recovery pass is configured and monitored; the recovery script existing in the repository does not prove that it is running in production.
 
-Done when: a user can record or upload media, save it privately, find it again, preview/download it, edit metadata and reuse the same canonical asset in studio projects without leaking storage paths.
+Done when: a user can record or upload media, save it privately, find it again, preview/download it, edit metadata and reuse the same canonical asset in studio projects without leaking storage paths, and the above behaviors pass live owner-isolation tests.
 
 ## 17. Video Library, channels and Character Studio
 **Current state:** product architecture is documented in `docs/product/VIDEO_LIBRARY_CHANNELS_CHARACTER_STUDIO_ARCHITECTURE.md`. Existing Create Video, Mini Cinema and basic Character Library pages remain foundations; video rendering, persistent channel publishing, 2D/3D character generation and professional timeline are not yet complete.
