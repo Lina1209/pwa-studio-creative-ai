@@ -12,6 +12,10 @@ on:
       - "index.html"
       - "workspace-studio.js"
       - "workspace-studio.css"
+      - "video-generation-ui.js"
+      - "video-generation-ui.css"
+      - "video-editor-interface.js"
+      - "video-editor-interface.css"
       - "tests/frontend/workspace-studio.spec.js"
       - "character-library-ui.js"
       - "image-generator-ui.js"
@@ -85,6 +89,8 @@ jobs:
           node --check ../showfactory.js
           node --check ../showfactory-core.js
           node --check ../workspace-studio.js
+          node --check ../video-generation-ui.js
+          node --check ../video-editor-interface.js
 
   image-wallet-browser:
     runs-on: ubuntu-latest
