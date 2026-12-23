@@ -10,6 +10,8 @@ on:
       - "media-library.js"
       - "media-library.css"
       - "index.html"
+      - "sw.js"
+      - "tests/frontend/pwa-shell-assets.test.cjs"
       - "workspace-studio.js"
       - "workspace-studio.css"
       - "video-generation-ui.js"
@@ -40,6 +42,8 @@ on:
       - "media-library.js"
       - "media-library.css"
       - "index.html"
+      - "sw.js"
+      - "tests/frontend/pwa-shell-assets.test.cjs"
       - "workspace-studio.js"
       - "workspace-studio.css"
       - "video-generation-ui.js"
@@ -109,5 +113,7 @@ jobs:
         run: npm install --no-save @playwright/test
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Check PWA shell asset integrity
+        run: node --test tests/frontend/pwa-shell-assets.test.cjs
       - name: Run isolated browser tests
         run: npx playwright test tests/frontend/image-generator-wallet.spec.js tests/frontend/showfactory-workbench.spec.js tests/frontend/pixel-context-handoff.spec.js tests/frontend/media-library-auth.spec.js tests/frontend/character-library-auth.spec.js tests/frontend/workspace-studio.spec.js
