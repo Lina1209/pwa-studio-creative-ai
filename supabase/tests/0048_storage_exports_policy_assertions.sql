@@ -44,9 +44,14 @@ begin
       and (
         not ('authenticated' = any(roles))
         or 'anon' = any(roles)
-        or coalesce(qual, '') !~* 'studio-exports'
-        or coalesce(qual, '') !~* 'auth\.uid'
-        or coalesce(qual, '') !~* 'foldername'
+        or (
+          cmd <> 'INSERT'
+          and (
+            coalesce(qual, '') !~* 'studio-exports'
+            or coalesce(qual, '') !~* 'auth\.uid'
+            or coalesce(qual, '') !~* 'foldername'
+          )
+        )
         or (
           cmd in ('INSERT', 'UPDATE')
           and (
