@@ -1,7 +1,5 @@
 import unittest
-from unittest.mock import MagicMock, patch
-
-import httpx
+from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
