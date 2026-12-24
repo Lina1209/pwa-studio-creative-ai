@@ -1,6 +1,6 @@
 -- Regression guard for private studio-exports access.
--- The full Supabase API integration tests exercise JWT behavior; this test
--- ensures the migration chain retains the required owner-scoped policies.
+-- This assertion verifies the migration chain retains the required
+-- owner-scoped policies and the bucket remains private.
 
 do $body$
 declare
@@ -44,6 +44,10 @@ begin
       and (
         not ('authenticated' = any(roles))
         or 'anon' = any(roles)
+        or (policyname = 'Users read own studio exports' and cmd <> 'SELECT')
+        or (policyname = 'Users upload own studio exports' and cmd <> 'INSERT')
+        or (policyname = 'Users update own studio exports' and cmd <> 'UPDATE')
+        or (policyname = 'Users delete own studio exports' and cmd <> 'DELETE')
         or (
           cmd <> 'INSERT'
           and (
