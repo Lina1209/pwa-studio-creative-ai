@@ -85,14 +85,10 @@ def get_current_user(
 
     email = claims.get("email")
     email = email.lower() if isinstance(email, str) else None
-    owner_user_id = (settings.owner_user_id or "").strip()
-    if owner_user_id:
-        # Preserve the existing immutable UUID setting; email remains transitional
-        # only when OWNER_USER_ID has not been configured.
-        role = "admin" if owner_user_id.lower() == user_id else "creator"
-    else:
-        owner_email = (settings.owner_email or "").strip().lower()
-        role = "admin" if email and owner_email and email == owner_email else "creator"
+    # Administrative privileges are assigned only by the immutable Supabase Auth UUID.
+    # Email addresses can change or be reused and must never grant administrator access.
+    owner_user_id = _canonical_user_id((settings.owner_user_id or "").strip())
+    role = "admin" if owner_user_id is not None and owner_user_id == user_id else "creator"
     assurance = claims.get("aal")
     assurance_level = assurance if isinstance(assurance, str) and assurance in {"aal1", "aal2"} else None
     amr = claims.get("amr")

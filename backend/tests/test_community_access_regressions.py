@@ -1,7 +1,5 @@
 import unittest
-from unittest.mock import MagicMock, patch
-
-import httpx
+from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.core.config import Settings
@@ -34,28 +32,26 @@ class CommunityAccessRegressionTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 403)
         get.assert_not_called()
 
-    @patch("app.services.messaging_service.httpx.get")
-    def test_owner_email_is_protected_by_server_side_auth_lookup(self, get):
+    def test_owner_protection_fails_closed_when_owner_uuid_is_missing(self):
         settings = self._settings(owner_email="owner@example.com")
-        response = MagicMock()
-        response.status_code = 200
-        response.json.return_value = {"user": {"email": "OWNER@example.com"}}
-        get.return_value = response
+        with patch("app.services.messaging_service.httpx.get") as get:
+            with self.assertRaises(HTTPException) as caught:
+                ensure_target_not_owner(settings, OTHER)
+        self.assertEqual(caught.exception.status_code, 503)
+        get.assert_not_called()
 
+    def test_owner_email_does_not_replace_immutable_owner_uuid(self):
+        settings = self._settings(owner_user_id=OWNER, owner_email="owner@example.com")
+        # An unrelated target is allowed through this guard; identity is checked only by UUID.
+        ensure_target_not_owner(settings, OTHER)
         with self.assertRaises(HTTPException) as caught:
-            ensure_target_not_owner(settings, OTHER)
-
+            ensure_target_not_owner(settings, OWNER)
         self.assertEqual(caught.exception.status_code, 403)
-        self.assertIn("/auth/v1/admin/users/" + OTHER, get.call_args.args[0])
 
-    @patch("app.services.messaging_service.httpx.get")
-    def test_owner_protection_fails_closed_when_auth_lookup_fails(self, get):
-        settings = self._settings(owner_email="owner@example.com")
-        get.side_effect = httpx.ConnectError("offline")
-
+    def test_malformed_owner_uuid_fails_closed(self):
+        settings = self._settings(owner_user_id="not-a-uuid")
         with self.assertRaises(HTTPException) as caught:
             ensure_target_not_owner(settings, OTHER)
-
         self.assertEqual(caught.exception.status_code, 503)
 
     @patch("app.services.messaging_service._request")
