@@ -52,7 +52,7 @@ begin
           cmd <> 'INSERT'
           and (
             coalesce(qual, '') !~* 'studio-exports'
-            or coalesce(qual, '') !~* 'auth\.uid'
+            or coalesce(qual, '') !~* 'auth[.]uid'
             or coalesce(qual, '') !~* 'foldername'
           )
         )
@@ -60,7 +60,7 @@ begin
           cmd in ('INSERT', 'UPDATE')
           and (
             coalesce(with_check, '') !~* 'studio-exports'
-            or coalesce(with_check, '') !~* 'auth\.uid'
+            or coalesce(with_check, '') !~* 'auth[.]uid'
             or coalesce(with_check, '') !~* 'foldername'
           )
         )
