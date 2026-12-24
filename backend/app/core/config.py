@@ -69,9 +69,10 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     # Server-only key; never expose to frontend or API responses.
     supabase_service_role_key: str | None = None
-    # Prefer immutable Supabase auth user UUID for production admin assignment.
+    # Required for administrator assignment and owner-protection checks.
+    # Email addresses never grant administrator privileges.
     owner_user_id: str | None = None
-    # Transitional fallback for deployments that have not configured owner_user_id.
+    # Retained for non-authoritative legacy metadata only; never grants admin access.
     owner_email: str | None = None
 
     model_config = SettingsConfigDict(
