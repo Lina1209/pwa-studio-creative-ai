@@ -88,7 +88,8 @@ jobs:
           CREATE TABLE storage.buckets (
             id text PRIMARY KEY,
             name text NOT NULL,
-            public boolean NOT NULL DEFAULT false,            file_size_limit bigint,
+            public boolean NOT NULL DEFAULT false,
+            file_size_limit bigint,
             allowed_mime_types text[]
           );
           CREATE TABLE storage.objects (
@@ -177,7 +178,8 @@ jobs:
                OR has_table_privilege('anon', 'public.character_media_references', 'SELECT')
                OR has_table_privilege('authenticated', 'public.character_media_references', 'INSERT')
                OR has_table_privilege('authenticated', 'public.character_media_references', 'DELETE')
-               OR has_table_privilege('anon', 'public.media_assets', 'SELECT')               OR has_table_privilege('authenticated', 'public.media_assets', 'INSERT')
+               OR has_table_privilege('anon', 'public.media_assets', 'SELECT')
+               OR has_table_privilege('authenticated', 'public.media_assets', 'INSERT')
                OR has_table_privilege('authenticated', 'public.media_assets', 'UPDATE')
                OR has_table_privilege('authenticated', 'public.media_assets', 'DELETE') THEN
               RAISE EXCEPTION 'unexpected_client_character_library_privilege';
@@ -247,7 +249,8 @@ jobs:
 
           if { [ "$rc_a" -eq 0 ] && [ "$rc_b" -eq 0 ]; } || { [ "$rc_a" -ne 0 ] && [ "$rc_b" -ne 0 ]; }; then
             echo "Expected exactly one of two competing 7-credit reservations to succeed."
-            cat /tmp/reserve-a.log /tmp/reserve-b.log            exit 1
+            cat /tmp/reserve-a.log /tmp/reserve-b.log
+            exit 1
           fi
           if ! grep -q "insufficient_credits" /tmp/reserve-a.log /tmp/reserve-b.log; then
             echo "The losing request must fail specifically for insufficient credits."
