@@ -26,6 +26,7 @@ on:
       - "supabase/tests/0044_assistant_memory_assertions.sql"
       - "supabase/tests/0045_assistant_conversation_space_assertions.sql"
       - "supabase/tests/0047_google_speech_rate_limit_assertions.sql"
+      - "supabase/tests/0048_storage_exports_policy_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
@@ -87,8 +88,7 @@ jobs:
           CREATE TABLE storage.buckets (
             id text PRIMARY KEY,
             name text NOT NULL,
-            public boolean NOT NULL DEFAULT false,
-            file_size_limit bigint,
+            public boolean NOT NULL DEFAULT false,            file_size_limit bigint,
             allowed_mime_types text[]
           );
           CREATE TABLE storage.objects (
@@ -116,8 +116,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 47 ]; then
-            echo "Expected 47 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 48 ]; then
+            echo "Expected 48 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -177,8 +177,7 @@ jobs:
                OR has_table_privilege('anon', 'public.character_media_references', 'SELECT')
                OR has_table_privilege('authenticated', 'public.character_media_references', 'INSERT')
                OR has_table_privilege('authenticated', 'public.character_media_references', 'DELETE')
-               OR has_table_privilege('anon', 'public.media_assets', 'SELECT')
-               OR has_table_privilege('authenticated', 'public.media_assets', 'INSERT')
+               OR has_table_privilege('anon', 'public.media_assets', 'SELECT')               OR has_table_privilege('authenticated', 'public.media_assets', 'INSERT')
                OR has_table_privilege('authenticated', 'public.media_assets', 'UPDATE')
                OR has_table_privilege('authenticated', 'public.media_assets', 'DELETE') THEN
               RAISE EXCEPTION 'unexpected_client_character_library_privilege';
@@ -206,6 +205,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0044_assistant_memory_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0045_assistant_conversation_space_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0047_google_speech_rate_limit_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0048_storage_exports_policy_assertions.sql
 
       - name: Set up Python for backend integration
         uses: actions/setup-python@v7
@@ -247,8 +247,7 @@ jobs:
 
           if { [ "$rc_a" -eq 0 ] && [ "$rc_b" -eq 0 ]; } || { [ "$rc_a" -ne 0 ] && [ "$rc_b" -ne 0 ]; }; then
             echo "Expected exactly one of two competing 7-credit reservations to succeed."
-            cat /tmp/reserve-a.log /tmp/reserve-b.log
-            exit 1
+            cat /tmp/reserve-a.log /tmp/reserve-b.log            exit 1
           fi
           if ! grep -q "insufficient_credits" /tmp/reserve-a.log /tmp/reserve-b.log; then
             echo "The losing request must fail specifically for insufficient credits."
