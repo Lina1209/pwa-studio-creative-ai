@@ -131,36 +131,16 @@ def ensure_target_not_owner(settings: Settings, target_id: str):
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail="A valid user ID is required.") from exc
     owner_id = (settings.owner_user_id or "").strip()
-    if owner_id and target.lower() == owner_id.lower():
-        raise HTTPException(status_code=403, detail="The studio owner account is protected.")
-
-    owner_email = (settings.owner_email or "").strip().lower()
-    if not owner_email:
-        return
-    if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise HTTPException(status_code=503, detail="Administrator protection is temporarily unavailable.")
-
-    headers = service_role_headers(settings.supabase_service_role_key, prefer=None)
     try:
-        response = httpx.get(
-            f"{settings.supabase_url.rstrip('/')}/auth/v1/admin/users/{target}",
-            headers=headers,
-            timeout=12.0,
-        )
-        if response.status_code == 404:
-            raise HTTPException(status_code=404, detail="User not found.")
-        response.raise_for_status()
-        data = response.json()
-        account = data.get("user", data) if isinstance(data, dict) else {}
-        email = account.get("email") if isinstance(account, dict) else None
-        if isinstance(email, str) and email.strip().lower() == owner_email:
-            raise HTTPException(status_code=403, detail="The studio owner account is protected.")
-    except HTTPException:
-        raise
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=503, detail="Administrator protection is temporarily unavailable.") from exc
-    except (ValueError, TypeError) as exc:
-        raise HTTPException(status_code=503, detail="Administrator protection is temporarily unavailable.") from exc
+        configured_owner = str(UUID(owner_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        # Never perform moderation when the immutable owner identity is unknown.
+        raise HTTPException(
+            status_code=503,
+            detail="Owner protection is not configured; administrator action is unavailable.",
+        ) from exc
+    if target == configured_owner:
+        raise HTTPException(status_code=403, detail="The studio owner account is protected.")
 
 def block_user(settings: Settings, blocker_id: str, blocked_id: str):
     _canonical_pair(blocker_id, blocked_id)
