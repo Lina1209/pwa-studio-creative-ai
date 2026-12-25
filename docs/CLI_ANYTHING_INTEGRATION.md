@@ -23,11 +23,15 @@ CLI-Anything provides agent-oriented command-line harnesses for real desktop/ser
    cli-hub search ollama
    ```
 3. Inspect each result with `cli-hub info <name>` before installing. Install only the harnesses needed for a concrete workflow; confirm the corresponding upstream application and OS dependencies are present.
-4. Candidate experiments (not yet approved as production dependencies):
-   - LibreOffice harness: document conversion/office file processing in a worker.
-   - ComfyUI harness: optional image-generation workflow if a ComfyUI server is deliberately configured.
-   - Ollama harness: optional local-model administration/inference in a machine that actually runs Ollama.
-   - Blender, GIMP, Kdenlive/Shotcut: optional media-processing workers, only where the matching application is installed.
+4. Candidate harnesses confirmed in the upstream CLI-Hub registry (registry snapshot inspected for this plan):
+   - `libreoffice`: create/manipulate ODF and export PDF/DOCX/XLSX/PPTX; requires LibreOffice.
+   - `comfyui`: manage image-generation workflows through the ComfyUI REST API; requires a running ComfyUI service.
+   - `ollama`: local LLM inference and model management; requires Ollama running at `http://localhost:11434`.
+   - `blender`: 3D modeling/animation/rendering; requires Blender >= 4.2.
+   - `gimp`, `inkscape`, `krita`: raster/vector/painting workflows; require the corresponding application.
+   - `kdenlive` and `shotcut`: video editing/rendering; require the relevant MLT/FFmpeg and application dependencies.
+
+   CLI-Hub's documented commands are `cli-hub list`, `cli-hub search <query>`, `cli-hub info <name>`, `cli-hub install <name>`, `cli-hub launch <name> [args...]`. Prefer `search` and `info` before installing. The harness package alone does not install the required desktop/server application.
 5. For agent discovery, the upstream project documents this optional global skill installation:
    ```bash
    npx skills add HKUDS/CLI-Anything --skill cli-hub-meta-skill -g -y
