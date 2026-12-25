@@ -16,12 +16,15 @@ For a separate Claude Code installation outside this repository, the upstream gl
 ```bash
 npx skills add HKUDS/CLI-Anything --skill cli-hub-meta-skill -a claude-code -g
 ```
-Alternatively, within Claude Code the upstream plugin flow may be used if desired:
+Important distinction: the project-local meta-skill teaches Claude how to discover and use existing CLI-Hub tools. The upstream Claude Code plugin is a separate developer tool for BUILDING new CLI harnesses for GUI applications; it is not required just to use CLI-Hub.
+
+To install that official upstream plugin in Claude Code, run these commands in Claude Code:
 ```text
 /plugin marketplace add HKUDS/CLI-Anything
-/plugin install cli-anything
+/plugin install cli-anything@cli-anything
+/reload-plugins
 ```
-Do not install both mechanisms automatically; choose one. Project-local skill is the default for this repository.
+Then verify with `/help cli-anything`. This installation happens in the user's Claude Code environment, not on GitHub or Render. Do not run the plugin's build commands against the production PWA Studio service. Use a separate working directory/branch and review generated files before committing.
 
 ## Safe first phase
 
