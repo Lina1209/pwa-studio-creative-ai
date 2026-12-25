@@ -8,6 +8,21 @@ Upstream: https://github.com/HKUDS/CLI-Anything
 
 CLI-Anything provides agent-oriented command-line harnesses for real desktop/server applications. Its CLI-Hub can discover and install available harnesses. A harness still requires its upstream application and system dependencies; installing a Python package alone does not install LibreOffice, ComfyUI, Ollama, Blender, etc.
 
+## Claude Code integration
+
+A project-scoped Claude Code skill is included at `.claude/skills/cli-hub-meta-skill/SKILL.md`. Claude Code loads project skills from this location when the repository is opened. It gives Claude the upstream CLI-Hub discovery workflow, including search, inspection, capability matrices, preflight, and scoped installation guidance. This is an agent instruction layer; it does not install CLIs or desktop applications by itself.
+
+For a separate Claude Code installation outside this repository, the upstream global installer is:
+```bash
+npx skills add HKUDS/CLI-Anything --skill cli-hub-meta-skill -a claude-code -g
+```
+Alternatively, within Claude Code the upstream plugin flow may be used if desired:
+```text
+/plugin marketplace add HKUDS/CLI-Anything
+/plugin install cli-anything
+```
+Do not install both mechanisms automatically; choose one. Project-local skill is the default for this repository.
+
 ## Safe first phase
 
 1. Keep the existing Vanilla JS frontend, FastAPI backend, Supabase Auth/Postgres/Storage and Render deployment unchanged.
