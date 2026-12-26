@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 
-ASSISTANT_SPACES = {"kati", "pixel", "finance_auditor"}
+ASSISTANT_SPACES = {"kati", "pixel", "finance_auditor", "katarina"}
 MEMORY_CATEGORIES = {"project", "workflow", "preference", "other"}
 
 

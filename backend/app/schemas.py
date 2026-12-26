@@ -50,6 +50,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)
     workspace_context: PixelWorkspaceContext | None = None
+    assistant_id: Literal["katarina"] | None = None
 
 
 class ChatResponse(BaseModel):
