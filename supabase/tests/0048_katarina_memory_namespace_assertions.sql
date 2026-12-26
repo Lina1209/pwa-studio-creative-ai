@@ -61,7 +61,7 @@ BEGIN
     SELECT 1 FROM public.assistant_memories
      WHERE user_id=test_user AND assistant_id='katarina'
   ) THEN
-    RAISE EXCEPTION 'Opt-out should stop use without silently deleting the user's notes';
+    RAISE EXCEPTION 'Opt-out should stop use without silently deleting user notes';
   END IF;
 END;
 $$;
