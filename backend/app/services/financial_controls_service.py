@@ -35,6 +35,19 @@ def require_paid_operation(settings: Settings, provider: str):
     provider = provider.strip().lower()
     if provider == "ollama":
         return  # Local model; no external provider spend.
+    if provider == "cloudflare":
+        # Cloudflare is deliberately outside paid-provider switches only when the
+        # owner explicitly attests that this account is on Workers Free. Cloudflare
+        # enforces its 10,000-Neuron daily cap; requests fail when that cap is hit.
+        if not (settings.cloudflare_workers_ai_enabled
+                and settings.cloudflare_workers_ai_free_tier_confirmed
+                and settings.cloudflare_account_id
+                and settings.cloudflare_api_token):
+            raise HTTPException(
+                status_code=503,
+                detail="Бесплатный Cloudflare AI не включён или не подтверждён владельцем.",
+            )
+        return
     row = get_controls(settings)
     if row.get("paid_generation_enabled") is not True or row["provider_enabled"].get(provider, False) is not True:
         raise HTTPException(status_code=503, detail="Платные AI-операции временно приостановлены владельцем студии.")
