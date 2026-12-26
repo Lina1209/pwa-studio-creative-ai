@@ -23,6 +23,7 @@
   let assistantSpacesReady = false;
   let assistantAvailableSpaces = ["kati"];
   let assistantSpacesStatusLoaded = false;
+  let assistantSpacesStatusError = "";
   let assistantHistoryBusyVersion = null;
   let assistantUserId = null;
   let activeWorkspaceId = "home";
@@ -146,6 +147,12 @@
       messageProfilePending.clear();
       assistantHistoryBusyVersion = null;
       activeAssistantConversationId = null;
+      assistantSpacesReady = false;
+      assistantAvailableSpaces = ["kati"];
+      assistantSpacesStatusLoaded = false;
+      assistantSpacesStatusError = "";
+      activeAssistantId = "kati";
+      assistantSpaceVersion += 1;
       const history = $("#assistantHistoryList");
       const messages = $("#assistantMessages");
       const status = $("#assistantHistoryStatus");
@@ -1862,14 +1869,20 @@ const movieHistoryStyle = document.createElement("style");
     if (!authSession?.access_token) return false;
     try {
       const status = await apiRequest("/api/assistant-spaces/status");
+      if (!status || typeof status.enabled !== "boolean" || !Array.isArray(status.spaces)) {
+        throw new Error("Сервер вернул неполный статус помощников.");
+      }
       assistantSpacesReady = status.enabled === true;
-      assistantAvailableSpaces = Array.isArray(status.spaces) ? status.spaces : ["kati"];
-    } catch {
-      // Keep the legacy Kati history path working if the new status route is not deployed yet.
+      assistantAvailableSpaces = status.enabled ? [...new Set(["kati", ...status.spaces.filter(id => ["kati", "pixel", "katarina"].includes(id))])] : ["kati"];
+      assistantSpacesStatusLoaded = true;
+      assistantSpacesStatusError = "";
+    } catch (error) {
+      // Do not cache a transient failure: allow an explicit retry without reloading the app.
       assistantSpacesReady = false;
       assistantAvailableSpaces = ["kati"];
+      assistantSpacesStatusLoaded = false;
+      assistantSpacesStatusError = error?.message || "Неизвестная ошибка";
     }
-    assistantSpacesStatusLoaded = true;
     if (!assistantAvailableSpaces.includes(activeAssistantId)) {
       activeAssistantId = "kati";
       assistantSpaceVersion += 1;
@@ -1882,8 +1895,12 @@ const movieHistoryStyle = document.createElement("style");
     }
     const modeStatus = $("#assistantModeStatus");
     if (modeStatus) modeStatus.textContent = assistantSpacesReady
-      ? "Истории помощников разделены; память включается отдельно."
-      : "Отдельный чат Пикселя включится после применения миграции 0045 и включения ASSISTANT_SPACES_ENABLED. План Pixel доступен отдельно.";
+      ? (assistantAvailableSpaces.includes("katarina") ? "Чаты Кати и Катарины разделены. Память каждого помощника отдельная." : "Раздельные чаты включены, но сервер пока не объявил Катарину доступной.")
+      : assistantSpacesStatusError
+        ? "Не удалось проверить доступность отдельных чатов: " + assistantSpacesStatusError
+        : "Раздельные чаты пока выключены на сервере. Кати остаётся доступна.";
+    const retry = $("#assistantModeRetry");
+    if (retry) retry.hidden = assistantSpacesReady || !assistantSpacesStatusError;
     applyAssistantModeUi();
     return assistantSpacesReady;
   };
@@ -1963,6 +1980,9 @@ const movieHistoryStyle = document.createElement("style");
   };
   const startAssistantConversation = async () => {
     if (!authSession?.user || !supabaseClient) throw new Error("Сначала войдите в аккаунт.");
+    if (activeAssistantId !== "kati" && (!assistantSpacesReady || !assistantAvailableSpaces.includes(activeAssistantId))) {
+      throw new Error("Этот чат пока не подтверждён сервером. Повторите проверку доступности помощников.");
+    }
     const requestUserId = authSession.user.id;
     const requestVersion = authContextVersion;
     const requestSpaceVersion = assistantSpaceVersion;
@@ -2046,6 +2066,18 @@ const movieHistoryStyle = document.createElement("style");
   assistantModeSelect?.addEventListener("change", () => {
     changeAssistantMode(assistantModeSelect.value).catch(error =>
       setAssistantStatus("Не удалось переключить помощника: " + error.message));
+  });
+  $("#assistantModeRetry")?.addEventListener("click", async () => {
+    const retry = $("#assistantModeRetry");
+    if (retry) retry.disabled = true;
+    assistantSpacesStatusLoaded = false;
+    assistantSpacesStatusError = "";
+    try {
+      await ensureAssistantSpacesReady();
+      await renderAssistantHistory();
+    } finally {
+      if (retry) retry.disabled = false;
+    }
   });
   applyAssistantModeUi();
   $("#assistantForm").addEventListener("submit", async event => {
