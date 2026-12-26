@@ -95,6 +95,24 @@ class AssistantMemoryServiceTests(unittest.TestCase):
             audit.assert_not_called()
             bundle.assert_not_called()
 
+
+    def test_katarina_memory_uses_a_dedicated_isolated_namespace(self):
+        settings = Settings(app_env="test", assistant_memory_enabled=True)
+        expected = {"assistant_id": "katarina", "enabled": False, "notes": []}
+        with patch.object(api, "get_settings", return_value=settings), \\
+             patch.object(api, "get_memory_bundle", return_value=expected) as bundle:
+            response = self.client.get("/api/assistant-memory/katarina")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), expected)
+        bundle.assert_called_once_with(settings, USER_ID, "katarina")
+
+    def test_katarina_memory_requires_explicit_opt_in_before_note_creation(self):
+        with patch("app.services.memory_service._request", return_value=[{"enabled": False}]) as request:
+            with self.assertRaises(HTTPException) as error:
+                memory_service.create_memory_note(STORE, USER_ID, "katarina", "project", "Mirror-info")
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(request.call_count, 1)
+
     def test_unknown_assistant_space_is_rejected_by_service(self):
         with self.assertRaises(HTTPException) as error:
             memory_service.get_memory_bundle(STORE, USER_ID, "other")
