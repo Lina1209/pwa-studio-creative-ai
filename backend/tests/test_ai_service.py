@@ -24,9 +24,6 @@ class AIProviderRoutingTests(unittest.TestCase):
         self.assertEqual(key, "server-secret")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_cloudflare_uses_cloudflare_model_and_server_token(self):
         settings = Settings(
             ai_provider="deepseek",
@@ -36,3 +33,7 @@ if __name__ == "__main__":
         model, key = _provider_credentials(settings, "cloudflare")
         self.assertEqual(model, "cloudflare/@cf/zai-org/glm-4.7-flash")
         self.assertEqual(key, "cloudflare-server-secret")
+
+
+if __name__ == "__main__":
+    unittest.main()
