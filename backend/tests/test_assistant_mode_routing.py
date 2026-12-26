@@ -30,7 +30,7 @@ class AssistantModeRoutingTests(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
 
     def test_assistant_spaces_status_exposes_pixel_only_after_rollout_flag(self):
-        settings = Settings(app_env="test", assistant_spaces_enabled=True)
+        settings = Settings(app_env="test", assistant_spaces_enabled=True, pixel_assistant_enabled=True)
         with patch.object(api, "get_settings", return_value=settings):
             response = self.client.get("/api/assistant-spaces/status")
         self.assertEqual(response.status_code, 200, response.text)
@@ -57,6 +57,7 @@ class AssistantModeRoutingTests(unittest.TestCase):
             ai_provider="deepseek",
             assistant_memory_enabled=True,
             assistant_spaces_enabled=True,
+            pixel_assistant_enabled=True,
         )
         ai_result = SimpleNamespace(text="Ответ готов.", actual_model="test-model")
         with patch.object(main, "settings", settings), \
@@ -132,8 +133,40 @@ class AssistantModeRoutingTests(unittest.TestCase):
         with patch.object(api, "get_settings", return_value=settings):
             response = self.client.get("/api/assistant-spaces/status")
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()["spaces"], ["kati", "pixel", "katarina"])
+        self.assertEqual(response.json()["spaces"], ["kati", "katarina"])
         self.assertEqual(response.json()["migration"], "0049")
+
+    def test_pixel_stays_hidden_when_katarina_rollout_is_enabled(self):
+        settings = Settings(
+            app_env="test",
+            assistant_spaces_enabled=True,
+            pixel_assistant_enabled=False,
+            katarina_assistant_enabled=True,
+        )
+        with patch.object(api, "get_settings", return_value=settings):
+            response = self.client.get("/api/assistant-spaces/status")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["spaces"], ["kati", "katarina"])
+
+    def test_pixel_chat_stays_blocked_when_only_katarina_is_enabled(self):
+        settings = Settings(
+            app_env="test",
+            ai_provider="deepseek",
+            assistant_spaces_enabled=True,
+            pixel_assistant_enabled=False,
+            katarina_assistant_enabled=True,
+        )
+        with (patch.object(main, "settings", settings),
+              patch.object(main, "ensure_user_not_suspended"),
+              patch.object(main, "require_paid_operation"),
+              patch.object(main, "ask_ai") as ask):
+            response = self.client.post("/api/chat", json={
+                "message": "Проверь задачу",
+                "history": [],
+                "workspace_context": {"workspace_id": "home", "action": "check"},
+            })
+        self.assertEqual(response.status_code, 404)
+        ask.assert_not_called()
 
     def test_katarina_memory_is_blocked_until_both_rollout_flags_are_enabled(self):
         settings = Settings(

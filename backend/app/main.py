@@ -616,7 +616,7 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     if payload.assistant_id == "katarina" and payload.workspace_context is not None:
         raise HTTPException(status_code=422, detail="Katarina chat cannot be combined with Pixel workspace context.")
     assistant_id = payload.assistant_id or ("pixel" if payload.workspace_context is not None else "kati")
-    if assistant_id == "pixel" and not settings.assistant_spaces_enabled:
+    if assistant_id == "pixel" and not (settings.assistant_spaces_enabled and settings.pixel_assistant_enabled):
         raise HTTPException(status_code=404, detail="Pixel chat is disabled until assistant-space migration 0045 is enabled.")
     if assistant_id == "katarina" and not (settings.assistant_spaces_enabled and settings.katarina_assistant_enabled):
         raise HTTPException(status_code=404, detail="Katarina chat is disabled until migrations 0045 and 0049 are enabled.")
