@@ -87,8 +87,9 @@ def assistant_spaces_status(
     settings = get_settings()
     return {
         "enabled": settings.assistant_spaces_enabled,
-        "spaces": (["kati", "pixel"] if settings.assistant_spaces_enabled else ["kati"])
-            + (["katarina"] if settings.assistant_spaces_enabled and settings.katarina_assistant_enabled else []),
+        "spaces": (["kati"]
+            + (["pixel"] if settings.assistant_spaces_enabled and settings.pixel_assistant_enabled else [])
+            + (["katarina"] if settings.assistant_spaces_enabled and settings.katarina_assistant_enabled else [])),
         "migration": "0049" if settings.assistant_spaces_enabled and settings.katarina_assistant_enabled else "0045",
     }
 
