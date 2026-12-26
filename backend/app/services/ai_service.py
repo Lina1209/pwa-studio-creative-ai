@@ -27,8 +27,8 @@ class AIResult:
     actual_model: str
 
 
-def _provider_credentials(settings: Settings) -> tuple[str, str | None]:
-    provider = settings.ai_provider.strip().lower()
+def _provider_credentials(settings: Settings, provider_override: str | None = None) -> tuple[str, str | None]:
+    provider = (provider_override or settings.ai_provider).strip().lower()
     if provider == "openai":
         return settings.ai_model, settings.openai_api_key
     if provider == "deepseek":
@@ -43,6 +43,10 @@ def _provider_credentials(settings: Settings) -> tuple[str, str | None]:
     if provider == "ollama":
         model = settings.ai_model if settings.ai_model.startswith("ollama/") else f"ollama/{settings.ai_model}"
         return model, None
+    if provider == "cloudflare":
+        model = settings.cloudflare_ai_model
+        model = model if model.startswith("cloudflare/") else f"cloudflare/{model}"
+        return model, settings.cloudflare_api_token
     raise AIConfigurationError(f"Unsupported AI_PROVIDER: {provider}")
 
 
@@ -63,10 +67,10 @@ def _response_cost(response) -> Decimal | None:
         return None
 
 
-def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> AIResult:
-    provider = settings.ai_provider.strip().lower()
-    model, api_key = _provider_credentials(settings)
-    if provider != "ollama" and not api_key:
+def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str, provider_override: str | None = None) -> AIResult:
+    provider = (provider_override or settings.ai_provider).strip().lower()
+    model, api_key = _provider_credentials(settings, provider)
+    if provider not in {"ollama"} and not api_key:
         raise AIConfigurationError(
             f"AI provider '{settings.ai_provider}' is selected, but its API key is not configured."
         )
@@ -75,7 +79,7 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> 
     require_paid_operation(settings, "anthropic" if provider == "claude" else provider)
     # The financial reservation is mandatory for every hosted text provider.
     # Gemini and Anthropic remain fail-closed until exact model prices are configured.
-    reservation = reserve_text_request(settings, user_id, messages)
+    reservation = reserve_text_request(settings, user_id, messages, provider=provider)
     completion_options = {
         "model": model,
         "messages": messages,
@@ -86,6 +90,12 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str) -> 
     }
     if provider == "ollama":
         completion_options["api_base"] = settings.ollama_api_base.rstrip("/")
+    elif provider == "cloudflare":
+        completion_options["api_base"] = (
+            "https://api.cloudflare.com/client/v4/accounts/"
+            + settings.cloudflare_account_id.strip()
+            + "/ai/v1"
+        )
 
     try:
         response = completion(**completion_options)
