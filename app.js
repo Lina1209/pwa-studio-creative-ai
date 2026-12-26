@@ -1825,7 +1825,7 @@ const movieHistoryStyle = document.createElement("style");
     if (assistantMessages) assistantMessages.replaceChildren();
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = false;
-    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : activeAssistantId === "katarina" ? "Катарина" : "Кати";
     setKatiPresence("idle", assistantName + " рядом · готов(а) общаться");
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
     if (suggestions) suggestions.hidden = activeAssistantId === "pixel";
@@ -2075,7 +2075,7 @@ const movieHistoryStyle = document.createElement("style");
       if (userSaveError) throw userSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("user", value);
-      const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
+      const assistantName = activeAssistantId === "pixel" ? "Пиксель" : activeAssistantId === "katarina" ? "Катарина" : "Кати";
       setKatiPresence("thinking", assistantName + " обдумывает ответ…");
       const { data: titleRow } = await supabaseClient.from("assistant_conversations")
         .select("title").eq("id", conversationId).eq("user_id", requestUserId).single();
@@ -2102,7 +2102,7 @@ const movieHistoryStyle = document.createElement("style");
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply, result.specialist_plan);
       setKatiPresence("answering", assistantName + " ответил(а) · можно продолжать"); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : "Кати") + " готов(а) попробовать ещё раз"); }
+    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : activeAssistantId === "katarina" ? "Катарина" : "Кати") + " готов(а) попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   // Pixel task preview: authenticated, bounded and strictly read-only.
