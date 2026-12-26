@@ -57,7 +57,7 @@ jobs:
               "русская личность на сервере": 'Тебя зовут Кати' in backend,
               "отдельная личность Пикселя": 'Тебя зовут Пиксель' in backend,
               "отдельная личность Катарины": 'Тебя зовут Катарина' in backend,
-              "режим Катарины в интерфейсе": '<option value="katarina" disabled>Катарина</option>' in html,
+              "режим Катарины в интерфейсе": '<option value="katarina">Катарина</option>' in html,
               "память Катарины": 'data-assistant="katarina"' in html,
               "переключатель помощников": 'id="assistantMode"' in html,
               "раздельная память": 'id="pixelMemoryPanel"' in html or 'id="pixelMemoryHeading"' in html,
