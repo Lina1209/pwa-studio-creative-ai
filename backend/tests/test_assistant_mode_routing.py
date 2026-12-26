@@ -93,5 +93,34 @@ class AssistantModeRoutingTests(unittest.TestCase):
         self.assertNotIn("Творческий стиль", ask.call_args_list[1].args[1][1]["content"])
 
 
+
+    def test_katarina_chat_uses_dedicated_persona_and_memory_space(self):
+        settings = Settings(app_env="test", ai_provider="deepseek", assistant_memory_enabled=True)
+        ai_result = SimpleNamespace(text="Я помню наш проект.", actual_model="test-model")
+        with patch.object(main, "settings", settings), patch.object(main, "ensure_user_not_suspended"), patch.object(main, "require_paid_operation"), patch.object(main, "ask_ai", return_value=ai_result) as ask, patch.object(main, "record_ai_usage"), patch("app.services.memory_service.list_enabled_memory_notes", return_value=[{"category": "project", "content": "Mirror-info — наш переводчик"}]) as memory:
+            response = self.client.post("/api/chat", json={
+                "message": "Что ты помнишь о нашем проекте?",
+                "history": [],
+                "assistant_id": "katarina",
+            })
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(memory.call_args.args, (settings, USER_ID, "katarina"))
+        system = ask.call_args.args[1][0]["content"]
+        memory_context = ask.call_args.args[1][1]["content"]
+        self.assertIn("Тебя зовут Катарина", system)
+        self.assertIn("Mirror-info", memory_context)
+
+    def test_katarina_chat_rejects_pixel_workspace_context(self):
+        settings = Settings(app_env="test", ai_provider="deepseek")
+        with patch.object(main, "settings", settings), patch.object(main, "ensure_user_not_suspended"), patch.object(main, "require_paid_operation"), patch.object(main, "ask_ai") as ask:
+            response = self.client.post("/api/chat", json={
+                "message": "Проверь",
+                "assistant_id": "katarina",
+                "workspace_context": {"workspace_id": "home", "action": "check"},
+            })
+        self.assertEqual(response.status_code, 422)
+        ask.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
