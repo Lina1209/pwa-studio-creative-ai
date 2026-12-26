@@ -1,4 +1,4 @@
--- Migration 0046: add a dedicated, isolated memory namespace for Katarina.
+-- Migration 0048: add a dedicated, isolated memory namespace for Katarina.
 -- This migration is repository-only until separately reviewed and approved for deployment.
 -- It does not enable memory, alter existing records, or merge Katarina with Kati.
 
