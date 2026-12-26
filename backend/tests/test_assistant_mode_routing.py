@@ -156,10 +156,10 @@ class AssistantModeRoutingTests(unittest.TestCase):
             pixel_assistant_enabled=False,
             katarina_assistant_enabled=True,
         )
-        with patch.object(main, "settings", settings), \\
-             patch.object(main, "ensure_user_not_suspended"), \\
-             patch.object(main, "require_paid_operation"), \\
-             patch.object(main, "ask_ai") as ask:
+        with (patch.object(main, "settings", settings),
+              patch.object(main, "ensure_user_not_suspended"),
+              patch.object(main, "require_paid_operation"),
+              patch.object(main, "ask_ai") as ask):
             response = self.client.post("/api/chat", json={
                 "message": "Проверь задачу",
                 "history": [],
