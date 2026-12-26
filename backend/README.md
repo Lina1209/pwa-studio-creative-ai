@@ -45,7 +45,13 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 ## AI configuration
 
-Set `AI_PROVIDER`, `AI_MODEL` and the matching provider secret in the host's environment settings. Supported initial providers: `openai`, `deepseek`, `anthropic` and `ollama`. Never expose provider keys in frontend code or health responses.
+Set `AI_PROVIDER`, `AI_MODEL` and the matching provider secret in the host's environment settings. Supported providers include `openai`, `deepseek`, `anthropic`, `ollama` and the separately gated Katarina-only Cloudflare Workers AI route. Never expose provider keys in frontend code or health responses.
+
+### Optional Cloudflare Workers AI for Katarina only
+
+Cloudflare routing is disabled by default and does not change Kati's provider. To consider enabling it, first verify in the Cloudflare dashboard that the account is on **Workers Free** (not Workers Paid), create a server-side API token with only the Workers AI permissions required, and set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in Render secrets. Then, and only then, explicitly set `KATARINA_AI_PROVIDER=cloudflare`, `CLOUDFLARE_WORKERS_AI_ENABLED=true`, and `CLOUDFLARE_WORKERS_AI_FREE_TIER_CONFIRMED=true`.
+
+The default model is `@cf/zai-org/glm-4.7-flash`, which Cloudflare currently lists as available on Workers Free. Workers Free includes 10,000 Neurons per day; Cloudflare rejects further inference when the free allocation is exhausted. **Workers Paid can bill usage above that allocation.** The confirmation flag is an owner attestation, not an automatic plan verifier, so never set it on a Paid account. This integration deliberately does not use the studio credit wallet or paid-provider financial switches. Keep all flags false until the account plan and API token are verified. Provider availability, model access and quotas can change; re-check Cloudflare's current pricing and model catalogue before activation.
 
 ## AI usage metering (no credit deductions)
 
