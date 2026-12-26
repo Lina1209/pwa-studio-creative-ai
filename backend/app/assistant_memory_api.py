@@ -26,7 +26,7 @@ from app.services.financial_controls_service import require_paid_operation
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-ASSISTANT_SPACES = {"kati", "pixel", "finance_auditor"}
+ASSISTANT_SPACES = {"kati", "pixel", "finance_auditor", "katarina"}
 
 
 class MemoryConsentRequest(BaseModel):
