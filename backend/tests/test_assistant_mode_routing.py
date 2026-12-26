@@ -30,7 +30,7 @@ class AssistantModeRoutingTests(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
 
     def test_assistant_spaces_status_exposes_pixel_only_after_rollout_flag(self):
-        settings = Settings(app_env="test", assistant_spaces_enabled=True)
+        settings = Settings(app_env="test", assistant_spaces_enabled=True, pixel_assistant_enabled=True)
         with patch.object(api, "get_settings", return_value=settings):
             response = self.client.get("/api/assistant-spaces/status")
         self.assertEqual(response.status_code, 200, response.text)
