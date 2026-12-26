@@ -95,7 +95,7 @@ class AssistantModeRoutingTests(unittest.TestCase):
 
 
     def test_katarina_chat_uses_dedicated_persona_and_memory_space(self):
-        settings = Settings(app_env="test", ai_provider="deepseek", assistant_memory_enabled=True)
+        settings = Settings(app_env="test", ai_provider="deepseek", assistant_memory_enabled=True, assistant_spaces_enabled=True, katarina_assistant_enabled=True)
         ai_result = SimpleNamespace(text="Я помню наш проект.", actual_model="test-model")
         with patch.object(main, "settings", settings), patch.object(main, "ensure_user_not_suspended"), patch.object(main, "require_paid_operation"), patch.object(main, "ask_ai", return_value=ai_result) as ask, patch.object(main, "record_ai_usage"), patch("app.services.memory_service.list_enabled_memory_notes", return_value=[{"category": "project", "content": "Mirror-info — наш переводчик"}]) as memory:
             response = self.client.post("/api/chat", json={
@@ -120,6 +120,33 @@ class AssistantModeRoutingTests(unittest.TestCase):
                 "workspace_context": {"workspace_id": "home", "action": "check"},
             })
         self.assertEqual(response.status_code, 422)
+        ask.assert_not_called()
+
+
+    def test_assistant_spaces_status_exposes_katarina_only_after_rollout_flags(self):
+        settings = Settings(
+            app_env="test",
+            assistant_spaces_enabled=True,
+            katarina_assistant_enabled=True,
+        )
+        with patch.object(api, "get_settings", return_value=settings):
+            response = self.client.get("/api/assistant-spaces/status")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["spaces"], ["kati", "pixel", "katarina"])
+        self.assertEqual(response.json()["migration"], "0049")
+
+    def test_katarina_chat_is_blocked_until_rollout_flags_are_enabled(self):
+        settings = Settings(app_env="test", ai_provider="deepseek")
+        with patch.object(main, "settings", settings), \
+             patch.object(main, "ensure_user_not_suspended"), \
+             patch.object(main, "require_paid_operation"), \
+             patch.object(main, "ask_ai") as ask:
+            response = self.client.post("/api/chat", json={
+                "message": "Привет",
+                "history": [],
+                "assistant_id": "katarina",
+            })
+        self.assertEqual(response.status_code, 404)
         ask.assert_not_called()
 
 if __name__ == "__main__":
