@@ -206,3 +206,51 @@ class AssistantModeRoutingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_cloudflare_provider_override_is_scoped_to_katarina(self):
+        settings = Settings(
+            app_env="test",
+            ai_provider="deepseek",
+            katarina_ai_provider="cloudflare",
+            cloudflare_workers_ai_enabled=True,
+            cloudflare_workers_ai_free_tier_confirmed=True,
+            cloudflare_account_id="account-id",
+            cloudflare_api_token="server-token",
+            assistant_spaces_enabled=True,
+            katarina_assistant_enabled=True,
+        )
+        ai_result = SimpleNamespace(text="Ответ от отдельной модели.", actual_model="cloudflare/test")
+        with patch.object(main, "settings", settings), \
+             patch.object(main, "ensure_user_not_suspended"), \
+             patch.object(main, "require_paid_operation") as guard, \
+             patch.object(main, "ask_ai", return_value=ai_result) as ask, \
+             patch.object(main, "record_ai_usage"):
+            response = self.client.post("/api/chat", json={
+                "message": "Привет, Катарина",
+                "history": [],
+                "assistant_id": "katarina",
+            })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["provider"], "cloudflare")
+        self.assertEqual(guard.call_args.args[1], "cloudflare")
+        self.assertEqual(ask.call_args.kwargs["provider_override"], "cloudflare")
+
+    def test_cloudflare_provider_does_not_change_kati_routing(self):
+        settings = Settings(
+            app_env="test",
+            ai_provider="deepseek",
+            katarina_ai_provider="cloudflare",
+        )
+        ai_result = SimpleNamespace(text="Ответ Кати.", actual_model="deepseek/test")
+        with patch.object(main, "settings", settings), \
+             patch.object(main, "ensure_user_not_suspended"), \
+             patch.object(main, "require_paid_operation"), \
+             patch.object(main, "ask_ai", return_value=ai_result) as ask, \
+             patch.object(main, "record_ai_usage"):
+            response = self.client.post("/api/chat", json={
+                "message": "Привет, Кати",
+                "history": [],
+            })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["provider"], "deepseek")
+        self.assertIsNone(ask.call_args.kwargs.get("provider_override"))
