@@ -135,6 +135,28 @@ class AssistantModeRoutingTests(unittest.TestCase):
         self.assertEqual(response.json()["spaces"], ["kati", "pixel", "katarina"])
         self.assertEqual(response.json()["migration"], "0049")
 
+    def test_katarina_memory_is_blocked_until_both_rollout_flags_are_enabled(self):
+        settings = Settings(
+            app_env="test",
+            assistant_memory_enabled=True,
+            assistant_spaces_enabled=True,
+            katarina_assistant_enabled=False,
+        )
+        with patch.object(api, "get_settings", return_value=settings):
+            response = self.client.get("/api/assistant-memory/katarina")
+        self.assertEqual(response.status_code, 404)
+
+    def test_katarina_memory_is_blocked_when_assistant_spaces_are_disabled(self):
+        settings = Settings(
+            app_env="test",
+            assistant_memory_enabled=True,
+            assistant_spaces_enabled=False,
+            katarina_assistant_enabled=True,
+        )
+        with patch.object(api, "get_settings", return_value=settings):
+            response = self.client.get("/api/assistant-memory/katarina")
+        self.assertEqual(response.status_code, 404)
+
     def test_katarina_chat_is_blocked_until_rollout_flags_are_enabled(self):
         settings = Settings(app_env="test", ai_provider="deepseek")
         with patch.object(main, "settings", settings), \
