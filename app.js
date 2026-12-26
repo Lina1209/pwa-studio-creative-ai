@@ -2030,7 +2030,7 @@ const movieHistoryStyle = document.createElement("style");
     });
     const stateLabel = $("#katiStateLabel");
     if (stateLabel) stateLabel.querySelector("span:last-child").textContent =
-      isPixel ? "Пиксель готов помочь с задачей" : "Кати рядом · готова общаться";
+      isPixel ? "Пиксель готов помочь с задачей" : isKatarina ? "Катарина рядом · готова общаться" : "Кати рядом · готова общаться";
   };
   const changeAssistantMode = async nextMode => {
     const next = ["kati", "pixel", "katarina"].includes(nextMode) ? nextMode : "kati";
