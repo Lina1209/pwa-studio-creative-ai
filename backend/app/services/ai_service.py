@@ -72,7 +72,7 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str, pro
     model, api_key = _provider_credentials(settings, provider)
     if provider not in {"ollama"} and not api_key:
         raise AIConfigurationError(
-            f"AI provider '{settings.ai_provider}' is selected, but its API key is not configured."
+            f"AI provider '{provider}' is selected, but its API key is not configured."
         )
 
     # Enforce owner financial switches centrally so every route using ask_ai is covered.
