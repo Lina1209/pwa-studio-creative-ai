@@ -607,7 +607,13 @@ def preview_pixel_task(
 @app.post(f"{settings.api_prefix}/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "assistant")
-    require_paid_operation(settings, "anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
+    assistant_id = payload.assistant_id or ("pixel" if payload.workspace_context is not None else "kati")
+    chat_provider = (
+        "cloudflare"
+        if assistant_id == "katarina" and settings.katarina_ai_provider == "cloudflare"
+        else settings.ai_provider.strip().lower()
+    )
+    require_paid_operation(settings, "anthropic" if chat_provider == "claude" else chat_provider)
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
@@ -615,7 +621,6 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
         check_content(payload.workspace_context.user_goal)
     if payload.assistant_id == "katarina" and payload.workspace_context is not None:
         raise HTTPException(status_code=422, detail="Katarina chat cannot be combined with Pixel workspace context.")
-    assistant_id = payload.assistant_id or ("pixel" if payload.workspace_context is not None else "kati")
     if assistant_id == "pixel" and not (settings.assistant_spaces_enabled and settings.pixel_assistant_enabled):
         raise HTTPException(status_code=404, detail="Pixel chat is disabled until assistant-space migration 0045 is enabled.")
     if assistant_id == "katarina" and not (settings.assistant_spaces_enabled and settings.katarina_assistant_enabled):
@@ -695,12 +700,13 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
             payload.message,
             assistant_id=assistant_id,
         )
-        result = ask_ai(settings, messages, user.user_id)
+        result = ask_ai(settings, messages, user.user_id,
+                        provider_override=chat_provider if chat_provider != settings.ai_provider.lower() else None)
         record_ai_usage(settings, user_id=user.user_id, request_id=uuid4(), endpoint="chat",
-                        provider=settings.ai_provider, result=result)
+                        provider=chat_provider, result=result)
         task_type = classify_chat_task(payload.message)
         specialist_plan = serialize_agent_plan(build_agent_plan(task_type)) if task_type else None
-        return ChatResponse(reply=result.text, provider=settings.ai_provider, model=result.actual_model,
+        return ChatResponse(reply=result.text, provider=chat_provider, model=result.actual_model,
                             specialist_plan=specialist_plan)
     except HTTPException:
         raise

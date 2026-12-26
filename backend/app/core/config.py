@@ -67,6 +67,15 @@ class Settings(BaseSettings):
 
     ollama_api_base: str = "http://localhost:11434"
 
+    # Katarina may use Cloudflare Workers AI only after the owner verifies the
+    # account is on Workers Free. The API is fail-closed and never auto-upgrades.
+    katarina_ai_provider: Literal["default", "cloudflare"] = "default"
+    cloudflare_workers_ai_enabled: bool = False
+    cloudflare_workers_ai_free_tier_confirmed: bool = False
+    cloudflare_account_id: str | None = None
+    cloudflare_api_token: str | None = None
+    cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
+
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
     supabase_url: str | None = None
     # Server-only key; never expose to frontend or API responses.

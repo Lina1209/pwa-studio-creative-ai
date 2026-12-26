@@ -24,6 +24,18 @@ services:
         sync: false
       - key: OLLAMA_API_BASE
         value: http://localhost:11434
+      - key: KATARINA_AI_PROVIDER
+        value: default
+      - key: CLOUDFLARE_WORKERS_AI_ENABLED
+        value: "false"
+      - key: CLOUDFLARE_WORKERS_AI_FREE_TIER_CONFIRMED
+        value: "false"
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_AI_MODEL
+        value: "@cf/zai-org/glm-4.7-flash"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
