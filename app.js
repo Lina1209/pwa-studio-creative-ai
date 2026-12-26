@@ -2045,7 +2045,7 @@ const movieHistoryStyle = document.createElement("style");
     if (presence) presence.hidden = isPixel;
     if (contextBar) contextBar.hidden = false;
     if (previewTools) previewTools.hidden = false;
-    $(".assistant-memory-panel[data-assistant]").forEach(panel => {
+    $$(".assistant-memory-panel[data-assistant]").forEach(panel => {
       panel.hidden = panel.dataset.assistant !== activeAssistantId || (panel.dataset.assistant !== "kati" && !assistantAvailableSpaces.includes(panel.dataset.assistant));
     });
     const stateLabel = $("#katiStateLabel");
