@@ -2,7 +2,8 @@
 do $$
 declare
   conversation_check text;
-  sync_policy record;
+  policy_qual text;
+  policy_check text;
 begin
   select pg_get_constraintdef(oid) into conversation_check
   from pg_constraint
@@ -32,15 +33,15 @@ begin
     raise exception 'Katarina sync settings RLS is not enabled';
   end if;
 
-  select qual, with_check into sync_policy
+  select qual, with_check into policy_qual, policy_check
   from pg_policies
   where schemaname = 'public'
     and tablename = 'assistant_conversation_sync_settings'
     and policyname = 'Users manage own Katarina history sync settings';
 
-  if sync_policy.qual is null or sync_policy.with_check is null
-     or sync_policy.qual not like '%auth.uid()%user_id%'
-     or sync_policy.with_check not like '%auth.uid()%user_id%' then
+  if policy_qual is null or policy_check is null
+     or policy_qual not like '%auth.uid()%user_id%'
+     or policy_check not like '%auth.uid()%user_id%' then
     raise exception 'Katarina sync settings owner policy is missing or incomplete';
   end if;
 
