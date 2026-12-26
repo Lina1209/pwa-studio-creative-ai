@@ -99,8 +99,10 @@ class AssistantMemoryServiceTests(unittest.TestCase):
     def test_katarina_memory_uses_a_dedicated_isolated_namespace(self):
         settings = Settings(app_env="test", assistant_memory_enabled=True)
         expected = {"assistant_id": "katarina", "enabled": False, "notes": []}
-        with patch.object(api, "get_settings", return_value=settings), \\
-             patch.object(api, "get_memory_bundle", return_value=expected) as bundle:
+        with (
+            patch.object(api, "get_settings", return_value=settings),
+            patch.object(api, "get_memory_bundle", return_value=expected) as bundle,
+        ):
             response = self.client.get("/api/assistant-memory/katarina")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json(), expected)
