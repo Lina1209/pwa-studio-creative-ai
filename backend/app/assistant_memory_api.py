@@ -61,6 +61,13 @@ def _require_memory_enabled() -> None:
 def _authorize_space(assistant_id: str, user: StudioUser) -> None:
     if assistant_id not in ASSISTANT_SPACES:
         raise HTTPException(status_code=404, detail="Unknown assistant memory space.")
+    if assistant_id == "katarina":
+        settings = get_settings()
+        if not (settings.assistant_spaces_enabled and settings.katarina_assistant_enabled):
+            raise HTTPException(
+                status_code=404,
+                detail="Katarina memory is disabled until migrations 0045 and 0049 are enabled.",
+            )
     if assistant_id == "finance_auditor":
         # Do not accept the transitional email-based admin role for finance.
         require_owner_workspace(user)
@@ -80,8 +87,9 @@ def assistant_spaces_status(
     settings = get_settings()
     return {
         "enabled": settings.assistant_spaces_enabled,
-        "spaces": ["kati", "pixel"] if settings.assistant_spaces_enabled else ["kati"],
-        "migration": "0045",
+        "spaces": (["kati", "pixel"] if settings.assistant_spaces_enabled else ["kati"])
+            + (["katarina"] if settings.assistant_spaces_enabled and settings.katarina_assistant_enabled else []),
+        "migration": "0049" if settings.assistant_spaces_enabled and settings.katarina_assistant_enabled else "0045",
     }
 
 

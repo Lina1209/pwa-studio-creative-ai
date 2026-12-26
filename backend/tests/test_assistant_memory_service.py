@@ -97,7 +97,12 @@ class AssistantMemoryServiceTests(unittest.TestCase):
 
 
     def test_katarina_memory_uses_a_dedicated_isolated_namespace(self):
-        settings = Settings(app_env="test", assistant_memory_enabled=True)
+        settings = Settings(
+            app_env="test",
+            assistant_memory_enabled=True,
+            assistant_spaces_enabled=True,
+            katarina_assistant_enabled=True,
+        )
         expected = {"assistant_id": "katarina", "enabled": False, "notes": []}
         with (
             patch.object(api, "get_settings", return_value=settings),
