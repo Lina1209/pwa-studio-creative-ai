@@ -611,9 +611,9 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     chat_provider = (
         "cloudflare"
         if assistant_id == "katarina" and settings.katarina_ai_provider == "cloudflare"
-        else ("anthropic" if settings.ai_provider.lower() == "claude" else settings.ai_provider.lower())
+        else settings.ai_provider.strip().lower()
     )
-    require_paid_operation(settings, chat_provider)
+    require_paid_operation(settings, "anthropic" if chat_provider == "claude" else chat_provider)
     check_content(payload.message)
     for turn in payload.history:
         check_content(turn.content)
