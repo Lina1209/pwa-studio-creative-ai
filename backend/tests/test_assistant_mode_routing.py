@@ -204,9 +204,6 @@ class AssistantModeRoutingTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         ask.assert_not_called()
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_cloudflare_provider_override_is_scoped_to_katarina(self):
         settings = Settings(
             app_env="test",
@@ -254,3 +251,7 @@ if __name__ == "__main__":
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["provider"], "deepseek")
         self.assertIsNone(ask.call_args.kwargs.get("provider_override"))
+
+
+if __name__ == "__main__":
+    unittest.main()
