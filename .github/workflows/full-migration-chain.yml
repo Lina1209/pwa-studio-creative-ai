@@ -117,8 +117,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 48 ]; then
-            echo "Expected 48 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 49 ]; then
+            echo "Expected 49 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -208,6 +208,21 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0045_assistant_conversation_space_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0047_google_speech_rate_limit_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0048_katarina_memory_namespace_assertions.sql
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $body$
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1
+              FROM pg_constraint
+              WHERE conrelid = 'public.assistant_conversations'::regclass
+                AND conname = 'assistant_conversations_assistant_id_check'
+                AND pg_get_constraintdef(oid) LIKE '%katarina%'
+            ) THEN
+              RAISE EXCEPTION 'katarina_conversation_space_constraint_missing';
+            END IF;
+          END
+          $body$;
+          SQL
 
       - name: Set up Python for backend integration
         uses: actions/setup-python@v7
