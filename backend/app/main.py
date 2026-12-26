@@ -618,6 +618,8 @@ def chat(payload: ChatRequest, user: StudioUser = Depends(get_current_user)):
     assistant_id = payload.assistant_id or ("pixel" if payload.workspace_context is not None else "kati")
     if assistant_id == "pixel" and not settings.assistant_spaces_enabled:
         raise HTTPException(status_code=404, detail="Pixel chat is disabled until assistant-space migration 0045 is enabled.")
+    if assistant_id == "katarina" and not (settings.assistant_spaces_enabled and settings.katarina_assistant_enabled):
+        raise HTTPException(status_code=404, detail="Katarina chat is disabled until migrations 0045 and 0049 are enabled.")
     workspace_hint = ""
     if payload.workspace_context is not None:
         context = payload.workspace_context
