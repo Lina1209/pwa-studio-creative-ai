@@ -187,6 +187,7 @@
     });
     window.addEventListener("pagehide", stopForLeaving);
     window.addEventListener("pwa-auth-context-changed", stopForLeaving);
+    window.addEventListener("pwa-auth-ready", stopForLeaving);
     document.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
       const nav = event.target.closest("[data-view]");
