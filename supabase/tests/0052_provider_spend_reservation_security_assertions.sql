@@ -38,7 +38,12 @@ BEGIN
   END IF;
   IF has_function_privilege('anon', v_function, 'EXECUTE')
      OR has_function_privilege('authenticated', v_function, 'EXECUTE')
-     OR has_function_privilege('public', v_function, 'EXECUTE') THEN
+     OR EXISTS (
+       SELECT 1
+       FROM pg_proc p,
+            LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+       WHERE p.oid = v_function AND a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+     ) THEN
     RAISE EXCEPTION 'provider_spend_rpc_exposed_to_client_role';
   END IF;
 
