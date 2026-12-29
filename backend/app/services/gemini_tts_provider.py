@@ -136,7 +136,7 @@ def generate_speech(
 
     part: dict[str, Any] = {"text": transcript}
     if style and style.strip():
-        part["speech_metadata"] = {"style": style.strip()}
+        part["speechMetadata"] = {"style": style.strip()}
     request_body = {
         "contents": [{"role": "user", "parts": [part]}],
         "generationConfig": {
@@ -149,9 +149,11 @@ def generate_speech(
         with httpx.Client(timeout=httpx.Timeout(timeout_seconds, connect=10.0)) as client:
             response = client.post(
                 endpoint,
-                params={"key": settings.gemini_api_key},
                 json=request_body,
-                headers={"Content-Type": "application/json"},
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": settings.gemini_api_key,
+                },
             )
             response.raise_for_status()
             payload = response.json()
