@@ -69,6 +69,7 @@ test("inserts final transcript into input but never submits the form", () => {
   const session = app.instances[0];
   assert.equal(session.lang, "ru-RU");
   session.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "Привет, Кати" } }] });
+  assert.equal(app.input.value, "Привет, Кати", "recognized words should appear in the input while the mic is active");
   app.stop.click();
   session.onend();
   assert.equal(app.input.value, "Привет, Кати");
@@ -93,6 +94,7 @@ test("recognition error discards partial text and permits a new session after on
   app.start.click();
   const first = app.instances[0];
   first.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "не добавлять" } }] });
+  assert.equal(app.input.value, "не добавлять");
   first.onerror({ error: "network" });
   assert.equal(app.start.disabled, true, "start remains locked until onend");
   first.onend();
