@@ -25,7 +25,6 @@ class Settings(BaseSettings):
     # Separate Kati/Pixel persistent conversations require migration 0045.
     assistant_spaces_enabled: bool = False
     pixel_assistant_enabled: bool = False
-    katarina_assistant_enabled: bool = False
     # Financial mutations stay disabled; the accountant is read-only.
     owner_finance_execution_enabled: bool = False
 
@@ -66,15 +65,6 @@ class Settings(BaseSettings):
     kling_price_version: str | None = None
 
     ollama_api_base: str = "http://localhost:11434"
-
-    # Katarina may use Cloudflare Workers AI only after the owner verifies the
-    # account is on Workers Free. The API is fail-closed and never auto-upgrades.
-    katarina_ai_provider: Literal["default", "cloudflare"] = "default"
-    cloudflare_workers_ai_enabled: bool = False
-    cloudflare_workers_ai_free_tier_confirmed: bool = False
-    cloudflare_account_id: str | None = None
-    cloudflare_api_token: str | None = None
-    cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
 
     # Supabase Auth verifies user sessions. Never put the service-role key in the frontend.
     supabase_url: str | None = None
