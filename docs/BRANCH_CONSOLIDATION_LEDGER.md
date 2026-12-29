@@ -91,3 +91,14 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 72 | feat/audio-cleanup-operator-controls-2026-12-05 | 319 ahead / 246 behind, 65 files. | Reject wholesale; operator controls cannot be detached from full authorization model |
 | 73 | feat/audio-cleanup-reconciler-2026-12-05 | 280 ahead / 246 behind, 54 files. | Reject wholesale; stacked worker snapshot |
 | 74 | feat/audio-cleanup-worker-entrypoint-2026-12-05 | 310 ahead / 246 behind, 61 files. | Reject wholesale; no worker activation without end-to-end lifecycle tests |
+
+| 75 | feat/character-library-api-ui-2026-12-05 | 437 ahead / 246 behind, 83 files; large stacked implementation with migrations 0012–0027 and generation/audio workers. | Reject wholesale; inspect reusable character library changes separately after current schema review |
+| 76 | feat/character-library-generator-context-2026-12-05 | 477 ahead / 246 behind, 89 files; same broad stacked implementation. | Reject wholesale |
+| 77 | feat/character-library-version-history-2026-12-05 | 443 ahead / 246 behind, 85 files; same broad stack. | Reject wholesale |
+| 78 | feat/character-voice-profile-tts-2026-12-05-v2 | 475 ahead / 246 behind, 89 files. | Reject wholesale; compare isolated character voice changes only |
+| 79 | feat/character-voice-profile-tts-2026-12-05 | 477 ahead / 246 behind, same broad stack as v2 family. | Reject wholesale; avoid duplicate voice implementation |
+| 80 | feat/community-action-rate-limits-2026-11-29 | 22 ahead / 246 behind, 15 files; includes rate-limit services/tests and migrations 0008/0009. | Security candidate, but migrations are historical and need live schema reconciliation before any selective adoption |
+| 81 | feat/editor-storyboard-workspaces | 10 ahead / 71 behind, six files. Branch version of workspace-studio.js is older than main (main contains additional preview behavior); its service worker and index are also behind. | Do not merge; current main supersedes this branch |
+| 82 | feat/financial-emergency-controls | 82 ahead / 231 behind, 24 files; modifies credit/provider/token budgets and migrations 0028–0032. | Reject wholesale; high financial integrity risk and migration divergence |
+| 83 | feat/gemini-image-usage-cost-accounting-2026-12-05 | 344 ahead / 246 behind, 65 files; large generation/worker stack. | Reject wholesale; inspect only if cost-accounting gap is confirmed in current code |
+| 84 | feat/gemini-tts-usage-cost-accounting-2026-12-05 | 343 ahead / 246 behind, 65 files; same stacked generation implementation family. | Reject wholesale |
