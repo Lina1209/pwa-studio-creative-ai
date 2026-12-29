@@ -2110,7 +2110,7 @@ const movieHistoryStyle = document.createElement("style");
           .update({ title: value.slice(0, 72) }).eq("id", conversationId).eq("user_id", requestUserId);
       }
       if (!contextIsCurrent()) return;
-      const chatPayload = { message: value, history: chatHistory };
+      const chatPayload = { message: value, history: chatHistory, assistant_id: activeAssistantId };
       if (assistantSpacesReady && activeAssistantId === "pixel") {
         chatPayload.workspace_context = {
           workspace_id: activeWorkspaceId,
