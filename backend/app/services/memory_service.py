@@ -54,11 +54,17 @@ def get_memory_bundle(settings: Settings, user_id: str, assistant_id: str) -> di
         "assistant_id": f"eq.{space}", "limit": "1",
     })
     enabled = bool(settings_rows and settings_rows[0].get("enabled") is True)
-    notes = _request(settings, "GET", "assistant_memories", params={
-        "select": "id,assistant_id,category,content,created_at,updated_at",
-        "user_id": f"eq.{uid}", "assistant_id": f"eq.{space}",
-        "order": "updated_at.desc", "limit": "30",
-    })
+
+    # Consent is the boundary for retrieval as well as prompt injection. Keep
+    # previously saved notes in storage when consent is disabled, but never
+    # return them to the client or assistant until the user opts in again.
+    notes = []
+    if enabled:
+        notes = _request(settings, "GET", "assistant_memories", params={
+            "select": "id,assistant_id,category,content,created_at,updated_at",
+            "user_id": f"eq.{uid}", "assistant_id": f"eq.{space}",
+            "order": "updated_at.desc", "limit": "30",
+        })
     return {"assistant_id": space, "enabled": enabled, "notes": notes}
 
 
