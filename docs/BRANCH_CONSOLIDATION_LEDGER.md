@@ -412,7 +412,7 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 374 | research/doitong-provider-evaluation | 6 ahead / 231 behind; provider evaluation docs and prototype. | Research only; no provider activation |
 | 375 | security/atomic-community-rate-limits | 8 ahead / 229 behind; rate-limit service, tests and migration 0036. | Defer pending live schema/traffic behavior audit; do not apply migration from branch |
 | 376 | security/auth-hardening-review-2026-11-30 | 6 ahead / 244 behind; auth service + tests. | Defer; compare with current auth implementation before selective extraction |
-| 377 | security/community-access-regression-tests | 1 ahead / 230 behind; focused regression test only. | Candidate test-only addition after confirming current route contract |
+| 377 | security/community-access-regression-tests | All six focused assertions are already represented in current main; the rate-limit test is superseded by the newer atomic limiter contract. | Superseded by main; no merge |
 | 378 | security/finance-safe-defaults | 7 ahead / 228 behind; financial defaults migration 0037 and assertions. | Defer; finance schema is protected and migration not proven applied/live |
 
 
@@ -426,7 +426,7 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 386 | test/audio-cleanup-lease-contract-main-2026-12-05 | 4 ahead / 236 behind; lease test plus historical worker migration. | Defer; migration 0020 must not be replayed without live-schema proof |
 | 387 | test/audio-cleanup-postgres-lease-contract-2026-12-05 | 288 ahead / 246 behind; broad audio worker/quota stack. | Reject wholesale |
 | 388 | test/audio-cleanup-postgrest-contract-2026-12-05 | 11 ahead / 236 behind; audio cleanup tests plus migration 0020. | Defer; old worker contract and schema not proven current |
-| 389 | test/audio-library-roundtrip-browser | 4 ahead / 37 behind; two focused frontend browser tests. | Candidate test-only addition after checking current audio/media selectors |
+| 389 | test/audio-library-roundtrip-browser | Current main contains a superset of the branch's audio-library round-trip browser coverage. | Superseded by main; no merge |
 | 390 | test/audio-media-project-link-contract-2026-12-20 | The expanded project/audio linking Playwright suite is already present on current main and integration (identical blob); current audio-lab.js and media-library.js satisfy its source assertions. The branch itself adds no unique runtime implementation. | No test-file merge; wire the existing suite into Playwright CI and await checks |
 | 391 | test/audio-storage-service-roundtrip-2026-12-05 | 269 ahead / 246 behind; broad provider/quota and storage stack. | Reject wholesale; no paid provider or migration changes |
 | 392 | test/audio-upload-signature-coverage-2026-12-20 | Test file blob SHA matches current main exactly; coverage already present. | Superseded by main; no merge |
