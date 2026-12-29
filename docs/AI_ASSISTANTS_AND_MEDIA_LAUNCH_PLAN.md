@@ -130,3 +130,24 @@ A visible button, mock, local preview, dry-run endpoint, successful unit test, o
 - No live schema migration without inspection and backup/rollback plan.
 - No financial mutations for AI accountant.
 - No production merge/deploy for untested features.
+
+
+## Live infrastructure audit — 2026-12-29
+
+Read-only checks were performed against the connected Render workspace and the primary PWA Studio Supabase project. Secret values were not read or exposed.
+
+- Render service `pwa-studio-creative-ai` is not suspended; its latest listed production deployment is **live/succeeded** on commit `31138dd` (2026-12-26), region Frankfurt, Free plan. This confirms deployment health at the platform level, not that every assistant/provider endpoint works.
+- Direct Render environment-variable names include `AI_PROVIDER`, `AI_MODEL`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `KLING_API_KEY`, Supabase server credentials, `ASSISTANT_SPACES_ENABLED`, `KATARINA_ASSISTANT_ENABLED` and `ASSISTANT_MEMORY_ENABLED`. The connector lists direct key names only; linked environment-group values are not included.
+- No direct key names were returned for `ANTHROPIC_API_KEY`, `GOOGLE_SPEECH_SERVICE_ACCOUNT_JSON`, `PIXEL_ASSISTANT_ENABLED`, `OWNER_ACCOUNTANT_ENABLED`, `GEMINI_API_TIER`, `GOOGLE_SPEECH_ENABLED`, `GOOGLE_SPEECH_PAID_REQUESTS_ENABLED` or the optional Cloudflare settings. Missing direct keys are not proof that linked environment groups do not supply them; the live effective settings still need authenticated health checks.
+- The primary Supabase project is active/healthy. Applied migrations include assistant memory `0044`, conversation spaces `0045`, Katarina conversation sync `0049` and service-role memory write guard `0050`. Do not replay these migrations.
+- Relevant live table counts: one financial-control row and five provider-budget rows exist; spend reservations, credit lots, credit ledger, video generation jobs and cross-device conversation-sync settings currently have zero rows. These counts alone do not prove every finance source is complete or every provider budget is safe.
+- The database has separate assistant memory settings/notes and the main conversation tables. Actual cross-device sync and assistant-space availability still require authenticated app-level checks.
+
+### Immediate blockers derived from this audit
+
+1. Verify the effective Render values/feature flags in the dashboard or by authenticated API health checks; the connector intentionally does not reveal secret values.
+2. Confirm a complete, priced and budget-approved text provider configuration before enabling additional paid models.
+3. Pixel's assistant flag and the accountant-chat flag were not found among direct environment keys; verify linked groups, then stage each flag independently.
+4. Gemini image generation remains gated until the paid API tier is verified, credits and provider budget are sufficient, and a user confirms the quote.
+5. Google speech recognition remains gated until its server credential and two enable flags are verified; no TTS/music/SFX provider configuration was found in the direct key list.
+6. Accountant remains read-only and should not be enabled until the finance snapshot endpoint confirms all canonical sources complete under owner MFA.
