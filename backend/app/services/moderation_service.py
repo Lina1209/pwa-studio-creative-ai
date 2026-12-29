@@ -1,10 +1,15 @@
-import httpx
+import logging
+import time
 from datetime import datetime, timezone
+
+import httpx
 from fastapi import HTTPException
 
 from app.core.config import Settings
 from app.services.supabase_rest import service_role_headers
 from app.services.rate_limit_service import consume_community_rate_limit
+
+logger = logging.getLogger(__name__)
 
 
 def _request(settings: Settings, method: str, table: str, *, params=None, payload=None):
@@ -12,22 +17,44 @@ def _request(settings: Settings, method: str, table: str, *, params=None, payloa
         raise HTTPException(status_code=503, detail="Moderation storage is not configured.")
     base = settings.supabase_url.rstrip("/")
     headers = service_role_headers(settings.supabase_service_role_key)
-    try:
-        response = httpx.request(
-            method,
-            f"{base}/rest/v1/{table}",
-            headers=headers,
-            params=params,
-            json=payload,
-            timeout=10.0,
-        )
-        response.raise_for_status()
-        return response.json() if response.content else []
-    except httpx.HTTPStatusError as exc:
-        # Do not return upstream details or credentials to the client.
-        raise HTTPException(status_code=502, detail="Moderation storage rejected the request.") from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=503, detail="Moderation storage is temporarily unavailable.") from exc
+    # The suspension lookup is a read-only GET on every authenticated AI request.
+    # Retry transient transport failures only for GET: never replay moderation writes.
+    attempts = 3 if method.upper() == "GET" else 1
+    for attempt in range(attempts):
+        try:
+            response = httpx.request(
+                method,
+                f"{base}/rest/v1/{table}",
+                headers=headers,
+                params=params,
+                json=payload,
+                timeout=10.0,
+            )
+            response.raise_for_status()
+            return response.json() if response.content else []
+        except httpx.HTTPStatusError as exc:
+            # Do not return upstream details or credentials to the client.
+            raise HTTPException(status_code=502, detail="Moderation storage rejected the request.") from exc
+        except httpx.TransportError as exc:
+            if attempt + 1 < attempts:
+                logger.warning(
+                    "Moderation storage GET transport failure; retrying: table=%s attempt=%s error_type=%s",
+                    table, attempt + 1, type(exc).__name__,
+                )
+                time.sleep(0.25 * (attempt + 1))
+                continue
+            logger.error(
+                "Moderation storage unavailable: method=%s table=%s attempts=%s error_type=%s",
+                method.upper(), table, attempts, type(exc).__name__,
+            )
+            raise HTTPException(status_code=503, detail="Moderation storage is temporarily unavailable.") from exc
+        except httpx.HTTPError as exc:
+            logger.error(
+                "Moderation storage request failed: method=%s table=%s error_type=%s",
+                method.upper(), table, type(exc).__name__,
+            )
+            raise HTTPException(status_code=503, detail="Moderation storage is temporarily unavailable.") from exc
+
 
 
 def create_user_report(settings: Settings, reporter_user_id: str, payload):
