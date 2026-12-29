@@ -213,3 +213,18 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 187 | feature/video-ui-project-handoff-2026-12-20 | 1 ahead / 50 behind, one frontend file. | Small UI candidate; check current handoff behavior |
 | 188 | fix/assistant-frontend-cache-bust | 1 ahead / 17 behind, one index.html file. | No merge: main already contains the literal backslash-n script separator defect and current cache versions; inspect only if a distinct cache version delta exists |
 | 189 | fix/assistant-memory-panel-selector | 4 ahead / 18 behind, app.js plus workflow. | Potentially relevant to memory-panel/assistant selector bug; inspect exact focused diff against main before adoption |
+| 190 | fix/assistant-rls-isolation-0051 | 4 ahead / 2 behind, 3 files; migration 0051 and assertions. | Already applied to the correct Supabase project and included in mainline; do not reapply or merge duplicate migration |
+| 191 | fix/atomic-generation-quota-reservations-2026-12-04 | 226 ahead / 246 behind, 48 files. | Reject wholesale; broad historical quota/generation stack |
+| 192 | fix/atomic-media-trash-transition | 3 ahead / 42 behind, 2 backend files. | Candidate narrow fix; inspect transactional soft-delete semantics and tests |
+| 193 | fix/atomic-message-self-delete-authorization-2026-11-29 | 50 ahead / 246 behind, 33 files. | Reject wholesale; inspect only message self-delete authorization if current defect exists |
+| 194 | fix/atomic-moderation-audit-2026-11-29 | 54 ahead / 246 behind, 36 files. | Reject wholesale; large shared moderation/rate-limit stack |
+| 195 | fix/audio-cleanup-finalize-fencing-2026-12-05 | 307 ahead / 246 behind, 58 files. | Reject wholesale; worker lifecycle changes require canonical schema and integration tests |
+| 196 | fix/audio-generation-processing-failure-recovery-2026-12-05 | 273 ahead / 246 behind, 51 files. | Reject wholesale; generation worker stack |
+| 197 | fix/audio-story-auth-guard | 2 ahead / 36 behind, 2 files. | Candidate small auth guard; compare with current project ownership rules |
+| 198 | fix/blocked-users-account-switch-isolation | 2 ahead / 72 behind, 2 files. | Candidate security fix; inspect account-switch isolation tests against current auth implementation |
+| 199 | fix/character-library-canonical-schema-2026-12-04 | 294 ahead / 246 behind, 55 files. | Reject wholesale; historical schema stack |
+| 200 | fix/character-library-grants-ci | 2 ahead / 223 behind, 2 files including migration 0039. | Do not merge duplicate migration; verify current service-role grants already present |
+| 201 | fix/character-library-inline-reference-upload | 3 ahead / 222 behind, 2 frontend files. | Candidate small UX improvement; inspect upload authorization and file size/type checks |
+| 202 | fix/character-library-service-role-grants | 2 ahead / 223 behind, same migration 0039 family as branch 200. | Duplicate of branch 200; no separate merge |
+| 203 | fix/character-library-session-isolation-2026-12-18 | 3 ahead / 62 behind, 3 files including frontend auth test. | Security candidate; inspect account/session switching behavior |
+| 204 | fix/character-private-reference-preview-2026-12-06 | 343 ahead / 246 behind, 71 files. | Reject wholesale; large historical character/media stack |
