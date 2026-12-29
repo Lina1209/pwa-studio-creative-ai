@@ -1,8 +1,8 @@
 """Fail-closed orchestration for Kling cost quote and atomic queue admission.
 
-The database RPC reserves customer credits and provider spend in one transaction,
-then changes the durable video job from prepared to queued. This service does not
-submit to Kling; provider submission belongs to a separately deployed worker.
+The database RPC reserves provider spend for every account and internal credits
+for ordinary customers only. This service does not submit to Kling; provider
+submission belongs to a separately deployed worker.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.services.creative_job_financial_service import _rpc
 from app.services.kling_video_quote_service import quote_kling_video_cost
+from app.services.token_budget_service import _is_configured_owner
 
 
 def admit_kling_video_job(
@@ -21,7 +22,7 @@ def admit_kling_video_job(
     resolution: str, dynamic_range: str = "sdr",
     operation_snapshot: dict | None = None,
 ) -> dict:
-    """Atomically reserve both ledgers and queue a prepared job, or fail closed."""
+    """Atomically reserve financial ledgers and queue a prepared job, or fail closed."""
     try:
         owner = str(UUID(owner_id))
         job = str(UUID(video_job_id))
@@ -46,6 +47,22 @@ def admit_kling_video_job(
     if not isinstance(snapshot, dict) or len(str(snapshot)) > 12000:
         raise HTTPException(status_code=422, detail="Некорректный снимок параметров видеогенерации.")
 
+    # The owner class is derived only from the canonical server-side UUID setting.
+    # This flag waives internal studio credits only; the database still reserves
+    # provider spend atomically and rejects admission if financial controls fail.
+    owner_credit_exempt = _is_configured_owner(settings, owner)
+    financial_snapshot = {
+        **snapshot,
+        "provider": "kling",
+        "model": "kling-4.0-omni",
+        "billing_units": quote_data["billing_units"],
+        "resolution": resolution,
+        "dynamic_range": dynamic_range,
+        "duration_seconds": duration_seconds,
+        "price_version": quote_data["price_version"],
+        "cost_basis": "estimated",
+        "owner_credit_exempt": owner_credit_exempt,
+    }
     result = _rpc(settings, "admit_kling_video_generation_job", {
         "p_owner_id": owner,
         "p_video_job_id": job,
@@ -54,21 +71,12 @@ def admit_kling_video_job(
         "p_estimated_credits": quote_data["estimated_cost_credits"],
         "p_price_version": quote_data["price_version"],
         "p_estimated_cost_usd": quote_data["estimated_cost_usd"],
-        "p_operation_snapshot": {
-            **snapshot,
-            "provider": "kling",
-            "model": "kling-4.0-omni",
-            "billing_units": quote_data["billing_units"],
-            "resolution": resolution,
-            "dynamic_range": dynamic_range,
-            "duration_seconds": duration_seconds,
-            "price_version": quote_data["price_version"],
-            "cost_basis": "estimated",
-        },
+        "p_operation_snapshot": financial_snapshot,
     })
     return {
         **result,
         "quote": quote_data,
+        "owner_credit_exempt": owner_credit_exempt,
         "provider_submission_enabled": False,
         "provider_submitted": False,
     }
