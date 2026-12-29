@@ -236,6 +236,7 @@
 
     stop.addEventListener("click", () => {
       if (!active || !recognition) return;
+      clearWatchdog();
       setStatus("Останавливаю распознавание…");
       try { recognition.stop(); } catch (_) {
         discard = true;
