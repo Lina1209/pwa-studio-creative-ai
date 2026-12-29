@@ -415,3 +415,25 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 376 | security/auth-hardening-review-2026-11-30 | 6 ahead / 244 behind; auth service + tests. | Defer; compare with current auth implementation before selective extraction |
 | 377 | security/community-access-regression-tests | 1 ahead / 230 behind; focused regression test only. | Candidate test-only addition after confirming current route contract |
 | 378 | security/finance-safe-defaults | 7 ahead / 228 behind; financial defaults migration 0037 and assertions. | Defer; finance schema is protected and migration not proven applied/live |
+
+
+| 379 | security/owner-admin-uuid-only | 6 ahead / 24 behind; auth/config/messaging + focused tests. | Candidate security hardening; compare against current auth and admin identity contract before extraction |
+| 380 | security/shared-abuse-controls-design-2026-11-30 | 2 ahead / 244 behind; design docs only. | Reference only |
+| 381 | test/admin-audit-append-only-postgres-2026-12-05 | 406 ahead / 246 behind; broad audio cleanup/quota/provider stack plus audit test. | Reject wholesale; audit test can be re-authored against current schema if needed |
+| 382 | test/admin-route-authorization-contract | 35 ahead / 243 behind; authorization test workflow and historical audit docs. | Reference only; test contract stale |
+| 383 | test/ai-admission-pg17-reservation-lifecycle | 73 ahead / 243 behind; broad admission, pricing, media, security and PG17 fixture bundle. | Reference only; no wholesale merge |
+| 384 | test/ai-generation-api-contracts | 1 ahead / 13 behind; one focused API test. | Candidate test-only addition after verifying assertions match current route contract |
+| 385 | test/audio-cleanup-idempotent-retries-2026-12-05 | 282 ahead / 246 behind; broad quota/provider/audio worker stack. | Reject wholesale; no worker/schema adoption |
+| 386 | test/audio-cleanup-lease-contract-main-2026-12-05 | 4 ahead / 236 behind; lease test plus historical worker migration. | Defer; migration 0020 must not be replayed without live-schema proof |
+| 387 | test/audio-cleanup-postgres-lease-contract-2026-12-05 | 288 ahead / 246 behind; broad audio worker/quota stack. | Reject wholesale |
+| 388 | test/audio-cleanup-postgrest-contract-2026-12-05 | 11 ahead / 236 behind; audio cleanup tests plus migration 0020. | Defer; old worker contract and schema not proven current |
+| 389 | test/audio-library-roundtrip-browser | 4 ahead / 37 behind; two focused frontend browser tests. | Candidate test-only addition after checking current audio/media selectors |
+| 390 | test/audio-media-project-link-contract-2026-12-20 | 1 ahead / 46 behind; one focused frontend test. | Candidate test-only addition; verify current project/audio linking behavior |
+| 391 | test/audio-storage-service-roundtrip-2026-12-05 | 269 ahead / 246 behind; broad provider/quota and storage stack. | Reject wholesale; no paid provider or migration changes |
+| 392 | test/audio-upload-signature-coverage-2026-12-20 | 1 ahead / 48 behind; focused media upload test only. | Candidate test-only addition after checking current MIME/signature contract |
+| 393 | test/creative-core-pg17-fixture | 51 ahead / 243 behind; PG17 fixtures and historical audit docs only. | Reference only; no production code |
+| 394 | test/full-historical-migration-replay-2026-12-05 | 419 ahead / 246 behind; historical migration replay and broad worker/provider stack. | Reject wholesale; do not replay historical migrations |
+| 395 | test/full-migration-chain-2026-12-07 | 379 ahead / 246 behind; broad media/generation stack and migration chain. | Reject wholesale; stale migration sequence |
+| 396 | test/generation-jobs-schema-compatibility-2026-12-05 | 406 ahead / 246 behind; broad generation/audio worker stack. | Reject wholesale; worker/schema architecture not proven live |
+| 397 | test/image-wallet-browser | 84 ahead / 231 behind; image UI, financial controls and migrations 0028–0032. | Reject wholesale; financial UI/schema requires separate approval and live audit |
+| 398 | test/kati-deepgram-stt-isolated-2026-12-06 | 73 ahead / 234 behind; server-side Deepgram STT, quota and provider services. | Reject wholesale; user asked for browser voice; no new paid STT provider/quota without approval |
