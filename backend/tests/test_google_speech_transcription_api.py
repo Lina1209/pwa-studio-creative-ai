@@ -24,6 +24,9 @@ class GoogleSpeechTranscriptionApiTests(unittest.TestCase):
         self.client = TestClient(main.app)
         self.rate_limit_patch = patch.object(main, "consume_google_speech_rate_limit")
         self.rate_limit_patch.start()
+        self.enabled_patch = patch.object(main, "ensure_google_speech_enabled")
+        self.enabled_patch.start()
+        self.addCleanup(self.enabled_patch.stop)
         self.reserve_patch = patch.object(main, "reserve_google_speech_request", return_value={
             "quote_id": "55555555-5555-4555-8555-555555555555",
             "estimated_cost_usd": "0.000040", "reserved_usd": "0.000050",
