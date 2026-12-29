@@ -70,3 +70,24 @@ No production database, secrets, storage objects, provider calls, or deployment 
 
 | 53 | docs/pixel-work-isolated-test-plan | 11 ahead / 243 behind, 11 files; same dispatcher/policy/test family plus isolated Postgres and schema docs. | Candidate test/design source only; do not activate execution or merge historical schema |
 | 54 | docs/pixel-work-live-schema-mapping | 10 ahead / 243 behind, 10 files; same Pixel Work dispatcher/policy/tests and live schema docs. | Candidate test/design source only; reconcile with current live schema before any migration |
+
+| 55 | docs/pixel-work-live-schema-snapshot | 18 ahead / 243 behind, 14 files including Pixel dispatcher/policy/tests and workflow. | Historical Pixel implementation family; no wholesale merge |
+| 56 | docs/pixel-work-migration-baseline-audit | 18 ahead / 243 behind, 13 files, same implementation family. | Reference only; schema baseline must be verified |
+| 57 | docs/pixel-work-schema-snapshot | 19 ahead / 243 behind, 14 files, same implementation family. | Reference only; avoid duplicate parallel schema designs |
+| 58 | docs/pixel-work-supabase-reconciliation | 9 ahead / 243 behind, 9 files including Pixel services/tests. | Reference only; compare schema mapping before any extraction |
+| 59 | docs/premium-media-library-audio-workspace-2026-12-10 | 1 ahead / 232 behind, one architecture doc. | Product design reference only |
+| 60 | docs/pwa-studio-block-status-register-2026-12-05 | 283 ahead / 246 behind, 45 files. | Reject wholesale; historical implementation snapshot |
+| 61 | docs/render-media-recovery-runbook | 1 ahead / 25 behind, one Render recovery doc. | Potential ops reference; verify current service behavior before use |
+| 62 | docs/storage-rollout-readonly-audit-2026-11-29 | 48 ahead / 246 behind, 32 files including backend services. | Reject wholesale; historical stack |
+| 63 | docs/studio-integration-authorship-gallery-2026-12-04 | 7 ahead / 236 behind, two docs on integration/creator rights. | Reference only; verify current creator data boundaries |
+| 64 | docs/tech-library-gamedev-agent-skills | 2 ahead / 244 behind, two docs. | Optional knowledge-base docs; no runtime merge |
+| 65 | docs/tts-provider-strategy-2026-12-01 | 2 ahead / 244 behind, one TTS strategy doc. | Reference only; no provider activation |
+| 66 | experiment/graphify-readonly-audit | 6 ahead / 236 behind, one workflow. | Candidate CI workflow; inspect permissions and current workflow status before selective adoption |
+| 67 | feat/ai-control-center-readonly-foundation | 5 ahead / 29 behind, 5 files including provider control API/service/tests. | Interesting narrow candidate; verify owner authorization and read-only guarantees before extraction |
+| 68 | feat/atomic-ai-budget-admission-2026-11-29 | 26 ahead / 246 behind, 15 files; AI budget admission and tests. | Reject wholesale; valuable design candidate but DB/RPC migration contract must be reconciled |
+| 69 | feat/atomic-direct-message-rate-limit-2026-11-29 | 15 ahead / 246 behind, 11 backend files. | Potential narrow security improvement; compare against current rate limits and Supabase client |
+| 70 | feat/audio-cleanup-backoff-observability-2026-12-05 | 300 ahead / 246 behind, 57 files. | Reject wholesale; part of stacked audio cleanup worker family |
+| 71 | feat/audio-cleanup-lease-wiring-2026-12-05 | 289 ahead / 246 behind, 57 files. | Reject wholesale; lease logic requires canonical worker and schema |
+| 72 | feat/audio-cleanup-operator-controls-2026-12-05 | 319 ahead / 246 behind, 65 files. | Reject wholesale; operator controls cannot be detached from full authorization model |
+| 73 | feat/audio-cleanup-reconciler-2026-12-05 | 280 ahead / 246 behind, 54 files. | Reject wholesale; stacked worker snapshot |
+| 74 | feat/audio-cleanup-worker-entrypoint-2026-12-05 | 310 ahead / 246 behind, 61 files. | Reject wholesale; no worker activation without end-to-end lifecycle tests |
