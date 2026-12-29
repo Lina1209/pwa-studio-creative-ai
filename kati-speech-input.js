@@ -74,7 +74,6 @@
       interimText = "";
       input.value = originalInputValue;
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      originalInputValue = "";
       setStatus("Голосовой ввод отменён. Текст не добавлен.");
     };
     const syncAssistantMode = () => {
