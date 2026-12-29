@@ -102,3 +102,19 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 82 | feat/financial-emergency-controls | 82 ahead / 231 behind, 24 files; modifies credit/provider/token budgets and migrations 0028–0032. | Reject wholesale; high financial integrity risk and migration divergence |
 | 83 | feat/gemini-image-usage-cost-accounting-2026-12-05 | 344 ahead / 246 behind, 65 files; large generation/worker stack. | Reject wholesale; inspect only if cost-accounting gap is confirmed in current code |
 | 84 | feat/gemini-tts-usage-cost-accounting-2026-12-05 | 343 ahead / 246 behind, 65 files; same stacked generation implementation family. | Reject wholesale |
+
+| 85 | feat/kling-4-omni-adapter | 70 ahead / 219 behind, 30 files including provider, quote, worker and financial controls. | Reject wholesale; paid provider execution and financial schema need explicit approval |
+| 86 | feat/kling-owner-account-balance | 11 ahead / 218 behind, 8 files including owner balance API/UI. | Defer; sensitive financial surface and old base |
+| 87 | feat/local-audio-analysis | 2 ahead / 35 behind, two files (audio-lab.js and media project-link test). | Small candidate; inspect exact behavior and tests after broader inventory |
+| 88 | feat/lockdown-direct-storage-writes-2026-11-29 | 46 ahead / 246 behind, 30 files including storage/security services. | Reject wholesale; selectively inspect storage hardening against current RLS and upload path |
+| 89 | feat/lyria-success-cost-accounting-2026-12-05 | 346 ahead / 246 behind, 65 files. | Reject wholesale; large generation stack |
+| 90 | feat/media-byte-signature-validation-2026-11-29 | 33 ahead / 246 behind, 24 files including signature validation and upload policy. | Security candidate; verify current upload validation before extraction |
+| 91 | feat/media-library-upload-ui-2026-12-07 | 407 ahead / 246 behind, 94 files. | Reject wholesale; stacked media/generation implementation |
+| 92 | feat/media-upload-idempotency-2026-12-07 | 402 ahead / 246 behind, 93 files. | Reject wholesale; inspect idempotency logic only if current upload path lacks it |
+| 93 | feat/media-upload-validation-foundation-2026-11-29 | 29 ahead / 246 behind, 21 files including upload policy/services and tests. | Security candidate; inspect in combination with branch 90, avoid duplicate implementations |
+| 94 | feat/mini-cinema-structured-scenes-characters-2026-12-05 | 429 ahead / 246 behind, 81 files. | Reject wholesale; large stacked feature set |
+| 95 | feat/mini-cinema-structured-ui-sync-2026-12-05 | 430 ahead / 246 behind, 81 files. | Reject wholesale; duplicate/parallel mini-cinema stack |
+| 96 | feat/owner-generation-reconciliation-2026-12-05 | 400 ahead / 246 behind, 73 files. | Reject wholesale; reconciliation worker and financial risk |
+| 97 | feat/owner-generation-reconciliation-ui-2026-12-05 | 395 ahead / 246 behind, 71 files. | Reject wholesale; same reconciliation family |
+| 98 | feat/owner-generation-reconciliation-ui-sync-2026-12-05 | 403 ahead / 246 behind, 73 files. | Reject wholesale; same reconciliation family |
+| 99 | feat/owner-office-memory-schema-mainline | 69 ahead / 217 behind, 23 files including memory service and schema changes. | Reject wholesale; verify independent assistant memory model in current production before extracting anything |
