@@ -22,3 +22,13 @@ Policy: do not merge divergent historical snapshots wholesale; preserve main unt
 | 15 | audit/supabase-migration-baseline-reconciliation | 54 ahead / 243 behind, 61 files changed; latest document is read-only Supabase grants/storage/routine snapshot from Dec 3. | Reject wholesale; do not copy migrations or change production privileges from this branch |
 
 No production database, secrets, storage objects, provider calls, or deployment settings were changed by this inventory. Old branches are intentionally not deleted.
+
+| 16 | automation/security-scans-and-memory-architecture-2026-12-09 | 4 ahead / 232 behind, 3 files: Dependabot, CodeQL workflow and Graphiti/Mem0 design. | Inspect workflow delta against current CI; do not import memory architecture wholesale |
+| 17 | chore/ai-project-memory-coderabbit-2026-12-05 | 4 ahead / 236 behind, 3 files: CodeRabbit config, AGENTS.md and agent-memory guidance. | Small config/docs candidate; defer until current repo instructions and review policy are compared |
+| 18 | chore/backend-dependency-minimums-mainline | 1 ahead / 78 behind, requirements.txt only. | Candidate for narrow dependency diff review; no merge until versions/security/tests verified |
+| 19 | chore/checkout-v7-current-main | 7 ahead / 79 behind, 7 CI workflow files. | Candidate CI changes, but stale base; compare each workflow to current main before selective transfer |
+| 20 | chore/cli-anything-tooling | 5 ahead / 24 behind, 2 docs/skill files. | Optional tooling docs only; no runtime feature, defer |
+| 21 | chore/dependency-automation-python-quality-2026-12-05 | 3 ahead / 236 behind, Dependabot, Python quality workflow and Ruff config. | Candidate quality automation; compare with current workflows and run CI before transfer |
+| 22 | chore/media-library-isolated-integration-plan-2026-12-04 | 218 ahead / 236 behind, 31 files including media API/services/tests; latest commit is plan doc. | Significant candidate, but stale and stacked; inspect PR/commit-level history and canonical API/schema before selective extraction |
+| 23 | chore/rea-web-design-workflow | 6 ahead / 29 behind, 5 files including frontend/index/service worker and CI. | Defer; inspect exact functional changes and origin/ownership before transfer |
+| 24 | chore/restore-github-actions-ci-2026-12-08 | 1 ahead / 234 behind, backend-tests workflow only. | Compare workflow against current main; likely superseded CI snapshot, no merge yet |
