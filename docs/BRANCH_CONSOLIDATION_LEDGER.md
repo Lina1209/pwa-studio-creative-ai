@@ -416,7 +416,7 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 378 | security/finance-safe-defaults | 7 ahead / 228 behind; financial defaults migration 0037 and assertions. | Defer; finance schema is protected and migration not proven applied/live |
 
 
-| 379 | security/owner-admin-uuid-only | 6 ahead / 24 behind; auth/config/messaging + focused tests. | Candidate security hardening; compare against current auth and admin identity contract before extraction |
+| 379 | security/owner-admin-uuid-only | Selectively applied UUID-only administrator assignment and fail-closed community owner guard to integration; email fallback removed. Added tests for missing/malformed UUID and email mismatch. Production OWNER_USER_ID was previously verified canonical; pending CI and review. | Selective security extraction; do not merge/deploy until CI passes |
 | 380 | security/shared-abuse-controls-design-2026-11-30 | 2 ahead / 244 behind; design docs only. | Reference only |
 | 381 | test/admin-audit-append-only-postgres-2026-12-05 | 406 ahead / 246 behind; broad audio cleanup/quota/provider stack plus audit test. | Reject wholesale; audit test can be re-authored against current schema if needed |
 | 382 | test/admin-route-authorization-contract | 35 ahead / 243 behind; authorization test workflow and historical audit docs. | Reference only; test contract stale |
