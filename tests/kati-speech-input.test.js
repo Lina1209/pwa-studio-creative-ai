@@ -151,3 +151,14 @@ test("voice input is isolated to Kati and stops when switching to Pixel", () => 
   app.assistantMode.dispatchEvent({ type: "change" });
   assert.equal(app.controls.hidden, false);
 });
+
+
+test("auth state changes stop active voice recognition", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  app.window.dispatchEvent({ type: "pwa-auth-ready", detail: { authenticated: false, userId: null } });
+  assert.equal(session.aborted, true);
+  session.onend();
+  assert.equal(app.start.disabled, false);
+});
