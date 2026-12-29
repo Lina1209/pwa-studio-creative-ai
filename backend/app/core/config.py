@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     google_speech_enabled: bool = False
     google_speech_paid_requests_enabled: bool = False
     google_speech_service_account_json: str | None = None
+    # Must be set to the verified Google Speech v1 standard no-data-logging USD/minute rate.
+    google_speech_price_usd_per_minute: str | None = None
+    google_speech_price_version: str | None = None
 
     # Kling is intentionally disabled until finance controls, durable admission,
     # private-media transfer, polling and an isolated worker are deployed.
