@@ -25,7 +25,7 @@ begin
     id,owner_id,kind,provider,model,status,prompt,settings,confirmation_required,confirmed_at
   ) values (
     v_job,v_owner,'image','gemini','test-model','processing','Owner exemption test prompt',
-    jsonb_build_object('quote_id',v_quote::text),true,pg_catalog.now()
+    jsonb_build_object('quote_id',v_quote::text,'owner_credit_exempt',true),true,pg_catalog.now()
   );
 
   select * into v_link from public.reserve_creative_job_financials(
@@ -57,6 +57,19 @@ begin
   if v_spend.status <> 'settled' or v_spend.actual_cost_usd <> 0.067 then
     raise exception 'owner_provider_spend_not_settled';
   end if;
+
+  -- The financial snapshot cannot elevate a job whose server-created snapshot differs.
+  begin
+    perform * from public.reserve_creative_job_financials(
+      v_owner,v_job,'96000000-0000-0000-0000-000000000023',
+      '96000000-0000-0000-0000-000000000033','gemini',7,'ci-owner-v1',0.067,
+      'image_generation','{}'::jsonb
+    );
+    raise exception 'mismatched_owner_exemption_snapshot_was_accepted';
+  exception when others then
+    get stacked diagnostics v_message = message_text;
+    if v_message <> 'creative_owner_exemption_snapshot_mismatch' then raise; end if;
+  end;
 
   -- A malformed exemption flag must fail closed before any financial reservation.
   begin
