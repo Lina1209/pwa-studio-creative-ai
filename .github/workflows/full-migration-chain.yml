@@ -31,6 +31,7 @@ on:
       - "supabase/tests/0048_katarina_memory_namespace_assertions.sql"
       - "supabase/tests/0050_service_role_memory_write_guard_assertions.sql"
       - "supabase/tests/0051_assistant_space_rls_isolation_assertions.sql"
+      - "supabase/tests/0052_provider_spend_reservation_security_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
@@ -214,6 +215,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0048_katarina_memory_namespace_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0050_service_role_memory_write_guard_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0051_assistant_space_rls_isolation_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0052_provider_spend_reservation_security_assertions.sql
           psql -v ON_ERROR_STOP=1 <<'SQL'
           DO $body$
           BEGIN
