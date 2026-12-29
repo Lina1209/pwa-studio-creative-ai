@@ -114,7 +114,6 @@
       katiMemoryEnabled = false;
       katiMemoryAvailable = false;
       pixelMemoryManager?.reset?.();
-      katarinaMemoryManager?.reset?.();
       financeAuditorMemoryManager?.setUnlocked?.(false);
       const memoryConsent = $("#katiMemoryConsent"); if (memoryConsent) { memoryConsent.checked = false; memoryConsent.disabled = true; }
       const memoryForm = $("#katiMemoryForm"); if (memoryForm) memoryForm.hidden = true;
@@ -1300,9 +1299,6 @@ const movieHistoryStyle = document.createElement("style");
   const pixelMemoryManager = createAssistantMemoryManager({
     assistantId: "pixel", prefix: "pixelMemory", title: "Пиксель"
   });
-  const katarinaMemoryManager = createAssistantMemoryManager({
-    assistantId: "katarina", prefix: "katarinaMemory", title: "Катарина"
-  });
   const financeAuditorMemoryManager = createAssistantMemoryManager({
     assistantId: "finance_auditor", prefix: "financeAuditorMemory",
     title: "Финансовый аудитор", requiresOwnerMfa: true
@@ -1805,7 +1801,7 @@ const movieHistoryStyle = document.createElement("style");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
     const text = document.createElement("div");
     text.className = "assistant-message-content";
-    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : activeAssistantId === "katarina" ? "Катарина" : "Кати";
+    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
     text.textContent = (role === "user" ? "Вы: " : assistantName + ": ") + content;
     bubble.appendChild(text);
     if (role !== "user" && specialistPlan && Array.isArray(specialistPlan.roles) && specialistPlan.roles.length) {
@@ -1832,7 +1828,7 @@ const movieHistoryStyle = document.createElement("style");
     if (assistantMessages) assistantMessages.replaceChildren();
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = false;
-    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : activeAssistantId === "katarina" ? "Катарина" : "Кати";
+    const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
     setKatiPresence("idle", assistantName + " рядом · готов(а) общаться");
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
     if (suggestions) suggestions.hidden = activeAssistantId === "pixel";
@@ -1873,7 +1869,7 @@ const movieHistoryStyle = document.createElement("style");
         throw new Error("Сервер вернул неполный статус помощников.");
       }
       assistantSpacesReady = status.enabled === true;
-      assistantAvailableSpaces = status.enabled ? [...new Set(["kati", ...status.spaces.filter(id => ["kati", "pixel", "katarina"].includes(id))])] : ["kati"];
+      assistantAvailableSpaces = status.enabled ? [...new Set(["kati", ...status.spaces.filter(id => ["kati", "pixel"].includes(id))])] : ["kati"];
       assistantSpacesStatusLoaded = true;
       assistantSpacesStatusError = "";
     } catch (error) {
@@ -1895,7 +1891,7 @@ const movieHistoryStyle = document.createElement("style");
     }
     const modeStatus = $("#assistantModeStatus");
     if (modeStatus) modeStatus.textContent = assistantSpacesReady
-      ? (assistantAvailableSpaces.includes("katarina") ? "Чаты Кати и Катарины разделены. Память каждого помощника отдельная." : "Раздельные чаты включены, но сервер пока не объявил Катарину доступной.")
+      ? "Раздельные чаты Кати и Пикселя включены."
       : assistantSpacesStatusError
         ? "Не удалось проверить доступность отдельных чатов: " + assistantSpacesStatusError
         : "Раздельные чаты пока выключены на сервере. Кати остаётся доступна.";
@@ -1970,7 +1966,7 @@ const movieHistoryStyle = document.createElement("style");
         await loadAssistantMessages(data[0].id);
         if (!requestIsCurrent()) return;
       }
-      const assistantName = activeAssistantId === "pixel" ? "Пикселя" : activeAssistantId === "katarina" ? "Катарины" : "Кати";
+      const assistantName = activeAssistantId === "pixel" ? "Пикселя" : "Кати";
       setAssistantStatus((data || []).length ? "Диалоги " + assistantName + " сохраняются отдельно в вашем аккаунте." : "У " + assistantName + " пока нет диалогов. Начните новый разговор.");
     } catch (error) {
       if (requestIsCurrent()) setAssistantStatus("История пока недоступна. Проверьте, применена ли миграция Supabase. " + error.message);
@@ -2005,8 +2001,7 @@ const movieHistoryStyle = document.createElement("style");
   const assistantModeSelect = $("#assistantMode");
   const applyAssistantModeUi = () => {
     const isPixel = assistantSpacesReady && activeAssistantId === "pixel";
-    const isKatarina = assistantSpacesReady && activeAssistantId === "katarina";
-    const assistantName = isPixel ? "Пиксель" : isKatarina ? "Катарина" : "Кати";
+    const assistantName = isPixel ? "Пиксель" : "Кати";
     const title = $("#assistantModeTitle");
     const description = $("#assistantModeDescription");
     const welcomeTitle = $("#assistantWelcomeTitle");
@@ -2023,23 +2018,19 @@ const movieHistoryStyle = document.createElement("style");
     if (title) title.textContent = assistantName;
     if (description) description.textContent = isPixel
       ? "Технический помощник рабочего пространства: анализ, безопасные планы, проверка и организация."
-      : isKatarina ? "Личная помощница: проекты, переводы, чтение, дизайн и организация работы."
       : "Творческая помощница студии: идеи, истории, сценарии, промты и медиатека.";
     if (welcomeTitle) welcomeTitle.textContent = isPixel
       ? "Привет, я Пиксель. Помогу разобраться с рабочим пространством."
-      : isKatarina ? "Привет, я Катарина. Продолжим наши проекты вместе."
       : "Привет, я Кати! Добро пожаловать в нашу творческую вселенную.";
     if (welcomeDescription) welcomeDescription.textContent = isPixel
       ? "Сформулируйте задачу и выберите режим. Пиксель анализирует и предлагает план, но не меняет файлы и настройки автоматически."
-      : isKatarina ? "Я помогу продолжить знакомые проекты и бережно использовать только разрешённые заметки нашей отдельной памяти."
       : "Не знаешь, с чего начать? Помогу придумать идею, превратить её в сценарий, сцены и промты, а ещё разобраться с инструментами студии.";
     if (input) {
-      input.placeholder = isPixel ? "Опишите задачу в рабочем пространстве…" : isKatarina ? "Напишите Катарине…" : "Расскажите, что хотите создать…";
-      input.setAttribute("aria-label", isPixel ? "Сообщение Пикселю" : isKatarina ? "Сообщение Катарине" : "Сообщение Кати");
+      input.placeholder = isPixel ? "Опишите задачу в рабочем пространстве…" : "Расскажите, что хотите создать…";
+      input.setAttribute("aria-label", isPixel ? "Сообщение Пикселю" : "Сообщение Кати");
     }
     if (helper) helper.textContent = isPixel
       ? "Пиксель консультирует и предлагает планы. Автоматическое выполнение действий отключено."
-      : isKatarina ? "Личный чат Катарины. Память используется только после отдельного согласия."
       : "Текстовый режим Кати подключён к AI-серверу студии. Микрофон не включается автоматически.";
     if (stage) stage.hidden = isPixel;
     if (presence) presence.hidden = isPixel;
@@ -2050,10 +2041,10 @@ const movieHistoryStyle = document.createElement("style");
     });
     const stateLabel = $("#katiStateLabel");
     if (stateLabel) stateLabel.querySelector("span:last-child").textContent =
-      isPixel ? "Пиксель готов помочь с задачей" : isKatarina ? "Катарина рядом · готова общаться" : "Кати рядом · готова общаться";
+      isPixel ? "Пиксель готов помочь с задачей" : "Кати рядом · готова общаться";
   };
   const changeAssistantMode = async nextMode => {
-    const next = ["kati", "pixel", "katarina"].includes(nextMode) ? nextMode : "kati";
+    const next = ["kati", "pixel"].includes(nextMode) ? nextMode : "kati";
     if (next === activeAssistantId || !assistantAvailableSpaces.includes(next)) return;
     activeAssistantId = next;
     assistantSpaceVersion += 1;
@@ -2107,7 +2098,7 @@ const movieHistoryStyle = document.createElement("style");
       if (userSaveError) throw userSaveError;
       if (!contextIsCurrent()) return;
       renderAssistantMessage("user", value);
-      const assistantName = activeAssistantId === "pixel" ? "Пиксель" : activeAssistantId === "katarina" ? "Катарина" : "Кати";
+      const assistantName = activeAssistantId === "pixel" ? "Пиксель" : "Кати";
       setKatiPresence("thinking", assistantName + " обдумывает ответ…");
       const { data: titleRow } = await supabaseClient.from("assistant_conversations")
         .select("title").eq("id", conversationId).eq("user_id", requestUserId).single();
@@ -2118,7 +2109,6 @@ const movieHistoryStyle = document.createElement("style");
       }
       if (!contextIsCurrent()) return;
       const chatPayload = { message: value, history: chatHistory };
-      if (activeAssistantId === "katarina") chatPayload.assistant_id = "katarina";
       if (assistantSpacesReady && activeAssistantId === "pixel") {
         chatPayload.workspace_context = {
           workspace_id: activeWorkspaceId,
@@ -2134,7 +2124,7 @@ const movieHistoryStyle = document.createElement("style");
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply, result.specialist_plan);
       setKatiPresence("answering", assistantName + " ответил(а) · можно продолжать"); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : activeAssistantId === "katarina" ? "Катарина" : "Кати") + " готов(а) попробовать ещё раз"); }
+    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : "Кати") + " готов(а) попробовать ещё раз"); }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   // Pixel task preview: authenticated, bounded and strictly read-only.
