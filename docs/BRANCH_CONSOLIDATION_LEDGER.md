@@ -182,3 +182,19 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 157 | feature/mem0-private-gateway-boundary-2026-12-12 | 149 ahead / 227 behind, 43 files. | Reject wholesale; external private gateway/memory integration |
 | 158 | feature/mem0-private-worker-clean-mainline-2026-12-12 | 58 ahead / 227 behind, 28 files. | Reject wholesale; external private worker family |
 | 159 | feature/mini-cinema-scene-character-links | 268 ahead / 246 behind, 49 files. | Reject wholesale; historical mini-cinema/character stack |
+
+| 160 | feature/owner-finance-legacy-route-gates-2026-12-12 | 43 ahead / 227 behind, 16 files; owner auth and route gating tests. | Security candidate; compare current owner-only finance gates before extraction |
+| 161 | feature/owner-finance-mfa-ui-2026-12-12 | 149 ahead / 227 behind, 41 files; MFA UI and owner-finance stack. | Reject wholesale; keep AL disabled until fresh MFA and owner audit are verified |
+| 162 | feature/owner-mfa-freshness-2026-12-12 | 8 ahead / 227 behind, 5 files; auth freshness and audit tests. | High-value security candidate; inspect carefully against current auth contract |
+| 163 | feature/owner-moderation-access-2026-12-12 | 10 ahead / 227 behind, 7 files; owner moderation gates/audit. | Candidate security patch; inspect owner role validation and audit logging |
+| 164 | feature/owner-user-directory-2026-12-12 | 14 ahead / 227 behind, 9 files; owner user directory and audit. | Candidate only after verifying PII access restrictions |
+| 165 | feature/owner-workspace-health-snapshot-2026-12-12 | 32 ahead / 227 behind, 16 files. | Reject wholesale; compare API with current health/diagnostics endpoints |
+| 166 | feature/owner-workspace-summary-api-2026-12-12 | 7 ahead / 227 behind, 6 files; owner workspace summary. | Candidate; verify owner access and avoid exposing user-private content |
+| 167 | feature/owner-workspace-ui-2026-12-12 | 16 ahead / 227 behind, 11 files. | Candidate UI; dependent on secure owner APIs, inspect after backend gates |
+| 168 | feature/persistent-image-gallery | 220 ahead / 246 behind, 43 files. | Reject wholesale; historical image gallery stack |
+| 169 | feature/personal-image-collections | 237 ahead / 246 behind, 45 files. | Reject wholesale; duplicate image collection stack |
+| 170 | feature/pixel-persistent-history-2026-12-09 | 57 ahead / 232 behind, 15 files including conversation/context/memory services. | Candidate only after strict Pixel/Kati separation and current RLS verification |
+| 171 | feature/private-image-reference-proxy | 277 ahead / 246 behind, 49 files. | Reject wholesale; historical private media proxy stack |
+| 172 | feature/private-media-library-ui-final-2026-12-04 | 29 ahead / 237 behind, 21 files. | Duplicate family of branches 101/102/114; inspect one canonical implementation only |
+| 173 | feature/private-media-library-ui-mainline-2026-12-04 | 25 ahead / 237 behind, 20 files. | Duplicate family; do not merge separately |
+| 174 | feature/private-media-library-ui-rebased-2026-12-04 | 28 ahead / 237 behind, 21 files. | Duplicate/rebased variant; compare with canonical branch 101 before any extraction |
