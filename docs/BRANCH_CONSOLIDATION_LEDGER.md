@@ -307,3 +307,25 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 278 | fix/keep-estimates-out-of-actual-provider-cost-2026-12-05 | 255 ahead / 246 behind, 49 files incl quota/generation stack. | Reject wholesale |
 | 279 | fix/lyria-stateless-ambiguous-submit-2026-12-05 | 377 ahead / 246 behind, 65 files; provider/worker stack. | Reject wholesale |
 | 280 | fix/media-download-byte-cap-2026-12-01 | 144 ahead / 244 behind, 50 files; private media deletion and worker architecture. | Reject wholesale; deletion worker schema not proven live |
+
+
+| 281 | fix/media-library-auth-race-current-main | 5 ahead / 76 behind; 3 files: media-library.js, auth regression test, backend-tests workflow. | Candidate narrow account/session race fix; inspect exact diff and run focused frontend tests before extraction |
+| 282 | fix/media-library-detail-session-guard-2026-12-18 | 3 ahead / 63 behind; media-library.js + auth test. | Candidate narrow session guard; compare with 281/290 before adoption |
+| 283 | fix/media-library-schema-auth-compat-2026-12-06 | 306 ahead / 246 behind, 54 files incl historical migrations 0012–0024. | Reject wholesale; stale broad schema/generation stack |
+| 284 | fix/media-library-size-metadata-2026-12-07 | 414 ahead / 246 behind, 90+ files incl migrations 0012–0026. | Reject wholesale; broad historical media/generation stack |
+| 285 | fix/media-links-sql-dollar-quote-2026-12-04 | 224 ahead / 236 behind, 32 files incl proposed schema migrations. | Reject wholesale; SQL quoting fix buried in stale media schema stack |
+| 286 | fix/media-metadata-private-state-preservation-2026-12-18 | 5 ahead / 57 behind; service + focused test only. | Candidate narrow privacy-state preservation fix; verify semantics against current metadata service |
+| 287 | fix/media-preview-http-range-2026-12-08 | 419 ahead / 246 behind, broad historical stack incl migrations. | Reject wholesale; preview change buried in stale broad stack |
+| 288 | fix/media-preview-range-hardening-current-main | 2 ahead / 77 behind; preview service + focused test only. | Candidate narrow HTTP range hardening; validate edge cases and current behavior before extraction |
+| 289 | fix/media-upload-ambiguous-failure-cleanup-2026-12-01 | 143 ahead / 244 behind, 40+ files incl deletion worker/outbox architecture. | Reject wholesale; do not introduce unverified deletion worker/schema |
+| 290 | fix/media-upload-auth-switch-guard-2026-12-18 | 3 ahead / 65 behind; media-library.js + auth regression test. | Candidate narrow account-switch upload guard; compare with 281/282 and test |
+| 291 | fix/media-upload-reliability-2026-12-07 | 398 ahead / 246 behind, broad backend/media/migration stack. | Reject wholesale; stale broad reliability snapshot |
+| 292 | fix/mem0-retrieval-post-consent-check-2026-12-11 | 111 ahead / 232 behind; memory worker, migrations, workflows, docs. | Reject wholesale; preserve current consent/RLS baseline; re-implement only if current-code audit proves gap |
+| 293 | fix/memory-consent-read-isolation | 2 ahead / 5 behind; memory service + focused test. | Candidate narrow consent-read isolation fix; inspect current service and verify no consent default changes |
+| 294 | fix/message-profile-cache-account-isolation | 2 ahead / 73 behind; app.js + regression test. | Candidate account-scoped profile cache fix; inspect exact current-main overlap |
+| 295 | fix/migration-0022-legacy-character-compat-2026-12-07 | 367 ahead / 246 behind, 60+ files incl historical migration chain. | Reject wholesale; migration 0022 legacy compatibility not replayed |
+| 296 | fix/mini-cinema-character-handoff-asset-ids-2026-12-06 | 345 ahead / 246 behind, 50+ files incl historical generation migrations. | Reject wholesale; stale broad mini-cinema/generation stack |
+| 297 | fix/movie-archived-character-continuity-2026-12-07 | 349 ahead / 246 behind, 50+ files incl historical generation stack. | Reject wholesale; continuity fix buried in stale broad snapshot |
+| 298 | fix/movie-cloud-account-race-current-main | 2 ahead / 75 behind; app.js + focused backend contract test. | Candidate narrow account-switch race fix; compare with 299/300 before extraction |
+| 299 | fix/movie-cloud-account-switch-guard-2026-12-06 | 3 ahead / 234 behind; app.js + focused backend contract test. | Candidate but stale duplicate family; compare against 298/300, no wholesale merge |
+| 300 | fix/movie-cloud-post-await-account-guard-2026-12-07 | 347 ahead / 246 behind, 50+ files incl historical generation migrations. | Reject wholesale; account guard buried in stale broad stack |
