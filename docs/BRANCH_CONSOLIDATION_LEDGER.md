@@ -228,3 +228,30 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 202 | fix/character-library-service-role-grants | 2 ahead / 223 behind, same migration 0039 family as branch 200. | Duplicate of branch 200; no separate merge |
 | 203 | fix/character-library-session-isolation-2026-12-18 | 3 ahead / 62 behind, 3 files including frontend auth test. | Security candidate; inspect account/session switching behavior |
 | 204 | fix/character-private-reference-preview-2026-12-06 | 343 ahead / 246 behind, 71 files. | Reject wholesale; large historical character/media stack |
+
+| 205 | feature/owner-user-directory-2026-12-12 | 14 ahead / 227 behind, 9 files; owner directory/auth/audit service. | Defer; owner-only access and fresh MFA need current-route verification |
+| 206 | feature/owner-workspace-health-snapshot-2026-12-12 | 32 ahead / 227 behind, 16 files; broad owner UI/auth/workflow. | Reject wholesale; mixed financial and owner controls, stale base |
+| 207 | feature/owner-workspace-summary-api-2026-12-12 | 7 ahead / 227 behind, 6 backend files. | Defer; duplicate owner access/auth foundation |
+| 208 | feature/owner-workspace-ui-2026-12-12 | 16 ahead / 227 behind, 11 files; UI plus auth. | Reject wholesale; stale auth implementation |
+| 209 | feature/persistent-image-gallery | 220 ahead / 246 behind, 43 files. | Reject wholesale; historical generation/migration stack |
+| 210 | feature/personal-image-collections | 237 ahead / 246 behind, 45 files. | Reject wholesale; stacked historical image/generation migrations |
+| 211 | feature/pixel-persistent-history-2026-12-09 | 57 ahead / 232 behind, 15 files; old memory schema and service changes. | Reject wholesale; superseded by current assistant isolation/RLS 0051 |
+| 212 | feature/private-image-reference-proxy | 277 ahead / 246 behind, 49 files. | Reject wholesale; historical character/generation stack |
+| 213 | feature/private-media-library-ui-final-2026-12-04 | 29 ahead / 237 behind, 21 files. | Defer; duplicate family with branches 214–216, stale base |
+| 214 | feature/private-media-library-ui-mainline-2026-12-04 | 25 ahead / 237 behind, 20 files. | Defer; duplicate family with branches 213, 215, 216 |
+| 215 | feature/private-media-library-ui-rebased-2026-12-04 | 28 ahead / 237 behind, 21 files. | Defer; duplicate family; inspect only after current media API/schema audit |
+| 216 | feature/private-media-library-ui-safe-2026-12-04 | 29 ahead / 237 behind, 20 files. | Defer; duplicate family; compare against 213/215 before any extraction |
+| 217 | feature/private-media-read-api-2026-11-30 | 145 ahead / 244 behind, 50 files incl deletion workers/migrations. | Reject wholesale; historical private-media stack and schema dependencies |
+| 218 | feature/reuse-saved-image-as-reference | 255 ahead / 246 behind, 46 files. | Reject wholesale; broad historical image-generation stack |
+| 219 | feature/showfactory-browser-tests-2026-12-12 | 3 ahead / 226 behind, 2 files. | Candidate test only; verify against current Showfactory UI before adoption |
+| 220 | feature/showfactory-integrated-workbench-2026-12-12 | 10 ahead / 227 behind, 7 files. | Defer; inspect current Showfactory implementation and route availability |
+| 221 | feature/studio-generators-foundation | 207 ahead / 246 behind, 42 files. | Reject wholesale; historical provider and migration stack |
+| 222 | feature/text-credit-billing-2026-12-12 | 16 ahead / 225 behind, 8 files incl migration 0038. | Reject pending financial-control/schema audit; never apply billing migration from stale branch |
+| 223 | feature/unified-generation-foundation | 175 ahead / 245 behind, 24 files incl migrations. | Reject wholesale; historical generation foundation |
+| 224 | feature/video-export-capability-preflight-2026-12-18 | 17 ahead / 66 behind, 7 files; export capability tests/modules. | Candidate narrow UI capability checks; compare with current export path |
+| 225 | feature/video-export-preflight-and-route-map-2026-12-18 | 1 ahead / 66 behind, one docs file. | Documentation reference only |
+| 226 | feature/video-project-media-link-2026-12-20 | 4 ahead / 51 behind, 4 backend files. | Defer; provider-specific video generation and project linkage |
+| 227 | feature/video-result-project-link-2026-12-20 | 5 ahead / 49 behind, 4 backend files. | Defer; Kling worker/result changes involve paid provider path |
+| 228 | feature/video-ui-project-handoff-2026-12-20 | 1 ahead / 50 behind, one frontend file. | Candidate small UI handoff; verify route and current workflow |
+| 229 | fix/assistant-frontend-cache-bust | 1 ahead / 17 behind, one index.html file. | No merge unless cache version differs; current main already has cache versioning |
+| 230 | fix/assistant-memory-panel-selector | 4 ahead / 18 behind, app.js plus workflow. | No merge as-is; branch is stale and does not establish the live memory-status/auth issue is fixed |
