@@ -351,3 +351,24 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 318 | fix/supabase-key-compat-2026-11-23 | 441 ahead / 334 behind, 100+ files and historical schema. | Reject wholesale; key compatibility fix superseded by PR #396 |
 | 319 | fix/supabase-migration-version-order-2026-12-18 | 2 ahead / 63 behind; one migration file rename/change. | Defer; inspect migration history and production ledger before any filename/order change |
 | 320 | fix/supabase-secret-key-headers-2026-11-29 | 9 ahead / 246 behind; shared Supabase helper family. | Superseded by PR #396; no merge |
+
+
+| 321 | fix/supabase-service-key-headers-2026-12-07 | 396 ahead / 246 behind, broad historical backend/migration stack. | Superseded by PR #396; no merge |
+| 322 | fix/unique-community-identities | 4 ahead / 333 behind; app/profile service/UI + migration 0010. | Defer; identity uniqueness requires current production constraint audit; do not replay migration |
+| 323 | fix/validate-gemini-tts-audio-container-2026-12-05 | 263 ahead / 246 behind, broad quota/provider stack. | Reject wholesale; audio validation must be rechecked against current provider contract |
+| 324 | fix/video-ambiguous-submit-reconciliation-2026-12-05 | 371 ahead / 246 behind, broad worker/quota stack. | Reject wholesale; no worker or financial migration adoption |
+| 325 | fix/video-export-single-flight-2026-12-18 | 33 ahead / 66 behind; video export modules, UI and tests. | Candidate feature family but substantially behind; compare module-by-module with current workspace and run export tests before extraction |
+| 326 | fix/video-generation-recovery-guard-2026-12-04 | 223 ahead / 246 behind, broad quota/provider stack. | Reject wholesale; recovery guard buried in stale snapshot |
+| 327 | fix/video-recovery-ui-visibility-2026-12-04 | 232 ahead / 246 behind, broad UI/quota stack. | Reject wholesale; stale generation recovery architecture |
+| 328 | fix/video-timeline-ci-coverage-2026-12-18 | 32 ahead / 66 behind; same export/timeline files as 325. | Duplicate candidate family with 325; compare tests only, no duplicate merge |
+| 329 | integration/ai-admission-contract | 68 ahead / 243 behind, broad admission/media/security changes and PG17 fixtures. | Reference only; stale integration bundle, no wholesale merge |
+| 330 | integration/canonical-studio-assembly | 472 ahead / 243 behind, 200+ files incl extensive proposed financial/generation migrations. | Reject wholesale; broad unverified product/financial architecture |
+| 331 | integration/clean-review | 719 ahead / 407 behind, 200+ files and migration history through 0098. | Reject wholesale; unrelated historical platform snapshot |
+| 332 | integration/consolidated-auth-hardening-2026-12-04 | 3 ahead / 239 behind; auth service + tests + workflow. | Defer; compare security behavior to current auth before any narrow extraction |
+| 333 | integration/consolidation | 19 ahead / 0 behind; ledger only. | Active consolidation branch; retain as sole integration branch |
+| 334 | integration/creative-core-pg17-contracts | 43 ahead / 243 behind; CI contracts, audit docs and PG17 fixtures. | Reference only; no production code/migration changes |
+| 335 | integration/creative-studio-financial-authorship | 230 ahead / 231 behind, broad media and financial migrations 0028–0035. | Reject wholesale; financial/ownership changes require separate audited design |
+| 336 | integration/deepseek-cache-usage-normalization | 64 ahead / 243 behind; broad AI pricing, media, Supabase and PG17 contracts. | Reference only; provider metering must be verified against live contract |
+| 337 | integration/dependency-refresh-2026-12-18 | 1 ahead / 66 behind; backend requirements only. | Candidate dependency diff; inspect lock/dependency compatibility and run full backend suite |
+| 338 | integration/docs-strategy-bundle | 40 ahead / 243 behind; audit docs, workflows, Supabase helper family. | Reference only; helper changes superseded by PR #396 |
+| 339 | integration/financial-creative-foundation | 133 ahead / 231 behind; broad creative ownership, wallet, finance and migrations 0028–0035. | Reject wholesale; no financial schema or paid workflow changes |
