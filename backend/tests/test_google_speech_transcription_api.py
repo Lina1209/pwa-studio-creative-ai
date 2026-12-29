@@ -15,7 +15,7 @@ def _wav_bytes():
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(16000)
-        wav.writeframes(b"\\x00\\x00" * 1600)
+        wav.writeframes(b"\x00\x00" * 1600)
     return buffer.getvalue()
 
 
@@ -95,11 +95,11 @@ class GoogleSpeechTranscriptionApiTests(unittest.TestCase):
 
 
     def test_provider_budget_reservation_failure_prevents_google_call(self):
-        with patch.object(main, "ensure_user_not_suspended"), \\
-             patch.object(main, "require_paid_operation"), \\
+        with patch.object(main, "ensure_user_not_suspended"), \
+             patch.object(main, "require_paid_operation"), \
              patch.object(main, "reserve_google_speech_request", side_effect=main.HTTPException(
                  status_code=429, detail="provider budget exceeded"
-             )) as reserve, \\
+             )) as reserve, \
              patch.object(main, "transcribe_wav") as transcribe:
             response = self.client.post(
                 "/api/audio/transcribe",
