@@ -263,20 +263,20 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 235 | fix/atomic-moderation-audit-2026-11-29 | 54 ahead / 246 behind, 36 files; includes prior broad security stack plus migration 0004 audit. | Reject wholesale; stale, migration-heavy |
 | 236 | fix/audio-cleanup-finalize-fencing-2026-12-05 | 307 ahead / 246 behind, 58 files; broad generation/audio stack. | Reject wholesale; stale and provider/schema coupled |
 | 237 | fix/audio-generation-processing-failure-recovery-2026-12-05 | 273 ahead / 246 behind, 51 files; generation providers/workers/migrations. | Reject wholesale |
-| 238 | fix/audio-story-auth-guard | 2 ahead / 36 behind, 2 files; frontend and project-link test. | Candidate narrow authorization guard; inspect current handler before extraction |
-| 239 | fix/blocked-users-account-switch-isolation | 2 ahead / 72 behind, 2 files; app.js and regression tests. | Candidate account-switch race protection; compare precise diff with current main before cherry-pick |
+| 238 | fix/audio-story-auth-guard | 2 ahead / 36 behind, 2 files; frontend and project-link test. | Already present on current main: guest Audio-to-Story requests are blocked before API calls; no extraction needed |
+| 239 | fix/blocked-users-account-switch-isolation | 2 ahead / 72 behind, 2 files; app.js and regression tests. | Already present on current main: blocked-user UI is cleared and async actions are fenced by auth context; no extraction needed |
 | 240 | fix/character-library-canonical-schema-2026-12-04 | 294 ahead / 246 behind, 55 files incl migrations 0012–0024. | Reject wholesale; canonical schema family is historical |
 | 241 | fix/character-library-grants-ci | 2 ahead / 223 behind, 2 files incl migration 0039 grants. | Hold; duplicate of 243 and migration may already be superseded/applied |
 | 242 | fix/character-library-inline-reference-upload | 3 ahead / 222 behind, 2 frontend files. | Candidate UI only; verify current upload endpoint and owner authorization |
 | 243 | fix/character-library-service-role-grants | 2 ahead / 223 behind, same migration/workflow as 241. | Duplicate of 241; no separate merge |
-| 244 | fix/character-library-session-isolation-2026-12-18 | 3 ahead / 62 behind, 3 files; UI plus auth regression test. | Candidate; inspect identity capture and async callback invalidation |
+| 244 | fix/character-library-session-isolation-2026-12-18 | 3 ahead / 62 behind, 3 files; UI plus auth regression test. | Already present on current main: character library uses session/render generations and abortable requests; no extraction needed |
 | 245 | fix/character-private-reference-preview-2026-12-06 | 343 ahead / 246 behind, 71 files; broad private-media/generation stack. | Reject wholesale |
-| 246 | fix/character-reference-owner-path-validation-2026-12-18 | 2 ahead / 59 behind, 2 backend files; validates owner-prefixed storage paths. | Candidate security hardening; validate edge cases and current service compatibility |
+| 246 | fix/character-reference-owner-path-validation-2026-12-18 | 2 ahead / 59 behind, 2 backend files; validates owner-prefixed storage paths. | Already present on current main: character reference storage paths are owner-confined and image-type checked; no extraction needed |
 | 247 | fix/cors-browser-preflight-main-2026-12-04 | 1 ahead / 239 behind, one backend main file. | Hold; old CORS change, current middleware/order needs review |
 | 248 | fix/cors-preflight-after-auth-2026-12-04 | 1 ahead / 237 behind, same backend main file. | Duplicate CORS family; compare 247 and current middleware, no blind merge |
 | 249 | fix/credit-refund-idempotency | 132 ahead / 231 behind, 32 files incl finance migrations 0028–0033. | Reject wholesale; financial ledger/idempotency changes require dedicated audit |
 | 250 | fix/durable-audio-storage-cleanup-markers-2026-12-05 | 278 ahead / 246 behind, 52 files; broad generation/audio stack. | Reject wholesale |
-| 251 | fix/explicit-assistant-chat-routing | 1 ahead / 6 behind, one app.js change. | Candidate tiny frontend routing fix; compare exact hunk with latest main and test all assistant IDs |
+| 251 | fix/explicit-assistant-chat-routing | 1 ahead / 6 behind, one app.js change. | Already present on current main: chat payload includes active assistant_id; no extraction needed |
 | 252 | fix/financial-job-binding-audit-0035 | 235 ahead / 231 behind, 67 files incl financial migrations 0028–0035. | Reject wholesale; high-risk finance and schema stack |
 | 253 | fix/gemini-omni-1-2-pricing-2026-12-05 | 329 ahead / 246 behind, 65 files; stale generation stack plus provider pricing. | Reject wholesale; provider pricing must be current/official |
 | 254 | fix/gemini-omni-full-usage-cost-2026-12-05 | 340 ahead / 246 behind, 65 files; same broad stack as 253. | Reject wholesale; duplicate/stale |
@@ -290,39 +290,39 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 261 | fix/generation-route-idempotency-video-recovery-2026-12-05 | 253 ahead / 246 behind, 49 files incl generation migrations. | Reject wholesale; stale generation stack |
 | 262 | fix/generator-media-legacy-compat-2026-11-30 | 224 ahead / 246 behind, 46 files incl draft migration. | Reject wholesale; legacy adapter is superseded by current media adapter |
 | 263 | fix/generator-supabase-secret-headers-2026-12-04 | 214 ahead / 246 behind, 44 files incl Supabase header helper. | Reject wholesale; header normalization already included in PR #396 |
-| 264 | fix/guard-media-metadata-lifecycle-race | 2 ahead / 41 behind, 2 backend files. | Candidate narrow race fix; compare with current media metadata guard before any extraction |
+| 264 | fix/guard-media-metadata-lifecycle-race | 2 ahead / 41 behind, 2 backend files. | Already present on current main: metadata updates condition on active deletion status and return conflict on race; no extraction needed |
 | 265 | fix/image-quote-and-atomic-limits | 215 ahead / 246 behind, 43 files incl quota migration. | Reject wholesale; stale generation and financial reservation stack |
 | 266 | fix/image-speech-ambiguous-submit-2026-12-05 | 386 ahead / 246 behind, 69 files incl provider submission and migrations. | Reject wholesale; broad provider/worker changes |
 | 267 | fix/katarina-chat-switcher-recovery | 2 ahead / 19 behind, 2 frontend files. | Do not merge; belongs to separate Katarina project context |
 | 268 | fix/katarina-memory-consent-cors | 1 ahead / 21 behind, backend CORS change. | Do not merge; Katarina-specific branch |
 | 269 | fix/katarina-memory-service-role-guard | 3 ahead / 20 behind, migration 0050 and SQL tests. | Do not merge; Katarina-specific memory guard, preserve project separation |
 | 270 | fix/kati-canonical-name | 4 ahead / 245 behind, backend and identity doc. | Defer; stale and not needed to address current voice/selector defects |
-| 271 | fix/kati-card-cache-refresh-2026-12-29 | 2 ahead / 10 behind, index.html and sw.js. | Candidate fresh cache invalidation; inspect alongside 272/273 |
-| 272 | fix/kati-card-stays-visible-2026-12-29 | 2 ahead / 11 behind, app.js and Pixel handoff test. | Candidate UI visibility fix; inspect exact behavior against current selector |
-| 273 | fix/kati-companion-visibility-2026-12-29 | 3 ahead / 12 behind, app.js/index.html/sw.js. | Candidate duplicate/overlapping Kati visibility fix; compare with 271/272 |
+| 271 | fix/kati-card-cache-refresh-2026-12-29 | 2 ahead / 10 behind, index.html and sw.js. | Superseded by current main: app.js cache version is newer and shell cache is v48; no merge |
+| 272 | fix/kati-card-stays-visible-2026-12-29 | 2 ahead / 11 behind, app.js and Pixel handoff test. | Already present on current main: assistant message rendering preserves the companion card; no extraction needed |
+| 273 | fix/kati-companion-visibility-2026-12-29 | 3 ahead / 12 behind, app.js/index.html/sw.js. | Already present on current main: Kati/Pixel context and preview tools are correctly scoped to Pixel; no extraction needed |
 | 274 | fix/kati-guest-chat-rebased | 183 ahead / 245 behind, 28 files incl guest chat migration. | Reject wholesale; old guest-chat and schema stack |
-| 275 | fix/kati-history-account-race-current-main | 2 ahead / 74 behind, app.js and regression test. | Candidate account-switch race fix; inspect against current history implementation |
-| 276 | fix/kati-memory-status-refresh-2026-12-29 | 3 ahead / 9 behind, app.js/index.html/sw.js. | Candidate fresh memory status UI fix; must preserve unchecked consent and isolated spaces |
+| 275 | fix/kati-history-account-race-current-main | 2 ahead / 74 behind, app.js and regression test. | Already present on current main: history requests are fenced by user, auth generation and assistant-space generation; no extraction needed |
+| 276 | fix/kati-memory-status-refresh-2026-12-29 | 3 ahead / 9 behind, app.js/index.html/sw.js. | Already present on current main: initial authenticated session refresh invokes Kati memory status without enabling consent; no extraction needed |
 | 277 | fix/kati-realtime-cancel-state | 179 ahead / 245 behind, 25 files incl paid realtime voice quota migration. | Reject wholesale; no paid voice activation without approval |
 | 278 | fix/keep-estimates-out-of-actual-provider-cost-2026-12-05 | 255 ahead / 246 behind, 49 files incl quota/generation stack. | Reject wholesale |
 | 279 | fix/lyria-stateless-ambiguous-submit-2026-12-05 | 377 ahead / 246 behind, 65 files; provider/worker stack. | Reject wholesale |
 | 280 | fix/media-download-byte-cap-2026-12-01 | 144 ahead / 244 behind, 50 files; private media deletion and worker architecture. | Reject wholesale; deletion worker schema not proven live |
 
 
-| 281 | fix/media-library-auth-race-current-main | 5 ahead / 76 behind; 3 files: media-library.js, auth regression test, backend-tests workflow. | Candidate narrow account/session race fix; inspect exact diff and run focused frontend tests before extraction |
-| 282 | fix/media-library-detail-session-guard-2026-12-18 | 3 ahead / 63 behind; media-library.js + auth test. | Candidate narrow session guard; compare with 281/290 before adoption |
+| 281 | fix/media-library-auth-race-current-main | 5 ahead / 76 behind; 3 files: media-library.js, auth regression test, backend-tests workflow. | Already present on current main: media list requests and stale previews are session/generation fenced; no extraction needed |
+| 282 | fix/media-library-detail-session-guard-2026-12-18 | 3 ahead / 63 behind; media-library.js + auth test. | Already present on current main: detail preview generation is invalidated on close/account change; no extraction needed |
 | 283 | fix/media-library-schema-auth-compat-2026-12-06 | 306 ahead / 246 behind, 54 files incl historical migrations 0012–0024. | Reject wholesale; stale broad schema/generation stack |
 | 284 | fix/media-library-size-metadata-2026-12-07 | 414 ahead / 246 behind, 90+ files incl migrations 0012–0026. | Reject wholesale; broad historical media/generation stack |
 | 285 | fix/media-links-sql-dollar-quote-2026-12-04 | 224 ahead / 236 behind, 32 files incl proposed schema migrations. | Reject wholesale; SQL quoting fix buried in stale media schema stack |
 | 286 | fix/media-metadata-private-state-preservation-2026-12-18 | 5 ahead / 57 behind; service + focused test only. | Candidate narrow privacy-state preservation fix; verify semantics against current metadata service |
 | 287 | fix/media-preview-http-range-2026-12-08 | 419 ahead / 246 behind, broad historical stack incl migrations. | Reject wholesale; preview change buried in stale broad stack |
-| 288 | fix/media-preview-range-hardening-current-main | 2 ahead / 77 behind; preview service + focused test only. | Candidate narrow HTTP range hardening; validate edge cases and current behavior before extraction |
+| 288 | fix/media-preview-range-hardening-current-main | 2 ahead / 77 behind; preview service + focused test only. | Already present on current main: oversized ranges are bounded and upstream must honor range requests; no extraction needed |
 | 289 | fix/media-upload-ambiguous-failure-cleanup-2026-12-01 | 143 ahead / 244 behind, 40+ files incl deletion worker/outbox architecture. | Reject wholesale; do not introduce unverified deletion worker/schema |
-| 290 | fix/media-upload-auth-switch-guard-2026-12-18 | 3 ahead / 65 behind; media-library.js + auth regression test. | Candidate narrow account-switch upload guard; compare with 281/282 and test |
+| 290 | fix/media-upload-auth-switch-guard-2026-12-18 | 3 ahead / 65 behind; media-library.js + auth regression test. | Already present on current main: uploads are pinned to originating session and aborted on account change; no extraction needed |
 | 291 | fix/media-upload-reliability-2026-12-07 | 398 ahead / 246 behind, broad backend/media/migration stack. | Reject wholesale; stale broad reliability snapshot |
 | 292 | fix/mem0-retrieval-post-consent-check-2026-12-11 | 111 ahead / 232 behind; memory worker, migrations, workflows, docs. | Reject wholesale; preserve current consent/RLS baseline; re-implement only if current-code audit proves gap |
-| 293 | fix/memory-consent-read-isolation | 2 ahead / 5 behind; memory service + focused test. | Candidate narrow consent-read isolation fix; inspect current service and verify no consent default changes |
-| 294 | fix/message-profile-cache-account-isolation | 2 ahead / 73 behind; app.js + regression test. | Candidate account-scoped profile cache fix; inspect exact current-main overlap |
+| 293 | fix/memory-consent-read-isolation | 2 ahead / 5 behind; memory service + focused test. | Already present on current main: disabled memory consent prevents notes from being fetched; no extraction needed |
+| 294 | fix/message-profile-cache-account-isolation | 2 ahead / 73 behind; app.js + regression test. | Already present on current main: message profile cache is viewer-scoped and invalidated on identity change; no extraction needed |
 | 295 | fix/migration-0022-legacy-character-compat-2026-12-07 | 367 ahead / 246 behind, 60+ files incl historical migration chain. | Reject wholesale; migration 0022 legacy compatibility not replayed |
 | 296 | fix/mini-cinema-character-handoff-asset-ids-2026-12-06 | 345 ahead / 246 behind, 50+ files incl historical generation migrations. | Reject wholesale; stale broad mini-cinema/generation stack |
 | 297 | fix/movie-archived-character-continuity-2026-12-07 | 349 ahead / 246 behind, 50+ files incl historical generation stack. | Reject wholesale; continuity fix buried in stale broad snapshot |
@@ -337,13 +337,13 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 304 | fix/owner-finance-gate-test-dependency-2026-12-18 | 43 ahead / 227 behind, 16 files incl owner auth and finance APIs. | Reject wholesale; owner/finance security changes require isolated current-main audit |
 | 305 | fix/owner-safe-quota-attachment-2026-12-05 | 256 ahead / 246 behind, broad quota/provider stack and migrations. | Reject wholesale; no financial/quota migration replay |
 | 306 | fix/pg17-workflow-paths-2026-12-04 | 8 ahead / 239 behind; one PostgreSQL workflow. | Defer; verify current CI path and runtime image before adopting |
-| 307 | fix/pixel-moderation-storage-retry-2026-12-29 | 2 ahead / 7 behind; moderation service + focused retry test. | Candidate narrow retry resilience; inspect idempotency and moderation fail-closed behavior |
+| 307 | fix/pixel-moderation-storage-retry-2026-12-29 | 2 ahead / 7 behind; moderation service + focused retry test. | Already present on current main: GET-only retries with writes never replayed and failures fail closed; no extraction needed |
 | 308 | fix/private-media-preview-route-2026-12-08 | 415 ahead / 246 behind, broad backend/media/migration stack. | Reject wholesale; preview route buried in stale stack |
 | 309 | fix/private-media-protected-preview-2026-12-06 | 340 ahead / 246 behind, broad backend/media stack. | Reject wholesale; protected preview requires current route/RLS audit |
 | 310 | fix/provider-cost-persistence-failures-2026-12-05 | 367 ahead / 246 behind, broad provider/audio cleanup/quota stack. | Reject wholesale; no worker or financial changes from historical snapshot |
 | 311 | fix/pwa-history-katarina-filter | 1 ahead / 3 behind; app.js only. | Already superseded by merged PR #394; do not reapply |
 | 312 | fix/quote-replay-job-fallback-2026-12-05 | 259 ahead / 246 behind, broad generation quota migrations. | Reject wholesale; financial replay behavior not adopted |
-| 313 | fix/restore-assistant-chat-voice-pixel-2026-12-29 | 10 ahead / 1 behind; app.js, Supabase REST helper, Kati speech module + tests. | High-priority candidate; inspect each file against current main, ensure voice browser compatibility and Pixel isolation before selective extraction |
+| 313 | fix/restore-assistant-chat-voice-pixel-2026-12-29 | 10 ahead / 1 behind; app.js, Supabase REST helper, Kati speech module + tests. | Already present on current main: all five changed files match the main snapshot; no extraction needed. Android speech recognition still requires real-device verification |
 | 314 | fix/separate-kati-from-katarina | 17 ahead / 15 behind; broad assistant/memory/finance stack. | Reject wholesale; project separation already enforced by PR #394/#395; do not import finance changes |
 | 315 | fix/shared-supabase-service-headers-2026-12-04 | 9 ahead / 236 behind; 8 files incl Supabase REST helper and tests. | Superseded by merged PR #396 header normalization; no merge |
 | 316 | fix/short-lived-quota-reservations-2026-12-05 | 264 ahead / 246 behind, broad quota/provider migrations. | Reject wholesale; financial schema not verified for production |
