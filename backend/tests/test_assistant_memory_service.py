@@ -129,9 +129,15 @@ class AssistantMemoryServiceTests(unittest.TestCase):
         self.assertEqual(request.call_args.kwargs["payload"]["content"], "Use concise replies")
 
     @patch("app.services.memory_service._request")
-    def test_disabled_memory_is_not_returned_to_chat(self, request):
-        request.side_effect = [[{"enabled": False}], [{"id": "x", "category": "other", "content": "private"}]]
+    def test_disabled_memory_is_not_returned_or_fetched(self, request):
+        request.return_value = [{"enabled": False}]
+        self.assertEqual(memory_service.get_memory_bundle(STORE, USER_ID, "kati"),
+                         {"assistant_id": "kati", "enabled": False, "notes": []})
+        self.assertEqual(request.call_count, 1)
+        request.reset_mock()
+        request.return_value = [{"enabled": False}]
         self.assertEqual(memory_service.list_enabled_memory_notes(STORE, USER_ID, "kati"), [])
+        self.assertEqual(request.call_count, 1)
 
     def test_chat_context_marks_memory_untrusted_and_keeps_current_turn_last(self):
         messages = build_chat_messages(
