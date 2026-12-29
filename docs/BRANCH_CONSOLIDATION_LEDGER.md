@@ -61,8 +61,6 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 50 | docs/pixel-work-agent-spec | 2 ahead / 243 behind, two specification docs. | Reference only; explicitly says Pixel Work is not implemented |
 | 51 | docs/pixel-work-budget-architecture | 7 ahead / 243 behind, 7 files including dispatcher/policy and tests. | Strong narrow candidate for Pixel planning logic; inspect against current API and ensure no execution/charge capability |
 | 52 | docs/pixel-work-durable-admission | 8 ahead / 243 behind, 8 files; durable admission remains design/test plan, no migration/worker/provider execution. | Do not merge wholesale; preserve as future safety requirements |
-| 53 | docs/pixel-work-isolated-test-plan | Not yet diff-reviewed | Pending |
-| 54 | docs/pixel-work-live-schema-mapping | Not yet diff-reviewed | Pending |
 
 ### Verified design notes from selected branches
 - Kati browser speech recognition is intentionally push-to-talk, consented, preview-first, and should not auto-submit. A separate server STT fallback is only a proposal and must not send audio or incur provider cost without approval.
