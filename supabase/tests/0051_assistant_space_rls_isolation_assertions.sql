@@ -23,6 +23,11 @@ values
   ('10000000-0000-0000-0000-000000000093', 'katarina', 'project', 'Katarina RLS fixture'),
   ('10000000-0000-0000-0000-000000000093', 'finance_auditor', 'workflow', 'Finance RLS fixture');
 
+-- The minimal CI Supabase bootstrap grants memory writes to service_role,
+-- but conversation fixture setup must run as the database owner.
+reset role;
+set local role postgres;
+
 insert into public.assistant_conversations(user_id, title, assistant_id)
 values
   ('10000000-0000-0000-0000-000000000093', 'Kati RLS fixture', 'kati'),
