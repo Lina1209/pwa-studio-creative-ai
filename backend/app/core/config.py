@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     gemini_api_tier: str = "unverified"
     gemini_image_model: str = "gemini-3.1-flash-image"
 
+    # Gemini TTS remains unavailable until separately approved and account-verified.
+    gemini_tts_enabled: bool = False
+    gemini_tts_paid_requests_enabled: bool = False
+    gemini_tts_input_rate_usd_per_million: str | None = None
+    gemini_tts_audio_rate_usd_per_million: str | None = None
+    gemini_tts_price_version: str | None = None
+
     # Text-provider price schedules must be explicitly verified and configured by the owner.
     # Model matching is exact after removing a LiteLLM provider prefix.
     gemini_text_priced_model: str | None = None
