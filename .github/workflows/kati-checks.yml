@@ -35,6 +35,9 @@ jobs:
           node --check app.js
           node --check media-library.js
           node --check audio-lab.js
+          node --check kati-speech-input.js
+      - name: Проверить тесты голосового ввода Кати
+        run: node --test tests/kati-speech-input.test.js
       - name: Проверить синтаксис Python
         run: python -m compileall -q backend/app
       - name: Проверить наличие элементов Кати
