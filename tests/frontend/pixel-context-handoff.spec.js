@@ -171,3 +171,15 @@ test("Pixel handoff bounds hostile text and keeps it as plain input text", async
   expect(result.imageCount).toBe(0);
   expect(result.sendCount).toBe(0);
 });
+
+
+test("Kati companion card stays visible while conversation messages are rendered", () => {
+  const source = fs.readFileSync(path.resolve("app.js"), "utf8");
+  const renderMessage = source.slice(
+    source.indexOf("const renderAssistantMessage ="),
+    source.indexOf("const clearAssistantMessages =")
+  );
+  expect(renderMessage).toContain("Keep the companion card visible");
+  expect(renderMessage).not.toContain('welcome.hidden = true');
+  expect(renderMessage).not.toContain('assistant-welcome").hidden');
+});

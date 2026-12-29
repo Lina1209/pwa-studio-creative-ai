@@ -1819,8 +1819,8 @@ const movieHistoryStyle = document.createElement("style");
       bubble.appendChild(copy);
     }
     assistantMessages.appendChild(bubble);
-    const welcome = document.querySelector(".assistant-welcome");
-    if (welcome) welcome.hidden = true;
+    // Keep the companion card visible while the conversation transcript grows.
+    // Hiding the whole welcome block also removed Kati's avatar and presence card.
     const suggestions = document.querySelector(".assistant-panel .suggestion-row");
     if (suggestions) suggestions.hidden = true;
   };
