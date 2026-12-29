@@ -33,6 +33,7 @@ on:
       - "supabase/tests/0051_assistant_space_rls_isolation_assertions.sql"
       - "supabase/tests/0052_provider_spend_reservation_security_assertions.sql"
       - "supabase/tests/0053_owner_creative_credit_exemption_assertions.sql"
+      - "supabase/tests/0054_kling_owner_credit_exemption_assertions.sql"
       - "backend/tests/test_wallet_postgres_integration.py"
       - "backend/tests/test_wallet_jwt_api_integration.py"
       - "backend/requirements.txt"
@@ -123,8 +124,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(supabase/migrations/*.sql)
-          if [ "${#migrations[@]}" -ne 53 ]; then
-            echo "Expected 53 ordered migration files; found ${#migrations[@]}"
+          if [ "${#migrations[@]}" -ne 54 ]; then
+            echo "Expected 54 ordered migration files; found ${#migrations[@]}"
             printf '%s\n' "${migrations[@]}"
             exit 1
           fi
@@ -218,6 +219,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0051_assistant_space_rls_isolation_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0052_provider_spend_reservation_security_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/0053_owner_creative_credit_exemption_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/0054_kling_owner_credit_exemption_assertions.sql
           psql -v ON_ERROR_STOP=1 <<'SQL'
           DO $body$
           BEGIN
