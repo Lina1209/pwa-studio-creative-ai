@@ -4,6 +4,7 @@ import wave
 from unittest.mock import MagicMock, patch
 
 import httpx
+import pytest
 from fastapi import HTTPException
 
 from app.core.config import Settings
@@ -93,5 +94,3 @@ def test_non_wav_payload_is_rejected():
         provider._validate_wav(provider._extract_audio(payload))
 
 
-# pytest is intentionally imported at the end to keep the test helpers uncluttered.
-import pytest
