@@ -118,3 +118,19 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 97 | feat/owner-generation-reconciliation-ui-2026-12-05 | 395 ahead / 246 behind, 71 files. | Reject wholesale; same reconciliation family |
 | 98 | feat/owner-generation-reconciliation-ui-sync-2026-12-05 | 403 ahead / 246 behind, 73 files. | Reject wholesale; same reconciliation family |
 | 99 | feat/owner-office-memory-schema-mainline | 69 ahead / 217 behind, 23 files including memory service and schema changes. | Reject wholesale; verify independent assistant memory model in current production before extracting anything |
+
+| 100 | feat/pixel-workspace-context-contract | 0 ahead / 86 behind, no diff; branch fully behind main. | Superseded; no merge |
+| 101 | feat/private-media-api-mainline-2026-12-04 | 25 ahead / 237 behind, 17 files including private media API, middleware and workflows. | Candidate security work; review endpoints/RLS/download authorization before selective extraction |
+| 102 | feat/private-media-library-ui-mainline-2026-12-04 | 20 ahead / 237 behind, 20 files; backend private media plus UI. | Candidate, but duplicate family with branch 101; compare before any extraction |
+| 103 | feat/private-media-preview-download-2026-12-07 | 412 ahead / 246 behind, 94 files. | Reject wholesale; broad historical stack |
+| 104 | feat/report-duplicate-cooldown-2026-11-29 | 26 ahead / 246 behind, 18 files; community moderation/report rate limits. | Potential abuse-prevention candidate; inspect current implementation and migration dependencies |
+| 105 | feat/reusable-character-library-2026-12-05 | 436 ahead / 246 behind, 83 files. | Reject wholesale; duplicate of character library/generation stack |
+| 106 | feat/showfactory-character-library-link | 5 ahead / 221 behind, 3 files. | Candidate integration; check whether current main already links character library into Showfactory |
+| 107 | feat/showfactory-character-library-link-verified | 5 ahead / 221 behind, same three files as branch 106. | Duplicate of branch 106; inspect once only |
+| 108 | feat/storage-quota-ledger-foundation-2026-11-29 | 43 ahead / 246 behind, 28 files; storage/quota accounting and upload services. | Reject wholesale; financial/storage schema dependencies |
+| 109 | feat/verified-gemini-claude-text-pricing | 9 ahead / 30 behind, 7 files including AI provider pricing and tests. | Candidate for narrow pricing review; verify current official rates and provider request path before adoption |
+| 110 | feat/video-editor-clip-duration-controls | 5 ahead / 69 behind, 3 files including workspace-studio and test. | Candidate UI feature; compare with current main editor capabilities before extraction |
+| 111 | feat/video-editor-interface-shell | 5 ahead / 70 behind, 5 files including editor shell and UX doc. | Candidate UI; current main may already have video-editor-interface, inspect overlap |
+| 112 | feat/video-editor-local-trim-preview | 4 ahead / 68 behind, 3 files including local trim preview. | Candidate enhancement; compare with current main and run frontend tests |
+| 113 | feat/video-generation-foundation | 47 ahead / 220 behind, 13 files including video generation API/provider. | Reject wholesale; paid generation and schema dependencies |
+| 114 | feature/ai-writers-room-integration-2026-12-13 | 9 ahead / 224 behind, 8 files including Writers Room service and tests. | Candidate creative feature; inspect auth, model routing and current Showfactory integration |
