@@ -236,7 +236,14 @@ const movieHistoryStyle = document.createElement("style");
   if (profileBlock) profileBlock.appendChild(authLogoutButton);
 
 
-  const getApiBase = () => (localStorage.getItem(API_URL_KEY) || "https://pwa-studio-kati-test.onrender.com").trim().replace(/\/+$/, "");
+  const PRODUCTION_API_BASE = "https://pwa-studio-creative-ai.onrender.com";
+  const TEST_API_HOST = "pwa-studio-kati-test.onrender.com";
+  const getApiBase = () => {
+    const saved = (localStorage.getItem(API_URL_KEY) || "").trim();
+    // Never let a stale browser setting silently route the live studio to the test service.
+    if (!saved || new URL(saved).hostname.toLowerCase() === TEST_API_HOST) return PRODUCTION_API_BASE;
+    return saved.replace(/\/+$/, "");
+  };
   const loadAccountRole = async () => {
     const panel = $("#adminPanel");
     if (!authSession?.user || !panel) { if (panel) panel.hidden = true; return; }
@@ -2302,6 +2309,12 @@ const movieHistoryStyle = document.createElement("style");
     const value = apiUrlInput.value.trim().replace(/\/+$/, "");
     if (value && !/^https:\/\//i.test(value) && !/^http:\/\/localhost(?::\d+)?$/i.test(value) && !/^http:\/\/127\.0\.0\.1(?::\d+)?$/i.test(value)) {
       apiStatus.textContent = "Укажите полный адрес API с https:// (для локальной разработки допустим localhost).";
+      return;
+    }
+    if (value && new URL(value).hostname.toLowerCase() === TEST_API_HOST) {
+      apiStatus.textContent = "Тестовый backend отключён для рабочего пространства. Используется основной API PWA Studio.";
+      apiUrlInput.value = PRODUCTION_API_BASE;
+      localStorage.removeItem(API_URL_KEY);
       return;
     }
     localStorage.setItem(API_URL_KEY, value);
