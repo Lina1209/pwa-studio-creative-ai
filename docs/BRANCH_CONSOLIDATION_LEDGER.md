@@ -134,3 +134,19 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 112 | feat/video-editor-local-trim-preview | 4 ahead / 68 behind, 3 files including local trim preview. | Candidate enhancement; compare with current main and run frontend tests |
 | 113 | feat/video-generation-foundation | 47 ahead / 220 behind, 13 files including video generation API/provider. | Reject wholesale; paid generation and schema dependencies |
 | 114 | feature/ai-writers-room-integration-2026-12-13 | 9 ahead / 224 behind, 8 files including Writers Room service and tests. | Candidate creative feature; inspect auth, model routing and current Showfactory integration |
+
+| 115 | feature/assistant-memory-clean-mainline-2026-12-11 | 22 ahead / 227 behind, 12 files; memory service and boundary tests. | Candidate only after comparing with migration 0051 and current consent/RLS behavior; no memory auto-enable |
+| 116 | feature/assistant-memory-graphify-integration-2026-12-09 | 67 ahead / 232 behind, 21 files including external graph memory/outbox. | Reject wholesale; external memory system requires separate privacy/security review and explicit opt-in |
+| 117 | feature/audio-project-link-2026-12-20 | 4 ahead / 48 behind, 3 frontend files. | Small candidate; compare current media project linking and tests |
+| 118 | feature/canonical-media-asset-adapter-2026-12-04 | 1 ahead / 236 behind, two files (adapter + tests). | Narrow candidate; verify adapter contract against live media_assets schema |
+| 119 | feature/character-library-foundation | 1657 ahead / 246 behind, 253 files. | Reject wholesale; massive historical snapshot |
+| 120 | feature/character-library-v1 | 261 ahead / 246 behind, 49 files. | Reject wholesale; superseded by later stacked character library work |
+| 121 | feature/character-prompt-continuity | 263 ahead / 246 behind, 49 files. | Reject wholesale; stacked historical snapshot |
+| 122 | feature/character-reference-to-image-video | 262 ahead / 246 behind, 49 files. | Reject wholesale; stacked historical snapshot |
+| 123 | feature/creative-job-financial-binding | 210 ahead / 231 behind, 67 files. | Reject wholesale; financial binding and generation lifecycle require canonical schema review |
+| 124 | feature/generation-history-ui-2026-11-30 | 57 ahead / 244 behind, 27 files. | Reject wholesale; old generation job API/UI stack |
+| 125 | feature/generation-job-history-api-2026-11-30 | 47 ahead / 244 behind, 24 files. | Reject wholesale; duplicate generation history family |
+| 126 | feature/generation-job-owner-status-api-2026-11-30 | 41 ahead / 244 behind, 21 files. | Reject wholesale; duplicate generation job status family |
+| 127 | feature/generation-media-atomic-repository-2026-11-30 | 176 ahead / 244 behind, 61 files. | Reject wholesale; media repository/deletion migrations and worker dependencies |
+| 128 | feature/generation-media-cleanup-worker-cycle-2026-11-30 | 139 ahead / 244 behind, 59 files. | Reject wholesale; duplicate worker family, requires full lifecycle verification |
+| 129 | feature/generation-media-cleanup-worker-cycle-v2-2026-11-30 | 150 ahead / 244 behind, 57 files. | Reject wholesale; v2 duplicate of branch 128 family |
