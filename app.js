@@ -2193,6 +2193,7 @@ const movieHistoryStyle = document.createElement("style");
       renderAssistantMessage("assistant", result.reply, result.specialist_plan);
       setKatiPresence("answering", assistantName + " ответил(а) · можно продолжать"); await renderAssistantHistory();
     } catch (error) {
+      if (!contextIsCurrent()) return;
       const detail = String(error?.message || "Неизвестная ошибка");
       setAssistantStatus("Сообщение не удалось полностью обработать: " + detail);
       const errorBubble = document.createElement("div");
