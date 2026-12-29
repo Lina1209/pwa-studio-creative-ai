@@ -47,6 +47,7 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(quote["available_credits"], 0)
         rest.assert_called_once()
 
+    @patch("app.services.image_service._rest", return_value=None)
     def test_estimate_persists_uuid_quote_with_expiry(self, rest):
         quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
         UUID(quote["quote_id"])
