@@ -129,6 +129,14 @@ begin
   if v_job.settings ->> 'quote_id' is distinct from p_quote_id::text then
     raise exception 'creative_generation_job_quote_mismatch';
   end if;
+  if v_job.settings ? 'owner_credit_exempt'
+     and pg_catalog.jsonb_typeof(v_job.settings->'owner_credit_exempt') <> 'boolean' then
+    raise exception 'invalid_generation_job_owner_exemption_flag';
+  end if;
+  if coalesce((v_job.settings->>'owner_credit_exempt')::boolean,false)
+       is distinct from v_owner_credit_exempt then
+    raise exception 'creative_owner_exemption_snapshot_mismatch';
+  end if;
 
   -- Only the server-verified owner path sets this flag. Every other caller
   -- still acquires the ordinary internal credit reservation.
