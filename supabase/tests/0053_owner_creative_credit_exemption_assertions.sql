@@ -4,7 +4,9 @@ declare
   v_owner uuid := '96000000-0000-0000-0000-000000000001';
   v_actor uuid := '96000000-0000-0000-0000-000000000002';
   v_job uuid := '96000000-0000-0000-0000-000000000011';
+  v_job_mismatch uuid := '96000000-0000-0000-0000-000000000012';
   v_quote uuid := '96000000-0000-0000-0000-000000000021';
+  v_quote_mismatch uuid := '96000000-0000-0000-0000-000000000022';
   v_key uuid := '96000000-0000-0000-0000-000000000031';
   v_original_enabled boolean;
   v_original_daily numeric;
@@ -26,6 +28,9 @@ begin
   ) values (
     v_job,v_owner,'image','gemini','test-model','processing','Owner exemption test prompt',
     jsonb_build_object('quote_id',v_quote::text,'owner_credit_exempt',true),true,pg_catalog.now()
+  ), (
+    v_job_mismatch,v_owner,'image','gemini','test-model','processing','Owner mismatch test prompt',
+    jsonb_build_object('quote_id',v_quote_mismatch::text,'owner_credit_exempt',true),true,pg_catalog.now()
   );
 
   select * into v_link from public.reserve_creative_job_financials(
@@ -61,7 +66,7 @@ begin
   -- The financial snapshot cannot elevate a job whose server-created snapshot differs.
   begin
     perform * from public.reserve_creative_job_financials(
-      v_owner,v_job,'96000000-0000-0000-0000-000000000023',
+      v_owner,v_job_mismatch,v_quote_mismatch,
       '96000000-0000-0000-0000-000000000033','gemini',7,'ci-owner-v1',0.067,
       'image_generation','{}'::jsonb
     );
