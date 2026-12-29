@@ -28,8 +28,8 @@ class GoogleSpeechFinancialAdmissionTests(unittest.TestCase):
             self.settings(), user_id=OWNER, duration_seconds=1.01, channels=2
         )
         self.assertTrue(result["owner_credit_exempt"])
-        self.assertEqual(result["estimated_cost_usd"], Decimal("0.000800"))
-        self.assertEqual(result["reserved_usd"], Decimal("0.001000"))
+        self.assertEqual(result["estimated_cost_usd"], Decimal("0.001600"))
+        self.assertEqual(result["reserved_usd"], Decimal("0.002000"))
         reserve.assert_called_once()
         self.assertEqual(reserve.call_args.args[1], "google_speech")
         self.assertEqual(reserve.call_args.args[3], OWNER)
