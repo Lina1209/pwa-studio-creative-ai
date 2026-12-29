@@ -102,12 +102,15 @@ def _usage(payload: dict) -> dict[str, int] | None:
         return None
     input_text = 0
     output_audio = 0
-    for item in usage.get("promptTokensDetails") or usage.get("prompt_tokens_details") or []:
-        if isinstance(item, dict) and str(item.get("modality", "")).upper() == "TEXT":
-            input_text += int(item.get("tokenCount") or item.get("token_count") or 0)
-    for item in usage.get("candidatesTokensDetails") or usage.get("candidates_tokens_details") or []:
-        if isinstance(item, dict) and str(item.get("modality", "")).upper() == "AUDIO":
-            output_audio += int(item.get("tokenCount") or item.get("token_count") or 0)
+    try:
+        for item in usage.get("promptTokensDetails") or usage.get("prompt_tokens_details") or []:
+            if isinstance(item, dict) and str(item.get("modality", "")).upper() == "TEXT":
+                input_text += int(item.get("tokenCount") or item.get("token_count") or 0)
+        for item in usage.get("candidatesTokensDetails") or usage.get("candidates_tokens_details") or []:
+            if isinstance(item, dict) and str(item.get("modality", "")).upper() == "AUDIO":
+                output_audio += int(item.get("tokenCount") or item.get("token_count") or 0)
+    except (TypeError, ValueError):
+        return None
     if input_text < 0 or output_audio < 0 or (input_text == 0 and output_audio == 0):
         return None
     return {"input_text_tokens": input_text, "output_audio_tokens": output_audio}
