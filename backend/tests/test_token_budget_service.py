@@ -37,6 +37,41 @@ class TokenBudgetTests(unittest.TestCase):
         self.assertEqual(self.credit_reserve_patch.call_args.kwargs["operation_type"], "text_generation")
 
     @patch("app.services.token_budget_service.reserve_provider_spend")
+    @patch("app.services.token_budget_service.token_counter", return_value=1000)
+    def test_configured_owner_skips_internal_credit_hold_but_keeps_provider_reserve(self, counter, reserve):
+        owner_id = "00000000-0000-0000-0000-000000000001"
+        self.settings.owner_user_id = owner_id
+        quote = budget.reserve_text_request(self.settings, owner_id, self.messages)
+        self.assertTrue(quote["owner_credit_exempt"])
+        self.assertEqual(quote["reserved_credits"], 0)
+        self.credit_reserve_patch.assert_not_called()
+        reserve.assert_called_once()
+        self.assertEqual(reserve.call_args.args[3], owner_id)
+        self.assertGreater(reserve.call_args.args[4], 0)
+
+    @patch("app.services.token_budget_service.reserve_provider_spend")
+    @patch("app.services.token_budget_service.token_counter", return_value=1000)
+    def test_non_owner_still_uses_internal_credit_reservation(self, counter, reserve):
+        self.settings.owner_user_id = "00000000-0000-0000-0000-000000000001"
+        quote = budget.reserve_text_request(
+            self.settings, "00000000-0000-0000-0000-000000000002", self.messages)
+        self.assertFalse(quote["owner_credit_exempt"])
+        self.assertGreater(quote["reserved_credits"], 0)
+        self.credit_reserve_patch.assert_called_once()
+        reserve.assert_called_once()
+
+    @patch("app.services.token_budget_service.reserve_provider_spend", side_effect=HTTPException(status_code=503))
+    @patch("app.services.token_budget_service.token_counter", return_value=100)
+    def test_owner_provider_reserve_failure_still_stops_request_without_credit_hold(self, counter, provider_reserve):
+        owner_id = "00000000-0000-0000-0000-000000000001"
+        self.settings.owner_user_id = owner_id
+        with self.assertRaises(HTTPException):
+            budget.reserve_text_request(self.settings, owner_id, self.messages)
+        provider_reserve.assert_called_once()
+        self.credit_reserve_patch.assert_not_called()
+        self.credit_release_patch.assert_not_called()
+
+    @patch("app.services.token_budget_service.reserve_provider_spend")
     @patch("app.services.token_budget_service.token_counter", return_value=12)
     def test_unknown_model_fails_closed(self, counter, reserve):
         self.settings.ai_model = "deepseek-unknown"
@@ -96,6 +131,22 @@ class TokenBudgetTests(unittest.TestCase):
         budget.settle_text_request(self.settings, reservation, result=Result())
         self.assertEqual(finish.call_args.kwargs["actual_cost_usd"], 0.0009)
         self.assertEqual(self.credit_settle_patch.call_args.kwargs["actual_credits"], 1)
+
+    @patch("app.services.token_budget_service.finish_provider_spend")
+    def test_owner_settlement_tracks_provider_cost_without_customer_credit_charge(self, finish):
+        reservation = {
+            "quote_id": "quote", "provider": "deepseek",
+            "input_rate": budget.Decimal("0.30"),
+            "output_rate": budget.Decimal("1.20"),
+            "reserved_credits": 0, "owner_credit_exempt": True,
+        }
+        class Result:
+            input_tokens = 1000
+            output_tokens = 100
+        budget.settle_text_request(self.settings, reservation, result=Result())
+        finish.assert_called_once()
+        self.assertEqual(finish.call_args.kwargs["actual_cost_usd"], 0.00042)
+        self.credit_settle_patch.assert_not_called()
 
     @patch("app.services.token_budget_service.finish_provider_spend")
     def test_unknown_outcome_keeps_reservation_uncertain(self, finish):
