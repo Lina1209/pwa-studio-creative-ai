@@ -421,15 +421,15 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 381 | test/admin-audit-append-only-postgres-2026-12-05 | 406 ahead / 246 behind; broad audio cleanup/quota/provider stack plus audit test. | Reject wholesale; audit test can be re-authored against current schema if needed |
 | 382 | test/admin-route-authorization-contract | 35 ahead / 243 behind; authorization test workflow and historical audit docs. | Reference only; test contract stale |
 | 383 | test/ai-admission-pg17-reservation-lifecycle | 73 ahead / 243 behind; broad admission, pricing, media, security and PG17 fixture bundle. | Reference only; no wholesale merge |
-| 384 | test/ai-generation-api-contracts | 1 ahead / 13 behind; one focused API test. | Candidate test-only addition after verifying assertions match current route contract |
+| 384 | test/ai-generation-api-contracts | Focused API tests are already present on current main; branch snapshot is stale. | Superseded by main; no merge |
 | 385 | test/audio-cleanup-idempotent-retries-2026-12-05 | 282 ahead / 246 behind; broad quota/provider/audio worker stack. | Reject wholesale; no worker/schema adoption |
 | 386 | test/audio-cleanup-lease-contract-main-2026-12-05 | 4 ahead / 236 behind; lease test plus historical worker migration. | Defer; migration 0020 must not be replayed without live-schema proof |
 | 387 | test/audio-cleanup-postgres-lease-contract-2026-12-05 | 288 ahead / 246 behind; broad audio worker/quota stack. | Reject wholesale |
 | 388 | test/audio-cleanup-postgrest-contract-2026-12-05 | 11 ahead / 236 behind; audio cleanup tests plus migration 0020. | Defer; old worker contract and schema not proven current |
 | 389 | test/audio-library-roundtrip-browser | 4 ahead / 37 behind; two focused frontend browser tests. | Candidate test-only addition after checking current audio/media selectors |
-| 390 | test/audio-media-project-link-contract-2026-12-20 | 1 ahead / 46 behind; one focused frontend test. | Candidate test-only addition; verify current project/audio linking behavior |
+| 390 | test/audio-media-project-link-contract-2026-12-20 | The expanded project/audio linking Playwright suite is already present on current main and integration (identical blob); current audio-lab.js and media-library.js satisfy its source assertions. The branch itself adds no unique runtime implementation. | No test-file merge; wire the existing suite into Playwright CI and await checks |
 | 391 | test/audio-storage-service-roundtrip-2026-12-05 | 269 ahead / 246 behind; broad provider/quota and storage stack. | Reject wholesale; no paid provider or migration changes |
-| 392 | test/audio-upload-signature-coverage-2026-12-20 | 1 ahead / 48 behind; focused media upload test only. | Candidate test-only addition after checking current MIME/signature contract |
+| 392 | test/audio-upload-signature-coverage-2026-12-20 | Test file blob SHA matches current main exactly; coverage already present. | Superseded by main; no merge |
 | 393 | test/creative-core-pg17-fixture | 51 ahead / 243 behind; PG17 fixtures and historical audit docs only. | Reference only; no production code |
 | 394 | test/full-historical-migration-replay-2026-12-05 | 419 ahead / 246 behind; historical migration replay and broad worker/provider stack. | Reject wholesale; do not replay historical migrations |
 | 395 | test/full-migration-chain-2026-12-07 | 379 ahead / 246 behind; broad media/generation stack and migration chain. | Reject wholesale; stale migration sequence |
@@ -440,15 +440,15 @@ No production database, secrets, storage objects, provider calls, or deployment 
 
 | 399 | test/kati-redis-guard-ui-2026-12-06 | 61 ahead / 234 behind; server STT, Redis quota and preview test stack. | Reject wholesale; paid/server STT not requested; browser speech remains target |
 | 400 | test/kati-stt-isolated-backend-2026-12-06 | 14 ahead / 234 behind; server STT API and tests. | Reject; no backend STT provider/quota activation without approval |
-| 401 | test/media-library-archive-restore-2026-12-20 | 2 ahead / 44 behind; focused media auth browser test. | Candidate test-only addition after checking current selectors/flows |
+| 401 | test/media-library-archive-restore-2026-12-20 | Archive/restore assertions are already in the current main media-library auth suite, which also contains newer audio handoff coverage. | Superseded by main; no merge |
 | 402 | test/media-library-auth-e2e-2026-12-18 | 2 ahead / 64 behind; same media auth browser test file. | Duplicate family with 401; consolidate assertions rather than merge both |
 | 403 | test/media-library-postgres-contract-2026-12-04 | 242 ahead / 236 behind; broad media API and proposed SQL/fixture migrations. | Reject wholesale; proposed schema not production baseline |
-| 404 | test/media-recovery-transient-failures | 1 ahead / 26 behind; focused upload reconciliation test. | Candidate test-only addition if current service supports same retry contract |
-| 405 | test/media-trash-account-switch | 1 ahead / 38 behind; focused frontend auth test. | Candidate test-only assertion; compare with current account-switch coverage |
-| 406 | test/media-trash-direct-access-guards | 2 ahead / 40 behind; media preview/service tests. | Candidate security test-only addition after verifying current service semantics |
+| 404 | test/media-recovery-transient-failures | Test file blob SHA matches current main exactly; transient-failure coverage already present. | Superseded by main; no merge |
+| 405 | test/media-trash-account-switch | Current main media-library auth suite includes the branch's relevant archive/account-isolation coverage plus newer audio handoff assertions. | Superseded by main; no merge |
+| 406 | test/media-trash-direct-access-guards | Both changed backend test files have blob SHAs identical to current main; direct-access assertions already present. | Superseded by main; no merge |
 | 407 | test/pixel-work-policy-ci | 16 ahead / 243 behind; Pixel work dispatcher/policy prototype and docs. | Defer; Pixel remains advisory until live compatibility and safety gate verified |
 | 408 | test/pixel-work-postgres17-fixture | 36 ahead / 243 behind; Pixel work prototype plus PG17 fixtures/docs. | Defer; no execution schema or autonomous work activation |
-| 409 | test/pwa-shell-asset-regression | 3 ahead / 28 behind; focused PWA shell asset test and workflow. | Candidate test-only addition; useful for service-worker/cache regression coverage |
+| 409 | test/pwa-shell-asset-regression | Shell asset regression test and workflow wiring are already present on current main. | Superseded by main; no merge |
 | 410 | test/supabase-access-baseline-pg17 | 62 ahead / 243 behind; broad backend/media services, auth docs and PG17 fixture. | Reference only; no wholesale merge |
 | 411 | test/supabase-trigger-contract-pg17 | 82 ahead / 243 behind; broad AI/media/security contracts and PG17 fixtures. | Reference only; no wholesale merge |
 
@@ -504,3 +504,12 @@ User explicitly approved an internal-credit exemption for the configured owner a
 - Confirmed in production that migration `20261229171222` is applied and `reserve_studio_provider_spend(text,uuid,uuid,numeric)` is owned by `postgres`, marked `SECURITY DEFINER`, and executable by `service_role`.
 - Removed the unnecessary direct UPDATE grant from `service_role`. Re-verified: SELECT=true, direct UPDATE=false, EXECUTE on reservation RPC=true, RPC SECURITY DEFINER=true.
 - This restores the original least-privilege design: backend may read budget rows and reserve spend only through the audited RPC; no budget values or enablement flags were changed. This correction does not disable provider reservations.
+
+
+## Progress update — 2026-12-29 (post-merge branch sync and audio project-link CI)
+
+- Merged ancestry-only synchronization PR #398 from `main` into `integration/consolidation`. Before merge, Git tree SHA on both refs was identical (`79a7d2a858a2e2b8e0486cfd452f90b444debfc4`); the merge changed branch ancestry only. After merge, `integration/consolidation` is 51 commits ahead and 0 behind `main`, with an empty file diff against main.
+- Re-audited test-only candidates: branches 384, 392, 401, 404, 405, 406 and 409 are superseded by test files already present on current main. No duplicate tests were copied.
+- Branch 390's expanded `tests/frontend/audio-media-project-link.spec.js` already exists on current main and integration with the same blob SHA. It covers audio recording → active project association, UUID validation, project-scoped idempotency, account-switch guards, local Blob handoff, guest AI guard, and private in-browser audio analysis. Current `audio-lab.js` and `media-library.js` satisfy its source-level assertions; this step only wires the existing suite into CI.
+- Updated `.github/workflows/backend-tests.yml` on integration commit `8b5bc186b41c8230c2744209260a0d644ef07f09`: added the audio project-link test to PR/push path filters and included the spec in the Playwright command. A follow-up commit `df4108fac1c495e1c4fdc7e76199e5a02e3e44e0` added `integration/consolidation` to push branches after checking the workflow trigger. The resulting backend/browser CI run is in progress; do not treat the added tests as verified until it passes.
+- No runtime application code, Supabase schema/data, provider settings, finance controls, Katarina project, or deployment settings were changed in this step.
