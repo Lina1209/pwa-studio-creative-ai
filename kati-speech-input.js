@@ -52,9 +52,18 @@
     let discard = false;
     let finalText = "";
     let interimText = "";
+    let watchdogId = null;
+    let audioStarted = false;
+    let speechDetected = false;
+    let resultReceived = false;
 
+    const clearWatchdog = () => {
+      if (watchdogId !== null) window.clearTimeout(watchdogId);
+      watchdogId = null;
+    };
     const setStatus = (message) => { preview.textContent = message; };
     const resetControls = () => {
+      clearWatchdog();
       active = false;
       start.disabled = !Recognition || !!recognition;
       stop.hidden = true;
@@ -64,6 +73,7 @@
     const stopAndDiscard = () => {
       if (!active || !recognition) return;
       discard = true;
+      clearWatchdog();
       try { recognition.abort(); } catch (_) {}
       active = false;
       start.disabled = true;
@@ -121,13 +131,52 @@
         interimText = "";
         originalInputValue = input.value;
         discard = false;
+        audioStarted = false;
+        speechDetected = false;
+        resultReceived = false;
         active = true;
         start.disabled = true;
         start.textContent = "● Идёт распознавание";
         stop.hidden = false;
         cancel.hidden = false;
-        setStatus("● Микрофон активен. Говорите; нажмите «Остановить», когда закончите.");
+        setStatus("Запрашиваю запуск распознавания в браузере…");
+        watchdogId = window.setTimeout(() => {
+          watchdogId = null;
+          if (recognition !== session || !active || resultReceived || discard) return;
+          if (!audioStarted) {
+            setStatus("Браузер запустил распознавание, но аудиопоток не подтвердился. Проверьте разрешение микрофона для сайта и системный доступ к микрофону Android.");
+          } else if (!speechDetected) {
+            setStatus("Микрофон передаёт звук, но речь не обнаружена. Проверьте выбранный микрофон, громкость и шум вокруг.");
+          } else {
+            setStatus("Речь обнаружена, но браузер не вернул текст. Возможно, служба распознавания недоступна. Попробуйте ещё раз или напечатайте сообщение.");
+          }
+        }, 12000);
+        session.onstart = () => {
+          if (recognition !== session || !active || discard) return;
+          setStatus("Распознавание запущено. Ожидаю подтверждение аудиопотока…");
+        };
+        session.onaudiostart = () => {
+          if (recognition !== session || !active || discard) return;
+          audioStarted = true;
+          setStatus("Микрофон передаёт звук. Говорите…");
+        };
+        session.onsoundstart = () => {
+          if (recognition !== session || !active || discard) return;
+          setStatus("Звук обнаружен. Ожидаю речь…");
+        };
+        session.onspeechstart = () => {
+          if (recognition !== session || !active || discard) return;
+          speechDetected = true;
+          setStatus("Речь обнаружена. Распознаю слова…");
+        };
+        session.onspeechend = () => {
+          if (recognition !== session || !active || discard) return;
+          setStatus("Речь закончилась. Ожидаю текст от браузера…");
+        };
         session.onresult = (event) => {
+          if (recognition !== session || !active || discard) return;
+          resultReceived = true;
+          clearWatchdog();
           if (recognition !== session || !active || discard) return;
           interimText = "";
           for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -143,6 +192,7 @@
         };
         session.onerror = (event) => {
           if (recognition !== session) return;
+          clearWatchdog();
           discard = true;
           finalText = "";
           interimText = "";
@@ -161,6 +211,7 @@
         };
         session.onend = () => {
           if (recognition !== session) return;
+          clearWatchdog();
           const shouldDiscard = discard;
           const transcript = finalText.trim().slice(0, 5000);
           recognition = null;
@@ -185,6 +236,7 @@
 
     stop.addEventListener("click", () => {
       if (!active || !recognition) return;
+      clearWatchdog();
       setStatus("Останавливаю распознавание…");
       try { recognition.stop(); } catch (_) {
         discard = true;

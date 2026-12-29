@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/kati-russian-live-assistant
+      - integration/consolidation
   pull_request:
     branches:
       - main
@@ -65,6 +66,8 @@ jobs:
               "Катарина отсутствует в интерфейсе PWA": 'katarina' not in html.lower() and 'Катарина' not in html,
               "переключатель помощников": 'id="assistantMode"' in html,
               "раздельная память": 'id="pixelMemoryPanel"' in html or 'id="pixelMemoryHeading"' in html,
+              "первичная загрузка памяти после восстановления сессии": 'data?.session?.user && typeof loadKatiMemory' in js,
+              "обновление статуса памяти при смене сессии": 'session?.user && typeof loadKatiMemory' in js,
           }
           for name, ok in required.items():
               print(("OK" if ok else "ОШИБКА") + ": " + name)

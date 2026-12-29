@@ -1,6 +1,6 @@
 from __future__ import annotations
 from decimal import Decimal, InvalidOperation, ROUND_UP
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from litellm import token_counter
@@ -63,6 +63,19 @@ def _text_price_schedule(settings: Settings, provider: str):
     return configured_model, input_rate, output_rate, version
 
 
+def _is_configured_owner(settings: Settings, user_id: str) -> bool:
+    """Match only the immutable, canonical Supabase owner UUID; never trust email or role text."""
+    configured_owner_id = (settings.owner_user_id or "").strip()
+    try:
+        return (
+            str(UUID(configured_owner_id)) == configured_owner_id
+            and str(UUID(user_id)) == user_id
+            and configured_owner_id == user_id
+        )
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
 def reserve_text_request(settings: Settings, user_id: str, messages: list[dict[str, str]], provider: str | None = None):
     provider = (provider or settings.ai_provider).strip().lower()
     if provider == "ollama":
@@ -104,40 +117,47 @@ def reserve_text_request(settings: Settings, user_id: str, messages: list[dict[s
     reserved_credits = int((maximum * CREDITS_PER_USD).to_integral_value(rounding=ROUND_UP))
     if reserved_credits <= 0:
         reserved_credits = 1
-    reserve_credits(
-        settings, user_id=user_id, quote_id=quote_id, idempotency_key=str(uuid4()),
-        amount_credits=reserved_credits, price_version=CREDIT_PRICE_VERSION,
-        operation_type="text_generation",
-        operation_snapshot={
-            "provider": provider, "model": model_name,
-            "provider_price_version": price_version,
-            "input_rate_usd_per_million": str(input_rate),
-            "output_rate_usd_per_million": str(output_rate),
-            "estimated_provider_cost_usd": str(maximum),
-            "credit_conversion": "100_credits_per_usd",
-        },
-    )
+    owner_credit_exempt = _is_configured_owner(settings, user_id)
+    if not owner_credit_exempt:
+        reserve_credits(
+            settings, user_id=user_id, quote_id=quote_id, idempotency_key=str(uuid4()),
+            amount_credits=reserved_credits, price_version=CREDIT_PRICE_VERSION,
+            operation_type="text_generation",
+            operation_snapshot={
+                "provider": provider, "model": model_name,
+                "provider_price_version": price_version,
+                "input_rate_usd_per_million": str(input_rate),
+                "output_rate_usd_per_million": str(output_rate),
+                "estimated_provider_cost_usd": str(maximum),
+                "credit_conversion": "100_credits_per_usd",
+            },
+        )
     try:
+        # Provider spend is always reserved, including for the owner. This is the
+        # real-cost guardrail and is deliberately not bypassed by owner exemption.
         reserve_provider_spend(settings, "anthropic" if provider == "claude" else provider,
                                quote_id, user_id, float(maximum))
     except Exception:
-        try:
-            finish_credit_reservation(
-                settings, quote_id=quote_id, status="released",
-                reason="provider_spend_reservation_failed_before_call",
-            )
-        except Exception as release_error:
-            logger.warning(
-                "Text credit hold release needs reconciliation: error_type=%s",
-                type(release_error).__name__,
-            )
+        if not owner_credit_exempt:
+            try:
+                finish_credit_reservation(
+                    settings, quote_id=quote_id, status="released",
+                    reason="provider_spend_reservation_failed_before_call",
+                )
+            except Exception as release_error:
+                logger.warning(
+                    "Text credit hold release needs reconciliation: error_type=%s",
+                    type(release_error).__name__,
+                )
         raise
 
     return {
         "quote_id": quote_id, "provider": "anthropic" if provider == "claude" else provider,
         "model": model_name, "price_version": price_version,
         "reserved_usd": maximum, "input_rate": input_rate,
-        "output_rate": output_rate, "reserved_credits": reserved_credits,
+        "output_rate": output_rate,
+        "reserved_credits": 0 if owner_credit_exempt else reserved_credits,
+        "owner_credit_exempt": owner_credit_exempt,
     }
 
 
@@ -171,6 +191,8 @@ def settle_text_request(settings: Settings, reservation, result=None, failed: bo
         actual_cost_usd=float(actual),
         note=f"{provider}_actual_tokens_at_configured_verified_price_schedule",
     )
+    if reservation.get("owner_credit_exempt") is True:
+        return
     if actual_credits > reservation["reserved_credits"]:
         logger.error("Text usage exceeded reserved customer credits; hold retained for owner reconciliation")
         return
