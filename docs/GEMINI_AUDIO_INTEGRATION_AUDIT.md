@@ -33,9 +33,9 @@ Status: design/audit only. No provider is enabled and no paid API request is mad
 ## Required implementation sequence
 
 1. Implemented in this branch: a Gemini 3.8 Flash-Lite GenerateContent provider adapter with strict WAV validation, timeout/transport ambiguity handling, server-only API-key header, modality-specific usage parsing, and mock tests. Still required: run CI and wire the adapter only behind a fully admitted durable job.
-2. Design a durable TTS quote/admission path that binds the job and provider-spend UUID reservation, while correctly exempting the configured owner from internal credits and preserving all provider/global financial controls.
-3. Save the returned audio through canonical `upload_media`; add recovery for upload/metadata-link failures.
-4. Add authenticated quote/create routes and minimal Russian UI only after the server-side lifecycle and tests are complete.
+2. Implemented in this branch: price-config-gated quote creation, a durable `speech_generation_quotes` table, and migration 0055's atomic `admit_speech_generation_job` RPC. It creates the generation job and calls the existing combined financial RPC so owner internal-credit exemption and Gemini provider-spend reservation are bound together. The migration is not applied to production.
+3. Implemented in this branch: backend quote/admission service with safe defaults and tests. Still required: authenticated API routes, durable submission marker updates, provider execution, canonical `upload_media` persistence, and recovery for upload/metadata-link failures.
+4. Add minimal Russian UI only after the backend lifecycle, route security, recovery path, and CI are complete.
 5. Integrate Lyria separately after model/auth/price verification. Do not infer that a Gemini API key is sufficient for a Vertex-only endpoint.
 6. Keep all paid features disabled until separate explicit owner approval and account-specific configuration verification.
 
