@@ -238,12 +238,16 @@ const movieHistoryStyle = document.createElement("style");
 
   const PRODUCTION_API_BASE = "https://pwa-studio-creative-ai.onrender.com";
   const TEST_API_HOST = "pwa-studio-kati-test.onrender.com";
+  const isTestApiUrl = value => {
+    try { return new URL(value).hostname.toLowerCase() === TEST_API_HOST; }
+    catch { return false; }
+  };
   const getApiBase = () => {
     const saved = (localStorage.getItem(API_URL_KEY) || "").trim();
     if (!saved) return PRODUCTION_API_BASE;
     try {
       // Never let a stale browser setting silently route the live studio to the test service.
-      if (new URL(saved).hostname.toLowerCase() === TEST_API_HOST) return PRODUCTION_API_BASE;
+      if (isTestApiUrl(saved)) return PRODUCTION_API_BASE;
       return saved.replace(/\/+$/, "");
     } catch {
       return PRODUCTION_API_BASE;
@@ -2316,7 +2320,7 @@ const movieHistoryStyle = document.createElement("style");
       apiStatus.textContent = "Укажите полный адрес API с https:// (для локальной разработки допустим localhost).";
       return;
     }
-    if (value && new URL(value).hostname.toLowerCase() === TEST_API_HOST) {
+    if (value && isTestApiUrl(value)) {
       apiStatus.textContent = "Тестовый backend отключён для рабочего пространства. Используется основной API PWA Studio.";
       apiUrlInput.value = PRODUCTION_API_BASE;
       localStorage.removeItem(API_URL_KEY);
