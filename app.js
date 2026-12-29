@@ -2034,8 +2034,8 @@ const movieHistoryStyle = document.createElement("style");
       : "Текстовый режим Кати подключён к AI-серверу студии. Микрофон не включается автоматически.";
     if (stage) stage.hidden = isPixel;
     if (presence) presence.hidden = isPixel;
-    if (contextBar) contextBar.hidden = false;
-    if (previewTools) previewTools.hidden = false;
+    if (contextBar) contextBar.hidden = !isPixel;
+    if (previewTools) previewTools.hidden = !isPixel;
     $$(".assistant-memory-panel[data-assistant]").forEach(panel => {
       panel.hidden = panel.dataset.assistant !== activeAssistantId || (panel.dataset.assistant !== "kati" && !assistantAvailableSpaces.includes(panel.dataset.assistant));
     });
