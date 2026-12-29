@@ -329,3 +329,25 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 298 | fix/movie-cloud-account-race-current-main | 2 ahead / 75 behind; app.js + focused backend contract test. | Candidate narrow account-switch race fix; compare with 299/300 before extraction |
 | 299 | fix/movie-cloud-account-switch-guard-2026-12-06 | 3 ahead / 234 behind; app.js + focused backend contract test. | Candidate but stale duplicate family; compare against 298/300, no wholesale merge |
 | 300 | fix/movie-cloud-post-await-account-guard-2026-12-07 | 347 ahead / 246 behind, 50+ files incl historical generation migrations. | Reject wholesale; account guard buried in stale broad stack |
+
+
+| 301 | fix/movie-history-deep-snapshot-2026-12-07 | 418 ahead / 246 behind, 70+ files incl historical migrations. | Reject wholesale; snapshot fix buried in stale broad media/generation stack |
+| 302 | fix/movie-history-deep-snapshot-2026-12-18 | 2 ahead / 61 behind; app.js + focused backend contract test. | Candidate narrow history snapshot fix; compare current implementation before extraction |
+| 303 | fix/movie-sync-account-guards | 2 ahead / 255 behind; app.js only. | Defer; stale account-guard snapshot, superseded candidate family 298/299 |
+| 304 | fix/owner-finance-gate-test-dependency-2026-12-18 | 43 ahead / 227 behind, 16 files incl owner auth and finance APIs. | Reject wholesale; owner/finance security changes require isolated current-main audit |
+| 305 | fix/owner-safe-quota-attachment-2026-12-05 | 256 ahead / 246 behind, broad quota/provider stack and migrations. | Reject wholesale; no financial/quota migration replay |
+| 306 | fix/pg17-workflow-paths-2026-12-04 | 8 ahead / 239 behind; one PostgreSQL workflow. | Defer; verify current CI path and runtime image before adopting |
+| 307 | fix/pixel-moderation-storage-retry-2026-12-29 | 2 ahead / 7 behind; moderation service + focused retry test. | Candidate narrow retry resilience; inspect idempotency and moderation fail-closed behavior |
+| 308 | fix/private-media-preview-route-2026-12-08 | 415 ahead / 246 behind, broad backend/media/migration stack. | Reject wholesale; preview route buried in stale stack |
+| 309 | fix/private-media-protected-preview-2026-12-06 | 340 ahead / 246 behind, broad backend/media stack. | Reject wholesale; protected preview requires current route/RLS audit |
+| 310 | fix/provider-cost-persistence-failures-2026-12-05 | 367 ahead / 246 behind, broad provider/audio cleanup/quota stack. | Reject wholesale; no worker or financial changes from historical snapshot |
+| 311 | fix/pwa-history-katarina-filter | 1 ahead / 3 behind; app.js only. | Already superseded by merged PR #394; do not reapply |
+| 312 | fix/quote-replay-job-fallback-2026-12-05 | 259 ahead / 246 behind, broad generation quota migrations. | Reject wholesale; financial replay behavior not adopted |
+| 313 | fix/restore-assistant-chat-voice-pixel-2026-12-29 | 10 ahead / 1 behind; app.js, Supabase REST helper, Kati speech module + tests. | High-priority candidate; inspect each file against current main, ensure voice browser compatibility and Pixel isolation before selective extraction |
+| 314 | fix/separate-kati-from-katarina | 17 ahead / 15 behind; broad assistant/memory/finance stack. | Reject wholesale; project separation already enforced by PR #394/#395; do not import finance changes |
+| 315 | fix/shared-supabase-service-headers-2026-12-04 | 9 ahead / 236 behind; 8 files incl Supabase REST helper and tests. | Superseded by merged PR #396 header normalization; no merge |
+| 316 | fix/short-lived-quota-reservations-2026-12-05 | 264 ahead / 246 behind, broad quota/provider migrations. | Reject wholesale; financial schema not verified for production |
+| 317 | fix/storage-exports-owner-rls | 7 ahead / 24 behind; migration 0048 + assertions + workflow. | Defer pending live schema/RLS audit; never apply migration based on branch alone |
+| 318 | fix/supabase-key-compat-2026-11-23 | 441 ahead / 334 behind, 100+ files and historical schema. | Reject wholesale; key compatibility fix superseded by PR #396 |
+| 319 | fix/supabase-migration-version-order-2026-12-18 | 2 ahead / 63 behind; one migration file rename/change. | Defer; inspect migration history and production ledger before any filename/order change |
+| 320 | fix/supabase-secret-key-headers-2026-11-29 | 9 ahead / 246 behind; shared Supabase helper family. | Superseded by PR #396; no merge |
