@@ -110,11 +110,30 @@ class AuthVerificationTests(unittest.TestCase):
             auth.get_current_user(oversized)
         self.assertEqual(error.exception.status_code, 401)
 
-    def test_legacy_email_admin_fallback_remains_when_uuid_not_configured(self):
+    def test_matching_email_without_owner_uuid_never_grants_admin(self):
         self.settings.owner_user_id = None
         self.settings.owner_email = "member@example.com"
         user = auth.get_current_user(self.credentials)
-        self.assertEqual(user.role, "admin")
+        self.assertEqual(user.role, "creator")
+        with self.assertRaises(HTTPException) as error:
+            auth.require_admin(user)
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_matching_email_with_wrong_owner_uuid_never_grants_admin(self):
+        self.settings.owner_user_id = OWNER_ID
+        self.settings.owner_email = "member@example.com"
+        user = auth.get_current_user(self.credentials)
+        self.assertEqual(user.role, "creator")
+        with self.assertRaises(HTTPException) as error:
+            auth.require_admin(user)
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_invalid_owner_uuid_fails_closed_for_admin_assignment(self):
+        self.settings.owner_user_id = "not-a-uuid"
+        self.decode_mock.return_value["sub"] = OWNER_ID
+        self.decode_mock.return_value["email"] = "owner@example.com"
+        user = auth.get_current_user(self.credentials)
+        self.assertEqual(user.role, "creator")
 
 
 if __name__ == "__main__":
