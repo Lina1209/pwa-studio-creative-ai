@@ -2002,6 +2002,7 @@ const movieHistoryStyle = document.createElement("style");
   const applyAssistantModeUi = () => {
     const isPixel = assistantSpacesReady && activeAssistantId === "pixel";
     const assistantName = isPixel ? "Пиксель" : "Кати";
+    const assistantId = isPixel ? "pixel" : "kati";
     const title = $("#assistantModeTitle");
     const description = $("#assistantModeDescription");
     const welcomeTitle = $("#assistantWelcomeTitle");
@@ -2032,7 +2033,8 @@ const movieHistoryStyle = document.createElement("style");
     if (helper) helper.textContent = isPixel
       ? "Пиксель консультирует и предлагает планы. Автоматическое выполнение действий отключено."
       : "Текстовый режим Кати подключён к AI-серверу студии. Микрофон не включается автоматически.";
-    if (stage) stage.hidden = isPixel;
+    if (stage) stage.hidden = false;
+    stage?.querySelectorAll("[data-assistant-avatar]").forEach(avatar => { avatar.hidden = avatar.dataset.assistantAvatar !== assistantId; });
     if (presence) presence.hidden = isPixel;
     if (contextBar) contextBar.hidden = !isPixel;
     if (previewTools) previewTools.hidden = !isPixel;
