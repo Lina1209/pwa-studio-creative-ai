@@ -24,6 +24,16 @@ class GoogleSpeechTranscriptionApiTests(unittest.TestCase):
         self.client = TestClient(main.app)
         self.rate_limit_patch = patch.object(main, "consume_google_speech_rate_limit")
         self.rate_limit_patch.start()
+        self.reserve_patch = patch.object(main, "reserve_google_speech_request", return_value={
+            "quote_id": "55555555-5555-4555-8555-555555555555",
+            "estimated_cost_usd": "0.000040", "reserved_usd": "0.000050",
+            "owner_credit_exempt": False, "billed_channel_seconds": 2,
+        })
+        self.reserve_patch.start()
+        self.addCleanup(self.reserve_patch.stop)
+        self.settle_patch = patch.object(main, "settle_google_speech_request")
+        self.settle_patch.start()
+        self.addCleanup(self.settle_patch.stop)
         self.addCleanup(self.rate_limit_patch.stop)
         self.addCleanup(self.client.close)
         self.addCleanup(main.app.dependency_overrides.clear)
@@ -74,7 +84,28 @@ class GoogleSpeechTranscriptionApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json(), expected)
         finance.assert_called_once_with(main.settings, "google_speech")
+        main.reserve_google_speech_request.assert_called_once()
+        main.settle_google_speech_request.assert_called_once_with(
+            main.settings, main.reserve_google_speech_request.return_value, succeeded=True
+        )
         transcribe.assert_called_once()
+
+
+    def test_provider_budget_reservation_failure_prevents_google_call(self):
+        with patch.object(main, "ensure_user_not_suspended"), \\
+             patch.object(main, "require_paid_operation"), \\
+             patch.object(main, "reserve_google_speech_request", side_effect=main.HTTPException(
+                 status_code=429, detail="provider budget exceeded"
+             )) as reserve, \\
+             patch.object(main, "transcribe_wav") as transcribe:
+            response = self.client.post(
+                "/api/audio/transcribe",
+                data={"language_code": "ru-RU", "confirm_provider_charge": "true"},
+                files={"file": ("sample.wav", _wav_bytes(), "audio/wav")},
+            )
+        self.assertEqual(response.status_code, 429)
+        reserve.assert_called_once()
+        transcribe.assert_not_called()
 
     def test_non_wav_upload_is_rejected_before_financial_gate(self):
         with patch.object(main, "ensure_user_not_suspended"), \
