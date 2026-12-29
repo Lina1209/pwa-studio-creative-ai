@@ -22,9 +22,10 @@ class FakeElement {
 }
 class FakeEvent { constructor(type, options = {}) { this.type = type; Object.assign(this, options); } }
 
-function setup({ confirm = true } = {}) {
+function setup({ confirm = true, mode = "kati" } = {}) {
   const form = new FakeElement("form"), input = new FakeElement("textarea");
-  const nodes = { assistantForm: form, assistantInput: input };
+  const assistantMode = new FakeElement("select"); assistantMode.value = mode;
+  const nodes = { assistantForm: form, assistantInput: input, assistantMode };
   const document = {
     readyState: "complete", hidden: false, head: new FakeElement("head"),
     getElementById: id => nodes[id] || null,
@@ -52,7 +53,7 @@ function setup({ confirm = true } = {}) {
   const controls = form.inserted;
   const [start, stop, cancel] = controls.children[1].children;
   const preview = controls.children[2];
-  return { input, start, stop, cancel, preview, instances, window, speechSynthesis };
+  return { input, start, stop, cancel, preview, controls, assistantMode, instances, window, speechSynthesis };
 }
 
 test("requires explicit consent before starting recognition", () => {
@@ -130,4 +131,23 @@ test("assistant speech/submit event cancels active microphone session", () => {
   assert.equal(app.start.disabled, true);
   session.onend();
   assert.equal(app.start.disabled, false);
+});
+
+
+test("voice input is isolated to Kati and stops when switching to Pixel", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  assert.equal(app.controls.hidden, false);
+  app.assistantMode.value = "pixel";
+  app.assistantMode.dispatchEvent({ type: "change" });
+  assert.equal(app.controls.hidden, true);
+  assert.equal(session.aborted, true);
+  session.onend();
+  assert.equal(app.input.value, "");
+  app.start.click();
+  assert.equal(app.instances.length, 1, "Pixel must not start Kati voice input");
+  app.assistantMode.value = "kati";
+  app.assistantMode.dispatchEvent({ type: "change" });
+  assert.equal(app.controls.hidden, false);
 });
