@@ -89,6 +89,19 @@ test("cancel discards transcript even if a late result arrives", () => {
   assert.match(app.preview.textContent, /отменён/i);
 });
 
+test("cancelling recognition preserves text typed before microphone start", () => {
+  const app = setup();
+  app.input.value = "Уже набранный текст";
+  app.start.click();
+  const session = app.instances[0];
+  session.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "добавка" } }] });
+  assert.equal(app.input.value, "Уже набранный текст добавка");
+  app.cancel.click();
+  assert.equal(app.input.value, "Уже набранный текст");
+  session.onend();
+  assert.equal(app.input.value, "Уже набранный текст");
+});
+
 test("recognition error discards partial text and permits a new session after onend", () => {
   const app = setup();
   app.start.click();
