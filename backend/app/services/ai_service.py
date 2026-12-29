@@ -43,10 +43,6 @@ def _provider_credentials(settings: Settings, provider_override: str | None = No
     if provider == "ollama":
         model = settings.ai_model if settings.ai_model.startswith("ollama/") else f"ollama/{settings.ai_model}"
         return model, None
-    if provider == "cloudflare":
-        model = settings.cloudflare_ai_model
-        model = model if model.startswith("cloudflare/") else f"cloudflare/{model}"
-        return model, settings.cloudflare_api_token
     raise AIConfigurationError(f"Unsupported AI_PROVIDER: {provider}")
 
 
@@ -90,12 +86,7 @@ def ask_ai(settings: Settings, messages: list[dict[str, str]], user_id: str, pro
     }
     if provider == "ollama":
         completion_options["api_base"] = settings.ollama_api_base.rstrip("/")
-    elif provider == "cloudflare":
-        completion_options["api_base"] = (
-            "https://api.cloudflare.com/client/v4/accounts/"
-            + settings.cloudflare_account_id.strip()
-            + "/ai/v1"
-        )
+
 
     try:
         response = completion(**completion_options)

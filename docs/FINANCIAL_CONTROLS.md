@@ -129,12 +129,3 @@ This implementation is fail-closed when the required wallet tables/RPCs are unav
 ## Kling account balance (read-only)
 
 Owner-only endpoint: `GET /api/admin/kling/account-balance`. It queries Kling's free `GET /account/costs` endpoint, returns normalized resource-package quantities and validity dates, and never submits a generation task or changes studio credits. Responses use `Cache-Control: no-store`; the server caches the provider result for 60 seconds to stay below Kling's QPS limit. Kling reports that remaining-package statistics may lag by up to 12 hours. The API key remains server-side and is never returned. Paid-generation switches and budgets remain disabled.
-
-
-## Katarina-only Cloudflare Workers AI free tier
-
-Cloudflare Workers AI is a separate optional provider route for Katarina; it does not alter the global paid-provider switches, credit wallet, or Kati routing. The backend defaults all Cloudflare flags off and rejects the provider unless the owner has supplied the account ID and server-side API token and explicitly confirmed Workers Free.
-
-Cloudflare currently documents 10,000 Neurons per day on Workers Free and says further inference fails when the allocation is exhausted. Workers Paid can charge above the same free allocation. The application cannot independently verify the Cloudflare account plan; `CLOUDFLARE_WORKERS_AI_FREE_TIER_CONFIRMED` is an owner attestation, not a technical billing cap. Never enable it on Workers Paid. Before activation, verify the account plan and model eligibility in Cloudflare. Default model: `@cf/zai-org/glm-4.7-flash`.
-
-Required Render settings (all remain disabled by default): `KATARINA_AI_PROVIDER=default`, `CLOUDFLARE_WORKERS_AI_ENABLED=false`, `CLOUDFLARE_WORKERS_AI_FREE_TIER_CONFIRMED=false`; server-only secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Only after the owner verifies the free plan should the routing/confirmation flags be changed. No credentials belong in GitHub or frontend code.
