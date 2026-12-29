@@ -437,3 +437,18 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 396 | test/generation-jobs-schema-compatibility-2026-12-05 | 406 ahead / 246 behind; broad generation/audio worker stack. | Reject wholesale; worker/schema architecture not proven live |
 | 397 | test/image-wallet-browser | 84 ahead / 231 behind; image UI, financial controls and migrations 0028–0032. | Reject wholesale; financial UI/schema requires separate approval and live audit |
 | 398 | test/kati-deepgram-stt-isolated-2026-12-06 | 73 ahead / 234 behind; server-side Deepgram STT, quota and provider services. | Reject wholesale; user asked for browser voice; no new paid STT provider/quota without approval |
+
+
+| 399 | test/kati-redis-guard-ui-2026-12-06 | 61 ahead / 234 behind; server STT, Redis quota and preview test stack. | Reject wholesale; paid/server STT not requested; browser speech remains target |
+| 400 | test/kati-stt-isolated-backend-2026-12-06 | 14 ahead / 234 behind; server STT API and tests. | Reject; no backend STT provider/quota activation without approval |
+| 401 | test/media-library-archive-restore-2026-12-20 | 2 ahead / 44 behind; focused media auth browser test. | Candidate test-only addition after checking current selectors/flows |
+| 402 | test/media-library-auth-e2e-2026-12-18 | 2 ahead / 64 behind; same media auth browser test file. | Duplicate family with 401; consolidate assertions rather than merge both |
+| 403 | test/media-library-postgres-contract-2026-12-04 | 242 ahead / 236 behind; broad media API and proposed SQL/fixture migrations. | Reject wholesale; proposed schema not production baseline |
+| 404 | test/media-recovery-transient-failures | 1 ahead / 26 behind; focused upload reconciliation test. | Candidate test-only addition if current service supports same retry contract |
+| 405 | test/media-trash-account-switch | 1 ahead / 38 behind; focused frontend auth test. | Candidate test-only assertion; compare with current account-switch coverage |
+| 406 | test/media-trash-direct-access-guards | 2 ahead / 40 behind; media preview/service tests. | Candidate security test-only addition after verifying current service semantics |
+| 407 | test/pixel-work-policy-ci | 16 ahead / 243 behind; Pixel work dispatcher/policy prototype and docs. | Defer; Pixel remains advisory until live compatibility and safety gate verified |
+| 408 | test/pixel-work-postgres17-fixture | 36 ahead / 243 behind; Pixel work prototype plus PG17 fixtures/docs. | Defer; no execution schema or autonomous work activation |
+| 409 | test/pwa-shell-asset-regression | 3 ahead / 28 behind; focused PWA shell asset test and workflow. | Candidate test-only addition; useful for service-worker/cache regression coverage |
+| 410 | test/supabase-access-baseline-pg17 | 62 ahead / 243 behind; broad backend/media services, auth docs and PG17 fixture. | Reference only; no wholesale merge |
+| 411 | test/supabase-trigger-contract-pg17 | 82 ahead / 243 behind; broad AI/media/security contracts and PG17 fixtures. | Reference only; no wholesale merge |
