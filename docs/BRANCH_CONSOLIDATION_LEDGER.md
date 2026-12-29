@@ -166,3 +166,19 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 142 | feature/kati-russian-live-assistant | 36 ahead / 246 behind, 19 files. | Reject wholesale; historical assistant implementation |
 | 143 | feature/kati-test-cors | 192 ahead / 245 behind, 27 files. | Reject wholesale; old CORS/security test stack |
 | 144 | feature/kati-user-controlled-memory-2026-12-01 | 9 ahead / 244 behind, 8 files including consent UI and schema tests. | Candidate for review only; current consent UI must be checked against live behavior, never auto-enable |
+
+| 145 | feature/local-mp4-clip-export-2026-12-18 | 31 ahead / 66 behind, 11 files; local MP4 export pipeline, capability checks, renderer, storage and timeline composition tests. | Strong feature candidate; inspect browser codec support, memory/storage bounds, cancellation and real-device export before selective adoption |
+| 146 | feature/media-audio-mixer-handoff-2026-12-20 | 2 ahead / 45 behind, 2 frontend files. | Small candidate; inspect exact handoff semantics and preserve existing media selection |
+| 147 | feature/media-library-api-foundation-2026-12-04 | 238 ahead / 236 behind, 37 files; backend media API and migrations. | Reject wholesale; historical API/schema stack |
+| 148 | feature/media-library-live-video-workspace-2026-12-10 | 126 ahead / 232 behind, 65 files. | Reject wholesale; stacked media and worker implementation |
+| 149 | feature/media-library-trash-lifecycle-2026-12-20 | 0 ahead / 43 behind, no diff. | Superseded; no merge |
+| 150 | feature/media-trash-safe-2026-12-20 | 14 ahead / 43 behind, 9 files; soft-delete/trash metadata, API, UI and tests. | Security/data-retention candidate; inspect restore/delete authorization and retention before adoption |
+| 151 | feature/mem0-adapter-clean-mainline-2026-12-11 | 34 ahead / 227 behind, 17 files; external memory adapter and context service. | Reject wholesale; external memory is not enabled without explicit consent |
+| 152 | feature/mem0-assistant-retrieval-graphify-routing-2026-12-10 | 105 ahead / 232 behind, 34 files. | Reject wholesale; graph memory stack and external provider routing require privacy review |
+| 153 | feature/mem0-consent-fencing-2026-12-09 | 78 ahead / 232 behind, 24 files. | Reference candidate only; compare consent fencing to current explicit consent/RLS |
+| 154 | feature/mem0-kati-oss-adapter-2026-12-09 | 51 ahead / 232 behind, 17 files. | Reject wholesale; external OSS adapter not approved |
+| 155 | feature/mem0-outbox-clean-mainline-2026-12-11 | 38 ahead / 227 behind, 20 files. | Reject wholesale; background memory outbox requires explicit consent and worker audit |
+| 156 | feature/mem0-outbox-worker-2026-12-09 | 98 ahead / 232 behind, 30 files. | Reject wholesale; background memory worker |
+| 157 | feature/mem0-private-gateway-boundary-2026-12-12 | 149 ahead / 227 behind, 43 files. | Reject wholesale; external private gateway/memory integration |
+| 158 | feature/mem0-private-worker-clean-mainline-2026-12-12 | 58 ahead / 227 behind, 28 files. | Reject wholesale; external private worker family |
+| 159 | feature/mini-cinema-scene-character-links | 268 ahead / 246 behind, 49 files. | Reject wholesale; historical mini-cinema/character stack |
