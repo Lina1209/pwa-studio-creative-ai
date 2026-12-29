@@ -22,6 +22,17 @@ class SupabaseRestHeaderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service_role_headers("   ")
 
+    def test_legacy_key_normalizes_bearer_prefix_and_wrapped_lines(self):
+        key = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
+        headers = service_role_headers("  Bearer eyJhbGciOiJI\nUzI1NiJ9.payload.\nsignature  ")
+        self.assertEqual(headers["apikey"], key)
+        self.assertEqual(headers["Authorization"], "Bearer " + key)
+
+    def test_opaque_secret_key_removes_wrapping_whitespace(self):
+        headers = service_role_headers("sb_secret_example_\nonly")
+        self.assertEqual(headers["apikey"], "sb_secret_example_only")
+        self.assertNotIn("Authorization", headers)
+
 
 if __name__ == "__main__":
     unittest.main()

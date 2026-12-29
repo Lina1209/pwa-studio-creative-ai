@@ -72,6 +72,8 @@
       start.textContent = "🎙 Говорить";
       finalText = "";
       interimText = "";
+      input.value = originalInputValue;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
       setStatus("Голосовой ввод отменён. Текст не добавлен.");
     };
     const syncAssistantMode = () => {
@@ -81,13 +83,14 @@
     };
     assistantMode?.addEventListener("change", syncAssistantMode);
 
-    const appendTranscript = (text) => {
+    let originalInputValue = "";
+    const appendTranscript = (text, baseValue = input.value) => {
       const clean = String(text || "").slice(0, 5000).trim();
       if (!clean) {
         setStatus("Речь не распознана. Попробуйте ещё раз или напечатайте сообщение.");
         return;
       }
-      const existing = input.value.trim();
+      const existing = String(baseValue || "").trim();
       input.value = (existing ? existing + " " : "") + clean;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus();
@@ -116,6 +119,7 @@
         session.maxAlternatives = 1;
         finalText = "";
         interimText = "";
+        originalInputValue = input.value;
         discard = false;
         active = true;
         start.disabled = true;
@@ -132,6 +136,9 @@
             else interimText += part;
           }
           const visible = (finalText + interimText).trim().slice(0, 5000);
+          const base = originalInputValue.trim();
+          input.value = visible ? (base ? base + " " : "") + visible : originalInputValue;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
           setStatus("● Распознавание: " + (visible || "слушаю…"));
         };
         session.onerror = (event) => {
@@ -139,6 +146,8 @@
           discard = true;
           finalText = "";
           interimText = "";
+          input.value = originalInputValue;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
           const messages = {
             "not-allowed": "Доступ к микрофону запрещён. Разрешите его в настройках браузера или продолжайте печатать.",
             "service-not-allowed": "Служба распознавания недоступна или запрещена браузером.",
@@ -158,8 +167,13 @@
           resetControls();
           finalText = "";
           interimText = "";
-          if (!shouldDiscard && transcript) appendTranscript(transcript);
-          else if (!shouldDiscard) setStatus("Речь не распознана. Попробуйте ещё раз или напечатайте сообщение.");
+          if (!shouldDiscard && transcript) appendTranscript(transcript, originalInputValue);
+          else {
+            input.value = originalInputValue;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            if (!shouldDiscard) setStatus("Речь не распознана. Попробуйте ещё раз или напечатайте сообщение.");
+          }
+          originalInputValue = "";
         };
         session.start();
       } catch (_) {

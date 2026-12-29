@@ -69,6 +69,7 @@ test("inserts final transcript into input but never submits the form", () => {
   const session = app.instances[0];
   assert.equal(session.lang, "ru-RU");
   session.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "Привет, Кати" } }] });
+  assert.equal(app.input.value, "Привет, Кати", "recognized words should appear in the input while the mic is active");
   app.stop.click();
   session.onend();
   assert.equal(app.input.value, "Привет, Кати");
@@ -88,11 +89,25 @@ test("cancel discards transcript even if a late result arrives", () => {
   assert.match(app.preview.textContent, /отменён/i);
 });
 
+test("cancelling recognition preserves text typed before microphone start", () => {
+  const app = setup();
+  app.input.value = "Уже набранный текст";
+  app.start.click();
+  const session = app.instances[0];
+  session.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "добавка" } }] });
+  assert.equal(app.input.value, "Уже набранный текст добавка");
+  app.cancel.click();
+  assert.equal(app.input.value, "Уже набранный текст");
+  session.onend();
+  assert.equal(app.input.value, "Уже набранный текст");
+});
+
 test("recognition error discards partial text and permits a new session after onend", () => {
   const app = setup();
   app.start.click();
   const first = app.instances[0];
   first.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "не добавлять" } }] });
+  assert.equal(app.input.value, "не добавлять");
   first.onerror({ error: "network" });
   assert.equal(app.start.disabled, true, "start remains locked until onend");
   first.onend();

@@ -1796,6 +1796,58 @@ const movieHistoryStyle = document.createElement("style");
       if (text) text.textContent = message;
     }
   };
+  let activeAssistantSpeechButton = null;
+  let activeAssistantUtterance = null;
+  const stopAssistantSpeech = () => {
+    const button = activeAssistantSpeechButton;
+    activeAssistantSpeechButton = null;
+    activeAssistantUtterance = null;
+    if (button) button.textContent = "🔊 Слушать";
+    if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") {
+      window.speechSynthesis.cancel();
+    }
+  };
+  const speakAssistantMessage = (content, button) => {
+    const synth = window.speechSynthesis;
+    const Utterance = window.SpeechSynthesisUtterance;
+    if (!synth || typeof Utterance !== "function") {
+      setAssistantStatus("Озвучивание не поддерживается этим браузером. Ответ можно прочитать текстом.");
+      return;
+    }
+    if (activeAssistantSpeechButton === button && synth.speaking) {
+      stopAssistantSpeech();
+      return;
+    }
+    stopAssistantSpeech();
+    const text = String(content || "").trim().slice(0, 12000);
+    if (!text) return;
+    const utterance = new Utterance(text);
+    utterance.lang = "ru-RU";
+    const russianVoice = (synth.getVoices?.() || []).find(voice => /^ru(?:-|$)/i.test(voice.lang));
+    if (russianVoice) utterance.voice = russianVoice;
+    activeAssistantSpeechButton = button;
+    activeAssistantUtterance = utterance;
+    button.textContent = "■ Остановить";
+    utterance.onend = () => {
+      if (activeAssistantUtterance !== utterance) return;
+      activeAssistantUtterance = null;
+      activeAssistantSpeechButton = null;
+      button.textContent = "🔊 Слушать";
+    };
+    utterance.onerror = () => {
+      if (activeAssistantUtterance !== utterance) return;
+      activeAssistantUtterance = null;
+      activeAssistantSpeechButton = null;
+      button.textContent = "🔊 Слушать";
+      setAssistantStatus("Браузер не смог озвучить ответ. Проверьте системный голос и громкость устройства.");
+    };
+    synth.speak(utterance);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopAssistantSpeech();
+  });
+  window.addEventListener("pagehide", stopAssistantSpeech);
+
   const renderAssistantMessage = (role, content, specialistPlan = null) => {
     const bubble = document.createElement("div");
     bubble.className = "helper-text assistant-message " + (role === "user" ? "user-message" : "ai-message");
@@ -1812,6 +1864,14 @@ const movieHistoryStyle = document.createElement("style");
       bubble.appendChild(team);
     }
     if (role !== "user") {
+      const speak = document.createElement("button");
+      speak.type = "button";
+      speak.className = "secondary-button assistant-speak-button";
+      speak.textContent = "🔊 Слушать";
+      speak.setAttribute("aria-label", "Прослушать ответ " + assistantName);
+      speak.addEventListener("click", () => speakAssistantMessage(content, speak));
+      bubble.appendChild(speak);
+
       const copy = document.createElement("button");
       copy.type = "button"; copy.className = "secondary-button assistant-copy-button";
       copy.textContent = "⧉ Копировать";
@@ -1825,6 +1885,7 @@ const movieHistoryStyle = document.createElement("style");
     if (suggestions) suggestions.hidden = true;
   };
   const clearAssistantMessages = () => {
+    stopAssistantSpeech();
     if (assistantMessages) assistantMessages.replaceChildren();
     const welcome = document.querySelector(".assistant-welcome");
     if (welcome) welcome.hidden = false;
@@ -1891,7 +1952,9 @@ const movieHistoryStyle = document.createElement("style");
     }
     const modeStatus = $("#assistantModeStatus");
     if (modeStatus) modeStatus.textContent = assistantSpacesReady
-      ? "Раздельные чаты Кати и Пикселя включены."
+      ? (assistantAvailableSpaces.includes("pixel")
+        ? "Раздельные чаты Кати и Пикселя включены."
+        : "Чат Кати доступен. Пиксель пока отключён на сервере.")
       : assistantSpacesStatusError
         ? "Не удалось проверить доступность отдельных чатов: " + assistantSpacesStatusError
         : "Раздельные чаты пока выключены на сервере. Кати остаётся доступна.";
@@ -2035,7 +2098,7 @@ const movieHistoryStyle = document.createElement("style");
     }
     if (helper) helper.textContent = isPixel
       ? "Пиксель консультирует и предлагает планы. Автоматическое выполнение действий отключено."
-      : "Текстовый режим Кати подключён к AI-серверу студии. Микрофон не включается автоматически.";
+      : "Текстовый чат обращается к выбранной серверной AI-модели. Голосовой ввод запускается отдельно; для прослушивания ответа нажмите «🔊 Слушать».";
     if (stage) stage.hidden = false;
     stage?.querySelectorAll("[data-assistant-avatar]").forEach(avatar => { avatar.hidden = avatar.dataset.assistantAvatar !== assistantId; });
     if (presence) presence.hidden = isPixel;
@@ -2129,7 +2192,17 @@ const movieHistoryStyle = document.createElement("style");
       if (!contextIsCurrent()) return;
       renderAssistantMessage("assistant", result.reply, result.specialist_plan);
       setKatiPresence("answering", assistantName + " ответил(а) · можно продолжать"); await renderAssistantHistory();
-    } catch (error) { setAssistantStatus("Сообщение не удалось полностью обработать: " + error.message); setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : "Кати") + " готов(а) попробовать ещё раз"); }
+    } catch (error) {
+      if (!contextIsCurrent()) return;
+      const detail = String(error?.message || "Неизвестная ошибка");
+      setAssistantStatus("Сообщение не удалось полностью обработать: " + detail);
+      const errorBubble = document.createElement("div");
+      errorBubble.className = "helper-text assistant-message assistant-error-message";
+      errorBubble.setAttribute("role", "alert");
+      errorBubble.textContent = "Не удалось получить ответ. " + detail;
+      assistantMessages.appendChild(errorBubble);
+      setKatiPresence("idle", (activeAssistantId === "pixel" ? "Пиксель" : "Кати") + " готов(а) попробовать ещё раз");
+    }
     finally { button.disabled = false; input.disabled = false; input.focus(); }
   });
   // Pixel task preview: authenticated, bounded and strictly read-only.
