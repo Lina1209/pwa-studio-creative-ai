@@ -60,6 +60,43 @@ test("insufficient balance blocks generation without calling the generation endp
   expect(generationCalls).toBe(0);
 });
 
+
+test("configured owner can generate when internal credits are insufficient", async ({ page }) => {
+  let generationCalls = 0;
+  await page.route("https://api.test.invalid/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/credits/balance") {
+      return route.fulfill({ json: { available_credits: 0, reserved_credits: 0 } });
+    }
+    if (url.pathname === "/api/characters") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/generation/image/estimate") {
+      return route.fulfill({ json: {
+        estimated_cost_usd: 0.067, estimated_credits: 7, available_credits: 0,
+        owner_credit_exempt: true, credits_sufficient: true, can_generate: true,
+        quote_id: "00000000-0000-4000-8000-000000000003"
+      }});
+    }
+    if (url.pathname === "/api/generation/image") {
+      generationCalls += 1;
+      return route.fulfill({ json: {
+        asset_id: "asset-owner-1", job_id: "job-owner-1", credits_charged: 0,
+        owner_credit_exempt: true
+      }});
+    }
+    if (url.pathname === "/api/media/asset-owner-1/preview") {
+      return route.fulfill({ status: 500, json: { detail: "preview_unavailable" } });
+    }
+    return route.fulfill({ status: 404, json: { detail: "unexpected_test_request" } });
+  });
+  await openImageStudio(page, 0);
+  page.on("dialog", dialog => dialog.accept());
+  await page.locator("#imageGenerationForm").evaluate(form => form.requestSubmit());
+  await expect(page.locator("#imageGenerationFeedback")).toContainText("Генерация завершена!");
+  await expect(page.locator("#imageGenerationFeedback")).toContainText("Внутренние кредиты не списывались");
+  await expect(page.locator("#imageCreditWallet")).toContainText("внутренние кредиты не применяются");
+  expect(generationCalls).toBe(1);
+});
+
 test("confirmed generation refreshes wallet and remains successful when preview fails", async ({ page }) => {
   let balanceReads = 0;
   let generationCalls = 0;

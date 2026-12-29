@@ -11,6 +11,7 @@ from app.services.media_upload_service import upload_media, ensure_project_owned
 from app.services.authorship_policy import build_asset_provenance
 from app.services.image_provider import generate_gemini_image, ImageProviderError
 from app.services.credit_service import get_credit_balance
+from app.services.token_budget_service import _is_configured_owner
 from app.services.creative_job_financial_service import (
     reserve_creative_job_financials,
     finish_creative_job_financials,
@@ -78,8 +79,10 @@ def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio:
     cost = round(IMAGE_PRICES_USD[image_size] + (0.00056 if ref else 0), 5)
     quote_id = str(uuid4())
     credits = _image_credit_price(cost)
-    balance = get_credit_balance(settings, owner_id)
-    credits_sufficient = balance["available_credits"] >= credits
+    owner_credit_exempt = _is_configured_owner(settings, owner_id)
+    balance = ({"available_credits": 0, "reserved_credits": 0}
+               if owner_credit_exempt else get_credit_balance(settings, owner_id))
+    credits_sufficient = owner_credit_exempt or balance["available_credits"] >= credits
     fingerprint = _fingerprint(prompt, aspect_ratio, image_size, settings.gemini_image_model, ref_hash, cost, credits)
     try:
         _rest(settings, "POST", "image_generation_quotes", body={
@@ -98,6 +101,7 @@ def estimate_image(settings: Settings, owner_id: str, prompt: str, aspect_ratio:
             "storage_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
             "provider_tier_verified": settings.gemini_api_tier.strip().lower() == "paid",
             "available_credits": balance["available_credits"],
+            "owner_credit_exempt": owner_credit_exempt,
             "credits_sufficient": credits_sufficient,
             "can_generate": bool(settings.gemini_api_key and settings.gemini_api_tier.strip().lower() == "paid"
                                   and settings.supabase_url and settings.supabase_service_role_key
@@ -158,6 +162,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
     job_settings = {"provider": "gemini", "aspect_ratio": aspect_ratio, "image_size": image_size,
                     "reference_image_sha256": ref_hash, "reference_image_mime": ref_mime,
                     "estimated_credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
+                    "owner_credit_exempt": _is_configured_owner(settings, owner_id),
                     "project_id": str(verified_project_id) if verified_project_id else None}
 
     # Consume the one-time quote to obtain the durable owner-scoped job ID,
@@ -175,6 +180,7 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
                 "provider": "gemini", "model": settings.gemini_image_model,
                 "image_size": image_size, "estimated_cost_usd": cost,
                 "credits": credits, "credit_price_version": CREDIT_PRICE_VERSION,
+                "owner_credit_exempt": _is_configured_owner(settings, owner_id),
                 "request_fingerprint": fingerprint,
             },
         )
@@ -242,7 +248,9 @@ def generate_and_store_image(settings: Settings, owner_id: str, *, prompt: str, 
         return {"asset_id": asset["id"], "job_id": job_id, "file_name": asset.get("file_name"),
                 "file_type": asset.get("file_type"), "file_size_bytes": len(generated.content),
                 "provider": "Google Gemini", "model": generated.model, "estimated_cost_usd": cost,
-                "credits_charged": credits, "credit_price_version": CREDIT_PRICE_VERSION,
+                "credits_charged": 0 if _is_configured_owner(settings, owner_id) else credits,
+                "owner_credit_exempt": _is_configured_owner(settings, owner_id),
+                "credit_price_version": CREDIT_PRICE_VERSION,
                 "reference_image_used": bool(ref),
                 "message": "Image generated and saved to your private media library."}
     except Exception as exc:

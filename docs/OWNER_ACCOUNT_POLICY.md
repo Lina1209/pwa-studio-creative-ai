@@ -48,6 +48,13 @@ If provider spend cannot be safely estimated/reserved, the provider budget is ex
 6. Add tests for owner and non-owner behavior across text, image, video, voice/audio/music, plus provider-reservation failures and closed financial gates.
 7. Record any uncovered modality or incomplete implementation as a blocker. Documentation alone does not mean the feature is implemented or production-verified.
 
+## Implementation status — 2026-12-30
+
+- Hosted text/chat owner credit exemption was implemented in the shared text admission path; external provider-spend reservation and financial controls remain mandatory.
+- Image-generation owner exemption is being implemented on branch `fix/owner-image-credit-exemption`: canonical server-side owner UUID check, owner-safe estimate/preflight, no internal credit reservation or settlement, and mandatory Gemini provider-spend reservation/settlement. Migration `0053_owner_creative_credit_exemption.sql` and isolated-database assertions are included for CI review.
+- The image change is not yet merged, applied to production Supabase, or deployed to Render. It must pass backend, browser, and full migration-chain CI first.
+- Video, voice, speech, audio, music, and other creative routes remain under audit; do not claim global runtime enforcement until each is implemented and tested.
+
 ## Change control
 
 This policy does not authorize changing provider budgets, tariffs, API keys, balances, payment settings, auto-top-up, or production database schema. Such changes require separate explicit approval. AL remains disabled pending its separate security audit.

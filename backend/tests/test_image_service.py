@@ -34,6 +34,20 @@ class ImageServiceTests(unittest.TestCase):
         rest.assert_called_once()
 
     @patch("app.services.image_service._rest", return_value=None)
+    def test_owner_estimate_ignores_internal_credit_balance_but_keeps_provider_quote(self, rest):
+        self.settings.owner_user_id = OWNER
+        self.balance_patch.stop()
+        with patch("app.services.image_service.get_credit_balance") as balance:
+            quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
+        balance.assert_not_called()
+        self.assertTrue(quote["owner_credit_exempt"])
+        self.assertTrue(quote["credits_sufficient"])
+        self.assertTrue(quote["can_generate"])
+        self.assertEqual(quote["estimated_cost_usd"], 0.067)
+        self.assertEqual(quote["available_credits"], 0)
+        rest.assert_called_once()
+
+    @patch("app.services.image_service._rest", return_value=None)
     def test_estimate_persists_uuid_quote_with_expiry(self, rest):
         quote = estimate_image(self.settings, OWNER, PROMPT, "1:1", "1K")
         UUID(quote["quote_id"])
@@ -92,11 +106,56 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(reserve_kwargs["idempotency_key"], "44444444-4444-4444-8444-444444444444")
         self.assertEqual(reserve_kwargs["estimated_credits"], 7)
         self.assertEqual(reserve_kwargs["estimated_cost_usd"], 0.067)
+        self.assertFalse(reserve_kwargs["operation_snapshot"]["owner_credit_exempt"])
+        self.assertEqual(result["credits_charged"], 7)
+        self.assertFalse(result["owner_credit_exempt"])
         self.finish_patch.assert_called_once_with(
             self.settings, quote_id="44444444-4444-4444-8444-444444444444",
             status="settled", actual_cost_usd=0.067, cost_basis="estimated",
             note="gemini_image_completed_estimated_cost_not_provider_reported_actual",
         )
+
+
+    @patch("app.services.image_service.upload_media")
+    @patch("app.services.image_service.generate_gemini_image")
+    @patch("app.services.image_service._consume")
+    def test_owner_generation_skips_internal_credit_reservation_but_keeps_provider_spend(
+        self, consume, generate, upload
+    ):
+        self.settings.owner_user_id = OWNER
+        consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
+                                "estimated_cost_usd": 0.067}
+        from app.services.image_provider import GeneratedImage
+        generate.return_value = GeneratedImage(b"png-data", "image/png", "gemini-test")
+        upload.return_value = {"id": "33333333-3333-4333-8333-333333333333",
+                               "file_name": "generated.png", "file_type": "image/png", "metadata": {}}
+
+        def rest(settings, method, path, **kwargs):
+            if path == "generation_jobs":
+                return [{"id": "22222222-2222-4222-8222-222222222222"}]
+            if path == "media_assets":
+                return [{"id": "33333333-3333-4333-8333-333333333333"}]
+            return None
+
+        with patch("app.services.image_service._rest", side_effect=rest):
+            result = generate_and_store_image(
+                self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
+                image_size="1K", quote_id="44444444-4444-4444-8444-444444444444",
+            )
+
+        self.reserve_patch.assert_called_once()
+        reserve_kwargs = self.reserve_patch.call_args.kwargs
+        self.assertTrue(reserve_kwargs["operation_snapshot"]["owner_credit_exempt"])
+        self.assertEqual(reserve_kwargs["estimated_cost_usd"], 0.067)
+        self.assertEqual(result["credits_charged"], 0)
+        self.assertTrue(result["owner_credit_exempt"])
+        generate.assert_called_once()
+        self.finish_patch.assert_called_once_with(
+            self.settings, quote_id="44444444-4444-4444-8444-444444444444",
+            status="settled", actual_cost_usd=0.067, cost_basis="estimated",
+            note="gemini_image_completed_estimated_cost_not_provider_reported_actual",
+        )
+
 
 
     @patch("app.services.image_service.generate_gemini_image")
@@ -108,13 +167,14 @@ class ImageServiceTests(unittest.TestCase):
         from app.services.image_service import reserve_creative_job_financials
         consume.return_value = {"generation_job_id": "22222222-2222-4222-8222-222222222222",
                                 "estimated_cost_usd": 0.067}
-        self.reserve_patch.side_effect = HTTPException(status_code=402, detail="insufficient credits")
+        self.settings.owner_user_id = OWNER
+        self.reserve_patch.side_effect = HTTPException(status_code=503, detail="provider budget disabled")
         with self.assertRaises(HTTPException) as caught:
             generate_and_store_image(
                 self.settings, OWNER, prompt=PROMPT, aspect_ratio="1:1",
                 image_size="1K", quote_id="44444444-4444-4444-8444-444444444444",
             )
-        self.assertEqual(caught.exception.status_code, 402)
+        self.assertEqual(caught.exception.status_code, 503)
         generate.assert_not_called()
         self.finish_patch.assert_not_called()
         failed_jobs = [

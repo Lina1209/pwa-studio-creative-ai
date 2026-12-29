@@ -523,3 +523,15 @@ User explicitly approved an internal-credit exemption for the configured owner a
 - The exemption is limited to internal customer credits and customer/guest tier restrictions. External provider tariffs and actual costs, provider-spend reservation/settlement/reconciliation, budgets, financial gates, kill switches, quotas, rate limits, security, safety, validation, and provider limits remain mandatory. No bypass, hidden charges, or auto-top-up.
 - Registered non-owner users and guests retain their existing restrictions. No balances, credit lots, budgets, tariffs, keys, payment settings, or production schema were changed.
 - Important implementation status: current verified code coverage previously confirmed only the hosted text path; image/video/voice/audio paths and UI preflight checks still require audit and implementation. This document records the approved rule; it does not claim global runtime enforcement or production verification.
+
+
+## 2026-12-30 — owner image-generation exemption (implementation in review)
+
+- Merged documentation PR #403 after CodeQL and Kati checks both passed; merge commit `43d8f326f3082db25b7c39b294f0813a8e973612`.
+- Started implementation branch `fix/owner-image-credit-exemption` from that main commit.
+- Image estimates now derive owner exemption from the verified authenticated user UUID and canonical backend owner UUID. Owner estimates do not query or depend on the internal credit balance; the server returns an explicit informational exemption flag.
+- The image admission path passes the exemption only after server-side owner matching. Migration 0053 records the exemption on the creative financial link, skips only internal credit reservation/finalization, and keeps provider-spend reservation, budget checks, settlement, and reconciliation mandatory. The server-created generation-job snapshot and financial snapshot must agree; malformed or mismatched flags fail closed.
+- Updated the image UI so an owner is not blocked by a low internal balance and is told that Gemini provider costs still apply. Non-owner credit checks remain unchanged.
+- Added backend unit coverage, a browser test, and a full-migration-chain SQL assertion for no owner credit ledger entry plus mandatory provider-spend reservation/settlement.
+- These changes are staged for CI review only. Migration 0053 has not been applied to production Supabase; no provider budgets, tariffs, keys, balances, payment settings, or production data were changed.
+- Remaining modalities (video, voice, speech, audio, music) still require separate audit and implementation. No global runtime completion or production deployment is claimed.
