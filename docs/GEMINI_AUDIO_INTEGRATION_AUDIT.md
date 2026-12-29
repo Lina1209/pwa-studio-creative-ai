@@ -6,12 +6,12 @@ Status: design/audit only. No provider is enabled and no paid API request is mad
 
 ### Gemini text-to-speech
 
-- The current TTS model family is `gemini-3.8-flash-tts` and `gemini-3.8-flash-lite-tts`.
-- Google documents `generateContent` and `streamGenerateContent` for these models. Unary generation returns a complete WAV (16-bit PCM, 24 kHz, mono) by default.
+- The current TTS model family is `gemini-3.8-flash-tts` and `gemini-3.8-flash-lite-tts`, but their access paths differ. The flagship `gemini-3.8-flash-tts` is documented for Gemini Enterprise / Vertex AI Agent Platform and requires Google Cloud project/location plus bearer authentication; the existing Gemini Developer API key is not sufficient for that model.
+- The lower-cost `gemini-3.8-flash-lite-tts` is documented in Google AI Studio / Gemini API model docs and is the only model targeted by the new adapter in this PR. It requires the `v1beta` Gemini API. Google documents `generateContent` and `streamGenerateContent` for the family. Unary generation returns a complete WAV (16-bit PCM, 24 kHz, mono) by default.
 - The documented request uses `contents[].parts[].text`, optional `speechMetadata.style`, `generationConfig.responseModalities=["AUDIO"]`, and `generationConfig.speechConfig.voiceConfig.voice`.
 - The previous candidate adapter called the Interactions API. Do not carry it forward unchanged: the current TTS guide documents GenerateContent, and model metadata marks Interactions API unsupported for the model.
 - The documented model pricing changes on 2027-01-01. On 2026-12-30 the published rates are $0.50/M text input and $9/M audio output for Flash TTS; $0.50/M text input and $6/M audio output for Flash-Lite TTS. From 2027-01-01 the rates become $1/M input and $18/M audio output, or $1/M input and $12/M audio output respectively. These are published prices, not confirmation of this project's actual account eligibility, region, discounts, or billing setup.
-- Pricing and actual usage must be configured/verified server-side. If price schedule or modality-specific usage is missing, the route must fail closed before submission or settle no less than the full reserved ceiling after a confirmed success.
+- Pricing and actual usage must be configured/verified server-side. If price schedule or modality-specific usage is missing, the route must fail closed before submission or settle no less than the full reserved ceiling after a confirmed success. The new adapter deliberately returns modality-specific usage only and does not infer audio charges from aggregate token counts.
 
 ### Lyria music generation
 
