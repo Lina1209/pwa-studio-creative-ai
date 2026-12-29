@@ -79,7 +79,7 @@ test("audio studio saves an imported Blob to the active project", async ({ page 
     );
   });
   await expect(page.locator('[data-audio-tab="mixer"]')).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#audioVoicePreview")).toBeVisible();
+  await expect(page.locator("#audioVoicePreview")).toHaveAttribute("src", /^blob:/);
   await expect(page.locator("#audioPreviewName")).toHaveText("imported-take.webm");
   await page.locator("#audioSaveToLibrary").click();
   await expect.poll(() => page.evaluate(() => window.__savedAudio)).toEqual({
