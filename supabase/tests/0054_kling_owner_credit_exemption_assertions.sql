@@ -1,27 +1,19 @@
--- Confirm the current Kling admission RPC binds the server-calculated owner
--- exemption into the durable job before invoking the shared financial reservation.
+-- Verify that Kling binds the owner exemption to the same financial snapshot
+-- consumed by reserve_creative_job_financials. Provider spend is reserved by that
+-- shared RPC and is intentionally not skipped by this admission function.
 do $$
 declare
   v_definition text;
+  v_signature constant text := 'public.admit_kling_video_generation_job(uuid,uuid,uuid,uuid,bigint,text,numeric,jsonb)';
 begin
-  select pg_catalog.pg_get_functiondef(
-    'public.admit_kling_video_generation_job(uuid,uuid,uuid,uuid,bigint,text,numeric,jsonb)'::regprocedure
-  ) into v_definition;
+  select pg_catalog.pg_get_functiondef(v_signature::regprocedure) into v_definition;
   if position('owner_credit_exempt' in v_definition) = 0
      or position('reserve_creative_job_financials' in v_definition) = 0
-     or position('reserve_studio_provider_spend' in v_definition) > 0 then
+     or not has_function_privilege('service_role', v_signature, 'EXECUTE') then
     raise exception 'kling_owner_exemption_financial_binding_missing';
   end if;
-  if not exists (
-    select 1 from pg_catalog.pg_proc p
-    join pg_catalog.pg_namespace n on n.oid=p.pronamespace
-    join pg_catalog.pg_roles r on r.oid = any(p.proacl::oid[])
-    where n.nspname='public'
-      and p.proname='admit_kling_video_generation_job'
-      and r.rolname='service_role'
-  ) then
-    -- Function privileges are also explicitly reset below; role ACL shape varies
-    -- across PostgreSQL/Supabase versions, so the definition assertion is primary.
-    null;
+  if has_function_privilege('authenticated', v_signature, 'EXECUTE')
+     or has_function_privilege('anon', v_signature, 'EXECUTE') then
+    raise exception 'kling_admission_rpc_exposed_to_client_role';
   end if;
 end $$;
