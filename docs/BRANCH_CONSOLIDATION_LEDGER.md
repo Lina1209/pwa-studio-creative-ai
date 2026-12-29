@@ -372,3 +372,25 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 337 | integration/dependency-refresh-2026-12-18 | 1 ahead / 66 behind; backend requirements only. | Candidate dependency diff; inspect lock/dependency compatibility and run full backend suite |
 | 338 | integration/docs-strategy-bundle | 40 ahead / 243 behind; audit docs, workflows, Supabase helper family. | Reference only; helper changes superseded by PR #396 |
 | 339 | integration/financial-creative-foundation | 133 ahead / 231 behind; broad creative ownership, wallet, finance and migrations 0028–0035. | Reject wholesale; no financial schema or paid workflow changes |
+
+
+| 340 | integration/generators-current-main-2026-11-30 | 20 ahead / 244 behind; limited admission/provider contract tests and historical inventory docs. | Reference only; stale baseline, no merge |
+| 341 | integration/graphify-refresh-mcp-2026-12-09 | 6 ahead / 232 behind; read-only audit workflow and docs. | Optional tooling reference; no product-code merge |
+| 342 | integration/image-generator-ui-2026-12-08 | 53 ahead / 232 behind; image UI plus extensive media services and migrations 0013–0027. | Reject wholesale; UI changes entangled with stale media schema stack |
+| 343 | integration/image-quote-media-link-2026-12-08 | 27 ahead / 232 behind; media services and historical migrations 0013–0027. | Reject wholesale; quote/media migration chain not replayed |
+| 344 | integration/kati-context-and-identity | 41 ahead / 243 behind; context service, Kati identity docs, PG17 fixtures. | Reference only; stale identity/context bundle |
+| 345 | integration/kati-pixel-finance-2026-12-17 | 83 ahead / 68 behind; memory, auth, owner accountant, finance APIs and migrations 0044–0045. | Reject wholesale; preserve AL owner-only gate and consent; memory baseline now differs |
+| 346 | integration/media-library-clean-2026-12-08 | 2 ahead / 233 behind; Supabase REST/service helper family. | Superseded by PR #396; no merge |
+| 347 | integration/media-schema-foundation-2026-12-08 | 1 ahead / 232 behind; historical migrations 0013–0025. | Reject; migration-only stale baseline |
+| 348 | integration/memory-migration-chain-tests-2026-12-09 | 62 ahead / 232 behind; media/generation migrations plus old memory migration 0012 and namespace migration. | Reject wholesale; do not replay historical memory/schema chain |
+| 349 | integration/music-studio-workspace-2026-12-09 | 100 ahead / 232 behind; broad media, character, image and music workspace stack with migrations. | Reject wholesale; broad stale feature bundle |
+| 350 | integration/private-media-api-backend-slice | 60 ahead / 243 behind; backend media APIs, shared services, PG17 audit docs. | Reference only; backend slice predates current auth/header fixes |
+| 351 | integration/private-media-character-library-2026-12-06 | 321 ahead / 246 behind; broad character/media/provider stack and historical migrations. | Reject wholesale; no migration replay |
+| 352 | integration/private-media-library-frontend | 50 ahead / 243 behind; shared backend service family, frontend, audit docs. | Reference only; overlapping stale backend slice |
+| 353 | integration/private-media-library-frontend-v2 | 53 ahead / 243 behind; same backend/media family plus UI contract. | Duplicate of 352 family; no wholesale merge |
+| 354 | integration/private-media-upload-recovery-2026-12-08 | 6 ahead / 232 behind; media recovery services and migrations 0013–0026. | Reject wholesale; worker/reconciliation schema not proven live |
+| 355 | integration/pwa-studio-media-final-2026-12-10 | 127 ahead / 232 behind; media/character UI, services and migrations 0013–0027. | Reject wholesale; stale media release snapshot |
+| 356 | integration/pwa-studio-media-final-check-2026-12-10 | 146 ahead / 232 behind; same broad media stack plus additional tests/docs. | Duplicate release family; reject wholesale |
+| 357 | integration/pwa-studio-media-release-2026-12-10 | 143 ahead / 232 behind; same broad media release family. | Duplicate release family; reject wholesale |
+| 358 | integration/pwa-studio-media-verified-2026-12-10 | 138 ahead / 232 behind; same broad media release family. | Duplicate release family; reject wholesale |
+| 359 | integration/reconciliation-2026-11-30 | 9 ahead / 245 behind; Supabase helper family and tests. | Superseded by PR #396; no merge |
