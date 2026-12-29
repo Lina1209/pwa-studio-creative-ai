@@ -65,9 +65,8 @@ def _text_price_schedule(settings: Settings, provider: str):
 
 def reserve_text_request(settings: Settings, user_id: str, messages: list[dict[str, str]], provider: str | None = None):
     provider = (provider or settings.ai_provider).strip().lower()
-    if provider in {"ollama", "cloudflare"}:
-        # Local Ollama has no external spend; Cloudflare Workers Free is capped
-        # by Cloudflare itself and must pass the explicit guard before this call.
+    if provider == "ollama":
+        # Local Ollama has no external provider spend.
         return None
 
     schedule = _text_price_schedule(settings, provider)
