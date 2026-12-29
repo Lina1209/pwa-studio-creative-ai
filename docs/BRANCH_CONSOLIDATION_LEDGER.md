@@ -67,3 +67,6 @@ No production database, secrets, storage objects, provider calls, or deployment 
 ### Verified design notes from selected branches
 - Kati browser speech recognition is intentionally push-to-talk, consented, preview-first, and should not auto-submit. A separate server STT fallback is only a proposal and must not send audio or incur provider cost without approval.
 - Pixel Work specification is explicit that the agent is a controlled technical executor, not an autonomous account; its budget and task execution are separate from Kati and customer credits. The dispatcher/policy branch is only a candidate for a safe plan-only stage.
+
+| 53 | docs/pixel-work-isolated-test-plan | 11 ahead / 243 behind, 11 files; same dispatcher/policy/test family plus isolated Postgres and schema docs. | Candidate test/design source only; do not activate execution or merge historical schema |
+| 54 | docs/pixel-work-live-schema-mapping | 10 ahead / 243 behind, 10 files; same Pixel Work dispatcher/policy/tests and live schema docs. | Candidate test/design source only; reconcile with current live schema before any migration |
