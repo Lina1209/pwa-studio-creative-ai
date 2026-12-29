@@ -2,7 +2,7 @@
 
 Baseline: main and integration/consolidation were identical at 05de3d6064411fde6bec18fc406f292d8c1fd3a6 when this ledger was created.
 Policy: do not merge divergent historical snapshots wholesale; preserve main until the inventory and selective integration are complete.
-Inventory status: complete; 411 unique non-main branches classified (numbered 1–411). Current-main reconciliation confirms the highest-priority Kati, Pixel, memory, auth, media and Supabase fixes are already present on main; do not cherry-pick duplicates. No application code or production schema has been changed on this branch; main remains untouched.
+Inventory status: complete; 411 unique non-main branches classified (numbered 1–411). Current-main reconciliation confirms the highest-priority Kati, Pixel, memory, auth, media and Supabase fixes are already present on main; do not cherry-pick duplicates. Selective application change on integration/consolidation: Kati browser speech lifecycle diagnostics, 12-second no-result watchdog, watchdog cleanup on stop/cancel/result/error/end, script cache-busting, and four focused tests. GitHub Actions run 52570698886 (run 2317, “Проверка Кати”) passed all steps including authorization tests, JS syntax, Kati speech tests, Python syntax, and Kati UI checks. Real Android microphone behavior remains unverified. Render production service remains configured to deploy main; production code and schema remain unchanged.
 
 | # | Branch | Finding | Decision |
 |---:|---|---|---|
