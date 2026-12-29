@@ -472,3 +472,16 @@ No production database, secrets, storage objects, provider calls, or deployment 
 - Kati memory reload fix is present on this branch: the auth-state listener invokes `loadKatiMemory()` after a signed-in session is established. The consent checkbox remains controlled by the stored consent response and is not auto-enabled. Main still lacks this auth-state reload call.
 - GitHub Actions run 52570698886 (run 2317) completed successfully. All jobs and steps passed: backend authorization tests, JS syntax, Kati speech tests, Python compilation, and assistant UI presence checks. This does not substitute for real Android microphone testing or an authenticated browser check of Pixel selection and memory status.
 - Current branch comparison: `integration/consolidation` is 39 commits ahead of `main`, 0 behind; main remains unchanged. No production code merge or deploy was performed in this verification step.
+
+
+## 2026-12-29 — owner internal-credit exemption (integration only)
+
+User explicitly approved an internal-credit exemption for the configured owner account when using Kati and Pixel. The change is isolated to `backend/app/services/token_budget_service.py` and its tests:
+- Owner match uses only the exact canonical UUID in `OWNER_USER_ID`; email, role labels, frontend state, and user-supplied flags cannot grant the exemption.
+- The configured owner skips internal customer-credit reservation and settlement.
+- Every hosted provider request still requires a verified model price schedule, token estimate, provider-spend reservation, and provider-spend settlement/reconciliation. Provider budgets and the global paid-generation/provider switches remain enforced.
+- If the provider spend reservation fails, the owner request still fails closed; no provider call is made.
+- Non-owner users continue to reserve and settle internal credits unchanged.
+- No balances, credit lots, provider limits, tariffs, keys, or account settings were modified. No automatic top-up or payment behavior was added.
+- If `OWNER_USER_ID` is missing or non-canonical, the exemption fails closed and normal internal-credit rules remain in force.
+- This is backend-only on `integration/consolidation`; `main` and production deployment remain unchanged pending CI and review.
