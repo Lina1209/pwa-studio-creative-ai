@@ -50,9 +50,9 @@ def test_generate_speech_uses_generate_content_and_server_key():
         )
     args, kwargs = client.post.call_args
     assert args[0].endswith("/gemini-3.8-flash-lite-tts:generateContent")
-    assert kwargs["params"] == {"key": "server-secret"}
+    assert kwargs["headers"]["x-goog-api-key"] == "server-secret"
     assert kwargs["json"]["generationConfig"]["responseModalities"] == ["AUDIO"]
-    assert kwargs["json"]["contents"][0]["parts"][0]["speech_metadata"]["style"] == "доброжелательно"
+    assert kwargs["json"]["contents"][0]["parts"][0]["speechMetadata"]["style"] == "доброжелательно"
     assert result["audio_bytes"] == audio
     assert result["usage"] == {"input_text_tokens": 12, "output_audio_tokens": 25}
 
