@@ -198,3 +198,18 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 172 | feature/private-media-library-ui-final-2026-12-04 | 29 ahead / 237 behind, 21 files. | Duplicate family of branches 101/102/114; inspect one canonical implementation only |
 | 173 | feature/private-media-library-ui-mainline-2026-12-04 | 25 ahead / 237 behind, 20 files. | Duplicate family; do not merge separately |
 | 174 | feature/private-media-library-ui-rebased-2026-12-04 | 28 ahead / 237 behind, 21 files. | Duplicate/rebased variant; compare with canonical branch 101 before any extraction |
+| 175 | feature/private-media-library-ui-safe-2026-12-04 | 29 ahead / 237 behind, 20 files. | Duplicate private-media UI/API family; no separate merge |
+| 176 | feature/private-media-read-api-2026-11-30 | 145 ahead / 244 behind, 50 files. | Reject wholesale; older private-media API/deletion stack |
+| 177 | feature/reuse-saved-image-as-reference | 255 ahead / 246 behind, 46 files. | Reject wholesale; historical image-reference stack |
+| 178 | feature/showfactory-browser-tests-2026-12-12 | 3 ahead / 226 behind, 2 files; workflow and browser test. | Candidate test-only improvement; compare against current Showfactory tests |
+| 179 | feature/showfactory-integrated-workbench-2026-12-12 | 10 ahead / 227 behind, 7 files. | Reject wholesale; current main Showfactory implementation is substantially newer |
+| 180 | feature/studio-generators-foundation | 207 ahead / 246 behind, 42 files. | Reject wholesale; historical generation stack |
+| 181 | feature/text-credit-billing-2026-12-12 | 16 ahead / 225 behind, 8 files including financial settlement migration 0038. | Reject wholesale; do not alter credits or billing without schema reconciliation and owner approval |
+| 182 | feature/unified-generation-foundation | 175 ahead / 245 behind, 24 files. | Reject wholesale; historical generation foundation |
+| 183 | feature/video-export-capability-preflight-2026-12-18 | 17 ahead / 66 behind, 7 files; capability preflight/storage and tests. | Candidate reusable tests, but export code should be reviewed as a coherent set with branch 145 |
+| 184 | feature/video-export-preflight-and-route-map-2026-12-18 | 1 ahead / 66 behind, one documentation file. | Reference only; no runtime change |
+| 185 | feature/video-project-media-link-2026-12-20 | 4 ahead / 51 behind, 4 backend files. | Candidate only if current project media linking is missing; verify auth and generation service |
+| 186 | feature/video-result-project-link-2026-12-20 | 5 ahead / 49 behind, 4 backend files; Kling result/worker linkage. | Defer; provider-specific paid generation worker |
+| 187 | feature/video-ui-project-handoff-2026-12-20 | 1 ahead / 50 behind, one frontend file. | Small UI candidate; check current handoff behavior |
+| 188 | fix/assistant-frontend-cache-bust | 1 ahead / 17 behind, one index.html file. | No merge: main already contains the literal backslash-n script separator defect and current cache versions; inspect only if a distinct cache version delta exists |
+| 189 | fix/assistant-memory-panel-selector | 4 ahead / 18 behind, app.js plus workflow. | Potentially relevant to memory-panel/assistant selector bug; inspect exact focused diff against main before adoption |
