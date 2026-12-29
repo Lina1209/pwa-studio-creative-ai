@@ -14,15 +14,15 @@ MAX_DURATION_SECONDS = 60
 SUPPORTED_LANGUAGES = {"ru-RU", "kk-KZ"}
 
 
-def transcribe_wav(settings: Settings, audio_bytes: bytes, language_code: str) -> dict:
-    """Transcribe a short PCM WAV only; paid Google calls require two server flags."""
-    if not settings.google_speech_enabled or not settings.google_speech_paid_requests_enabled:
-        raise HTTPException(status_code=503, detail="Распознавание речи пока отключено владельцем студии.")
+def validate_language_code(language_code: str) -> None:
     if language_code not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=422, detail="Поддерживаются языки ru-RU и kk-KZ.")
+
+
+def inspect_wav(audio_bytes: bytes) -> dict:
+    """Validate PCM WAV before any paid provider reservation and return billing metadata."""
     if not isinstance(audio_bytes, bytes) or not audio_bytes or len(audio_bytes) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="Аудиофайл должен быть не больше 10 МБ.")
-
     try:
         with wave.open(io.BytesIO(audio_bytes), "rb") as wav:
             channels = wav.getnchannels()
@@ -45,6 +45,26 @@ def transcribe_wav(settings: Settings, audio_bytes: bytes, language_code: str) -
                 )
     except (wave.Error, EOFError, OSError) as exc:
         raise HTTPException(status_code=422, detail="Не удалось прочитать WAV-файл.") from exc
+    return {
+        "channels": channels,
+        "sample_rate_hertz": sample_rate,
+        "duration_seconds": duration,
+    }
+
+
+def ensure_google_speech_enabled(settings: Settings) -> None:
+    if not settings.google_speech_enabled or not settings.google_speech_paid_requests_enabled:
+        raise HTTPException(status_code=503, detail="Распознавание речи пока отключено владельцем студии.")
+
+
+def transcribe_wav(settings: Settings, audio_bytes: bytes, language_code: str) -> dict:
+    """Transcribe a short PCM WAV only; paid Google calls require two server flags."""
+    ensure_google_speech_enabled(settings)
+    validate_language_code(language_code)
+    metadata = inspect_wav(audio_bytes)
+    channels = metadata["channels"]
+    sample_rate = metadata["sample_rate_hertz"]
+    duration = metadata["duration_seconds"]
 
     raw_credentials = settings.google_speech_service_account_json
     if not raw_credentials:

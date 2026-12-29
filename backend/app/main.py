@@ -33,7 +33,8 @@ from app.services.video_generation_service import prepare_video_request
 from app.services.kling_account_service import get_kling_account_balance
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
 from app.assistant_memory_api import router as assistant_memory_router
-from app.services.google_speech_service import transcribe_wav
+from app.services.google_speech_service import (transcribe_wav, inspect_wav, validate_language_code, ensure_google_speech_enabled)
+from app.services.google_speech_finance_service import reserve_google_speech_request, settle_google_speech_request
 from app.services.google_speech_rate_limit import consume_google_speech_rate_limit
 
 settings = get_settings()
@@ -251,7 +252,28 @@ def transcribe_audio(
     require_paid_operation(settings, "google_speech")
     try:
         audio_bytes = file.file.read(10 * 1024 * 1024 + 1)
-        return transcribe_wav(settings, audio_bytes, language_code)
+        ensure_google_speech_enabled(settings)
+        validate_language_code(language_code)
+        metadata = inspect_wav(audio_bytes)
+        reservation = reserve_google_speech_request(
+            settings,
+            user_id=user.user_id,
+            duration_seconds=metadata["duration_seconds"],
+            channels=metadata["channels"],
+        )
+        try:
+            result = transcribe_wav(settings, audio_bytes, language_code)
+        except Exception:
+            try:
+                settle_google_speech_request(settings, reservation, succeeded=False)
+            except Exception as settlement_error:
+                logger.error(
+                    "Google Speech failed and provider reservation needs reconciliation: error_type=%s",
+                    type(settlement_error).__name__,
+                )
+            raise
+        settle_google_speech_request(settings, reservation, succeeded=True)
+        return result
     finally:
         file.file.close()
 

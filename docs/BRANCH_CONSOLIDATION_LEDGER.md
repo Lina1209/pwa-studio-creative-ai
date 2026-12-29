@@ -535,3 +535,14 @@ User explicitly approved an internal-credit exemption for the configured owner a
 - Added backend unit coverage, a browser test, and a full-migration-chain SQL assertion for no owner credit ledger entry plus mandatory provider-spend reservation/settlement.
 - These changes are staged for CI review only. Migration 0053 has not been applied to production Supabase; no provider budgets, tariffs, keys, balances, payment settings, or production data were changed.
 - Remaining modalities (video, voice, speech, audio, music) still require separate audit and implementation. No global runtime completion or production deployment is claimed.
+
+## 2026-12-30 — owner video exemption and Google Speech financial admission
+
+- PR #405 merged as `3d6c3fea9893789b6f53e226dee3a35dc4781de2`; all 8 checks passed. Render deploy `dep-dcq0id49v7es73cu6n5g` is live on this commit.
+- Kling admission now derives the owner exemption only from the canonical server-side owner UUID, binds it to the durable job/financial snapshot, skips only internal customer credits, and continues to require the shared provider-spend reservation. Kling remains disabled unless its existing provider and financial switches are enabled.
+- Migration 0054 is committed but has NOT been applied to production Supabase. It requires separate explicit approval. Do not enable Kling or claim its owner video flow is production-ready until the migration is applied and the provider path is separately verified.
+- PR #406 adds a mandatory Google Speech provider-spend reserve before the external request, validates WAV and billing metadata first, and marks failed calls uncertain for reconciliation. It requires an explicitly configured verified rate/version and remains fail-closed while those settings are empty. No Google Speech flags were enabled and no paid provider request was sent.
+- Main contains a consent-gated Google Speech-to-Text V1 transcription endpoint, but before PR #406 it did not reserve external provider spend. This is distinct from speech synthesis/TTS, which has no verified backend route on main.
+- Audio Studio voice recording, preview, voice catalog, TTS, music library and mixer are UI/local workflow elements only. There is no verified server-side Gemini TTS or Lyria music generation route on main. Do not copy old candidate branches wholesale or present these UI elements as connected provider features.
+- Provider pricing reference for Google Speech V1 standard without data logging: official published pricing is $0.024/minute after the account's free monthly allowance, rounded to one-second increments and billed per audio channel. The implementation deliberately reserves as though no free quota remains; actual billing must still be reconciled against the Google account invoice.
+- No provider keys, tariffs, balances, budgets, provider switches, auto-top-up, payment settings, or production Google calls were changed.
