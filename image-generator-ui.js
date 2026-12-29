@@ -9,7 +9,7 @@
   const prompt = $("imageGenerationPrompt");
   const characterSelect = $("imageGenerationCharacter");
   const characterHint = $("imageGenerationCharacterHint");
-  let session = null, previewUrl = null, characterOptions = [], characterLoadToken = 0;
+  let session = null, previewUrl = null, characterOptions = [], characterLoadToken = 0, ownerCreditExempt = false;
   const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/, "");
   const say = (message, error = false) => { feedback.textContent = message; feedback.dataset.state = error ? "error" : "info"; };
   const authHeaders = () => session?.access_token ? { Authorization: "Bearer " + session.access_token } : {};
@@ -35,6 +35,10 @@
     if (!wallet) return;
     if (!session?.access_token) { wallet.textContent = "Баланс кредитов: войдите в аккаунт."; return; }
     try {
+      if (ownerCreditExempt) {
+        wallet.textContent = "Для владельца внутренние кредиты не применяются. Расходы Gemini оплачиваются по тарифу провайдера.";
+        return;
+      }
       const balance = await get("/api/credits/balance");
       wallet.textContent = "Ваш баланс: " + Number(balance.available_credits || 0) +
         " кредитов доступно · " + Number(balance.reserved_credits || 0) + " зарезервировано.";
@@ -91,6 +95,7 @@
   };
   const updateSession = next => {
     session = next || null;
+    ownerCreditExempt = false;
     submit.disabled = !session;
     if (!session) say("Войдите в аккаунт. Генерация доступна только авторизованным пользователям.");
     else say("Опишите изображение и получите предварительную оценку стоимости.");
@@ -125,8 +130,12 @@
       const price = Number(estimate.estimated_cost_usd || 0).toFixed(3);
       const credits = Number(estimate.estimated_credits || 0);
       const available = Number(estimate.available_credits || 0);
-      const costLabel = credits + " кредитов · примерно $" + price;
-      if (!estimate.credits_sufficient) {
+      ownerCreditExempt = estimate.owner_credit_exempt === true;
+      if (ownerCreditExempt && wallet) loadWallet();
+      const costLabel = ownerCreditExempt
+        ? "без внутренних кредитов · расход Gemini примерно $" + price
+        : credits + " кредитов · примерно $" + price;
+      if (!ownerCreditExempt && !estimate.credits_sufficient) {
         say("Стоимость: " + costLabel + ". На балансе " + available + " кредитов — не хватает " +
           Math.max(0, credits - available) + ". Генерация не запускалась, списания нет.", true);
         return;
@@ -136,7 +145,10 @@
         return;
       }
       const who = selected ? " с референсом персонажа «" + selected.character.name + "»" : "";
-      if (!window.confirm("Предварительная стоимость: " + costLabel + who + ". Запустить генерацию? Возможна оплата провайдеру Gemini.")) {
+      const confirmationCost = ownerCreditExempt
+        ? "Внутренние кредиты владельца не списываются. Расходы провайдера Gemini сохраняются. " + costLabel
+        : costLabel;
+      if (!window.confirm("Предварительная стоимость: " + confirmationCost + who + ". Запустить генерацию? Возможна оплата провайдеру Gemini.")) {
         say("Оценка сохранена на 10 минут. Генерация не запускалась и оплата не производилась.");
         return;
       }
@@ -151,7 +163,10 @@
       // wallet before attempting preview so a preview/network failure cannot
       // leave the displayed balance stale or imply that generation failed.
       await loadWallet();
-      const charged = Number(result.credits_charged || credits);
+      const charged = Number(result.credits_charged ?? credits);
+      const chargeLabel = result.owner_credit_exempt === true
+        ? "Внутренние кредиты не списывались."
+        : "Списано " + charged + " кредитов.";
       try {
         const imageResponse = await fetch(apiBase() + "/api/media/" + encodeURIComponent(result.asset_id) + "/preview", { headers: authHeaders() });
         if (!imageResponse.ok) throw new Error("preview_unavailable");
@@ -160,11 +175,11 @@
         previewUrl = URL.createObjectURL(blob);
         preview.src = previewUrl;
         preview.hidden = false;
-        say("Готово! Списано " + charged +
-          " кредитов. Изображение сохранено в приватной медиатеке. Задание: " + result.job_id);
+        say("Готово! " + chargeLabel +
+          " Изображение сохранено в приватной медиатеке. Задание: " + result.job_id);
       } catch (previewError) {
-        say("Генерация завершена! Списано " + charged +
-          " кредитов. Изображение сохранено в приватной медиатеке, но предпросмотр не загрузился. Откройте раздел «Медиатека». Задание: " + result.job_id, true);
+        say("Генерация завершена! " + chargeLabel +
+          " Изображение сохранено в приватной медиатеке, но предпросмотр не загрузился. Откройте раздел «Медиатека». Задание: " + result.job_id, true);
       }
     } catch (error) {
       say(error.message || "Не удалось выполнить генерацию.", true);
