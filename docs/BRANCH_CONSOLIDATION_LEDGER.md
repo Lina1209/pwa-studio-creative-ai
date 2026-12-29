@@ -32,3 +32,38 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 22 | chore/media-library-isolated-integration-plan-2026-12-04 | 218 ahead / 236 behind, 31 files including media API/services/tests; latest commit is plan doc. | Significant candidate, but stale and stacked; inspect PR/commit-level history and canonical API/schema before selective extraction |
 | 23 | chore/rea-web-design-workflow | 6 ahead / 29 behind, 5 files including frontend/index/service worker and CI. | Defer; inspect exact functional changes and origin/ownership before transfer |
 | 24 | chore/restore-github-actions-ci-2026-12-08 | 1 ahead / 234 behind, backend-tests workflow only. | Compare workflow against current main; likely superseded CI snapshot, no merge yet |
+
+| 25 | docs/agent-memory-architecture-2026-12-04 | 298 ahead / 246 behind, 56 files; historical Mem0/Graphiti implementation snapshot. | Reject wholesale; memory remains opt-in and assistant-isolated |
+| 26 | docs/ai-content-presenter-studio-2026-12-01 | 2 ahead / 244 behind, two architecture/library docs. | Documentation reference only |
+| 27 | docs/ai-provider-memory-alignment | 1 ahead / 24 behind, one Graphiti/Mem0 plan doc. | Reference only; no implementation merge |
+| 28 | docs/canonical-community-data-contract-2026-11-30 | 1 ahead / 245 behind, one data contract doc. | Historical reference; revalidate against current community API |
+| 29 | docs/character-media-canonical-model-2026-12-04 | 1 ahead / 236 behind, one canonical model doc. | Useful design reference; do not treat as deployed schema |
+| 30 | docs/finance-credit-source-of-truth-2026-11-30 | 16 ahead / 245 behind, nine docs-only audit/contract files. | Reference only; financial truth must be checked against live schema |
+| 31 | docs/generation-jobs-lifecycle-2026-11-29 | 56 ahead / 246 behind, 38 files including backend services; latest commit adds lifecycle doc. | Reject wholesale; old stacked feature set |
+| 32 | docs/generation-jobs-schema-compatibility-2026-12-05 | 401 ahead / 246 behind, 74 files; latest commit is schema compatibility review. | Reject wholesale; high migration/worker risk |
+| 33 | docs/generation-reconciliation-evidence-resolution-design-2026-12-05 | 401 ahead / 246 behind, 74 files; same large historical implementation family. | Reject wholesale; design can inform later isolated recovery work |
+| 34 | docs/generator-studios-architecture-2026-11-29 | 55 ahead / 246 behind, 37 files with backend services and workflows. | Reject wholesale; inspect individual features only if needed |
+| 35 | docs/integration-audit-status-update-2026-12-18 | 1 ahead / 55 behind, one audit document. | Historical checkpoint; compare against current main |
+| 36 | docs/integration-branch-audit-2026-12-18 | 2 ahead / 58 behind, one audit document. | Historical checkpoint; no merge |
+| 37 | docs/integration-branch-audit-update-2026-12-18 | 1 ahead / 56 behind, one audit document. | Historical checkpoint; no merge |
+| 38 | docs/isolated-staging-readiness-2026-12-08 | 418 ahead / 246 behind, 95 files, broad historical staging snapshot. | Reject wholesale; no deployment/migration reuse |
+| 39 | docs/kati-microphone-speech-input-design-2026-12-05 | 504 ahead / 246 behind, 95 files; design states browser STT is opt-in, user-reviewed and no raw audio persistence. | Reference only; current real-device recognition still fails and needs runtime diagnosis |
+| 40 | docs/kati-reply-audio-status-2026-12-05 | 291 ahead / 246 behind, 45 files. | Reject wholesale; compare only needed audio playback behavior |
+| 41 | docs/kati-reply-voice-integration-design-2026-12-05 | 502 ahead / 246 behind, 95 files. | Reject wholesale; historical stack |
+| 42 | docs/kati-server-stt-fallback-architecture-2026-12-06 | 1 ahead / 234 behind, one design document. | Reference only; STT paid fallback requires separate approval and budget |
+| 43 | docs/kati-voice-and-presence-roadmap | 1 ahead / 245 behind, one roadmap doc. | Reference only |
+| 44 | docs/media-upload-api-contract-2026-11-29 | 46 ahead / 246 behind, 31 files including backend upload/privacy services. | Reject wholesale; compare narrow changes to canonical media API |
+| 45 | docs/mini-cinema-scene-character-relationship-audit-2026-12-05 | 419 ahead / 246 behind, 79 files. | Reject wholesale; large historical feature snapshot |
+| 46 | docs/owner-cabinet-finance-office-architecture-2026-12-12 | 1 ahead / 227 behind, one architecture document. | Reference only; AL stays disabled until authorization/MFA/audit gates pass |
+| 47 | docs/owner-finance-office-consolidated-2026-12-11 | 7 ahead / 227 behind, one operations document. | Reference only; no finance activation |
+| 48 | docs/owner-operations-office | 16 ahead / 245 behind, three specification/plan docs. | Reference only; not evidence of working owner cabinet |
+| 49 | docs/persistence-status-audit-2026-12-23 | 4 ahead / 27 behind, four docs/README files. | Recent and close to main; inspect as useful status reference, not automatic implementation |
+| 50 | docs/pixel-work-agent-spec | 2 ahead / 243 behind, two specification docs. | Reference only; explicitly says Pixel Work is not implemented |
+| 51 | docs/pixel-work-budget-architecture | 7 ahead / 243 behind, 7 files including dispatcher/policy and tests. | Strong narrow candidate for Pixel planning logic; inspect against current API and ensure no execution/charge capability |
+| 52 | docs/pixel-work-durable-admission | 8 ahead / 243 behind, 8 files; durable admission remains design/test plan, no migration/worker/provider execution. | Do not merge wholesale; preserve as future safety requirements |
+| 53 | docs/pixel-work-isolated-test-plan | Not yet diff-reviewed | Pending |
+| 54 | docs/pixel-work-live-schema-mapping | Not yet diff-reviewed | Pending |
+
+### Verified design notes from selected branches
+- Kati browser speech recognition is intentionally push-to-talk, consented, preview-first, and should not auto-submit. A separate server STT fallback is only a proposal and must not send audio or incur provider cost without approval.
+- Pixel Work specification is explicit that the agent is a controlled technical executor, not an autonomous account; its budget and task execution are separate from Kati and customer credits. The dispatcher/policy branch is only a candidate for a safe plan-only stage.
