@@ -15,12 +15,18 @@ A feature is **SUCCESS** only after all of the following are true:
 
 A visible button, mock, local preview, dry-run endpoint, successful unit test, or a migration file alone is not production success.
 
+
+
+## Assistant project boundary
+
+PWA Studio contains **Кати** (creative assistant), **Пиксель** (technical workspace assistant) and the owner-only read-only finance auditor. **Катарина is a separate product** in `Lina1209/Katarina-` and is outside this repository's runtime scope. Do not expose Katarina in PWA Studio UI, chat schemas/routes, provider configuration or memory APIs. Preserve already-applied historical database migrations and existing rows; do not delete or rewrite them as part of this separation.
+
 ## Current evidence-based baseline
 
 | Area | Current evidence | Status |
 |---|---|---|
 | Main text AI | FastAPI/LiteLLM supports configured OpenAI, DeepSeek, Anthropic/Claude, Gemini, Ollama and Cloudflare adapters. The roadmap records a successful DeepSeek chat + usage telemetry test (2026-11-21). Live provider configuration must be rechecked. | PARTIAL |
-| Кати | Authenticated chat and persistent history are described in the roadmap. Separate assistant-space rollout and Katarina flags are off by default in backend config. | PARTIAL / gated |
+| Кати | Primary creative assistant in PWA Studio. Authenticated chat and persistent history are present; assistant-space rollout still requires migration 0045 and the corresponding server flags. | PARTIAL / gated |
 | Пиксель | Separate chat role and workspace context exist in backend code; separate assistant-space and Pixel flags default off. Preview endpoint is deterministic and does not execute tools. | PARTIAL / gated |
 | AI-бухгалтер | Read-only finance snapshot and owner accountant chat endpoint are implemented in the API design; requires immutable owner UUID, fresh AAL2 MFA, audit, complete canonical finance sources and OWNER_ACCOUNTANT_ENABLED. Financial execution remains off. | PARTIAL / gated |
 | Prompt generation | Authenticated `POST /api/prompts` uses configured text model and records usage. Needs live end-to-end confirmation in the UI. | IMPLEMENTED / unverified live |
@@ -137,9 +143,9 @@ A visible button, mock, local preview, dry-run endpoint, successful unit test, o
 Read-only checks were performed against the connected Render workspace and the primary PWA Studio Supabase project. Secret values were not read or exposed.
 
 - Render service `pwa-studio-creative-ai` is not suspended; its latest listed production deployment is **live/succeeded** on commit `31138dd` (2026-12-26), region Frankfurt, Free plan. This confirms deployment health at the platform level, not that every assistant/provider endpoint works.
-- Direct Render environment-variable names include `AI_PROVIDER`, `AI_MODEL`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `KLING_API_KEY`, Supabase server credentials, `ASSISTANT_SPACES_ENABLED`, `KATARINA_ASSISTANT_ENABLED` and `ASSISTANT_MEMORY_ENABLED`. The connector lists direct key names only; linked environment-group values are not included.
+- Direct Render environment-variable names include `AI_PROVIDER`, `AI_MODEL`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `KLING_API_KEY`, Supabase server credentials, `ASSISTANT_SPACES_ENABLED` and `ASSISTANT_MEMORY_ENABLED`. The connector lists direct key names only; linked environment-group values are not included.
 - No direct key names were returned for `ANTHROPIC_API_KEY`, `GOOGLE_SPEECH_SERVICE_ACCOUNT_JSON`, `PIXEL_ASSISTANT_ENABLED`, `OWNER_ACCOUNTANT_ENABLED`, `GEMINI_API_TIER`, `GOOGLE_SPEECH_ENABLED`, `GOOGLE_SPEECH_PAID_REQUESTS_ENABLED` or the optional Cloudflare settings. Missing direct keys are not proof that linked environment groups do not supply them; the live effective settings still need authenticated health checks.
-- The primary Supabase project is active/healthy. Applied migrations include assistant memory `0044`, conversation spaces `0045`, Katarina conversation sync `0049` and service-role memory write guard `0050`. Do not replay these migrations.
+- The primary Supabase project is active/healthy. Applied migrations include assistant memory `0044`, conversation spaces `0045`, historical Katarina-specific migrations `0048`/`0049`, and service-role memory write guard `0050`. Do not replay these migrations. The Katarina-specific migrations are historical schema artifacts only; PWA Studio runtime, UI, chat routing and memory must not expose Katarina.
 - Relevant live table counts: one financial-control row and five provider-budget rows exist; spend reservations, credit lots, credit ledger, video generation jobs and cross-device conversation-sync settings currently have zero rows. These counts alone do not prove every finance source is complete or every provider budget is safe.
 - The database has separate assistant memory settings/notes and the main conversation tables. Actual cross-device sync and assistant-space availability still require authenticated app-level checks.
 
