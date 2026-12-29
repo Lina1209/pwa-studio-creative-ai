@@ -451,3 +451,12 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 409 | test/pwa-shell-asset-regression | 3 ahead / 28 behind; focused PWA shell asset test and workflow. | Candidate test-only addition; useful for service-worker/cache regression coverage |
 | 410 | test/supabase-access-baseline-pg17 | 62 ahead / 243 behind; broad backend/media services, auth docs and PG17 fixture. | Reference only; no wholesale merge |
 | 411 | test/supabase-trigger-contract-pg17 | 82 ahead / 243 behind; broad AI/media/security contracts and PG17 fixtures. | Reference only; no wholesale merge |
+
+
+## Progress update — 2026-12-29 (financial gate and memory auth)
+
+- Production Supabase project `kpfhliahuhdwskldilrl`: diagnosed the chat 503 from Postgres logs. `reserve_studio_provider_spend` failed with SQLSTATE 42501 because migration 0035 intentionally revoked direct UPDATE on `studio_provider_budgets` from `service_role`, while the reservation RPC remained SECURITY INVOKER and attempted `SELECT ... FOR UPDATE`.
+- Applied migration `provider_spend_reservation_security_definer` (recorded as version `20261229171222`) to recreate the narrowly scoped reservation RPC as SECURITY DEFINER with empty search_path. Execution remains granted only to `service_role`; PUBLIC, anon, and authenticated cannot execute it. Verified owner=postgres, SECURITY DEFINER=true, service_role EXECUTE=true, authenticated/anon EXECUTE=false. No budgets, provider switches, spending limits, balances, or user records were changed.
+- Added matching migration file `supabase/migrations/0052_provider_spend_reservation_security_definer.sql` to this integration branch.
+- Fixed Kati memory status refresh: initial session loading now checks `data.session.user` (rather than an undefined/stale `session` reference), and auth-state changes trigger a fresh Kati memory status request. Consent remains unchecked and memory remains disabled unless the owner explicitly enables it. Bumped app.js cache key to `20261229-4`.
+- Not yet verified: a real authenticated Kati chat after the database fix; browser memory status after refresh; Pixel assistant selector and real-device Kati speech. Do not merge to main or claim production UI fixes until integration CI and live user verification pass.
