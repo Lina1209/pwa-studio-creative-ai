@@ -255,3 +255,34 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 228 | feature/video-ui-project-handoff-2026-12-20 | 1 ahead / 50 behind, one frontend file. | Candidate small UI handoff; verify route and current workflow |
 | 229 | fix/assistant-frontend-cache-bust | 1 ahead / 17 behind, one index.html file. | No merge unless cache version differs; current main already has cache versioning |
 | 230 | fix/assistant-memory-panel-selector | 4 ahead / 18 behind, app.js plus workflow. | No merge as-is; branch is stale and does not establish the live memory-status/auth issue is fixed |
+
+| 231 | fix/assistant-rls-isolation-0051 | 4 commits, 3 files; migration 0051 and SQL tests. | Already merged/applied as PR #395; do not replay migration |
+| 232 | fix/atomic-generation-quota-reservations-2026-12-04 | Comparison API failed; branch is from old generation/quota series. | Hold; no merge without fresh diff and live schema check |
+| 233 | fix/atomic-media-trash-transition | 3 commits, 2 files; conditional trash transition tests. | Reject current patch: removes active-state guard from metadata update path |
+| 234 | fix/atomic-message-self-delete-authorization-2026-11-29 | 50 ahead / 246 behind, 33 files; broad security stack with migrations 0008–0010 and storage controls. | Reject wholesale; extract only after focused current-code review |
+| 235 | fix/atomic-moderation-audit-2026-11-29 | 54 ahead / 246 behind, 36 files; includes prior broad security stack plus migration 0004 audit. | Reject wholesale; stale, migration-heavy |
+| 236 | fix/audio-cleanup-finalize-fencing-2026-12-05 | 307 ahead / 246 behind, 58 files; broad generation/audio stack. | Reject wholesale; stale and provider/schema coupled |
+| 237 | fix/audio-generation-processing-failure-recovery-2026-12-05 | 273 ahead / 246 behind, 51 files; generation providers/workers/migrations. | Reject wholesale |
+| 238 | fix/audio-story-auth-guard | 2 ahead / 36 behind, 2 files; frontend and project-link test. | Candidate narrow authorization guard; inspect current handler before extraction |
+| 239 | fix/blocked-users-account-switch-isolation | 2 ahead / 72 behind, 2 files; app.js and regression tests. | Candidate account-switch race protection; compare precise diff with current main before cherry-pick |
+| 240 | fix/character-library-canonical-schema-2026-12-04 | 294 ahead / 246 behind, 55 files incl migrations 0012–0024. | Reject wholesale; canonical schema family is historical |
+| 241 | fix/character-library-grants-ci | 2 ahead / 223 behind, 2 files incl migration 0039 grants. | Hold; duplicate of 243 and migration may already be superseded/applied |
+| 242 | fix/character-library-inline-reference-upload | 3 ahead / 222 behind, 2 frontend files. | Candidate UI only; verify current upload endpoint and owner authorization |
+| 243 | fix/character-library-service-role-grants | 2 ahead / 223 behind, same migration/workflow as 241. | Duplicate of 241; no separate merge |
+| 244 | fix/character-library-session-isolation-2026-12-18 | 3 ahead / 62 behind, 3 files; UI plus auth regression test. | Candidate; inspect identity capture and async callback invalidation |
+| 245 | fix/character-private-reference-preview-2026-12-06 | 343 ahead / 246 behind, 71 files; broad private-media/generation stack. | Reject wholesale |
+| 246 | fix/character-reference-owner-path-validation-2026-12-18 | 2 ahead / 59 behind, 2 backend files; validates owner-prefixed storage paths. | Candidate security hardening; validate edge cases and current service compatibility |
+| 247 | fix/cors-browser-preflight-main-2026-12-04 | 1 ahead / 239 behind, one backend main file. | Hold; old CORS change, current middleware/order needs review |
+| 248 | fix/cors-preflight-after-auth-2026-12-04 | 1 ahead / 237 behind, same backend main file. | Duplicate CORS family; compare 247 and current middleware, no blind merge |
+| 249 | fix/credit-refund-idempotency | 132 ahead / 231 behind, 32 files incl finance migrations 0028–0033. | Reject wholesale; financial ledger/idempotency changes require dedicated audit |
+| 250 | fix/durable-audio-storage-cleanup-markers-2026-12-05 | 278 ahead / 246 behind, 52 files; broad generation/audio stack. | Reject wholesale |
+| 251 | fix/explicit-assistant-chat-routing | 1 ahead / 6 behind, one app.js change. | Candidate tiny frontend routing fix; compare exact hunk with latest main and test all assistant IDs |
+| 252 | fix/financial-job-binding-audit-0035 | 235 ahead / 231 behind, 67 files incl financial migrations 0028–0035. | Reject wholesale; high-risk finance and schema stack |
+| 253 | fix/gemini-omni-1-2-pricing-2026-12-05 | 329 ahead / 246 behind, 65 files; stale generation stack plus provider pricing. | Reject wholesale; provider pricing must be current/official |
+| 254 | fix/gemini-omni-full-usage-cost-2026-12-05 | 340 ahead / 246 behind, 65 files; same broad stack as 253. | Reject wholesale; duplicate/stale |
+| 255 | fix/gemini-tts-2027-pricing-schedule-2026-12-05 | 332 ahead / 246 behind, 65 files. | Reject wholesale; stale provider pricing |
+| 256 | fix/gemini-tts-interactions-api | 224 ahead / 246 behind, 42 files; broad generation API/providers. | Reject wholesale |
+| 257 | fix/gemini-tts-interactions-contract-2026-12-05 | 321 ahead / 246 behind, 65 files. | Reject wholesale; duplicate stale provider stack |
+| 258 | fix/generation-job-route-paths-2026-12-18 | 321 ahead / 246 behind, 69 files; media/generation stack and migrations. | Reject wholesale; route fix buried in stale broad stack |
+| 259 | fix/generation-owner-consistent-fks-2026-12-05 | 418 ahead / 246 behind, 78 files incl migration 0025 and integration workflows. | Reject wholesale; migration/schema divergence |
+| 260 | fix/generation-quote-replay-conflict-2026-12-04 | 209 ahead / 246 behind, 43 files; generation API and migrations 0012–0017. | Reject wholesale |
