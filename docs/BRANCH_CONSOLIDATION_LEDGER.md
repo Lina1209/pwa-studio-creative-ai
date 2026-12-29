@@ -2,6 +2,7 @@
 
 Baseline: main and integration/consolidation were identical at 05de3d6064411fde6bec18fc406f292d8c1fd3a6 when this ledger was created.
 Policy: do not merge divergent historical snapshots wholesale; preserve main until the inventory and selective integration are complete.
+Inventory status: complete; 411 unique non-main branches classified (numbered 1–411). Current-main reconciliation confirms the highest-priority Kati, Pixel, memory, auth, media and Supabase fixes are already present on main; do not cherry-pick duplicates. No application code or production schema has been changed on this branch; main remains untouched.
 
 | # | Branch | Finding | Decision |
 |---:|---|---|---|
