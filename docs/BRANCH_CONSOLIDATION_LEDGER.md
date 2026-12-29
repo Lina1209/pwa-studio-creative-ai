@@ -485,3 +485,14 @@ User explicitly approved an internal-credit exemption for the configured owner a
 - No balances, credit lots, provider limits, tariffs, keys, or account settings were modified. No automatic top-up or payment behavior was added.
 - If `OWNER_USER_ID` is missing or non-canonical, the exemption fails closed and normal internal-credit rules remain in force.
 - This is backend-only on `integration/consolidation`; `main` and production deployment remain unchanged pending CI and review.
+
+
+## 2026-12-29 — owner identity and provider-reservation verification
+
+- The owner confirmed locally that Render `OWNER_USER_ID` matches the UUID of the owner account in the main PWA Studio Supabase project. No UUID or secret value is recorded in this ledger.
+- Read-only production SQL verification on project `kpfhliahuhdwskldilrl`: `service_role` has SELECT and UPDATE on `public.studio_provider_budgets`; it can EXECUTE `public.reserve_studio_provider_spend(text,uuid,uuid,numeric)`. The live reservation RPC is marked `SECURITY DEFINER`.
+- Supabase migration history confirms `20261229171222 / provider_spend_reservation_security_definer` is already applied. The matching migration file `0052_provider_spend_reservation_security_definer.sql` is present on this integration branch; do not re-apply it manually or create a duplicate migration.
+- Shared chat path verification: Kati and Pixel chat requests call the common `ask_ai` service, which calls `reserve_text_request`; the owner exemption therefore applies to the shared hosted text-chat path, while provider spend reservation and the financial-control gate remain mandatory.
+- Unit coverage on the integration branch explicitly checks: exact canonical owner UUID matching, owner internal-credit exemption, non-owner credit reservation unchanged, provider reservation still required for owner, fail-closed behavior when provider reservation fails, and provider-cost settlement without owner credit settlement.
+- GitHub Actions run 52576506848 (run 2327) completed successfully for commit `28fe8d2603201df0994bd1695e3b4617573f3622`. This is automated test evidence, not a live owner-authenticated Kati/Pixel integration test.
+- Current comparison at this checkpoint: `integration/consolidation` is 43 commits ahead of `main`, 0 behind; `main` remains unchanged. Do not merge/deploy the owner exemption until a real authenticated owner test and a non-owner regression test are completed. AL remains separate and unchanged.
