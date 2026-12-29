@@ -240,9 +240,14 @@ const movieHistoryStyle = document.createElement("style");
   const TEST_API_HOST = "pwa-studio-kati-test.onrender.com";
   const getApiBase = () => {
     const saved = (localStorage.getItem(API_URL_KEY) || "").trim();
-    // Never let a stale browser setting silently route the live studio to the test service.
-    if (!saved || new URL(saved).hostname.toLowerCase() === TEST_API_HOST) return PRODUCTION_API_BASE;
-    return saved.replace(/\/+$/, "");
+    if (!saved) return PRODUCTION_API_BASE;
+    try {
+      // Never let a stale browser setting silently route the live studio to the test service.
+      if (new URL(saved).hostname.toLowerCase() === TEST_API_HOST) return PRODUCTION_API_BASE;
+      return saved.replace(/\/+$/, "");
+    } catch {
+      return PRODUCTION_API_BASE;
+    }
   };
   const loadAccountRole = async () => {
     const panel = $("#adminPanel");
