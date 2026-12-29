@@ -394,3 +394,24 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 357 | integration/pwa-studio-media-release-2026-12-10 | 143 ahead / 232 behind; same broad media release family. | Duplicate release family; reject wholesale |
 | 358 | integration/pwa-studio-media-verified-2026-12-10 | 138 ahead / 232 behind; same broad media release family. | Duplicate release family; reject wholesale |
 | 359 | integration/reconciliation-2026-11-30 | 9 ahead / 245 behind; Supabase helper family and tests. | Superseded by PR #396; no merge |
+
+
+| 360 | integration/studio-launch-workbench-2026-12-04 | 0 ahead / 236 behind; identical to ancestor of main. | No changes to adopt |
+| 361 | integration/supabase-rest-header-slice | 22 ahead / 243 behind; shared Supabase REST helper/service family. | Superseded by PR #396; no merge |
+| 362 | integration/supabase-rest-header-slice-v2 | 41 ahead / 243 behind; same helper family plus stale admin audit/PG17 docs. | Superseded by PR #396; no merge |
+| 363 | integration/video-timeline-composition-2026-12-18 | 34 ahead / 66 behind; same video export/timeline modules as branches 325/328. | Duplicate candidate family; compare against current modules, no duplicate merge |
+| 364 | katarina/assistant-ui-routing | 14 ahead / 23 behind; Katarina routing and migration 0049. | Never merge; separate Katarina project boundary |
+| 365 | katarina/isolated-pixel-rollout | 6 ahead / 22 behind; assistant routing backend changes. | Never merge; branch is under Katarina namespace and conflicts with PWA assistant ownership boundary |
+| 366 | katarina/sync-history-20261226 | 6 ahead / 23 behind; Katarina history docs and migration 0049. | Never merge; separate Katarina history/data |
+| 367 | pixel-work-live-compatibility-plan | 1 ahead / 243 behind; readiness document only. | Reference only; Pixel execution remains gated |
+| 368 | pixel-work-policy-prototype | 6 ahead / 243 behind; dispatcher/policy prototype and tests. | Defer; no autonomous Pixel execution until live compatibility and owner safety gates pass |
+| 369 | planning/ai-studio-launch-readiness | 3 ahead / 15 behind; launch plan document only. | Reference only |
+| 370 | preview/kati-mic-isolated-2026-12-06 | 539 ahead / 246 behind; huge historical stack incl speech, quota, workers and migrations. | Reject wholesale; microphone feature must be extracted from current-main focused branch only |
+| 371 | proposal/generation-jobs-outbox-postgres17-2026-11-30 | 30 ahead / 244 behind; proposed worker/outbox schema and PG17 tests. | Reference only; proposals are not production migrations |
+| 372 | proposal/generation-media-asset-commit-2026-11-30 | 66 ahead / 244 behind; proposed media commit/cleanup migrations. | Reference only; do not apply proposal migrations |
+| 373 | proposal/kati-explicit-memory-2026-12-01 | 1 ahead / 244 behind; memory design document only. | Reference only; current consent/RLS baseline takes precedence |
+| 374 | research/doitong-provider-evaluation | 6 ahead / 231 behind; provider evaluation docs and prototype. | Research only; no provider activation |
+| 375 | security/atomic-community-rate-limits | 8 ahead / 229 behind; rate-limit service, tests and migration 0036. | Defer pending live schema/traffic behavior audit; do not apply migration from branch |
+| 376 | security/auth-hardening-review-2026-11-30 | 6 ahead / 244 behind; auth service + tests. | Defer; compare with current auth implementation before selective extraction |
+| 377 | security/community-access-regression-tests | 1 ahead / 230 behind; focused regression test only. | Candidate test-only addition after confirming current route contract |
+| 378 | security/finance-safe-defaults | 7 ahead / 228 behind; financial defaults migration 0037 and assertions. | Defer; finance schema is protected and migration not proven applied/live |
