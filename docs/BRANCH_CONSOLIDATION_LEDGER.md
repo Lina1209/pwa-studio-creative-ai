@@ -496,3 +496,11 @@ User explicitly approved an internal-credit exemption for the configured owner a
 - Unit coverage on the integration branch explicitly checks: exact canonical owner UUID matching, owner internal-credit exemption, non-owner credit reservation unchanged, provider reservation still required for owner, fail-closed behavior when provider reservation fails, and provider-cost settlement without owner credit settlement.
 - GitHub Actions run 52576506848 (run 2327) completed successfully for commit `28fe8d2603201df0994bd1695e3b4617573f3622`. This is automated test evidence, not a live owner-authenticated Kati/Pixel integration test.
 - Current comparison at this checkpoint: `integration/consolidation` is 43 commits ahead of `main`, 0 behind; `main` remains unchanged. Do not merge/deploy the owner exemption until a real authenticated owner test and a non-owner regression test are completed. AL remains separate and unchanged.
+
+
+### Security correction — provider budget table ACL
+
+- A previous troubleshooting step had temporarily granted direct UPDATE on `studio_provider_budgets` to `service_role`. Review of migration `0035_financial_audit_and_job_binding.sql` showed that this direct grant contradicts the intended audited-RPC-only design.
+- Confirmed in production that migration `20261229171222` is applied and `reserve_studio_provider_spend(text,uuid,uuid,numeric)` is owned by `postgres`, marked `SECURITY DEFINER`, and executable by `service_role`.
+- Removed the unnecessary direct UPDATE grant from `service_role`. Re-verified: SELECT=true, direct UPDATE=false, EXECUTE on reservation RPC=true, RPC SECURITY DEFINER=true.
+- This restores the original least-privilege design: backend may read budget rows and reserve spend only through the audited RPC; no budget values or enablement flags were changed. This correction does not disable provider reservations.
