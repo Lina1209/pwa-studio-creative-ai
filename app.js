@@ -1923,10 +1923,13 @@ const movieHistoryStyle = document.createElement("style");
     assistantHistoryBusyVersion = requestKey;
     setAssistantStatus("Загружаем ваши диалоги…");
     try {
+      // Always scope PWA Studio history to the active PWA assistant.
+      // The DB may contain legacy rows for the separate Katarina app; never
+      // fall back to an unfiltered conversation list when assistant spaces are disabled.
       let conversationQuery = supabaseClient.from("assistant_conversations")
-        .select(assistantSpacesReady ? "id,title,updated_at,assistant_id" : "id,title,updated_at")
-        .eq("user_id", requestUserId);
-      if (assistantSpacesReady) conversationQuery = conversationQuery.eq("assistant_id", activeAssistantId);
+        .select("id,title,updated_at,assistant_id")
+        .eq("user_id", requestUserId)
+        .eq("assistant_id", activeAssistantId);
       const { data, error } = await conversationQuery.order("updated_at", { ascending: false });
       if (error) throw error;
       if (!requestIsCurrent()) return;
