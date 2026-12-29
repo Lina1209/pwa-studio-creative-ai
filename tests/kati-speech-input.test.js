@@ -40,11 +40,14 @@ function setup({ confirm = true, mode = "kati" } = {}) {
     abort() { this.aborted = true; }
   }
   const windowListeners = {};
+  const timers = new Map(); let nextTimerId = 1;
   const speechSynthesis = { cancelCalls: 0, cancel() { this.cancelCalls += 1; } };
   const window = {
     SpeechRecognition: Recognition, isSecureContext: true, speechSynthesis,
     confirm: () => confirm,
     addEventListener(type, fn) { (windowListeners[type] ||= []).push(fn); },
+    setTimeout(fn, delay) { const id = nextTimerId++; timers.set(id, { fn, delay }); return id; },
+    clearTimeout(id) { timers.delete(id); },
     dispatchEvent(event) { for (const fn of windowListeners[event.type] || []) fn(event); }
   };
   const context = { document, window, location: { hostname: "localhost" },
@@ -53,7 +56,7 @@ function setup({ confirm = true, mode = "kati" } = {}) {
   const controls = form.inserted;
   const [start, stop, cancel] = controls.children[1].children;
   const preview = controls.children[2];
-  return { input, start, stop, cancel, preview, controls, assistantMode, instances, window, speechSynthesis };
+  return { input, start, stop, cancel, preview, controls, assistantMode, instances, window, speechSynthesis, timers };
 }
 
 test("requires explicit consent before starting recognition", () => {
@@ -176,4 +179,53 @@ test("auth state changes stop active voice recognition", () => {
   assert.equal(session.aborted, true);
   session.onend();
   assert.equal(app.start.disabled, false);
+});
+
+
+test("reports browser recognition, audio capture, speech and transcript as separate states", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  assert.match(app.preview.textContent, /запуск распознавания/i);
+  session.onstart();
+  assert.match(app.preview.textContent, /ожидаю подтверждение аудиопотока/i);
+  session.onaudiostart();
+  assert.match(app.preview.textContent, /передаёт звук/i);
+  session.onspeechstart();
+  assert.match(app.preview.textContent, /речь обнаружена/i);
+  session.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "Проверка связи" } }] });
+  assert.match(app.preview.textContent, /распознавание:/i);
+  assert.equal(app.timers.size, 0, "a transcript clears the no-result watchdog");
+  session.onend();
+  assert.equal(app.input.value, "Проверка связи");
+});
+
+test("no-result watchdog explains when browser never confirms microphone audio", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  const timer = [...app.timers.values()][0];
+  assert.equal(timer.delay, 12000);
+  timer.fn();
+  assert.match(app.preview.textContent, /аудиопоток не подтвердился/i);
+  assert.equal(session.aborted, undefined, "watchdog diagnoses but does not silently stop recognition");
+});
+
+test("no-result watchdog distinguishes active audio with no detected speech", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  session.onaudiostart();
+  [...app.timers.values()][0].fn();
+  assert.match(app.preview.textContent, /речь не обнаружена/i);
+});
+
+test("no-result watchdog distinguishes detected speech without returned transcript", () => {
+  const app = setup();
+  app.start.click();
+  const session = app.instances[0];
+  session.onaudiostart();
+  session.onspeechstart();
+  [...app.timers.values()][0].fn();
+  assert.match(app.preview.textContent, /браузер не вернул текст/i);
 });
