@@ -32,7 +32,7 @@ Status: design/audit only. No provider is enabled and no paid API request is mad
 
 ## Required implementation sequence
 
-1. Replace the candidate Interactions TTS adapter with the documented GenerateContent request and response parsing; test request shape, WAV validation, timeout ambiguity, provider rejection, and usage parsing with mocks only.
+1. Implemented in this branch: a Gemini 3.8 Flash-Lite GenerateContent provider adapter with strict WAV validation, timeout/transport ambiguity handling, server-only API-key header, modality-specific usage parsing, and mock tests. Still required: run CI and wire the adapter only behind a fully admitted durable job.
 2. Design a durable TTS quote/admission path that binds the job and provider-spend UUID reservation, while correctly exempting the configured owner from internal credits and preserving all provider/global financial controls.
 3. Save the returned audio through canonical `upload_media`; add recovery for upload/metadata-link failures.
 4. Add authenticated quote/create routes and minimal Russian UI only after the server-side lifecycle and tests are complete.
