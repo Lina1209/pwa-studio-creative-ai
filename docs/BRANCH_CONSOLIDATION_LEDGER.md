@@ -150,3 +150,19 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 127 | feature/generation-media-atomic-repository-2026-11-30 | 176 ahead / 244 behind, 61 files. | Reject wholesale; media repository/deletion migrations and worker dependencies |
 | 128 | feature/generation-media-cleanup-worker-cycle-2026-11-30 | 139 ahead / 244 behind, 59 files. | Reject wholesale; duplicate worker family, requires full lifecycle verification |
 | 129 | feature/generation-media-cleanup-worker-cycle-v2-2026-11-30 | 150 ahead / 244 behind, 57 files. | Reject wholesale; v2 duplicate of branch 128 family |
+
+| 130 | feature/generation-private-ingestion-adapter-2026-11-30 | 145 ahead / 244 behind, 53 files; ingestion adapter + private media/deletion stack. | Reject wholesale; worker/schema dependencies |
+| 131 | feature/image-collection-browser | 241 ahead / 246 behind, 45 files. | Reject wholesale; historical image library stack |
+| 132 | feature/image-favorites | 231 ahead / 246 behind, 44 files. | Reject wholesale; historical image library stack |
+| 133 | feature/image-generation-history-link | 254 ahead / 246 behind, 46 files. | Reject wholesale; historical generation UI stack |
+| 134 | feature/image-version-history | 251 ahead / 246 behind, 46 files. | Reject wholesale; historical generation UI stack |
+| 135 | feature/kati-bounded-context-2026-12-01 | 27 ahead / 244 behind, 15 files; context service, tests and stacked docs. | Reject wholesale; inspect current Kati context boundaries before extracting |
+| 136 | feature/kati-bounded-context-clean-2026-12-01 | 7 ahead / 244 behind, 5 files; smaller context-service variant. | Candidate duplicate of branch 135; inspect once, no merge yet |
+| 137 | feature/kati-browser-voice-mvp-2026-12-09 | 53 ahead / 232 behind, 14 files including memory/context changes. | Reject wholesale; browser voice must remain consented and local-first |
+| 138 | feature/kati-browser-voice-test | 14 ahead / 255 behind, 3 frontend files. | Historical test branch; compare with merged PR #393 before considering |
+| 139 | feature/kati-explicit-memory-stacked-2026-12-01 | 84 ahead / 244 behind, 18 files including prompt-injection tests and memory. | Reject wholesale; preserve explicit consent and isolation |
+| 140 | feature/kati-guest-chat-foundation | 49 ahead / 246 behind, 15 files; guest auth/generation/usage changes. | Reject wholesale; inspect only if guest flow currently broken |
+| 141 | feature/kati-memory-port-main-2026-12-09 | 42 ahead / 232 behind, 12 files including context/memory. | Reject wholesale; compare with current assistant RLS |
+| 142 | feature/kati-russian-live-assistant | 36 ahead / 246 behind, 19 files. | Reject wholesale; historical assistant implementation |
+| 143 | feature/kati-test-cors | 192 ahead / 245 behind, 27 files. | Reject wholesale; old CORS/security test stack |
+| 144 | feature/kati-user-controlled-memory-2026-12-01 | 9 ahead / 244 behind, 8 files including consent UI and schema tests. | Candidate for review only; current consent UI must be checked against live behavior, never auto-enable |
