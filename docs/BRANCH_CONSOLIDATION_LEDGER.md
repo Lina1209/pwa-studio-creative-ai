@@ -286,3 +286,24 @@ No production database, secrets, storage objects, provider calls, or deployment 
 | 258 | fix/generation-job-route-paths-2026-12-18 | 321 ahead / 246 behind, 69 files; media/generation stack and migrations. | Reject wholesale; route fix buried in stale broad stack |
 | 259 | fix/generation-owner-consistent-fks-2026-12-05 | 418 ahead / 246 behind, 78 files incl migration 0025 and integration workflows. | Reject wholesale; migration/schema divergence |
 | 260 | fix/generation-quote-replay-conflict-2026-12-04 | 209 ahead / 246 behind, 43 files; generation API and migrations 0012–0017. | Reject wholesale |
+
+| 261 | fix/generation-route-idempotency-video-recovery-2026-12-05 | 253 ahead / 246 behind, 49 files incl generation migrations. | Reject wholesale; stale generation stack |
+| 262 | fix/generator-media-legacy-compat-2026-11-30 | 224 ahead / 246 behind, 46 files incl draft migration. | Reject wholesale; legacy adapter is superseded by current media adapter |
+| 263 | fix/generator-supabase-secret-headers-2026-12-04 | 214 ahead / 246 behind, 44 files incl Supabase header helper. | Reject wholesale; header normalization already included in PR #396 |
+| 264 | fix/guard-media-metadata-lifecycle-race | 2 ahead / 41 behind, 2 backend files. | Candidate narrow race fix; compare with current media metadata guard before any extraction |
+| 265 | fix/image-quote-and-atomic-limits | 215 ahead / 246 behind, 43 files incl quota migration. | Reject wholesale; stale generation and financial reservation stack |
+| 266 | fix/image-speech-ambiguous-submit-2026-12-05 | 386 ahead / 246 behind, 69 files incl provider submission and migrations. | Reject wholesale; broad provider/worker changes |
+| 267 | fix/katarina-chat-switcher-recovery | 2 ahead / 19 behind, 2 frontend files. | Do not merge; belongs to separate Katarina project context |
+| 268 | fix/katarina-memory-consent-cors | 1 ahead / 21 behind, backend CORS change. | Do not merge; Katarina-specific branch |
+| 269 | fix/katarina-memory-service-role-guard | 3 ahead / 20 behind, migration 0050 and SQL tests. | Do not merge; Katarina-specific memory guard, preserve project separation |
+| 270 | fix/kati-canonical-name | 4 ahead / 245 behind, backend and identity doc. | Defer; stale and not needed to address current voice/selector defects |
+| 271 | fix/kati-card-cache-refresh-2026-12-29 | 2 ahead / 10 behind, index.html and sw.js. | Candidate fresh cache invalidation; inspect alongside 272/273 |
+| 272 | fix/kati-card-stays-visible-2026-12-29 | 2 ahead / 11 behind, app.js and Pixel handoff test. | Candidate UI visibility fix; inspect exact behavior against current selector |
+| 273 | fix/kati-companion-visibility-2026-12-29 | 3 ahead / 12 behind, app.js/index.html/sw.js. | Candidate duplicate/overlapping Kati visibility fix; compare with 271/272 |
+| 274 | fix/kati-guest-chat-rebased | 183 ahead / 245 behind, 28 files incl guest chat migration. | Reject wholesale; old guest-chat and schema stack |
+| 275 | fix/kati-history-account-race-current-main | 2 ahead / 74 behind, app.js and regression test. | Candidate account-switch race fix; inspect against current history implementation |
+| 276 | fix/kati-memory-status-refresh-2026-12-29 | 3 ahead / 9 behind, app.js/index.html/sw.js. | Candidate fresh memory status UI fix; must preserve unchecked consent and isolated spaces |
+| 277 | fix/kati-realtime-cancel-state | 179 ahead / 245 behind, 25 files incl paid realtime voice quota migration. | Reject wholesale; no paid voice activation without approval |
+| 278 | fix/keep-estimates-out-of-actual-provider-cost-2026-12-05 | 255 ahead / 246 behind, 49 files incl quota/generation stack. | Reject wholesale |
+| 279 | fix/lyria-stateless-ambiguous-submit-2026-12-05 | 377 ahead / 246 behind, 65 files; provider/worker stack. | Reject wholesale |
+| 280 | fix/media-download-byte-cap-2026-12-01 | 144 ahead / 244 behind, 50 files; private media deletion and worker architecture. | Reject wholesale; deletion worker schema not proven live |
