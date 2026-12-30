@@ -13,7 +13,7 @@ const path = require("node:path");
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
   try {
     const page = await browser.newPage();
     const errors = [];
