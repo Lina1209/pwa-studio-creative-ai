@@ -76,7 +76,7 @@ async function restoreLocalMedia(){
   if(records.length)note("editorImportStatus","Восстановлено локально: "+records.length+" файлов. Они не загружались на сервер.");
  }catch(error){note("editorImportStatus","Не удалось восстановить файлы: "+error.message);}
 }
-async $("editorMediaInput")?.addEventListener("change",async e=>{
+$("editorMediaInput")?.addEventListener("change",async e=>{
  const files=[...e.target.files];let saved=0,failed=0;
  for(const file of files){
   const id=uid(),kind=file.type.startsWith("video/")?"video":file.type.startsWith("audio/")?"audio":"image";
