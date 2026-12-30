@@ -37,7 +37,39 @@ function moveClip(id,d){const i=plan.clips.findIndex(c=>c.id===id),j=i+d;if(i<0|
 function renderAssets(){const list=$("editorAssetList");if(!list)return;$("editorAssetCount").textContent=assets.length;list.replaceChildren();if(!assets.length){const e=document.createElement("div");e.className="studio-empty-state";e.textContent="Импортируйте видео, изображения или звук.";list.append(e);return}
  assets.forEach(a=>{const row=document.createElement("div");row.className="editor-asset";const icon=document.createElement("span");icon.textContent=a.kind==="video"?"▶":a.kind==="audio"?"♫":"▧";const copy=document.createElement("div");copy.className="editor-asset-copy";const name=document.createElement("b");name.textContent=a.name;const size=document.createElement("small");size.textContent=a.kind.toUpperCase()+" · "+Math.round(a.size/1024)+" КБ";copy.append(name,size);const preview=document.createElement("button");preview.type="button";preview.textContent="Просмотр";preview.addEventListener("click",()=>showAsset(a));const add=document.createElement("button");add.type="button";add.textContent="＋";add.title="Добавить в монтаж";add.addEventListener("click",()=>{if(!plan.clips.some(c=>c.id===a.id))plan.clips.push({id:a.id,kind:a.kind,title:a.name,duration:10});write(PLAN,plan);renderTimeline()});row.append(icon,copy,preview,add);list.append(row)})
 }
-function showAsset(a){const stage=$("editorPreview");if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(a.file);stage.replaceChildren();const el=document.createElement(a.kind==="video"?"video":a.kind==="audio"?"audio":"img");if(a.kind!=="image")el.controls=true;else el.alt=a.name;el.src=previewUrl;stage.append(el);note("editorPreviewCaption",a.name+" · предпросмотр только на этом устройстве")}
+function showAsset(a){
+ const stage=$("editorPreview");
+ const previousUrl=previewUrl;
+ const previousMedia=stage?.querySelector("video,audio");
+ if(previousMedia){previousMedia.pause();previousMedia.removeAttribute("src");previousMedia.load()}
+ if(previousUrl){URL.revokeObjectURL(previousUrl);previewUrl=null}
+ if(!stage)return;
+ previewUrl=URL.createObjectURL(a.file);
+ stage.replaceChildren();
+ const el=document.createElement(a.kind==="video"?"video":a.kind==="audio"?"audio":"img");
+ if(a.kind!=="image"){
+  el.controls=true;
+  el.preload="metadata";
+  if(a.kind==="video"){el.playsInline=true;el.setAttribute("playsinline","");el.setAttribute("webkit-playsinline","")}
+ }else el.alt=a.name;
+ el.addEventListener("error",()=>{
+  const mediaError=el.error;
+  const code=mediaError?.code||0;
+  const reasons={1:"воспроизведение прервано",2:"ошибка чтения локального файла",3:"ошибка декодирования видео/аудио",4:"формат или кодек не поддерживается браузером"};
+  const detail=reasons[code]||"неизвестная ошибка медиаплеера";
+  const message="Не удалось воспроизвести файл: "+detail+" (код "+code+").";
+  note("editorPreviewCaption",a.name+" · "+message);
+  note("editorImportStatus",message+" Файл остаётся только на устройстве.");
+ });
+ el.addEventListener("loadedmetadata",()=>{
+  if(a.kind==="video"&&Number.isFinite(el.duration))a.duration=el.duration;
+  note("editorPreviewCaption",a.name+" · "+(a.kind==="video"?"видео готово к воспроизведению · ":"")+"локально");
+ });
+ el.src=previewUrl;
+ stage.append(el);
+ if(a.kind!=="image")el.load();
+ note("editorPreviewCaption",a.name+" · загрузка локального предпросмотра…");
+}
 function playClipPreview(id){const clip=plan.clips.find(x=>x.id===id),asset=assets.find(x=>x.id===id);if(!clip||!asset||asset.kind!=="video"){note("editorTimelineStatus","Для предпросмотра фрагмента выберите импортированный видеофайл.");return}activePreviewClipId=id;showAsset(asset);const video=$("editorPreview")?.querySelector("video");if(!video)return;const start=Math.max(0,Number(clip.trimStart)||0);const end=Math.max(start+0.1,Number(clip.trimEnd)||Number(asset.duration)||Number(clip.duration)||10);const seek=()=>{if(activePreviewClipId!==id)return;if(Number.isFinite(video.duration)&&video.duration>0){asset.duration=video.duration;clip.sourceDuration=video.duration;if(!clip.trimEnd)clip.trimEnd=video.duration;write(PLAN,plan)}video.currentTime=Math.min(start,Math.max(0,(video.duration||end)-0.05));};video.addEventListener("loadedmetadata",seek,{once:true});if(video.readyState>=1)seek();video.addEventListener("timeupdate",()=>{if(activePreviewClipId!==id)return;const stop=Number(clip.trimEnd)||Number(asset.duration)||end;if(video.currentTime>=stop){video.pause();video.currentTime=Math.min(Number(clip.trimStart)||0,Math.max(0,(video.duration||stop)-0.05))}});note("editorPreviewCaption",asset.name+" · предпросмотр фрагмента "+start.toFixed(1)+"–"+end.toFixed(1)+" сек. · локально")}
 function markClipPoint(id,key){const video=$("editorPreview")?.querySelector("video"),clip=plan.clips.find(x=>x.id===id);if(!video||!clip||activePreviewClipId!==id){note("editorTimelineStatus","Сначала откройте предпросмотр этого видео и установите курсор на нужный кадр.");return}const t=Math.max(0,Math.min(Number(video.duration)||3600,video.currentTime||0));if(key==="trimStart")clip.trimStart=Math.min(t,Math.max(0,(Number(clip.trimEnd)||Number(video.duration)||t+0.1)-0.1));else clip.trimEnd=Math.max(t,(Number(clip.trimStart)||0)+0.1);clip.sourceDuration=Number(video.duration)||clip.sourceDuration||0;clip.duration=Number((clip.trimEnd-clip.trimStart).toFixed(2));write(PLAN,plan);renderTimeline();note("editorTimelineStatus","Граница фрагмента обновлена: "+clip.duration.toFixed(1)+" сек.")}
 $("storySceneForm")?.addEventListener("submit",e=>{e.preventDefault();const s=sceneItem();if(!s.title)return;const i=scenes.findIndex(x=>x.id===s.id);if(i>=0)scenes[i]=s;else scenes.push(s);persistScenes();renderScenes();resetForm();note("storySceneFeedback","Сцена сохранена в этом браузере.")});
