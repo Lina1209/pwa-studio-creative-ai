@@ -15,6 +15,7 @@ on:
   push:
     branches:
       - "ci/android-emulator-browser-smoke"
+      - "fix/android-chrome-first-run-ui"
 
 permissions:
   contents: read
@@ -34,11 +35,15 @@ jobs:
           node-version: "22"
       - name: Validate smoke test syntax
         run: node --check tests/frontend/android-chrome-smoke.cjs
+      - name: Validate Chrome onboarding helper syntax
+        run: bash -n scripts/android/dismiss-chrome-first-run.sh
 
   android-emulator:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TARGET_URL: ${{ github.event.inputs.target_url || 'https://lina1209.github.io/pwa-studio-creative-ai/' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -66,14 +71,19 @@ jobs:
           script: |
             set -euo pipefail
             adb shell pm path com.android.chrome
+            # Skip Chrome first-run onboarding so the browser initializes its DevTools endpoint in CI.
+            adb shell 'printf "%s\n" "_ --disable-fre --no-default-browser-check" > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line'
             adb shell am force-stop com.android.chrome || true
             # Launch Chrome through its launcher activity first; ACTION_VIEW alone can
             # return before the browser process is fully started on a cold emulator.
             adb shell monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1
             adb shell 'for i in $(seq 1 30); do if pidof com.android.chrome >/dev/null 2>&1; then exit 0; fi; sleep 2; done; echo "Chrome process did not start"; dumpsys activity activities | tail -n 100; exit 1'
-            adb shell am start -a android.intent.action.VIEW -d "${{ inputs.target_url }}" com.android.chrome
+            # Some Play Store Chrome images still show first-run screens despite --disable-fre.
+            # Dismiss only known onboarding actions discovered from the accessibility tree.
+            bash scripts/android/dismiss-chrome-first-run.sh
+            adb shell am start -a android.intent.action.VIEW -d "$TARGET_URL" com.android.chrome
             # Wait for the browser process to expose its DevTools abstract socket.
             adb shell 'for i in $(seq 1 60); do if cat /proc/net/unix | grep -q "chrome_devtools_remote"; then exit 0; fi; sleep 2; done; echo "Chrome DevTools socket did not appear"; echo "--- Chrome process ---"; pidof com.android.chrome || true; echo "--- Chrome activities ---"; dumpsys activity activities | tail -n 120; echo "--- Chrome logcat ---"; logcat -d -t 500 | grep -iE "chrome|devtools|crash" | tail -n 160 || true; exit 1'
             adb forward --remove tcp:9222 || true
             adb forward tcp:9222 localabstract:chrome_devtools_remote
-            TARGET_URL="${{ inputs.target_url }}" node tests/frontend/android-chrome-smoke.cjs
+            TARGET_URL="$TARGET_URL" node tests/frontend/android-chrome-smoke.cjs
