@@ -84,7 +84,10 @@ class GeminiTTSServiceTests(unittest.TestCase):
     def test_generation_persists_audio_and_settles_estimated_cost(
         self, finish, rest, upload, generate, admission
     ):
-        rest.return_value = [{"id": "00000000-0000-0000-0000-000000000010"}]
+        rest.side_effect = lambda settings, method, path, **kwargs: [
+            {"id": ("00000000-0000-0000-0000-000000000010"
+                    if path == "generation_jobs" else "00000000-0000-0000-0000-000000000020")}
+        ]
         generate.return_value = {
             "audio_bytes": b"wav", "audio": {"duration_seconds": 2.0, "sample_rate_hertz": 24000}}
         result = service.generate_and_store_speech(
