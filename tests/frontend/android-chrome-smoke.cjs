@@ -4,7 +4,20 @@ const { chromium } = require("playwright");
 (async () => {
   const endpoint = process.env.ANDROID_CDP_URL || "http://127.0.0.1:9222";
   const targetUrl = process.env.TARGET_URL || "https://lina1209.github.io/pwa-studio-creative-ai/";
-  const browser = await chromium.connectOverCDP(endpoint, { timeout: 30000 });
+  let browser;
+  let lastConnectError;
+  for (let attempt = 1; attempt <= 15; attempt += 1) {
+    try {
+      browser = await chromium.connectOverCDP(endpoint, { timeout: 10000 });
+      break;
+    } catch (error) {
+      lastConnectError = error;
+      if (attempt === 15) break;
+      console.warn(`Chrome DevTools connection attempt ${attempt}/15 failed; retrying: ${error.message}`);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+  }
+  if (!browser) throw new Error(`Could not connect to Android Chrome DevTools after 15 attempts: ${lastConnectError && lastConnectError.message}`);
   try {
     const contexts = browser.contexts();
     if (!contexts.length) throw new Error("Android Chrome не создал browser context");
