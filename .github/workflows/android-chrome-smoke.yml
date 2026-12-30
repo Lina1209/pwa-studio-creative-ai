@@ -78,30 +78,7 @@ jobs:
             adb shell 'for i in $(seq 1 30); do if pidof com.android.chrome >/dev/null 2>&1; then exit 0; fi; sleep 2; done; echo "Chrome process did not start"; dumpsys activity activities | tail -n 100; exit 1'
             # Some Play Store Chrome images still show first-run screens despite --disable-fre.
             # Dismiss only known onboarding actions discovered from the accessibility tree.
-            for attempt in $(seq 1 8); do
-              adb shell uiautomator dump /sdcard/chrome-window.xml >/dev/null 2>&1 || true
-              echo "--- Chrome first-run accessibility tree (attempt ${attempt}) ---"
-              adb shell cat /sdcard/chrome-window.xml | head -c 20000 || true
-              echo
-              adb shell cat /sdcard/chrome-window.xml | python3 -c '
-            import re, sys, xml.etree.ElementTree as ET
-            try:
-                root = ET.fromstring(sys.stdin.read())
-            except ET.ParseError:
-                raise SystemExit(0)
-            patterns = re.compile(r"accept.*continue|no thanks|without an account|skip|got it|continue", re.I)
-            for node in root.iter("node"):
-                label = " ".join((node.attrib.get("text", ""), node.attrib.get("content-desc", ""))).strip()
-                bounds = node.attrib.get("bounds", "")
-                if node.attrib.get("clickable") == "true" and patterns.search(label):
-                    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
-                    if match:
-                        x1, y1, x2, y2 = map(int, match.groups())
-                        print((x1 + x2) // 2, (y1 + y2) // 2)
-                        break
-            ' | while read -r x y; do
-                [ -n "$x" ] && adb shell input tap "$x" "$y"
-              done
+            for attempt in $(seq 1 8); do adb shell uiautomator dump /sdcard/chrome-window.xml >/dev/null 2>&1 || true; echo "--- Chrome first-run accessibility tree (attempt ${attempt}) ---"; adb shell cat /sdcard/chrome-window.xml | head -c 20000 || true; echo; adb shell cat /sdcard/chrome-window.xml | python3 -c 'import re,sys,xml.etree.ElementTree as ET; root=ET.fromstring(sys.stdin.read()); p=re.compile(r"accept.*continue|no thanks|without an account|skip|got it|continue",re.I); n=next((n for n in root.iter("node") if n.attrib.get("clickable")=="true" and p.search(" ".join((n.attrib.get("text",""),n.attrib.get("content-desc","")))) and re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.attrib.get("bounds",""))),None); b=n.attrib.get("bounds","") if n is not None else ""; m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",b); print((int(m.group(1))+int(m.group(3)))//2,(int(m.group(2))+int(m.group(4)))//2) if m else None' | while read -r x y; do [ -n "$x" ] && adb shell input tap "$x" "$y"; done; sleep 2; if ! adb shell dumpsys activity activities | grep -q 'com.android.chrome.*firstrun'; then break; fi; done
               sleep 2
               if ! adb shell dumpsys activity activities | grep -q 'com.android.chrome.*firstrun'; then
                 break
