@@ -307,7 +307,7 @@ def recover_speech_media_link(settings: Settings, owner_id: str, job_id: str) ->
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=404, detail="Задание не найдено.") from exc
     jobs = _rest(settings, "GET", "generation_jobs", params={
-        "select": "id,status,settings", "id": f"eq.{job_uuid}",
+        "select": "id,status,settings,estimated_cost_usd", "id": f"eq.{job_uuid}",
         "owner_id": f"eq.{owner_uuid}", "limit": "1"})
     if not isinstance(jobs, list) or not jobs:
         raise HTTPException(status_code=404, detail="Задание не найдено.")
@@ -347,5 +347,19 @@ def recover_speech_media_link(settings: Settings, owner_id: str, job_id: str) ->
         "error_message": None, "completed_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }, required=True)
+    quote_id = job_settings.get("quote_id")
+    estimated_cost = jobs[0].get("estimated_cost_usd")
+    if quote_id and estimated_cost is not None:
+        from app.services.creative_job_financial_service import finish_creative_job_financials
+        try:
+            finish_creative_job_financials(settings, quote_id=str(quote_id), status="settled",
+                actual_cost_usd=float(estimated_cost), cost_basis="estimated",
+                note="gemini_tts_recovery_settled_estimated_cost")
+        except Exception:
+            try:
+                finish_creative_job_financials(settings, quote_id=str(quote_id), status="uncertain",
+                    note="gemini_tts_media_recovered_financial_settlement_unconfirmed")
+            except Exception:
+                pass
     return {"job_id": str(job_uuid), "asset_id": str(asset_id), "recovered": True,
             "message": "Связь с аудио восстановлена."}
