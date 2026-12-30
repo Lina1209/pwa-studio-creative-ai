@@ -17,7 +17,7 @@ script.onload = () => {
     error: api ? null : "Global Mediabunny was not exposed by the browser bundle"
   };
 };
-script.onerror = () => { window.__mediabunnySmoke = { status: "failed", api: [], error: "Pinned Mediabunny bundle failed to load or its SRI digest did not match" }; };
+script.onerror = event => { window.__mediabunnySmoke = { status: "failed", api: [], error: "Pinned Mediabunny bundle failed to load or its SRI digest did not match", eventType: event.type, url: script.src, integrity: script.integrity }; };
 document.head.append(script);
 </script>
 </body></html>
