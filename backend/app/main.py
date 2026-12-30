@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 from app.core.config import get_settings
-from app.schemas import (AgentPlanRequest, AgentReviewRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest, PixelPreviewRequest)
+from app.schemas import (AgentPlanRequest, AgentReviewRequest, ChatRequest, ChatResponse, PromptRequest, PromptResponse, ReportCreateRequest, ReportResponse, ReportListItem, ReportReviewRequest, SuspensionCreateRequest, SuspensionResponse, SuspensionRevokeRequest, NotificationResponse, DirectMessageCreateRequest, DirectMessageEditRequest, UserBlockRequest, ProfileUpdateRequest, CharacterCreateRequest, CharacterUpdateRequest, ImageEstimateRequest, ImageGenerateRequest, ShowFactoryWritersRoomRequest, VideoGenerationPrepareRequest, PixelPreviewRequest, SpeechEstimateRequest, SpeechGenerateRequest)
 from app.services.agent_dispatcher import build_agent_plan, serialize_agent_plan, classify_chat_task, review_readonly_artifact
 from app.services.ai_service import AIConfigurationError, ask_ai
 from app.services.writers_room_service import build_writers_room_messages
@@ -29,6 +29,7 @@ from app.services.media_upload_service import upload_media
 from app.services.media_download_service import download_media
 from app.services.media_preview_service import preview_media
 from app.services.image_service import estimate_image, generate_and_store_image, recover_image_media_link
+from app.services.gemini_tts_service import estimate_speech, generate_and_store_speech, recover_speech_media_link
 from app.services.video_generation_service import prepare_video_request
 from app.services.kling_account_service import get_kling_account_balance
 from app.services.character_service import (list_characters, create_character, update_character, delete_character, list_character_references, add_character_reference, remove_character_reference)
@@ -217,6 +218,33 @@ def create_image_request(payload: ImageGenerateRequest, user: StudioUser = Depen
         reference_image_mime=payload.reference_image_mime,
         project_id=str(payload.project_id) if payload.project_id else None,
     )
+
+
+@app.post(f"{settings.api_prefix}/generation/speech/estimate")
+def estimate_speech_request(payload: SpeechEstimateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "gemini")
+    check_content(payload.text)
+    return estimate_speech(settings, user.user_id, text=payload.text, voice=payload.voice,
+                            style=payload.style, project_id=str(payload.project_id) if payload.project_id else None)
+
+
+@app.post(f"{settings.api_prefix}/generation/speech", status_code=201)
+def create_speech_request(payload: SpeechGenerateRequest, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "assistant")
+    require_paid_operation(settings, "gemini")
+    check_content(payload.text)
+    if not payload.confirm_provider_charge:
+        raise HTTPException(status_code=400, detail="Подтвердите возможную оплату Google Gemini перед озвучиванием.")
+    return generate_and_store_speech(settings, user.user_id, quote_id=payload.quote_id,
+        text=payload.text, voice=payload.voice, style=payload.style,
+        project_id=str(payload.project_id) if payload.project_id else None)
+
+
+@app.post(f"{settings.api_prefix}/generation/speech/{job_id}/recover")
+def recover_speech_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
+    ensure_user_not_suspended(settings, user.user_id, "media")
+    return recover_speech_media_link(settings, user.user_id, str(job_id))
 
 
 @app.post(f"{settings.api_prefix}/generation/video/prepare")
