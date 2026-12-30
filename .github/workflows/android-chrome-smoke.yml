@@ -90,7 +90,7 @@ for node in root.iter("node"):
     label = " ".join((node.attrib.get("text", ""), node.attrib.get("content-desc", ""))).strip()
     bounds = node.attrib.get("bounds", "")
     if node.attrib.get("clickable") == "true" and patterns.search(label):
-        match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
         if match:
             x1, y1, x2, y2 = map(int, match.groups())
             print((x1 + x2) // 2, (y1 + y2) // 2)
