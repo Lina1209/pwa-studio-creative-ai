@@ -29,7 +29,8 @@
     try{
       quote=await post("/api/generation/speech/estimate",payload());
       const owner=quote.owner_credit_exempt?"Внутренние кредиты владельца не применяются.":"Внутренние кредиты учитываются по правилам аккаунта.";
-      say("Оценка: $"+quote.estimated_cost_usd+" · "+quote.estimated_credits+" кредитов. "+owner+" Оценка действует 5 минут.");
+      const credits = quote.owner_credit_exempt ? "внутренние кредиты: 0" : "кредитов: "+quote.estimated_credits;
+      say("Оценка: $"+quote.estimated_cost_usd+" · "+credits+". "+owner+" Оценка действует 5 минут.");
       generateBtn.disabled=!quote.can_generate;
       if(!quote.can_generate)say("Недостаточно внутренних кредитов. "+owner,true);
     }catch(e){say(e.message,true);}finally{estimateBtn.disabled=false;}
