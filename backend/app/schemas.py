@@ -216,3 +216,15 @@ class VideoGenerationPrepareRequest(BaseModel):
     voice_profile_id: str | None = Field(default=None, max_length=128)
     voice_consent_confirmed: bool = False
     rights_confirmed: bool = False
+
+
+class SpeechEstimateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    voice: str = Field(default="Kore", min_length=1, max_length=80)
+    style: str | None = Field(default=None, max_length=1000)
+    project_id: UUID | None = None
+
+
+class SpeechGenerateRequest(SpeechEstimateRequest):
+    quote_id: str = Field(min_length=36, max_length=36)
+    confirm_provider_charge: bool = False
