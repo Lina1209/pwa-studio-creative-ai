@@ -12,6 +12,9 @@ on:
     paths:
       - ".github/workflows/android-chrome-smoke.yml"
       - "tests/frontend/android-chrome-smoke.cjs"
+  push:
+    branches:
+      - "ci/android-emulator-browser-smoke"
 
 permissions:
   contents: read
@@ -22,7 +25,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
