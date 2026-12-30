@@ -71,5 +71,46 @@ class GeminiTTSServiceTests(unittest.TestCase):
         self.assertEqual(exc.exception.status_code, 409)
 
 
+    @patch("app.services.gemini_tts_service.admit_speech", return_value={
+        "job_id": "00000000-0000-0000-0000-000000000010",
+        "owner_credit_exempt": True, "estimated_cost_usd": "0.000100",
+        "estimated_credits": 0, "price_version": "test-v1"})
+    @patch("app.services.gemini_tts_provider.generate_speech")
+    @patch("app.services.media_upload_service.upload_media", return_value={
+        "id": "00000000-0000-0000-0000-000000000020",
+        "file_name": "speech.wav", "file_type": "audio/wav", "metadata": {}})
+    @patch("app.services.gemini_tts_service._rest")
+    @patch("app.services.creative_job_financial_service.finish_creative_job_financials")
+    def test_generation_persists_audio_and_settles_estimated_cost(
+        self, finish, rest, upload, generate, admission
+    ):
+        rest.return_value = [{"id": "00000000-0000-0000-0000-000000000010"}]
+        generate.return_value = {
+            "audio_bytes": b"wav", "audio": {"duration_seconds": 2.0, "sample_rate_hertz": 24000}}
+        result = service.generate_and_store_speech(
+            self.settings, "00000000-0000-0000-0000-000000000001",
+            quote_id="00000000-0000-0000-0000-000000000002", text="Привет мир")
+        self.assertEqual(result["asset_id"], "00000000-0000-0000-0000-000000000020")
+        self.assertEqual(upload.call_args.kwargs["idempotency_key"],
+                         "gen-speech:00000000-0000-0000-0000-000000000010")
+        self.assertEqual(generate.call_count, 1)
+        self.assertEqual(finish.call_args.kwargs["status"], "settled")
+
+    @patch("app.services.gemini_tts_service.admit_speech", return_value={
+        "job_id": "00000000-0000-0000-0000-000000000010",
+        "owner_credit_exempt": False, "estimated_cost_usd": "0.000100",
+        "estimated_credits": 1, "price_version": "test-v1"})
+    @patch("app.services.gemini_tts_provider.generate_speech")
+    @patch("app.services.gemini_tts_service._rest", return_value=[])
+    def test_provider_is_not_called_when_submitting_state_is_unconfirmed(
+        self, rest, generate, admission
+    ):
+        with self.assertRaises(HTTPException):
+            service.generate_and_store_speech(
+                self.settings, "00000000-0000-0000-0000-000000000001",
+                quote_id="00000000-0000-0000-0000-000000000002", text="Привет мир")
+        generate.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
