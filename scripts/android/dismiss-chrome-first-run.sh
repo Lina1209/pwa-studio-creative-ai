@@ -35,6 +35,11 @@ for node in root.iter("node"):
     adb shell input tap "$x" "$y"
     sleep 3
   else
+    if [[ "$tree" == *"fre_pager"* ]]; then
+      echo "Chrome first-run is still loading; retrying accessibility scan."
+      sleep 2
+      continue
+    fi
     echo "No known Chrome first-run action found; leaving the current screen unchanged."
     break
   fi
