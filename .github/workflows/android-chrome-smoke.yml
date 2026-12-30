@@ -37,7 +37,7 @@ jobs:
         run: node --check tests/frontend/android-chrome-smoke.cjs
 
   android-emulator:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
