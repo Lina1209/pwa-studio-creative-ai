@@ -35,6 +35,8 @@ jobs:
           node-version: "22"
       - name: Validate smoke test syntax
         run: node --check tests/frontend/android-chrome-smoke.cjs
+      - name: Validate Chrome onboarding helper syntax
+        run: bash -n scripts/android/dismiss-chrome-first-run.sh
 
   android-emulator:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push'
