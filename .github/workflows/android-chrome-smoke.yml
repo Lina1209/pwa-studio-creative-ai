@@ -66,9 +66,14 @@ jobs:
           script: |
             set -euo pipefail
             adb shell pm path com.android.chrome
+            adb shell am force-stop com.android.chrome || true
+            # Launch Chrome through its launcher activity first; ACTION_VIEW alone can
+            # return before the browser process is fully started on a cold emulator.
+            adb shell monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1
+            adb shell 'for i in $(seq 1 30); do if pidof com.android.chrome >/dev/null 2>&1; then exit 0; fi; sleep 2; done; echo "Chrome process did not start"; dumpsys activity activities | tail -n 100; exit 1'
             adb shell am start -a android.intent.action.VIEW -d "${{ inputs.target_url }}" com.android.chrome
-            # Wait until Chrome has actually exposed its DevTools abstract socket.
-            adb shell 'for i in $(seq 1 30); do if cat /proc/net/unix | grep -q chrome_devtools_remote; then exit 0; fi; sleep 2; done; echo "Chrome DevTools socket did not appear"; cat /proc/net/unix; exit 1'
+            # Wait for the browser process to expose its DevTools abstract socket.
+            adb shell 'for i in $(seq 1 60); do if cat /proc/net/unix | grep -q "chrome_devtools_remote"; then exit 0; fi; sleep 2; done; echo "Chrome DevTools socket did not appear"; echo "--- Chrome process ---"; pidof com.android.chrome || true; echo "--- Chrome activities ---"; dumpsys activity activities | tail -n 120; echo "--- Chrome logcat ---"; logcat -d -t 500 | grep -iE "chrome|devtools|crash" | tail -n 160 || true; exit 1'
             adb forward --remove tcp:9222 || true
             adb forward tcp:9222 localabstract:chrome_devtools_remote
             TARGET_URL="${{ inputs.target_url }}" node tests/frontend/android-chrome-smoke.cjs
