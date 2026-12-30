@@ -80,6 +80,9 @@ jobs:
             # Dismiss only known onboarding actions discovered from the accessibility tree.
             for attempt in $(seq 1 8); do
               adb shell uiautomator dump /sdcard/chrome-window.xml >/dev/null 2>&1 || true
+              echo "--- Chrome first-run accessibility tree (attempt ${attempt}) ---"
+              adb shell cat /sdcard/chrome-window.xml | head -c 20000 || true
+              echo
               adb shell cat /sdcard/chrome-window.xml | python3 -c '
 import re, sys, xml.etree.ElementTree as ET
 try:
