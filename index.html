@@ -432,6 +432,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
       <button class="audio-tab active" id="audio-tab-voices" type="button" role="tab" aria-selected="true" aria-controls="audio-panel-voices" data-audio-tab="voices"><span>🎙</span> Библиотека голосов</button>
       <button class="audio-tab" id="audio-tab-my-voice" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-my-voice" data-audio-tab="my-voice"><span>♥</span> Запись моего голоса</button>
       <button class="audio-tab" id="audio-tab-speech" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-speech" data-audio-tab="speech"><span>🗣</span> Озвучка текста</button>
+      <button class="audio-tab" id="audio-tab-gemini-tts" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-gemini-tts" data-audio-tab="gemini-tts"><span>✦</span> Gemini TTS</button>
       <button class="audio-tab" id="audio-tab-music" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-music" data-audio-tab="music"><span>♫</span> Музыкальная библиотека</button>
       <button class="audio-tab" id="audio-tab-orchestra" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-orchestra" data-audio-tab="orchestra"><span>🎻</span> Оркестр</button>
       <button class="audio-tab" id="audio-tab-background" type="button" role="tab" aria-selected="false" aria-controls="audio-panel-background" data-audio-tab="background"><span>🌌</span> Фоновая музыка</button>
@@ -479,6 +480,19 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
     <div class="audio-panel" id="audio-panel-speech" role="tabpanel" aria-labelledby="audio-tab-speech" data-audio-panel="speech" hidden>
       <div class="audio-panel-intro"><div><div class="eyebrow">TEXT TO SPEECH</div><h3>Озвучка текста</h3><p>Подготовьте реплики персонажей, дикторский текст, рекламу или короткий социальный ролик.</p></div><span class="audio-coming">Подготовка интерфейса</span></div>
       <div class="audio-form-card"><label for="audioSpeechText">Текст для озвучивания</label><textarea id="audioSpeechText" rows="6" maxlength="5000" placeholder="Введите реплику персонажа или текст рассказчика..."></textarea><div class="audio-form-meta"><span id="audioSpeechCount">0 / 5000</span><span>Текст пока не отправляется на сервер</span></div><div class="audio-form-row"><label>Голос<select disabled><option>Сначала выберите голос в библиотеке</option></select></label><label>Язык<select><option>Русский</option><option>Казахский</option><option>English</option></select></label><label>Подача<select><option>Естественная</option><option>Спокойная</option><option>Эмоциональная</option><option>Драматичная</option><option>Рекламная</option></select></label></div><button class="audio-disabled-action" type="button" disabled>✦ Создать озвучку · после подключения TTS</button><p class="audio-live-status">В дальнейшем здесь появятся выбор голоса, скорость, интонация, предпрослушивание и сохранение в медиатеку.</p></div>
+    </div>
+
+    <div class="audio-panel" id="audio-panel-gemini-tts" role="tabpanel" aria-labelledby="audio-tab-gemini-tts" data-audio-panel="gemini-tts" hidden>
+      <div class="audio-panel-intro"><div><div class="eyebrow">GEMINI TEXT TO SPEECH</div><h3>Озвучивание текста через Gemini</h3><p>Подготовьте текст, получите предварительную оценку и подтвердите расходы перед отправкой в Google. Готовая запись сохранится в приватной медиатеке.</p></div><span class="audio-coming">Vertex AI · серверная авторизация</span></div>
+      <div class="audio-form-card">
+        <label for="geminiTtsText">Текст для озвучивания</label>
+        <textarea id="geminiTtsText" rows="7" maxlength="20000" placeholder="Введите текст, который нужно озвучить…" aria-describedby="geminiTtsCount"></textarea>
+        <div class="audio-form-row"><label for="geminiTtsVoice">Голос</label><select id="geminiTtsVoice"><option value="Kore">Kore · стандартный голос</option></select><label for="geminiTtsStyle">Стиль и интонация (необязательно)</label><input id="geminiTtsStyle" type="text" maxlength="1000" placeholder="Например: тепло, спокойно, выразительно"></div>
+        <div class="audio-form-actions"><span id="geminiTtsCount" class="audio-live-status">0 / 20 000</span><button class="secondary-button" id="geminiTtsEstimate" type="button">Оценить стоимость</button><button class="primary-button" id="geminiTtsGenerate" type="button" disabled>Подтвердить и озвучить</button></div>
+        <p class="audio-live-status" id="geminiTtsFeedback" role="status" aria-live="polite">Войдите в аккаунт. Озвучивание запускается только после отдельного подтверждения расходов.</p>
+        <div id="geminiTtsResult" class="audio-card-inner" hidden><b>Готовая озвучка</b><audio id="geminiTtsPreview" controls preload="none"></audio><a id="geminiTtsOpenMedia" target="_blank" rel="noopener noreferrer" hidden>Открыть файл в медиатеке</a></div>
+      </div>
+      <p class="audio-live-status">Важно: эта функция использует Google Cloud / Vertex AI, а не обычный ключ Gemini Developer API. Если серверные доступы, тариф или финансовые переключатели не настроены, запрос будет безопасно остановлен. Автоматических повторов и автопополнений нет.</p>
     </div>
 
     <div class="audio-panel" id="audio-panel-music" role="tabpanel" aria-labelledby="audio-tab-music" data-audio-panel="music" hidden>
