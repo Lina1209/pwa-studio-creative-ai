@@ -241,7 +241,7 @@ def create_speech_request(payload: SpeechGenerateRequest, user: StudioUser = Dep
         project_id=str(payload.project_id) if payload.project_id else None)
 
 
-@app.post(f"{settings.api_prefix}/generation/speech/{job_id}/recover")
+@app.post(f"{settings.api_prefix}/generation/speech/{{job_id}}/recover")
 def recover_speech_request(job_id: UUID, user: StudioUser = Depends(get_current_user)):
     ensure_user_not_suspended(settings, user.user_id, "media")
     return recover_speech_media_link(settings, user.user_id, str(job_id))
