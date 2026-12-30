@@ -6,8 +6,8 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (root) {
   "use strict";
 
-  const LIBRARY_URL = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.cjs";
-  const LIBRARY_INTEGRITY = "sha256-RE2Ll6rlG5xwKz66VQasRbKu6WvEHZ52Ul5/uVe8tl0=";
+  const LIBRARY_URL = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs";
+  const LIBRARY_INTEGRITY = "sha256-43kr21j26o3j10ows4AFdmGnYhRHpU3yEJCgs8jajYs=";
   let libraryPromise = null;
   let activeConversion = null;
   let exportInProgress = false;
@@ -16,20 +16,20 @@
     if (root.Mediabunny) return Promise.resolve(root.Mediabunny);
     if (libraryPromise) return libraryPromise;
     if (!root.document) return Promise.reject(new Error("Экспорт MP4 доступен только в браузере."));
-    libraryPromise = new Promise((resolve, reject) => {
-      const script = root.document.createElement("script");
-      script.src = LIBRARY_URL;
-      script.integrity = LIBRARY_INTEGRITY;
-      script.crossOrigin = "anonymous";
-      script.async = true;
-      script.onload = () => root.Mediabunny
-        ? resolve(root.Mediabunny)
-        : reject(new Error("Библиотека MP4 загрузилась, но её API недоступен."));
-      script.onerror = () => reject(new Error("Не удалось загрузить модуль MP4. Проверьте подключение к интернету и повторите попытку."));
-      root.document.head.append(script);
+    const preload = root.document.createElement("link");
+    preload.rel = "modulepreload";
+    preload.href = LIBRARY_URL;
+    preload.integrity = LIBRARY_INTEGRITY;
+    preload.crossOrigin = "anonymous";
+    root.document.head.append(preload);
+    libraryPromise = import(LIBRARY_URL).then(library => {
+      const required = ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"];
+      const missing = required.filter(key => !library[key]);
+      if (missing.length) throw new Error("В модуле MP4 отсутствуют компоненты: " + missing.join(", "));
+      return library;
     }).catch(error => {
       libraryPromise = null;
-      throw error;
+      throw new Error("Не удалось безопасно загрузить модуль MP4: " + (error && error.message ? error.message : "ошибка загрузки"));
     });
     return libraryPromise;
   }
