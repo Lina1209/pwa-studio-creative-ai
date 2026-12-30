@@ -84,22 +84,22 @@ jobs:
               adb shell cat /sdcard/chrome-window.xml | head -c 20000 || true
               echo
               adb shell cat /sdcard/chrome-window.xml | python3 -c '
-import re, sys, xml.etree.ElementTree as ET
-try:
-    root = ET.fromstring(sys.stdin.read())
-except ET.ParseError:
-    raise SystemExit(0)
-patterns = re.compile(r"accept.*continue|no thanks|without an account|skip|got it|continue", re.I)
-for node in root.iter("node"):
-    label = " ".join((node.attrib.get("text", ""), node.attrib.get("content-desc", ""))).strip()
-    bounds = node.attrib.get("bounds", "")
-    if node.attrib.get("clickable") == "true" and patterns.search(label):
-        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
-        if match:
-            x1, y1, x2, y2 = map(int, match.groups())
-            print((x1 + x2) // 2, (y1 + y2) // 2)
-            break
-' | while read -r x y; do
+            import re, sys, xml.etree.ElementTree as ET
+            try:
+                root = ET.fromstring(sys.stdin.read())
+            except ET.ParseError:
+                raise SystemExit(0)
+            patterns = re.compile(r"accept.*continue|no thanks|without an account|skip|got it|continue", re.I)
+            for node in root.iter("node"):
+                label = " ".join((node.attrib.get("text", ""), node.attrib.get("content-desc", ""))).strip()
+                bounds = node.attrib.get("bounds", "")
+                if node.attrib.get("clickable") == "true" and patterns.search(label):
+                    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+                    if match:
+                        x1, y1, x2, y2 = map(int, match.groups())
+                        print((x1 + x2) // 2, (y1 + y2) // 2)
+                        break
+            ' | while read -r x y; do
                 [ -n "$x" ] && adb shell input tap "$x" "$y"
               done
               sleep 2
