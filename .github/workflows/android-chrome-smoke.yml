@@ -68,6 +68,8 @@ jobs:
           script: |
             set -euo pipefail
             adb shell pm path com.android.chrome
+            # Skip Chrome first-run onboarding so the browser initializes its DevTools endpoint in CI.
+            adb shell 'printf "%s\\n" "_ --disable-fre --no-default-browser-check" > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line'
             adb shell am force-stop com.android.chrome || true
             # Launch Chrome through its launcher activity first; ACTION_VIEW alone can
             # return before the browser process is fully started on a cold emulator.
