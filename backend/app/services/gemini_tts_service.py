@@ -307,10 +307,12 @@ def recover_speech_media_link(settings: Settings, owner_id: str, job_id: str) ->
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=404, detail="Задание не найдено.") from exc
     jobs = _rest(settings, "GET", "generation_jobs", params={
-        "select": "id,status,settings,estimated_cost_usd", "id": f"eq.{job_uuid}",
+        "select": "id,status,settings,estimated_cost_usd,kind,provider", "id": f"eq.{job_uuid}",
         "owner_id": f"eq.{owner_uuid}", "limit": "1"})
     if not isinstance(jobs, list) or not jobs:
         raise HTTPException(status_code=404, detail="Задание не найдено.")
+    if jobs[0].get("kind") != "speech" or jobs[0].get("provider") != "gemini":
+        raise HTTPException(status_code=409, detail="Это не задание Gemini TTS; восстановление запрещено.")
     job_settings = jobs[0].get("settings") if isinstance(jobs[0].get("settings"), dict) else {}
     asset_id = job_settings.get("media_asset_id")
     if not asset_id:
@@ -322,11 +324,13 @@ def recover_speech_media_link(settings: Settings, owner_id: str, job_id: str) ->
     if not asset_id:
         raise HTTPException(status_code=409, detail="Завершённая загрузка аудио не найдена; автоматический повтор запрещён.")
     assets = _rest(settings, "GET", "media_assets", params={
-        "select": "id,owner_id,generation_job_id,metadata", "id": f"eq.{asset_id}",
+        "select": "id,owner_id,generation_job_id,file_type,metadata", "id": f"eq.{asset_id}",
         "owner_id": f"eq.{owner_uuid}", "limit": "1"})
     if not isinstance(assets, list) or not assets:
         raise HTTPException(status_code=404, detail="Файл аудио не найден.")
     asset = assets[0]
+    if asset.get("file_type") != "audio/wav":
+        raise HTTPException(status_code=409, detail="Для Gemini TTS допустим только сохранённый WAV-файл.")
     if asset.get("generation_job_id") and str(asset["generation_job_id"]) != str(job_uuid):
         raise HTTPException(status_code=409, detail="Файл уже связан с другим заданием.")
     metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
