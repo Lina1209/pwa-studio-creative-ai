@@ -1,23 +1,24 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Mediabunny browser smoke</title></head>
+<head>
+<meta charset="utf-8">
+<title>Mediabunny browser smoke</title>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs" integrity="sha256-43kr21j26o3j10ows4AFdmGnYhRHpU3yEJCgs8jajYs=" crossorigin="anonymous">
+</head>
 <body>
-<script>
+<script type="module">
 window.__mediabunnySmoke = { status: "loading", api: [] };
-const script = document.createElement("script");
-script.src = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.cjs";
-script.integrity = "sha256-RE2Ll6rlG5xwKz66VQasRbKu6WvEHZ52Ul5/uVe8tl0=";
-script.crossOrigin = "anonymous";
-script.onload = () => {
+try {
+  const api = await import("https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs");
   const required = ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"];
-  const api = window.Mediabunny;
   window.__mediabunnySmoke = {
-    status: api && required.every(key => Boolean(api[key])) ? "ready" : "failed",
-    api: api ? required.filter(key => Boolean(api[key])) : [],
-    error: api ? null : "Global Mediabunny was not exposed by the browser bundle"
+    status: required.every(key => Boolean(api[key])) ? "ready" : "failed",
+    api: required.filter(key => Boolean(api[key])),
+    error: null
   };
-};
-script.onerror = event => { window.__mediabunnySmoke = { status: "failed", api: [], error: "Pinned Mediabunny bundle failed to load or its SRI digest did not match", eventType: event.type, url: script.src, integrity: script.integrity }; };
-document.head.append(script);
+} catch (error) {
+  window.__mediabunnySmoke = { status: "failed", api: [], error: String(error && error.message || error) };
+}
 </script>
-</body></html>
+</body>
+</html>
