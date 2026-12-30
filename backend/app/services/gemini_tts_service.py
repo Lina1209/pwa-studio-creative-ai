@@ -37,8 +37,8 @@ def _rate(value: str | None) -> Decimal | None:
 def _configured_price(settings: Settings) -> tuple[Decimal, Decimal, str]:
     if not settings.gemini_tts_enabled or not settings.gemini_tts_paid_requests_enabled:
         raise HTTPException(status_code=503, detail="Генерация речи Gemini пока отключена владельцем.")
-    if not settings.gemini_api_key or settings.gemini_api_tier.strip().lower() != "paid":
-        raise HTTPException(status_code=503, detail="Платный уровень Gemini TTS не подтверждён на сервере.")
+    if not settings.gemini_tts_service_account_json or not settings.gemini_tts_project_id:
+        raise HTTPException(status_code=503, detail="Gemini Enterprise / Vertex AI credentials and project are not configured.")
     input_rate = _rate(settings.gemini_tts_input_rate_usd_per_million)
     audio_rate = _rate(settings.gemini_tts_audio_rate_usd_per_million)
     version = (settings.gemini_tts_price_version or "").strip()
@@ -134,7 +134,7 @@ def estimate_speech(
         "available_credits": balance["available_credits"],
         "credits_sufficient": owner_exempt or balance["available_credits"] >= credits,
         "estimated_input_tokens": input_tokens, "estimated_audio_tokens": audio_tokens,
-        "provider_configured": bool(settings.gemini_api_key),
+        "provider_configured": bool(settings.gemini_tts_service_account_json and settings.gemini_tts_project_id),
         "can_generate": bool(owner_exempt or balance["available_credits"] >= credits),
         "expires_in_seconds": 300,
     }
