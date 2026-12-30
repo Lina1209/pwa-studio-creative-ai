@@ -58,7 +58,10 @@ jobs:
           node-version: "22"
       - name: Install Playwright
         run: npm install --no-save playwright@1.58.2
-      - name: Install Chromium
-        run: npx playwright install chromium
+      - name: Install Chrome
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v1
       - name: Verify pinned Mediabunny browser bundle and API
+        env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
         run: node tests/frontend/video-export-browser-smoke.cjs
