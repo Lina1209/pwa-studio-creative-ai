@@ -6,7 +6,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (root) {
   "use strict";
 
-  const LIBRARY_URL = "https://github.com/Vanilagy/mediabunny/releases/download/v1.66.8/mediabunny.min.cjs";
+  const LIBRARY_URL = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.cjs";
   const LIBRARY_INTEGRITY = "sha256-RE2Ll6rlG5xwKz66VQasRbKu6WvEHZ52Ul5/uVe8tl0=";
   let libraryPromise = null;
   let activeConversion = null;
