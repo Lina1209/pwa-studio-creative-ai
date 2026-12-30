@@ -17,11 +17,15 @@ const path = require("node:path");
   try {
     const page = await browser.newPage();
     const errors = [];
+    const failedRequests = [];
+    const consoleErrors = [];
     page.on("pageerror", error => errors.push(error.message));
+    page.on("requestfailed", request => failedRequests.push({ url: request.url(), error: request.failure()?.errorText }));
+    page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
     await page.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "load" });
     await page.waitForFunction(() => window.__mediabunnySmoke?.status === "ready" || window.__mediabunnySmoke?.status === "failed", { timeout: 30000 });
     const result = await page.evaluate(() => window.__mediabunnySmoke);
-    assert.equal(result.status, "ready", result.error || "Mediabunny browser API did not initialize");
+    assert.equal(result.status, "ready", JSON.stringify({ ...result, failedRequests, consoleErrors }) || "Mediabunny browser API did not initialize");
     for (const key of ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"]) {
       assert.ok(result.api.includes(key), "Missing Mediabunny browser API: " + key);
     }
