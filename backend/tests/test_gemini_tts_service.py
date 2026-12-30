@@ -11,8 +11,9 @@ from app.services import gemini_tts_service as service
 class GeminiTTSServiceTests(unittest.TestCase):
     def setUp(self):
         self.settings = Settings(
-            gemini_api_key="server-secret",
-            gemini_api_tier="paid",
+            gemini_tts_service_account_json='{"type":"service_account"}',
+            gemini_tts_project_id="test-project",
+            gemini_tts_location="global",
             gemini_tts_enabled=True,
             gemini_tts_paid_requests_enabled=True,
             gemini_tts_input_rate_usd_per_million="1.0",
@@ -24,7 +25,7 @@ class GeminiTTSServiceTests(unittest.TestCase):
 
     def test_unconfigured_price_fails_closed(self):
         settings = Settings(
-            gemini_api_key="server-secret", gemini_api_tier="paid",
+            gemini_tts_service_account_json=None, gemini_tts_project_id=None,
             gemini_tts_enabled=True, gemini_tts_paid_requests_enabled=True,
         )
         with self.assertRaises(HTTPException) as exc:
