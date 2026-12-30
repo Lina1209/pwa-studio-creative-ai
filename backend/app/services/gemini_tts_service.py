@@ -178,3 +178,174 @@ def admit_speech(
         "model": MODEL_ID,
         "status": "admitted",
     }
+
+
+# Durable submission, private media persistence, and conservative reconciliation.
+def _patch_job(settings: Settings, owner_id: str, job_id: str, values: dict, *, required: bool = False) -> bool:
+    try:
+        rows = _rest(settings, "PATCH", "generation_jobs",
+            params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}"},
+            body=values, prefer="return=representation")
+    except Exception as exc:
+        if required:
+            raise HTTPException(status_code=503, detail="Не удалось подтвердить состояние задания.") from exc
+        return False
+    updated = isinstance(rows, list) and any(
+        isinstance(row, dict) and str(row.get("id")) == str(job_id) for row in rows)
+    if required and not updated:
+        raise HTTPException(status_code=503, detail="Состояние задания не подтверждено хранилищем.")
+    return updated
+
+
+def generate_and_store_speech(settings: Settings, owner_id: str, *, quote_id: str, text: str,
+                              voice: str = "Kore", style: str | None = None,
+                              project_id: str | None = None) -> dict:
+    import io
+    import logging
+    from app.services.gemini_tts_provider import generate_speech
+    from app.services.media_upload_service import upload_media
+    from app.services.creative_job_financial_service import finish_creative_job_financials
+    from app.services.authorship_policy import build_asset_provenance
+
+    logger = logging.getLogger(__name__)
+    admitted = admit_speech(settings, owner_id, quote_id=quote_id, text=text,
+                            voice=voice, style=style, project_id=project_id)
+    job_id = admitted["job_id"]
+    job_settings = {
+        "quote_id": quote_id, "provider": "gemini", "model": MODEL_ID,
+        "voice": voice, "style": style, "project_id": project_id,
+        "owner_credit_exempt": admitted["owner_credit_exempt"],
+        "provider_submission_state": "prepared", "media_link_pending": False,
+    }
+    # Persist the one-way submission transition before touching the paid provider.
+    _patch_job(settings, owner_id, job_id, {
+        "settings": {**job_settings, "provider_submission_state": "submitting"},
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }, required=True)
+    provider_completed = False
+    asset = None
+    try:
+        generated = generate_speech(settings, text=text, voice=voice, style=style)
+        provider_completed = True
+        audio_bytes = generated["audio_bytes"]
+        asset = upload_media(settings, owner_id, io.BytesIO(audio_bytes),
+            f"speech-{job_id}.wav", "audio/wav",
+            project_id=project_id, idempotency_key=f"gen-speech:{job_id}")
+        _patch_job(settings, owner_id, job_id, {
+            "settings": {**job_settings, "provider_submission_state": "completed",
+                         "media_asset_id": asset["id"], "media_link_pending": True},
+        }, required=True)
+        metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
+        linked = _rest(settings, "PATCH", "media_assets",
+            params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
+            body={"generation_job_id": job_id, "metadata": {
+                **metadata, "source": "gemini_tts", "model": MODEL_ID, "voice": voice,
+                "provenance": build_asset_provenance(owner_id, "speech", "generated",
+                    generation_job_id=job_id, rights_confirmed=False),
+                "duration_seconds": generated["audio"].get("duration_seconds"),
+                "sample_rate_hertz": generated["audio"].get("sample_rate_hertz"),
+                "price_version": admitted["price_version"],
+                "estimated_cost_usd": admitted["estimated_cost_usd"],
+            }}, prefer="return=representation")
+        if not isinstance(linked, list) or not any(
+            isinstance(row, dict) and str(row.get("id")) == str(asset["id"]) for row in linked):
+            raise HTTPException(status_code=503, detail="Аудио сохранено, но связь с медиатекой не подтверждена.")
+        now = datetime.now(timezone.utc).isoformat()
+        _patch_job(settings, owner_id, job_id, {
+            "status": "succeeded",
+            "settings": {**job_settings, "provider_submission_state": "completed",
+                         "media_asset_id": asset["id"], "media_link_pending": False},
+            "completed_at": now, "updated_at": now,
+        }, required=True)
+        # Vertex usage details may be absent; settle the conservative reserved estimate.
+        try:
+            finish_creative_job_financials(settings, quote_id=quote_id, status="settled",
+                actual_cost_usd=float(admitted["estimated_cost_usd"]), cost_basis="estimated",
+                note="gemini_tts_completed_estimated_cost_not_provider_receipt")
+        except Exception as exc:
+            logger.warning("Gemini TTS settlement needs reconciliation: %s", type(exc).__name__)
+            try:
+                finish_creative_job_financials(settings, quote_id=quote_id, status="uncertain",
+                    note="provider_completed_financial_settlement_unconfirmed")
+            except Exception:
+                pass
+        return {"job_id": job_id, "asset_id": asset["id"], "file_name": asset.get("file_name"),
+                "file_type": asset.get("file_type"), "duration_seconds": generated["audio"].get("duration_seconds"),
+                "provider": "Google Gemini", "model": MODEL_ID,
+                "estimated_cost_usd": admitted["estimated_cost_usd"],
+                "owner_credit_exempt": admitted["owner_credit_exempt"],
+                "message": "Озвучивание сохранено в приватной медиатеке."}
+    except Exception:
+        # Once submission begins, any unconfirmed outcome is held; never retry automatically.
+        try:
+            finish_creative_job_financials(settings, quote_id=quote_id,
+                status="settled" if provider_completed else "uncertain",
+                actual_cost_usd=float(admitted["estimated_cost_usd"]) if provider_completed else None,
+                cost_basis="estimated" if provider_completed else "actual",
+                note="gemini_tts_storage_or_link_failure" if provider_completed
+                     else "gemini_tts_submission_outcome_requires_reconciliation")
+        except Exception as exc:
+            logger.warning("Gemini TTS financial finalization pending: %s", type(exc).__name__)
+        now = datetime.now(timezone.utc).isoformat()
+        failure_settings = {**job_settings,
+            "provider_submission_state": "completed" if provider_completed else "uncertain",
+            "credit_reservation_status": "settled" if provider_completed else "held_for_reconciliation"}
+        if asset and asset.get("id"):
+            failure_settings.update({"media_asset_id": asset["id"], "media_link_pending": True})
+        _patch_job(settings, owner_id, job_id, {
+            "status": "failed", "error_code": "gemini_tts_recovery_required",
+            "settings": failure_settings, "error_message": "Gemini TTS needs recovery or financial reconciliation.",
+            "completed_at": now, "updated_at": now,
+        })
+        raise
+
+
+def recover_speech_media_link(settings: Settings, owner_id: str, job_id: str) -> dict:
+    from app.services.authorship_policy import build_asset_provenance
+    try:
+        owner_uuid, job_uuid = UUID(owner_id), UUID(job_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Задание не найдено.") from exc
+    jobs = _rest(settings, "GET", "generation_jobs", params={
+        "select": "id,status,settings", "id": f"eq.{job_uuid}",
+        "owner_id": f"eq.{owner_uuid}", "limit": "1"})
+    if not isinstance(jobs, list) or not jobs:
+        raise HTTPException(status_code=404, detail="Задание не найдено.")
+    job_settings = jobs[0].get("settings") if isinstance(jobs[0].get("settings"), dict) else {}
+    asset_id = job_settings.get("media_asset_id")
+    if not asset_id:
+        ops = _rest(settings, "GET", "media_upload_operations", params={
+            "select": "media_asset_id,state", "owner_id": f"eq.{owner_uuid}",
+            "idempotency_key": f"eq.gen-speech:{job_uuid}", "limit": "1"})
+        if isinstance(ops, list) and ops and ops[0].get("state") == "completed":
+            asset_id = ops[0].get("media_asset_id")
+    if not asset_id:
+        raise HTTPException(status_code=409, detail="Завершённая загрузка аудио не найдена; автоматический повтор запрещён.")
+    assets = _rest(settings, "GET", "media_assets", params={
+        "select": "id,owner_id,generation_job_id,metadata", "id": f"eq.{asset_id}",
+        "owner_id": f"eq.{owner_uuid}", "limit": "1"})
+    if not isinstance(assets, list) or not assets:
+        raise HTTPException(status_code=404, detail="Файл аудио не найден.")
+    asset = assets[0]
+    if asset.get("generation_job_id") and str(asset["generation_job_id"]) != str(job_uuid):
+        raise HTTPException(status_code=409, detail="Файл уже связан с другим заданием.")
+    metadata = asset.get("metadata") if isinstance(asset.get("metadata"), dict) else {}
+    linked = _rest(settings, "PATCH", "media_assets",
+        params={"id": f"eq.{asset_id}", "owner_id": f"eq.{owner_uuid}",
+                "or": f"(generation_job_id.is.null,generation_job_id.eq.{job_uuid})"},
+        body={"generation_job_id": str(job_uuid), "metadata": {
+            **metadata, "source": "gemini_tts",
+            "provenance": build_asset_provenance(str(owner_uuid), "speech", "generated",
+                generation_job_id=str(job_uuid), rights_confirmed=False)}},
+        prefer="return=representation")
+    if not isinstance(linked, list) or not linked:
+        raise HTTPException(status_code=409, detail="Связь файла с заданием изменилась; требуется повторная проверка.")
+    repaired = {**job_settings, "media_asset_id": str(asset_id),
+                "media_link_pending": False, "provider_submission_state": "completed"}
+    _patch_job(settings, str(owner_uuid), str(job_uuid), {
+        "settings": repaired, "status": "succeeded", "error_code": None,
+        "error_message": None, "completed_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }, required=True)
+    return {"job_id": str(job_uuid), "asset_id": str(asset_id), "recovered": True,
+            "message": "Связь с аудио восстановлена."}
