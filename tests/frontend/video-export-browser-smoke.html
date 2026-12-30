@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mediabunny browser smoke</title></head>
+<body>
+<script>
+window.__mediabunnySmoke = { status: "loading", api: [] };
+const script = document.createElement("script");
+script.src = "https://github.com/Vanilagy/mediabunny/releases/download/v1.66.8/mediabunny.min.cjs";
+script.integrity = "sha256-RE2Ll6rlG5xwKz66VQasRbKu6WvEHZ52Ul5/uVe8tl0=";
+script.crossOrigin = "anonymous";
+script.onload = () => {
+  const required = ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"];
+  const api = window.Mediabunny;
+  window.__mediabunnySmoke = {
+    status: api && required.every(key => Boolean(api[key])) ? "ready" : "failed",
+    api: api ? required.filter(key => Boolean(api[key])) : [],
+    error: api ? null : "Global Mediabunny was not exposed by the browser bundle"
+  };
+};
+script.onerror = () => { window.__mediabunnySmoke = { status: "failed", api: [], error: "Pinned Mediabunny bundle failed to load or its SRI digest did not match" }; };
+document.head.append(script);
+</script>
+</body></html>
