@@ -240,7 +240,7 @@ def generate_and_store_speech(settings: Settings, owner_id: str, *, quote_id: st
             params={"id": f"eq.{asset['id']}", "owner_id": f"eq.{owner_id}"},
             body={"generation_job_id": job_id, "metadata": {
                 **metadata, "source": "gemini_tts", "model": MODEL_ID, "voice": voice,
-                "provenance": build_asset_provenance(owner_id, "speech", "generated",
+                "provenance": build_asset_provenance(owner_id, "voice", "generated",
                     generation_job_id=job_id, rights_confirmed=False),
                 "duration_seconds": generated["audio"].get("duration_seconds"),
                 "sample_rate_hertz": generated["audio"].get("sample_rate_hertz"),
@@ -335,7 +335,7 @@ def recover_speech_media_link(settings: Settings, owner_id: str, job_id: str) ->
                 "or": f"(generation_job_id.is.null,generation_job_id.eq.{job_uuid})"},
         body={"generation_job_id": str(job_uuid), "metadata": {
             **metadata, "source": "gemini_tts",
-            "provenance": build_asset_provenance(str(owner_uuid), "speech", "generated",
+            "provenance": build_asset_provenance(str(owner_uuid), "voice", "generated",
                 generation_job_id=str(job_uuid), rights_confirmed=False)}},
         prefer="return=representation")
     if not isinstance(linked, list) or not linked:
