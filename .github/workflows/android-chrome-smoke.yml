@@ -1,0 +1,68 @@
+name: Android Chrome emulator smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "PWA Studio URL to open in Android Chrome"
+        required: true
+        default: "https://lina1209.github.io/pwa-studio-creative-ai/"
+        type: string
+  pull_request:
+    paths:
+      - ".github/workflows/android-chrome-smoke.yml"
+      - "tests/frontend/android-chrome-smoke.cjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-chrome-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Validate smoke test syntax
+        run: node --check tests/frontend/android-chrome-smoke.cjs
+
+  android-emulator:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install Playwright CDP client
+        run: npm install --no-save playwright@1.58.2
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch Android emulator and test Chrome
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_7
+          cores: 2
+          ram-size: 2048M
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb shell pm path com.android.chrome
+            adb shell am start -a android.intent.action.VIEW -d "${{ inputs.target_url }}" com.android.chrome
+            adb forward tcp:9222 localabstract:chrome_devtools_remote
+            TARGET_URL="${{ inputs.target_url }}" node tests/frontend/android-chrome-smoke.cjs
