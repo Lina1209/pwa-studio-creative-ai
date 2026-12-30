@@ -11,6 +11,8 @@ on:
       - "tests/frontend/video-export-capabilities.test.cjs"
       - "tests/frontend/video-export-storage.test.cjs"
       - "tests/frontend/video-export-renderer.test.cjs"
+      - "tests/frontend/video-export-browser-smoke.cjs"
+      - "tests/frontend/video-export-browser-smoke.html"
       - ".github/workflows/video-editor-tests.yml"
       - "index.html"
   push:
@@ -26,6 +28,8 @@ on:
       - "tests/frontend/video-export-capabilities.test.cjs"
       - "tests/frontend/video-export-storage.test.cjs"
       - "tests/frontend/video-export-renderer.test.cjs"
+      - "tests/frontend/video-export-browser-smoke.cjs"
+      - "tests/frontend/video-export-browser-smoke.html"
       - ".github/workflows/video-editor-tests.yml"
       - "index.html"
 jobs:
@@ -45,3 +49,16 @@ jobs:
           node --check workspace-studio.js
       - name: Run video editor tests
         run: node --test tests/frontend/video-export-capabilities.test.cjs tests/frontend/video-export-storage.test.cjs tests/frontend/video-export-renderer.test.cjs tests/frontend/video-timeline-composition.test.cjs
+  mediabunny-browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.58.2
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify pinned Mediabunny browser bundle and API
+        run: node tests/frontend/video-export-browser-smoke.cjs
