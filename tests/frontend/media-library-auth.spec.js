@@ -40,7 +40,7 @@ test("account changes invalidate in-flight media loads and clear previous accoun
 test("stale media responses cannot render or display errors after a session switch", () => {
   const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
   const load = source.slice(source.indexOf("const load = async"), source.indexOf("const normalizeFile"));
-  expect(load.match(/generation !== state\.loadGeneration \|\| session !== state\.session/g)).toHaveLength(2);
+  expect(load.match(/generation !== state\.loadGeneration \|\| !sameAccount\(session,state\.session\)/g)).toHaveLength(2);
   expect(load).toContain("if (generation !== state.loadGeneration || !sameAccount(session,state.session)) return false;");
 });
 
