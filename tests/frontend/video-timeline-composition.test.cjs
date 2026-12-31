@@ -20,7 +20,7 @@ test("compiles multiple video clips sequentially with trim ranges", () => {
   assert.equal(result.renderImplemented, false);
 });
 
-test("keeps audio on its own sequential timeline and reports overall duration", () => {
+test("keeps audio on its own timeline but trims it at the final video boundary", () => {
   const result = compileTimeline(
     { clips: [
       { id: "v", kind: "video", trimStart: 0, trimEnd: 8 },
@@ -33,9 +33,9 @@ test("keeps audio on its own sequential timeline and reports overall duration", 
       { id: "a2", kind: "audio", file: { name: "a2.mp3", size: 1, type: "audio/mpeg" } }
     ]
   );
-  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[0, 3], [3, 10]]);
+  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[0, 3], [3, 8]]);
   assert.equal(result.videoDuration, 8);
-  assert.equal(result.duration, 10);
+  assert.equal(result.duration, 8);
 });
 
 test("does not silently export storyboard placeholders or missing source files", () => {
@@ -93,7 +93,7 @@ test("honors explicit timeline positions and preserves gaps without moving later
     ]
   );
   assert.deepEqual(result.video.map(x => [x.timelineStart, x.timelineEnd]), [[3, 7], [7, 9]]);
-  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[1, 9]]);
+  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[1, 7]]);
   assert.equal(result.duration, 9);
 });
 
@@ -113,4 +113,21 @@ test("converts pointer movement into a clamped tenth-second timeline position", 
   assert.equal(timelineStartFromPointer(1.04, 6, 12), 1.5);
   assert.equal(timelineStartFromPointer(86400, 120, 12), 86400);
   assert.equal(timelineStartFromPointer(3, Number.NaN, 12), 3);
+});
+
+test("normalizes media kind casing and does not allow soundtrack to extend a short video", () => {
+  const result = compileTimeline(
+    { clips: [
+      { id: "v", kind: "VIDEO", trimStart: 0, trimEnd: 5 },
+      { id: "music", kind: "AUDIO", duration: 204.937, timelineStart: 0 }
+    ] },
+    [
+      { id: "v", kind: "video", duration: 5, file: file("v.mp4") },
+      { id: "music", kind: "audio", duration: 204.937, file: { name: "music.mp3", size: 1, type: "audio/mpeg" } }
+    ]
+  );
+  assert.equal(result.timelineValid, true);
+  assert.equal(result.duration, 5);
+  assert.equal(result.audio[0].duration, 5);
+  assert.equal(result.audio[0].sourceEnd, 5);
 });
