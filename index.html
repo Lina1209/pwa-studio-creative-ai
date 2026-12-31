@@ -295,7 +295,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <div class="ve-preview-foot"><p class="studio-muted" id="editorPreviewCaption">Пока ничего не выбрано.</p><span class="ve-preview-hint">Исходники не отправляются на сервер</span></div>
       </section>
       <section class="panel ve-timeline-panel">
-        <div class="ve-panel-heading ve-timeline-heading"><div><span class="eyebrow">03 · EDIT PLAN</span><h2>Монтажная последовательность</h2><p>Порядок элементов чернового плана. Точная покадровая шкала появится на следующем этапе.</p></div><div class="studio-actions"><button class="secondary-button" id="editorLoadScenes" type="button">＋ Добавить сцены</button><button class="secondary-button" id="editorClearTimeline" type="button">Очистить</button></div></div>
+        <div class="ve-panel-heading ve-timeline-heading"><div><span class="eyebrow">03 · EDIT PLAN</span><h2>Монтажная последовательность</h2><p>Клипы размещаются по времени. Экспорт собирает единый видеоряд и микширует звук.</p></div><div class="studio-actions"><button class="secondary-button" id="editorLoadScenes" type="button">＋ Добавить сцены</button><button class="secondary-button" id="editorClearTimeline" type="button">Очистить</button></div></div>
         <div class="timeline-ruler ve-ruler" aria-hidden="true"><span>НАЧАЛО</span><span>ПОСЛЕДОВАТЕЛЬНОСТЬ</span><span>КОНЕЦ</span></div>
         <div class="timeline-track"><b>ВИДЕО</b><div id="editorVideoTrack" class="timeline-items"></div></div>
         <div class="timeline-track"><b>АУДИО</b><div id="editorAudioTrack" class="timeline-items"></div></div>
@@ -310,10 +310,10 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
         <p>Выберите материал в библиотеке для предпросмотра. Настройки проекта находятся над рабочей областью.</p>
       </div>
       <div class="ve-capability-card"><b>Что доступно сейчас</b><ul><li>Импорт и локальный просмотр файлов</li><li>Добавление сцен из сценария</li><li>Изменение порядка элементов</li><li>Сохранение чернового плана</li></ul></div>
-      <div class="ve-not-ready"><b>Возможности редактора</b><p>Экспорт одного видеофрагмента в MP4 выполняется локально после добавления видео в монтажную последовательность. Полноценный многодорожечный монтаж, эффекты, аудиоволна и экспорт всего проекта пока не реализованы.</p></div>
+      <div class="ve-not-ready"><b>Возможности редактора</b><p>Экспорт одного видеофрагмента в MP4 выполняется локально после добавления видео в монтажную последовательность. Экспорт проекта собирает видео и звук локально. На первом этапе доступны прямые склейки и наложения; переходы, титры и эффекты будут добавляться отдельно.</p></div>
     </aside>
   </div>
-  <div class="ve-bottom-note"><span>🔒</span><p>Черновой план хранится в этом браузере. Чтобы экспортировать отдельное видео, добавьте его в монтажную последовательность и нажмите «Экспорт MP4» на карточке видео. Исходник остаётся на устройстве.</p><button class="primary-button" id="editorExportPlan" type="button">Скачать план JSON ↓</button></div>
+  <div class="ve-bottom-note"><span>🔒</span><p>Черновой план хранится в этом браузере. Чтобы экспортировать отдельное видео, добавьте его в монтажную последовательность и нажмите «Экспорт MP4» на карточке видео. Исходник остаётся на устройстве.</p><button class="primary-button" id="editorExportProject" type="button">Собрать проект MP4</button><button class="secondary-button" id="editorExportPlan" type="button">Скачать план JSON ↓</button></div>
 </section>
 <section class="view" id="view-library">
         <div class="media-library-shell" id="mediaLibraryApp">
@@ -923,7 +923,7 @@ body.light .assistant-history-open,body.light .assistant-history-rename{color:#3
   <script src="./video-generation-ui.js?v=20261220-1" defer></script>
   <script src="./video-export-storage.js?v=20261231-1" defer></script>
   <script src="./video-export-renderer.js?v=20261231-1" defer></script>
-  <script src="./video-timeline-composition.js?v=20261231-1" defer></script>
+  <script src="./video-timeline-composition.js?v=20261231-2" defer></script>\n  <script src="./video-timeline-renderer.js?v=20261231-2" defer></script>\n  <script src="./video-timeline-mp4-renderer.js?v=20261231-1" defer></script>
   <script src="./workspace-studio.js?v=20261231-2" defer></script>
   <script src="./video-export-capabilities.js?v=20261231-1" defer></script>
   <script src="./video-editor-interface.js?v=20261215-1" defer></script>
