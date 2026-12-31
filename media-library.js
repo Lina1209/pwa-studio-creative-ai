@@ -199,7 +199,7 @@
         try {
           const updated=await request("/api/media/"+encodeURIComponent(item.id),{
             method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:extra.category}),signal:controller.signal
-          },session);
+          },state.session);
           Object.assign(item,await updated.json());
         } catch (error) {
           if (error?.name === "AbortError" || generation !== state.loadGeneration || !sameAccount(session,state.session)) throw error;
