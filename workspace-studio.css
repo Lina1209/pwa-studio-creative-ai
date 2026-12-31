@@ -6,3 +6,5 @@
 .timeline-clip-actions .timeline-remove-button{color:#ffb0b0;border-color:rgba(255,145,145,.42);background:rgba(180,65,65,.12);}
 .editor-preview audio{width:95%;max-width:100%;}
 .editor-preview video{display:block;max-width:100%;}
+
+.editor-asset-actions .editor-asset-delete{color:#ffb0b0;border-color:rgba(255,145,145,.48);background:rgba(180,65,65,.14);font-weight:700;}
