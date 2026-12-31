@@ -134,14 +134,21 @@
     return mime === file.type ? file : new File([file],file.name,{type:mime,lastModified:file.lastModified});
   };
   const makeIdempotencyKey = async (file, projectId=null) => {
+    // Android document providers can return different images with identical
+    // names, sizes and timestamps. Include the actual bytes so the backend
+    // cannot treat a newly selected file as a replay of an older upload.
     const identity = [file.name || "upload",file.size,file.lastModified || 0,file.type || "",projectId || ""].join("|");
+    const content = new Uint8Array(await file.arrayBuffer());
+    const prefix = new TextEncoder().encode(identity + "|");
+    const bytes = new Uint8Array(prefix.length + content.length);
+    bytes.set(prefix);
+    bytes.set(content,prefix.length);
     if (crypto.subtle?.digest) {
-      const bytes = new TextEncoder().encode(identity);
       const digest = await crypto.subtle.digest("SHA-256",bytes);
       return "media-" + [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
     }
     let hash=2166136261;
-    for(let i=0;i<identity.length;i++){hash^=identity.charCodeAt(i);hash=Math.imul(hash,16777619);}
+    for(let i=0;i<bytes.length;i++){hash^=bytes[i];hash=Math.imul(hash,16777619);}
     return "media-" + (hash>>>0).toString(16) + "-" + file.size;
   };
   const uploadFile = async (rawFile, extra={}) => {
