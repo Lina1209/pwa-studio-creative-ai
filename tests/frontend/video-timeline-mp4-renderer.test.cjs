@@ -68,7 +68,7 @@ test("renders a complete local MP4 timeline through the browser media adapters",
   Input:FakeInput,ALL_FORMATS:[],BlobSource:class{constructor(file){this.file=file}},
   Output:FakeOutput,BufferTarget:class{},Mp4OutputFormat:class{},
   CanvasSource:FakeCanvasSource,VideoSampleSink:class{async getSample(){return{drawWithFit(){},close(){}}}},
-  AudioSampleSink:class{},AudioSampleSource:class{},Quality:class{}
+  AudioSampleSink:class{},AudioBufferSource:class{},Quality:class{}
  })};
  try{
   const result=await renderer.exportTimeline({
@@ -87,4 +87,22 @@ test("renders a complete local MP4 timeline through the browser media adapters",
   globalThis.URL=previousUrl;
   if(previousBase)globalThis.PWAStudioVideoExportRenderer=previousBase;else delete globalThis.PWAStudioVideoExportRenderer;
  }
+});
+
+test("mixes overlapping source audio at its original timeline offsets",async()=>{
+ const previous=globalThis.OfflineAudioContext,scheduled=[];
+ class FakeOfflineAudioContext{
+  constructor(channels,length,rate){this.channels=channels;this.length=length;this.rate=rate;this.destination={}}
+  createBufferSource(){return{connect(){},start(timestamp){scheduled.push(timestamp)}}}
+  async startRendering(){return{numberOfChannels:this.channels,length:this.length,sampleRate:this.rate}}
+ }
+ globalThis.OfflineAudioContext=FakeOfflineAudioContext;
+ const samples=[0.25,1.5].map(timestamp=>({timestamp,toAudioBuffer(){return{}},close(){this.closed=true}}));
+ try{
+  const mixed=await renderer.mixAudioSamples(samples,2);
+  assert.equal(mixed.numberOfChannels,2);
+  assert.equal(mixed.length,96000);
+  assert.deepEqual(scheduled,[0.25,1.5]);
+  assert.ok(samples.every(sample=>sample.closed));
+ }finally{if(previous)globalThis.OfflineAudioContext=previous;else delete globalThis.OfflineAudioContext}
 });
