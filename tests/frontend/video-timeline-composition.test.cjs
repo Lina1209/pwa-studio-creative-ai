@@ -77,3 +77,31 @@ test("rejects invalid trim ranges and unsupported image assets explicitly", () =
   );
   assert.deepEqual(result.unsupported.map(x => x.reason), ["invalid_trim_range", "unsupported_media_type"]);
 });
+
+
+test("honors explicit timeline positions and preserves gaps without moving later clips", () => {
+  const result = compileTimeline(
+    { clips: [
+      { id: "a", kind: "video", duration: 4, timelineStart: 3 },
+      { id: "b", kind: "video", duration: 2 },
+      { id: "music", kind: "audio", duration: 8, timelineStart: 1 }
+    ] },
+    [
+      { id: "a", kind: "video", duration: 4, file: file("a.mp4") },
+      { id: "b", kind: "video", duration: 2, file: file("b.mp4") },
+      { id: "music", kind: "audio", duration: 8, file: { name: "music.mp3", size: 1, type: "audio/mpeg" } }
+    ]
+  );
+  assert.deepEqual(result.video.map(x => [x.timelineStart, x.timelineEnd]), [[3, 7], [7, 9]]);
+  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[1, 9]]);
+  assert.equal(result.duration, 9);
+});
+
+test("uses sequential placement when a clip has no explicit timeline position", () => {
+  const result = compileTimeline(
+    { clips: [{ id: "a", kind: "video", duration: 3 }, { id: "b", kind: "video", duration: 5, timelineStart: 12 }, { id: "c", kind: "video", duration: 2 }] },
+    ["a", "b", "c"].map(id => ({ id, kind: "video", duration: id === "b" ? 5 : id === "a" ? 3 : 2, file: file(id + ".mp4") }))
+  );
+  assert.deepEqual(result.video.map(x => x.timelineStart), [0, 12, 17]);
+  assert.equal(result.videoDuration, 19);
+});

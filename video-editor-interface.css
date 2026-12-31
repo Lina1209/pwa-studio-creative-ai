@@ -71,3 +71,10 @@
 #view-editor .ve-assets-panel .editor-asset-actions button{width:100%;min-height:38px;white-space:normal;line-height:1.25;padding:8px 10px}
 #view-editor .ve-assets-panel .editor-asset-actions .editor-asset-add{background:var(--accent,#8065e8);color:#fff;border-color:transparent;font-weight:700}
 #view-editor .ve-assets-panel .editor-asset-actions .editor-asset-add:disabled{opacity:.75;cursor:default}
+
+/* Positioned timeline: horizontal time scale with editable clip start offsets. */
+#view-editor .timeline-items{position:relative;display:flex;align-items:flex-start;gap:7px;min-height:72px;overflow-x:auto;padding:4px 8px 10px;scrollbar-width:thin}
+#view-editor .timeline-clip{flex:0 0 auto;width:max(150px,calc(var(--clip-duration,10) * 12px));margin-left:calc(var(--clip-start,0) * 12px);min-width:150px;max-width:320px}
+#view-editor .timeline-position-control{display:grid;gap:4px;color:var(--muted);font-size:9px}
+#view-editor .timeline-position-control input{width:100%;min-width:0;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text);font:inherit}
+#view-editor .timeline-position-control input:focus-visible{outline:2px solid #a98cff;outline-offset:2px}
