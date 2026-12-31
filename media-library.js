@@ -101,7 +101,12 @@
     const session = state.session;
     if (!session?.access_token) return false;
     state.busy = true;
-    if (!append) { state.offset=0; state.items=[]; state.hasMore=false; grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>'; }
+    if (!append) {
+      state.offset=0;
+      state.hasMore=false;
+      if (!state.items.length) grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>';
+      else say("Обновляем список материалов…");
+    }
     try {
       const params = new URLSearchParams({limit:String(state.limit),offset:String(state.offset),filter:state.filter,sort:state.sort});
       if(state.query)params.set("q",state.query);
@@ -118,8 +123,11 @@
     } catch(error) {
       if (generation !== state.loadGeneration || !sameAccount(session,state.session)) return false;
       say(error.message || "Не удалось загрузить медиатеку.",true);
-      grid.innerHTML='<div class="media-library-empty"><span>!</span><b>Не удалось открыть каталог</b><small>'+escapeHtml(error.message)+'</small><button type="button" class="secondary-button" id="mediaRetry">Повторить</button></div>';
-      $("#mediaRetry")?.addEventListener("click",()=>load(false));
+      if (state.items.length) render();
+      else {
+        grid.innerHTML='<div class="media-library-empty"><span>!</span><b>Не удалось открыть каталог</b><small>'+escapeHtml(error.message)+'</small><button type="button" class="secondary-button" id="mediaRetry">Повторить</button></div>';
+        $("#mediaRetry")?.addEventListener("click",()=>load(false));
+      }
       return false;
     } finally {
       if (generation === state.loadGeneration) {
