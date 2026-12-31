@@ -91,7 +91,7 @@ async function exportTimeline(options){
   if(audioSamples.length){audioSource=new library.AudioSampleSource({codec:"aac",quality:new library.Quality({bitrate:128000}),transform:{sampleRate:AUDIO_SAMPLE_RATE,numberOfChannels:2}});output.addAudioTrack(audioSource)}
   output.setMetadataTags?.({title:String(opts.projectName||"PWA Studio монтаж")});
   await output.start();
-  const audioTask=(async()=>{if(!audioSource)return;for(const sample of audioSamples){checkCancelled(signal);await audioSource.add(sample);sample.close?.()}audioSamples=[];audioSource.close?.()})();
+  const audioTask=(async()=>{if(!audioSource)return;for(const sample of audioSamples){checkCancelled(signal);await audioSource.add(sample);sample.close?.()}audioSamples=[];audioSource.close?.()})();\n  audioTask.catch(()=>{});
   opts.onStatus?.("Собираем видеоряд: "+plan.frameCount+" кадров…");
   for(let frame=0;frame<plan.frameCount;frame++){
    checkCancelled(signal);const timestamp=frame/plan.fps;
