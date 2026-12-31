@@ -32,23 +32,56 @@ async function collectAudioSamples(library,plan,signal,onStatus){
   for(const clip of segments){
    checkCancelled(signal);
    const input=new library.Input({formats:library.ALL_FORMATS,source:new library.BlobSource(clip.file)});
-   const sourceDuration=await input.computeDuration();
-   if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы аудио в файле «"+clip.title+"» выходят за его длительность.");
-   const track=await input.getPrimaryAudioTrack();
-   if(!track){if(clip.kind==="audio")throw new Error("В аудиофайле «"+clip.title+"» не найдена звуковая дорожка.");continue}
-   if(!(await track.canDecode()))throw new Error("Не удалось декодировать звук файла «"+clip.title+"». Экспорт остановлен, чтобы не потерять аудио.");
-   const sink=new library.AudioSampleSink(track);let sourceSamples=0;
-   for await(const sample of sink.samples(clip.sourceStart,clip.sourceEnd)){
-    checkCancelled(signal);let trimmed=null;
-    try{trimmed=trimAudioSample(sample,clip);if(trimmed){samples.push({timestamp:trimmed.timestamp,order:samples.length,sample:trimmed});sourceSamples++}}
-    finally{sample.close?.()}
-   }
-   if(clip.kind==="audio"&&sourceSamples===0)throw new Error("В выбранном диапазоне аудиофайла «"+clip.title+"» нет декодируемого звука.");
-   decodedSources+=sourceSamples;onStatus?.("Подготовка звука: "+decodedSources+" фрагментов…");
+   try{
+    const sourceDuration=await input.computeDuration();
+    if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы аудио в файле «"+clip.title+"» выходят за его длительность.");
+    const track=await input.getPrimaryAudioTrack();
+    if(!track){if(clip.kind==="audio")throw new Error("В аудиофайле «"+clip.title+"» не найдена звуковая дорожка.");continue}
+    if(!(await track.canDecode()))throw new Error("Не удалось декодировать звук файла «"+clip.title+"». Экспорт остановлен, чтобы не потерять аудио.");
+    const sink=new library.AudioSampleSink(track);let sourceSamples=0;
+    for await(const sample of sink.samples(clip.sourceStart,clip.sourceEnd)){
+     checkCancelled(signal);let trimmed=null;
+     try{trimmed=trimAudioSample(sample,clip);if(trimmed){samples.push({timestamp:trimmed.timestamp,order:samples.length,sample:trimmed});sourceSamples++}}
+     finally{sample.close?.()}
+    }
+    if(clip.kind==="audio"&&sourceSamples===0)throw new Error("В выбранном диапазоне аудиофайла «"+clip.title+"» нет декодируемого звука.");
+    decodedSources+=sourceSamples;onStatus?.("Подготовка звука: "+decodedSources+" фрагментов…");
+   }finally{input.dispose?.()}
   }
   samples.sort((a,b)=>a.timestamp-b.timestamp||a.order-b.order);
   return samples.map(item=>item.sample);
  }catch(error){samples.forEach(item=>item.sample.close?.());throw error}
+}
+async function mixAudioSamples(samples,duration){
+ const OfflineContext=root.OfflineAudioContext||root.webkitOfflineAudioContext;
+ if(typeof OfflineContext!=="function"){
+  samples.forEach(sample=>sample.close?.());
+  throw new Error("Этот браузер не поддерживает сведение нескольких звуковых дорожек.");
+ }
+ const frameCount=Math.ceil(duration*AUDIO_SAMPLE_RATE);
+ if(!Number.isSafeInteger(frameCount)||frameCount<1){
+  samples.forEach(sample=>sample.close?.());
+  throw new Error("Не удалось рассчитать длительность звуковой дорожки.");
+ }
+ const context=new OfflineContext(2,frameCount,AUDIO_SAMPLE_RATE);
+ let index=0;
+ try{
+  for(;index<samples.length;index++){
+   const sample=samples[index];
+   const timestamp=Math.max(0,Number(sample.timestamp)||0);
+   if(timestamp>=duration){sample.close?.();continue}
+   const buffer=sample.toAudioBuffer();
+   const source=context.createBufferSource();
+   source.buffer=buffer;
+   source.connect(context.destination);
+   source.start(timestamp);
+   sample.close?.();
+  }
+  return await context.startRendering();
+ }catch(error){
+  for(let i=index;i<samples.length;i++)samples[i].close?.();
+  throw error;
+ }
 }
 function safeFileName(value){const base=String(value||"Мой монтаж").replace(/\.[^.]+$/,"");const clean=base.replace(/[\\/:*?"<>|\u0000-\u001f]/g,"-").trim().slice(0,90);return(clean||"Мой монтаж")+".mp4"}
 function downloadBlob(blob,fileName){
@@ -72,7 +105,7 @@ async function exportTimeline(options){
  try{
   opts.onStatus?.("Загружаем локальный модуль MP4…");
   const library=await getBaseRenderer().loadLibrary();
-  const required=["Input","ALL_FORMATS","BlobSource","Output","BufferTarget","Mp4OutputFormat","CanvasSource","VideoSampleSink","AudioSampleSink","AudioSampleSource","Quality"];
+  const required=["Input","ALL_FORMATS","BlobSource","Output","BufferTarget","Mp4OutputFormat","CanvasSource","VideoSampleSink","AudioSampleSink","AudioBufferSource","Quality"];
   const missing=required.filter(key=>!library[key]);if(missing.length)throw new Error("В модуле MP4 отсутствуют компоненты: "+missing.join(", "));
   checkCancelled(signal);
   const canvas=root.document.createElement("canvas");canvas.width=plan.width;canvas.height=plan.height;
@@ -88,14 +121,14 @@ async function exportTimeline(options){
    videoEntries.push({clip,sink:new library.VideoSampleSink(track)});
   }
   opts.onStatus?.("Подготавливаем звуковые дорожки…");
-  audioSamples=await collectAudioSamples(library,plan,signal,opts.onStatus);const hasAudio=audioSamples.length>0;checkCancelled(signal);
+  audioSamples=await collectAudioSamples(library,plan,signal,opts.onStatus);const hasAudio=audioSamples.length>0;\n  const mixedAudio=hasAudio?await mixAudioSamples(audioSamples,plan.duration):null;audioSamples=[];checkCancelled(signal);
   output=new library.Output({format:new library.Mp4OutputFormat(),target:new library.BufferTarget()});
   videoSource=new library.CanvasSource(canvas,{codec:"avc",quality:new library.Quality({bitrate:2500000}),latencyMode:"quality",hardwareAcceleration:"no-preference"});
   output.addVideoTrack(videoSource,{frameRate:plan.fps});
-  if(audioSamples.length){audioSource=new library.AudioSampleSource({codec:"aac",quality:new library.Quality({bitrate:128000}),transform:{sampleRate:AUDIO_SAMPLE_RATE,numberOfChannels:2}});output.addAudioTrack(audioSource)}
+  if(audioSamples.length){audioSource=new library.AudioBufferSource({codec:"aac",quality:new library.Quality({bitrate:128000}),transform:{sampleRate:AUDIO_SAMPLE_RATE,numberOfChannels:2}});output.addAudioTrack(audioSource)}
   output.setMetadataTags?.({title:String(opts.projectName||"PWA Studio монтаж")});
   await output.start();
-  const audioTask=(async()=>{if(!audioSource)return;for(const sample of audioSamples){checkCancelled(signal);await audioSource.add(sample);sample.close?.()}audioSamples=[];audioSource.close?.()})();
+  const audioTask=(async()=>{if(!audioSource)return;checkCancelled(signal);await audioSource.add(mixedAudio);audioSource.close?.()})();
   audioTask.catch(()=>{});
   opts.onStatus?.("Собираем видеоряд: "+plan.frameCount+" кадров…");
   for(let frame=0;frame<plan.frameCount;frame++){
@@ -120,5 +153,5 @@ async function exportTimeline(options){
  }catch(error){try{await output?.cancel?.()}catch{}throw error}
  finally{audioSamples.forEach(sample=>sample.close?.());videoSource?.close?.();audioSource?.close?.();openedInputs.forEach(input=>input.dispose?.());active=false}
 }
-return Object.freeze({exportTimeline,createFrameSchedule,trimAudioSample,safeFileName,FPS,MAX_EXPORT_SECONDS});
+return Object.freeze({exportTimeline,createFrameSchedule,trimAudioSample,collectAudioSamples,mixAudioSamples,safeFileName,FPS,MAX_EXPORT_SECONDS});
 });
