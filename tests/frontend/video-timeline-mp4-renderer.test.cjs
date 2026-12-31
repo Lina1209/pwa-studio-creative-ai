@@ -35,7 +35,7 @@ test("rejects unsupported transitions and projects longer than the mobile-safe l
 });
 
 test("renders a complete local MP4 timeline through the browser media adapters",async()=>{
- const previousDocument=globalThis.document,previousUrl=globalThis.URL,previousBase=globalThis.PWAStudioVideoExportRenderer;
+ const previousDocument=globalThis.document,previousUrl=globalThis.URL,previousBase=globalThis.PWAStudioVideoExportRenderer,previousOffline=globalThis.OfflineAudioContext;
  const renderedFrames=[],downloads=[];
  class FakeInput{
   async computeDuration(){return 1}
@@ -64,6 +64,8 @@ test("renders a complete local MP4 timeline through the browser media adapters",
   body:{append(){}}
  };
  globalThis.URL={createObjectURL:()=>"blob:mock",revokeObjectURL(){}};
+ class FakeOfflineAudioContext{constructor(channels,length,rate){this.channels=channels;this.length=length;this.rate=rate;this.destination={}}createBufferSource(){return{connect(){},start(){}}}async startRendering(){return{numberOfChannels:this.channels,length:this.length,sampleRate:this.rate}}}
+ globalThis.OfflineAudioContext=FakeOfflineAudioContext;
  globalThis.PWAStudioVideoExportRenderer={loadLibrary:async()=>({
   Input:FakeInput,ALL_FORMATS:[],BlobSource:class{constructor(file){this.file=file}},
   Output:FakeOutput,BufferTarget:class{},Mp4OutputFormat:class{},
@@ -85,6 +87,7 @@ test("renders a complete local MP4 timeline through the browser media adapters",
  }finally{
   if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;
   globalThis.URL=previousUrl;
+  if(previousOffline)globalThis.OfflineAudioContext=previousOffline;else delete globalThis.OfflineAudioContext;
   if(previousBase)globalThis.PWAStudioVideoExportRenderer=previousBase;else delete globalThis.PWAStudioVideoExportRenderer;
  }
 });
