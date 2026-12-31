@@ -40,7 +40,7 @@ test("renders a complete local MP4 timeline through the browser media adapters",
  class FakeInput{
   async computeDuration(){return 1}
   async getPrimaryVideoTrack(){return{canDecode:async()=>true}}
-  async getPrimaryAudioTrack(){return null}
+  async getPrimaryAudioTrack(){return{canDecode:async()=>true}}
   dispose(){}
  }
  class FakeCanvasSource{
@@ -68,11 +68,11 @@ test("renders a complete local MP4 timeline through the browser media adapters",
   Input:FakeInput,ALL_FORMATS:[],BlobSource:class{constructor(file){this.file=file}},
   Output:FakeOutput,BufferTarget:class{},Mp4OutputFormat:class{},
   CanvasSource:FakeCanvasSource,VideoSampleSink:class{async getSample(){return{drawWithFit(){},close(){}}}},
-  AudioSampleSink:class{},AudioBufferSource:class{},Quality:class{}
+  AudioSampleSink:class{async *samples(){yield{timestamp:0,duration:0.1,sampleRate:48000,numberOfFrames:4800,trim(){return{timestamp:0,duration:0.1,setTimestamp(value){this.timestamp=value},toAudioBuffer(){return{}},close(){}}},close(){}}}},AudioBufferSource:class{async add(buffer){this.added=buffer}close(){}},Quality:class{}
  })};
  try{
   const result=await renderer.exportTimeline({
-   compiled:{timelineValid:true,unsupported:[],duration:0.1,audio:[],video:[{
+   compiled:{timelineValid:true,unsupported:[],duration:0.1,audio:[{id:"a1",title:"Музыка",file:{name:"music.mp3",slice(){}},timelineStart:0,sourceStart:0,sourceEnd:0.1,duration:0.1}],video:[{
     id:"v1",title:"Клип",file:{name:"clip.mp4",slice(){}},timelineStart:0,
     sourceStart:0,sourceEnd:0.1,duration:0.1
    }]},
@@ -80,7 +80,7 @@ test("renders a complete local MP4 timeline through the browser media adapters",
   });
   assert.equal(result.frameCount,3);
   assert.equal(renderedFrames.length,3);
-  assert.equal(result.hasAudio,false);
+  assert.equal(result.hasAudio,true);
   assert.deepEqual(downloads,["Тестовый монтаж.mp4"]);
  }finally{
   if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;
