@@ -21,7 +21,9 @@ test("media library pins list requests to the originating session", () => {
   expect(load).toContain("const session = state.session;");
   expect(load).toContain('request("/api/media?"+params.toString(),{},session)');
   expect(load).toContain("generation !== state.loadGeneration || session !== state.session");
-  expect(load).toContain("if (generation === state.loadGeneration) state.busy=false;");
+  expect(load).toContain("if (generation === state.loadGeneration) {");
+  expect(load).toContain("state.busy=false;");
+  expect(load).toContain("waiters.forEach(resolve=>resolve());");
 });
 
 test("account changes invalidate in-flight media loads and clear previous account data", () => {
@@ -357,4 +359,15 @@ test("media upload idempotency distinguishes files with identical metadata but d
   expect(key).toContain("await file.arrayBuffer()");
   expect(key).toContain("bytes.set(content,prefix.length)");
   expect(key).toContain('crypto.subtle.digest("SHA-256",bytes)');
+});
+
+
+test("media uploads wait for an in-flight catalog load before refreshing the new asset", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  expect(source).toContain("loadIdleWaiters:new Set()");
+  expect(source).toContain("const waitForLoadIdle = () => state.busy");
+  expect(source).toContain("await waitForLoadIdle();");
+  expect(source).toContain("refreshed = await load(false);");
+  const upload = source.slice(source.indexOf("const uploadFile ="), source.indexOf("const uploadBlob ="));
+  expect(upload).toContain("refreshAfterUpload(generation,session)");
 });

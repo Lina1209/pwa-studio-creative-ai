@@ -12,7 +12,7 @@
   const client = window.supabase && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey)
     : null;
-  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0, uploadControllers:new Set(), privateRequestControllers:new Set()};
+  const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0, uploadControllers:new Set(), privateRequestControllers:new Set(), loadIdleWaiters:new Set()};
   const say = (message, error=false) => { status.textContent = message; status.dataset.state = error ? "error" : "info"; };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const humanSize = value => {
@@ -121,8 +121,26 @@
       $("#mediaRetry")?.addEventListener("click",()=>load(false));
       return false;
     } finally {
-      if (generation === state.loadGeneration) state.busy=false;
+      if (generation === state.loadGeneration) {
+        state.busy=false;
+        const waiters=[...state.loadIdleWaiters];
+        state.loadIdleWaiters.clear();
+        waiters.forEach(resolve=>resolve());
+      }
     }
+  };
+  const waitForLoadIdle = () => state.busy
+    ? new Promise(resolve => state.loadIdleWaiters.add(resolve))
+    : Promise.resolve();
+  const refreshAfterUpload = async (generation, session) => {
+    let refreshed = await load(false);
+    if (!refreshed && state.busy) {
+      await waitForLoadIdle();
+      if (generation === state.loadGeneration && session === state.session) {
+        refreshed = await load(false);
+      }
+    }
+    return refreshed;
   };
   const normalizeFile = file => {
     let mime = String(file.type || "").split(";")[0].toLowerCase();
@@ -187,7 +205,7 @@
       if (generation !== state.loadGeneration || session !== state.session) {
         throw new DOMException("Account changed during media upload.","AbortError");
       }
-      const refreshed=await load(false);
+      const refreshed=await refreshAfterUpload(generation,session);
       if (generation === state.loadGeneration && session === state.session) {
         say(refreshed
           ? "Файл «"+file.name+"» сохранён в медиатеке."
