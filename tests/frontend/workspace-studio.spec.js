@@ -53,7 +53,7 @@ test("editor imports local files for preview and builds an exportable plan witho
   await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
   await page.locator("#editorMediaInput").setInputFiles({name:"shot.mp4",mimeType:"video/mp4",buffer:Buffer.from("fake-video")});
   await expect(page.locator("#editorAssetCount")).toHaveText("1");
-  await page.locator(".editor-asset button").last().click();
+  await page.locator(".editor-asset-add").click();
   await expect(page.locator("#editorVideoTrack .timeline-clip b")).toHaveText("shot.mp4");
   await expect(page.locator("#editorImportStatus")).toContainText("не загружаются");
 });
