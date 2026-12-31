@@ -57,5 +57,5 @@ test("reports the integrated renderer without claiming device-verified export", 
   assert.equal(result.mp4MuxerIntegrated, true);
   assert.equal(result.endToEndVerified, false);
   assert.equal(result.canExportMp4, false);
-  assert.match(result.message, /подключён/i);
+  assert.match(result.message, /не подтверждено/i);
 });
