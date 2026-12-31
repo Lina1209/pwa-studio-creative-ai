@@ -32,7 +32,9 @@ async function collectAudioSamples(library,plan,signal,onStatus){
   for(const clip of segments){
    checkCancelled(signal);
    const input=new library.Input({formats:library.ALL_FORMATS,source:new library.BlobSource(clip.file)});
-   const sourceDuration=await input.computeDuration();\n   if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы аудио в файле «"+clip.title+"» выходят за его длительность.");\n   const track=await input.getPrimaryAudioTrack();
+   const sourceDuration=await input.computeDuration();
+   if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы аудио в файле «"+clip.title+"» выходят за его длительность.");
+   const track=await input.getPrimaryAudioTrack();
    if(!track){if(clip.kind==="audio")throw new Error("В аудиофайле «"+clip.title+"» не найдена звуковая дорожка.");continue}
    if(!(await track.canDecode()))throw new Error("Не удалось декодировать звук файла «"+clip.title+"». Экспорт остановлен, чтобы не потерять аудио.");
    const sink=new library.AudioSampleSink(track);let sourceSamples=0;
@@ -79,7 +81,9 @@ async function exportTimeline(options){
   for(const clip of plan.video){
    checkCancelled(signal);
    const input=new library.Input({formats:library.ALL_FORMATS,source:new library.BlobSource(clip.file)});openedInputs.push(input);
-   const sourceDuration=await input.computeDuration();\n   if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы видеофрагмента «"+clip.title+"» выходят за длительность исходного файла.");\n   const track=await input.getPrimaryVideoTrack();
+   const sourceDuration=await input.computeDuration();
+   if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы видеофрагмента «"+clip.title+"» выходят за длительность исходного файла.");
+   const track=await input.getPrimaryVideoTrack();
    if(!track||!(await track.canDecode()))throw new Error("Не удалось декодировать видео «"+clip.title+"» на этом устройстве.");
    videoEntries.push({clip,sink:new library.VideoSampleSink(track)});
   }
@@ -91,7 +95,8 @@ async function exportTimeline(options){
   if(audioSamples.length){audioSource=new library.AudioSampleSource({codec:"aac",quality:new library.Quality({bitrate:128000}),transform:{sampleRate:AUDIO_SAMPLE_RATE,numberOfChannels:2}});output.addAudioTrack(audioSource)}
   output.setMetadataTags?.({title:String(opts.projectName||"PWA Studio монтаж")});
   await output.start();
-  const audioTask=(async()=>{if(!audioSource)return;for(const sample of audioSamples){checkCancelled(signal);await audioSource.add(sample);sample.close?.()}audioSamples=[];audioSource.close?.()})();\n  audioTask.catch(()=>{});
+  const audioTask=(async()=>{if(!audioSource)return;for(const sample of audioSamples){checkCancelled(signal);await audioSource.add(sample);sample.close?.()}audioSamples=[];audioSource.close?.()})();
+  audioTask.catch(()=>{});
   opts.onStatus?.("Собираем видеоряд: "+plan.frameCount+" кадров…");
   for(let frame=0;frame<plan.frameCount;frame++){
    checkCancelled(signal);const timestamp=frame/plan.fps;
