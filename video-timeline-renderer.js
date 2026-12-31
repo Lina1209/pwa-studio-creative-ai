@@ -126,7 +126,7 @@
   function dimensionsForAspect(aspect, maxWidth) {
     const widthLimit = Math.max(2, Math.floor(finite(maxWidth, 1280)));
     const ratio = String(aspect || "16:9");
-    const match = ratio.match(/^(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)$/);
+    const match = ratio.match(/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/);
     const w = match ? Number(match[1]) : 16;
     const h = match ? Number(match[2]) : 9;
     if (!(w > 0) || !(h > 0)) throw new RangeError("Неверный формат кадра.");
