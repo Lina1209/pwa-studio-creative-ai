@@ -159,7 +159,26 @@ $("editorMediaInput")?.addEventListener("change",async e=>{
 $("editorSavePlan")?.addEventListener("click",()=>{savePlan();note("editorTimelineStatus","План сохранён локально.")});
 $("editorLoadScenes")?.addEventListener("click",()=>scenes.forEach(addToPlan));
 $("editorClearTimeline")?.addEventListener("click",()=>{if(plan.clips.length&&confirm("Очистить монтажную шкалу?")){plan.clips=[];write(PLAN,plan);renderTimeline()}});
-$("editorExportPlan")?.addEventListener("click",()=>{savePlan();download("pwa-studio-edit-plan.json",{...plan,exportNote:"Это монтажный план, не видеофайл. MP4-рендеринг не подключён."})});
+$("editorExportProject")?.addEventListener("click",async()=>{
+ const button=$("editorExportProject");if(!button||button.disabled)return;
+ if(!window.PWAStudioTimelineMp4Renderer||!window.PWAStudioTimelineComposition){note("editorTimelineStatus","Модуль сборки проекта ещё не подключён.");return}
+ savePlan();
+ const controller=new AbortController(),original=button.textContent;
+ button.disabled=true;button.textContent="Подготовка…";
+ const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отменить экспорт";cancel.addEventListener("click",()=>controller.abort());
+ const updateStatus=message=>{note("editorTimelineStatus",message);const status=$("editorTimelineStatus");if(status&&!controller.signal.aborted)status.append(" ",cancel)};
+ try{
+  const compiled=window.PWAStudioTimelineComposition.compileTimeline(plan,assets);
+  await window.PWAStudioTimelineMp4Renderer.exportTimeline({
+   compiled,aspect:plan.aspect,transition:plan.transition,projectName:plan.name,fileName:plan.name,
+   signal:controller.signal,onStatus:updateStatus,
+   onProgress:value=>updateStatus("Сборка MP4: "+Math.round(value*100)+"%")
+  });
+  note("editorTimelineStatus","Готово: единый MP4 сохранён на устройство. Исходники остались в браузере.");
+ }catch(error){note("editorTimelineStatus",error.message||"Не удалось собрать MP4 проекта.");}
+ finally{cancel.remove();button.disabled=false;button.textContent=original}
+});
+\n$("editorExportPlan")?.addEventListener("click",()=>{savePlan();download("pwa-studio-edit-plan.json",{...plan,exportNote:"Это монтажный план в формате JSON."})});
 if($("editorProjectName"))$("editorProjectName").value=plan.name||"Мой монтаж";if($("editorAspect"))$("editorAspect").value=plan.aspect||"16:9";if($("editorTransition"))$("editorTransition").value=plan.transition||"cut";if($("editorShowTitles"))$("editorShowTitles").checked=plan.showTitles!==false;
 renderScenes();renderTimeline();renderAssets();restoreLocalMedia();window.addEventListener("beforeunload",()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)});
 })();
