@@ -32,3 +32,58 @@ test("rejects unsupported transitions and projects longer than the mobile-safe l
   await assert.rejects(renderer.exportTimeline({compiled:{timelineValid:true,unsupported:[],video:[{}],audio:[],duration:121},transition:"cut"}),/не более 2 минут/);
  }finally{if(prevCore)globalThis.PWAStudioTimelineRenderCore=prevCore;else delete globalThis.PWAStudioTimelineRenderCore;if(prevBase)globalThis.PWAStudioVideoExportRenderer=prevBase;else delete globalThis.PWAStudioVideoExportRenderer}
 });
+
+test("renders a complete local MP4 timeline through the browser media adapters",async()=>{
+ const previousDocument=globalThis.document,previousUrl=globalThis.URL,previousBase=globalThis.PWAStudioVideoExportRenderer;
+ const renderedFrames=[],downloads=[];
+ class FakeInput{
+  async computeDuration(){return 1}
+  async getPrimaryVideoTrack(){return{canDecode:async()=>true}}
+  async getPrimaryAudioTrack(){return null}
+  dispose(){}
+ }
+ class FakeCanvasSource{
+  constructor(canvas){this.canvas=canvas}
+  async add(timestamp,duration){renderedFrames.push({timestamp,duration})}
+  close(){}
+ }
+ class FakeOutput{
+  constructor(options){this.target=options.target}
+  addVideoTrack(source){this.videoSource=source}
+  addAudioTrack(){}
+  async start(){}
+  async finalize(){const bytes=new Uint8Array(24);bytes.set([0x66,0x74,0x79,0x70],4);this.target.buffer=bytes.buffer}
+  async cancel(){}
+ }
+ globalThis.document={
+  createElement(tag){
+   if(tag==="canvas")return{width:0,height:0,getContext:()=>({fillStyle:"",fillRect(){}})};
+   return{hidden:false,click(){downloads.push(this.download)},remove(){}};
+  },
+  body:{append(){}}
+ };
+ globalThis.URL={createObjectURL:()=>"blob:mock",revokeObjectURL(){}};
+ globalThis.PWAStudioVideoExportRenderer={loadLibrary:async()=>({
+  Input:FakeInput,ALL_FORMATS:[],BlobSource:class{constructor(file){this.file=file}},
+  Output:FakeOutput,BufferTarget:class{},Mp4OutputFormat:class{},
+  CanvasSource:FakeCanvasSource,VideoSampleSink:class{async getSample(){return{drawWithFit(){},close(){}}}},
+  AudioSampleSink:class{},AudioSampleSource:class{},Quality:class{}
+ })};
+ try{
+  const result=await renderer.exportTimeline({
+   compiled:{timelineValid:true,unsupported:[],duration:0.1,audio:[],video:[{
+    id:"v1",title:"Клип",file:{name:"clip.mp4",slice(){}},timelineStart:0,
+    sourceStart:0,sourceEnd:0.1,duration:0.1
+   }]},
+   aspect:"16:9",transition:"cut",projectName:"Тестовый монтаж"
+  });
+  assert.equal(result.frameCount,3);
+  assert.equal(renderedFrames.length,3);
+  assert.equal(result.hasAudio,false);
+  assert.deepEqual(downloads,["Тестовый монтаж.mp4"]);
+ }finally{
+  if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;
+  globalThis.URL=previousUrl;
+  if(previousBase)globalThis.PWAStudioVideoExportRenderer=previousBase;else delete globalThis.PWAStudioVideoExportRenderer;
+ }
+});
