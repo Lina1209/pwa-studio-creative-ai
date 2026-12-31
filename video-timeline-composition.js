@@ -46,8 +46,9 @@
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "unsupported_media_type" });
         return;
       }
-      const kind = clip.kind;
-      if (asset.kind && asset.kind !== kind) {
+      const kind = String(clip.kind || asset.kind || "").toLowerCase();
+      const assetKind = String(asset.kind || "").toLowerCase();
+      if (assetKind && assetKind !== kind) {
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "media_kind_mismatch" });
         return;
       }
@@ -88,13 +89,28 @@
       }
     });
 
+    // Background music must not extend the rendered movie beyond its visual edit.
+    const boundedAudio = audio.flatMap(segment => {
+      const available = Math.max(0, videoCursor - segment.timelineStart);
+      const duration = Math.min(segment.duration, available);
+      if (duration <= 0) return [];
+      const sourceEnd = Number((segment.sourceStart + duration).toFixed(4));
+      return [{
+        ...segment,
+        sourceEnd,
+        duration: Number(duration.toFixed(4)),
+        timelineEnd: Number((segment.timelineStart + duration).toFixed(4))
+      }];
+    });
+    const boundedAudioDuration = boundedAudio.reduce((end, segment) => Math.max(end, segment.timelineEnd), 0);
+
     return Object.freeze({
       video: Object.freeze(video),
-      audio: Object.freeze(audio),
+      audio: Object.freeze(boundedAudio),
       unsupported: Object.freeze(unsupported),
       videoDuration: Number(videoCursor.toFixed(4)),
-      audioDuration: Number(audioCursor.toFixed(4)),
-      duration: Number(Math.max(videoCursor, audioCursor).toFixed(4)),
+      audioDuration: Number(boundedAudioDuration.toFixed(4)),
+      duration: Number(videoCursor.toFixed(4)),
       timelineValid: video.length > 0 && unsupported.length === 0,
       renderImplemented: false
     });
