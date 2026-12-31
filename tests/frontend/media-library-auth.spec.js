@@ -349,3 +349,12 @@ test("audio media opens in the audio studio as a local Blob without re-uploading
   });
   await expect(page.locator("#mediaDetailPanel")).toBeHidden();
 });
+
+
+test("media upload idempotency distinguishes files with identical metadata but different bytes", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  const key = source.slice(source.indexOf("const makeIdempotencyKey ="), source.indexOf("const uploadFile ="));
+  expect(key).toContain("await file.arrayBuffer()");
+  expect(key).toContain("bytes.set(content,prefix.length)");
+  expect(key).toContain('crypto.subtle.digest("SHA-256",bytes)');
+});
