@@ -121,7 +121,8 @@ async function exportTimeline(options){
    videoEntries.push({clip,sink:new library.VideoSampleSink(track)});
   }
   opts.onStatus?.("Подготавливаем звуковые дорожки…");
-  audioSamples=await collectAudioSamples(library,plan,signal,opts.onStatus);const hasAudio=audioSamples.length>0;\n  const mixedAudio=hasAudio?await mixAudioSamples(audioSamples,plan.duration):null;audioSamples=[];checkCancelled(signal);
+  audioSamples=await collectAudioSamples(library,plan,signal,opts.onStatus);const hasAudio=audioSamples.length>0;
+  const mixedAudio=hasAudio?await mixAudioSamples(audioSamples,plan.duration):null;audioSamples=[];checkCancelled(signal);
   output=new library.Output({format:new library.Mp4OutputFormat(),target:new library.BufferTarget()});
   videoSource=new library.CanvasSource(canvas,{codec:"avc",quality:new library.Quality({bitrate:2500000}),latencyMode:"quality",hardwareAcceleration:"no-preference"});
   output.addVideoTrack(videoSource,{frameRate:plan.fps});
