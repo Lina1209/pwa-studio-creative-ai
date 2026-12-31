@@ -29,7 +29,7 @@ test("media upload scopes its idempotency identity and API request to the projec
   expect(keyBuilder).toContain('projectId || ""');
   expect(upload).toContain("makeIdempotencyKey(file, extra.projectId || null)");
   expect(upload).toContain('"/api/media/upload" + (extra.projectId ? "?project_id=" + encodeURIComponent(extra.projectId) : "")');
-  expect(upload).toContain("generation !== state.loadGeneration || session !== state.session");
+  expect(upload).toContain("generation !== state.loadGeneration || !sameAccount(session,state.session)");
 });
 
 test("audio project context is optional and never embeds credentials or private file data", () => {
