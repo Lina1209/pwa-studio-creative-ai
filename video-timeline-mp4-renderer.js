@@ -84,7 +84,7 @@ async function exportTimeline(options){
    videoEntries.push({clip,sink:new library.VideoSampleSink(track)});
   }
   opts.onStatus?.("Подготавливаем звуковые дорожки…");
-  audioSamples=await collectAudioSamples(library,plan,signal,opts.onStatus);checkCancelled(signal);
+  audioSamples=await collectAudioSamples(library,plan,signal,opts.onStatus);const hasAudio=audioSamples.length>0;checkCancelled(signal);
   output=new library.Output({format:new library.Mp4OutputFormat(),target:new library.BufferTarget()});
   videoSource=new library.CanvasSource(canvas,{codec:"avc",quality:new library.Quality({bitrate:2500000}),latencyMode:"quality",hardwareAcceleration:"no-preference"});
   output.addVideoTrack(videoSource,{frameRate:plan.fps});
@@ -111,7 +111,7 @@ async function exportTimeline(options){
   if(String.fromCharCode(...new Uint8Array(buffer,4,4))!=="ftyp")throw new Error("Полученный файл не прошёл проверку MP4-контейнера.");
   const blob=new Blob([buffer],{type:"video/mp4"}),fileName=safeFileName(opts.fileName||opts.projectName);
   downloadBlob(blob,fileName);opts.onProgress?.(1);opts.onStatus?.("Готово: единый MP4 сохранён на устройство. Исходники остались в браузере.");
-  return{blob,fileName,duration:plan.duration,frameCount:plan.frameCount,hasAudio:audioSamples.length>0||plan.audio.length>0||videoEntries.length>0};
+  return{blob,fileName,duration:plan.duration,frameCount:plan.frameCount,hasAudio};
  }catch(error){try{await output?.cancel?.()}catch{}throw error}
  finally{audioSamples.forEach(sample=>sample.close?.());videoSource?.close?.();audioSource?.close?.();openedInputs.forEach(input=>input.dispose?.());active=false}
 }
