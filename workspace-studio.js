@@ -83,6 +83,7 @@ async function exportVideoClip(clip){
  if(!window.PWAStudioVideoExportRenderer){note("editorTimelineStatus","Модуль экспорта MP4 не подключён.");return}
  const controller=new AbortController();
  const button=clip.exportButton||[...document.querySelectorAll("#editorVideoTrack button")].find(el=>el.textContent==="Экспорт MP4"&&el.closest(".timeline-clip")?.querySelector("b")?.textContent===clip.title);
+ const originalButtonText=button?.textContent||"Экспорт MP4";
  if(button){button.disabled=true;button.textContent="Экспорт…"}
  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отменить экспорт";cancel.addEventListener("click",()=>controller.abort());
  const updateExportStatus=message=>{note("editorTimelineStatus",message);const status=$("editorTimelineStatus");if(status&&!controller.signal.aborted)status.append(" ",cancel)};
@@ -91,7 +92,7 @@ async function exportVideoClip(clip){
   await window.PWAStudioVideoExportRenderer.exportClip({file:asset.file,fileName:clip.title,trimStart:clip.trimStart,trimEnd:clip.trimEnd,signal:controller.signal,onProgress:value=>updateExportStatus("Экспорт MP4: "+Math.round(value*100)+"%"),onStatus:updateExportStatus});
   note("editorTimelineStatus","MP4 сохранён на устройство. Исходник не отправлялся на сервер.");
  }catch(error){note("editorTimelineStatus",error.message||"Не удалось экспортировать MP4.");}
- finally{cancel.remove();if(button){button.disabled=false;button.textContent="Экспорт MP4"}}
+ finally{cancel.remove();if(button){button.disabled=false;button.textContent=originalButtonText}}
 }
 const mediaStorage=window.PWAStudioVideoExportStorage?.createMediaStorage();
 async function restoreLocalMedia(){
