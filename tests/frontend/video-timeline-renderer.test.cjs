@@ -58,7 +58,7 @@ test("rejects unsupported plans, invalid sources, invalid frame rates and long r
   assert.throws(()=>core.createRenderPlan({timelineValid:false,video:[],audio:[],duration:0}),/нет готовых/);
   assert.throws(()=>core.createRenderPlan({...compiled([segment("x",0,0,2)]),unsupported:[{reason:"scene"}]}),/неподдерживаемые/);
   assert.throws(()=>core.createRenderPlan(compiled([segment("x",0,0,2)]),{fps:120}),/от 1 до 60/);
-  assert.throws(()=>core.createRenderPlan(compiled([segment("x",0,0,1201)])),/не превышать 20 минут/);
+  assert.throws(()=>core.createRenderPlan(compiled([segment("x",0,0,121)])),/не превышать 2 минуты/);
   const invalid=segment("bad",0,4,2);
   assert.throws(()=>core.createRenderPlan(compiled([invalid])),/некорректные границы/);
 });
