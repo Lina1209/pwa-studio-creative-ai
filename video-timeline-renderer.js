@@ -7,7 +7,7 @@
   "use strict";
 
   const DEFAULT_FPS = 30;
-  const MAX_DURATION_SECONDS = 1200;
+  const MAX_DURATION_SECONDS = 120;
   const MAX_FPS = 60;
 
   function finite(value, fallback) {
@@ -34,7 +34,7 @@
       throw new RangeError("Частота кадров должна быть от 1 до 60 кадров/с.");
     }
     if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_DURATION_SECONDS) {
-      throw new RangeError("Длительность проекта должна быть больше нуля и не превышать 20 минут.");
+      throw new RangeError("Длительность проекта должна быть больше нуля и не превышать 2 минуты.");
     }
 
     const frameCount = Math.ceil(duration * fps);
@@ -76,8 +76,8 @@
       fps,
       duration,
       frameCount,
-      width: 1280,
-      height: 720,
+      width: Math.max(2, Math.floor(finite(opts.width, 1280) / 2) * 2),
+      height: Math.max(2, Math.floor(finite(opts.height, 720) / 2) * 2),
       video: Object.freeze(videoClips),
       audio: Object.freeze(audioClips),
       hasAudio: audioClips.length > 0
