@@ -21,7 +21,9 @@ test("media library pins list requests to the originating session", () => {
   expect(load).toContain("const session = state.session;");
   expect(load).toContain('request("/api/media?"+params.toString(),{},session)');
   expect(load).toContain("generation !== state.loadGeneration || session !== state.session");
-  expect(load).toContain("if (generation === state.loadGeneration) state.busy=false;");
+  expect(load).toContain("if (generation === state.loadGeneration) {");
+  expect(load).toContain("state.busy=false;");
+  expect(load).toContain("waiters.forEach(resolve=>resolve());");
 });
 
 test("account changes invalidate in-flight media loads and clear previous account data", () => {
