@@ -105,3 +105,12 @@ test("uses sequential placement when a clip has no explicit timeline position", 
   assert.deepEqual(result.video.map(x => x.timelineStart), [0, 12, 17]);
   assert.equal(result.videoDuration, 19);
 });
+
+test("converts pointer movement into a clamped tenth-second timeline position", () => {
+  const { timelineStartFromPointer } = require("../../video-timeline-composition.js");
+  assert.equal(timelineStartFromPointer(5, 24, 12), 7);
+  assert.equal(timelineStartFromPointer(5, -120, 12), 0);
+  assert.equal(timelineStartFromPointer(1.04, 6, 12), 1.5);
+  assert.equal(timelineStartFromPointer(86400, 120, 12), 86400);
+  assert.equal(timelineStartFromPointer(3, Number.NaN, 12), 3);
+});
