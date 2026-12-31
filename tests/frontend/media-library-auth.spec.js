@@ -425,3 +425,14 @@ test("same-account token refresh does not reset the catalog or abort a selected 
   await expect.poll(()=>page.evaluate(()=>window.__listCount)).toBe(1);
   await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружаем");
 });
+
+
+test("catalog refresh keeps already-rendered media cards visible while the request is pending", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  const load = source.slice(source.indexOf("const load = async"), source.indexOf("const waitForLoadIdle"));
+  const reset = load.slice(load.indexOf("if (!append)"), load.indexOf("try {"));
+  expect(reset).not.toContain("state.items=[]");
+  expect(reset).not.toContain("grid.innerHTML=");
+  expect(reset).toContain("Обновляем список материалов");
+  expect(load).toContain("if (state.items.length) render();");
+});
