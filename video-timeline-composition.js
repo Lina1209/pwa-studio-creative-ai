@@ -11,6 +11,13 @@
     return Number.isFinite(number) && number > 0 ? number : fallback;
   }
 
+  function timelineStartFromPointer(currentStart, deltaPixels, pixelsPerSecond) {
+    const scale = Number.isFinite(Number(pixelsPerSecond)) && Number(pixelsPerSecond) > 0 ? Number(pixelsPerSecond) : 12;
+    const start = Number.isFinite(Number(currentStart)) ? Number(currentStart) : 0;
+    const delta = Number.isFinite(Number(deltaPixels)) ? Number(deltaPixels) : 0;
+    return Number(Math.max(0, Math.min(86400, start + delta / scale)).toFixed(1));
+  }
+
   function compileTimeline(plan, assets) {
     const clips = Array.isArray(plan && plan.clips) ? plan.clips : [];
     const assetList = Array.isArray(assets) ? assets : [];
@@ -93,5 +100,5 @@
     });
   }
 
-  return Object.freeze({ compileTimeline });
+  return Object.freeze({ compileTimeline, timelineStartFromPointer });
 });
