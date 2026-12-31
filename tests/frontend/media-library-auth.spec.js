@@ -358,3 +358,14 @@ test("media upload idempotency distinguishes files with identical metadata but d
   expect(key).toContain("bytes.set(content,prefix.length)");
   expect(key).toContain('crypto.subtle.digest("SHA-256",bytes)');
 });
+
+
+test("media uploads wait for an in-flight catalog load before refreshing the new asset", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  expect(source).toContain("loadIdleWaiters:new Set()");
+  expect(source).toContain("const waitForLoadIdle = () => state.busy");
+  expect(source).toContain("await waitForLoadIdle();");
+  expect(source).toContain("refreshed = await load(false);");
+  const upload = source.slice(source.indexOf("const uploadFile ="), source.indexOf("const uploadBlob ="));
+  expect(upload).toContain("refreshAfterUpload(generation,session)");
+});
