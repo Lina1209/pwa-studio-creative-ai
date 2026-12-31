@@ -10,8 +10,8 @@ test("builds a deterministic frame schedule with gaps and stacked layers",()=>{
  ]};
  const schedule=renderer.createFrameSchedule(plan);
  assert.equal(schedule.length,8);
- assert.deepEqual(schedule.map(x=>x.layers.map(layer=>layer.clip.id)),[["base"],["base","overlay"],["base"],[],[],[],[],[]]);
- assert.deepEqual(schedule[1].layers.map(x=>x.sourceTime),[2.5,5]);
+ assert.deepEqual(schedule.map(x=>x.layers.map(layer=>layer.clip.id)),[["base"],["base"],["base","overlay"],["base","overlay"],["base"],["base"],[],[]]);
+ assert.deepEqual(schedule[2].layers.map(x=>x.sourceTime),[3,5]);
  assert.equal(schedule[6].timestamp,3);
 });
 test("trims decoded audio samples to source boundaries and offsets them to the timeline",()=>{
@@ -29,7 +29,7 @@ test("rejects unsupported transitions and projects longer than the mobile-safe l
  globalThis.PWAStudioTimelineRenderCore={MAX_DURATION_SECONDS:120,dimensionsForAspect:()=>({width:1280,height:720}),createRenderPlan:()=>({duration:121,frameCount:2904,fps:24,video:[],audio:[],width:1280,height:720})};
  globalThis.PWAStudioVideoExportRenderer={loadLibrary:async()=>({})};
  try{
-  await assert.rejects(renderer.exportTimeline({compiled:{timelineValid:true,unsupported:[],video:[{}],audio:[],duration:1},transition:"fade"}),/переходы/);
+  await assert.rejects(renderer.exportTimeline({compiled:{timelineValid:true,unsupported:[],video:[{}],audio:[],duration:1},transition:"fade"}),/склейки/);
   await assert.rejects(renderer.exportTimeline({compiled:{timelineValid:true,unsupported:[],video:[{}],audio:[],duration:121},transition:"cut"}),/не более 2 минут/);
  }finally{if(prevCore)globalThis.PWAStudioTimelineRenderCore=prevCore;else delete globalThis.PWAStudioTimelineRenderCore;if(prevBase)globalThis.PWAStudioVideoExportRenderer=prevBase;else delete globalThis.PWAStudioVideoExportRenderer}
 });
