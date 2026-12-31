@@ -1,7 +1,8 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-require("../../video-timeline-renderer.js");\nconst renderer=require("../../video-timeline-mp4-renderer.js");
+require("../../video-timeline-renderer.js");
+const renderer=require("../../video-timeline-mp4-renderer.js");
 test("builds a deterministic frame schedule with gaps and stacked layers",()=>{
  const plan={fps:2,frameCount:8,video:[
   {id:"base",timelineStart:0,timelineEnd:3,sourceStart:2,duration:3},
