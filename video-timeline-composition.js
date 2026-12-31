@@ -70,10 +70,10 @@
       };
       if (kind === "audio") {
         audio.push(segment);
-        audioCursor = segment.timelineEnd;
+        audioCursor = Math.max(audioCursor, segment.timelineEnd);
       } else {
         video.push(segment);
-        videoCursor = segment.timelineEnd;
+        videoCursor = Math.max(videoCursor, segment.timelineEnd);
       }
     });
 
