@@ -20,7 +20,7 @@ test("media library pins list requests to the originating session", () => {
   expect(load).toContain("const generation = state.loadGeneration;");
   expect(load).toContain("const session = state.session;");
   expect(load).toContain('request("/api/media?"+params.toString(),{},session)');
-  expect(load).toContain("generation !== state.loadGeneration || session !== state.session");
+  expect(load).toContain("generation !== state.loadGeneration || !sameAccount(session,state.session)");
   expect(load).toContain("if (generation === state.loadGeneration) {");
   expect(load).toContain("state.busy=false;");
   expect(load).toContain("waiters.forEach(resolve=>resolve());");
@@ -41,7 +41,7 @@ test("stale media responses cannot render or display errors after a session swit
   const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
   const load = source.slice(source.indexOf("const load = async"), source.indexOf("const normalizeFile"));
   expect(load.match(/generation !== state\.loadGeneration \|\| session !== state\.session/g)).toHaveLength(2);
-  expect(load).toContain("if (generation !== state.loadGeneration || session !== state.session) return false;");
+  expect(load).toContain("if (generation !== state.loadGeneration || !sameAccount(session,state.session)) return false;");
 });
 
 test("private media previews are invalidated when the detail closes or the account changes", () => {
@@ -53,8 +53,8 @@ test("private media previews are invalidated when the detail closes or the accou
   expect(show).toContain("const generation = ++state.detailGeneration;");
   expect(show).toContain("const session = state.session;");
   expect(show).toContain('request("/api/media/"+encodeURIComponent(item.id)+"/preview",{},session)');
-  expect(show).toContain("generation !== state.detailGeneration || session !== state.session || state.current?.id !== item.id");
-  expect(show).toContain("generation === state.detailGeneration && session === state.session && state.current?.id === item.id");
+  expect(show).toContain("generation !== state.detailGeneration || !sameAccount(session,state.session) || state.current?.id !== item.id");
+  expect(show).toContain("generation === state.detailGeneration && sameAccount(session,state.session) && state.current?.id === item.id");
 });
 
 test("media uploads stay bound to the session that started them", () => {
@@ -63,8 +63,8 @@ test("media uploads stay bound to the session that started them", () => {
   expect(upload).toContain("const session = state.session;");
   expect(upload).toContain("const generation = state.loadGeneration;");
   expect(upload).toContain("signal:controller.signal");
-  expect(upload).toContain('},session);');
-  expect(upload).toContain("generation !== state.loadGeneration || session !== state.session");
+  expect(upload).toContain("},activeSession);");
+  expect(upload).toContain("generation !== state.loadGeneration || !sameAccount(session,state.session)");
 });
 
 test("account changes abort in-flight private media uploads", () => {
@@ -369,7 +369,7 @@ test("media uploads wait for an in-flight catalog load before refreshing the new
   expect(source).toContain("await waitForLoadIdle();");
   expect(source).toContain("refreshed = await load(false);");
   const upload = source.slice(source.indexOf("const uploadFile ="), source.indexOf("const uploadBlob ="));
-  expect(upload).toContain("refreshAfterUpload(generation,session)");
+  expect(upload).toContain("refreshAfterUpload(generation,state.session)");
 });
 
 
