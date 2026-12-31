@@ -432,7 +432,7 @@ test("catalog refresh keeps already-rendered media cards visible while the reque
   const load = source.slice(source.indexOf("const load = async"), source.indexOf("const waitForLoadIdle"));
   const reset = load.slice(load.indexOf("if (!append)"), load.indexOf("try {"));
   expect(reset).not.toContain("state.items=[]");
-  expect(reset).not.toContain("grid.innerHTML=");
+  expect(reset).toContain("if (!state.items.length) grid.innerHTML=");
   expect(reset).toContain("Обновляем список материалов");
   expect(load).toContain("if (state.items.length) render();");
 });
