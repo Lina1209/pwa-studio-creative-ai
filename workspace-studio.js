@@ -160,6 +160,33 @@ $("editorMediaInput")?.addEventListener("change",async e=>{
 $("editorSavePlan")?.addEventListener("click",()=>{savePlan();note("editorTimelineStatus","План сохранён локально.")});
 $("editorLoadScenes")?.addEventListener("click",()=>scenes.forEach(addToPlan));
 $("editorClearTimeline")?.addEventListener("click",()=>{if(plan.clips.length&&confirm("Очистить монтажную шкалу?")){plan.clips=[];write(PLAN,plan);renderTimeline()}});
+async function normalizeTimelineSourceDurations(){
+ if(!window.PWAStudioVideoExportRenderer?.loadLibrary)throw new Error("Не удалось загрузить модуль проверки длительности файлов. Обновите страницу и повторите попытку.");
+ const library=await window.PWAStudioVideoExportRenderer.loadLibrary();
+ const changed=[];
+ for(const clip of plan.clips){
+  if(clip.kind!=="video"&&clip.kind!=="audio")continue;
+  const asset=assets.find(item=>item.id===clip.id);
+  if(!asset?.file)throw new Error("Не найден исходный файл «"+(clip.title||"без названия")+"». Импортируйте его заново.");
+  const input=new library.Input({formats:library.ALL_FORMATS,source:new library.BlobSource(asset.file)});
+  let duration;
+  try{duration=Number(await input.computeDuration())}finally{input.dispose?.()}
+  if(!Number.isFinite(duration)||duration<=0)throw new Error("Не удалось определить длительность файла «"+clip.title+"».");
+  asset.duration=duration;
+  let start=Math.max(0,Number(clip.trimStart)||0);
+  if(start>=duration)start=0;
+  let end=clip.trimEnd===undefined||clip.trimEnd===null||clip.trimEnd===""?duration:Number(clip.trimEnd);
+  if(!Number.isFinite(end)||end<=start||end>duration)end=duration;
+  clip.sourceDuration=duration;
+  clip.trimStart=Number(start.toFixed(3));
+  clip.trimEnd=Number(end.toFixed(3));
+  clip.duration=Number((end-start).toFixed(3));
+  changed.push(clip.title);
+ }
+ write(PLAN,plan);
+ renderTimeline();
+ return changed;
+}
 $("editorExportProject")?.addEventListener("click",async()=>{
  const button=$("editorExportProject");if(!button||button.disabled)return;
  if(!window.PWAStudioTimelineMp4Renderer||!window.PWAStudioTimelineComposition){note("editorTimelineStatus","Модуль сборки проекта ещё не подключён.");return}
@@ -169,6 +196,10 @@ $("editorExportProject")?.addEventListener("click",async()=>{
  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отменить экспорт";cancel.addEventListener("click",()=>controller.abort());
  const updateStatus=message=>{note("editorTimelineStatus",message);const status=$("editorTimelineStatus");if(status&&!controller.signal.aborted)status.append(" ",cancel)};
  try{
+  button.textContent="Проверка файлов…";
+  const normalized=await normalizeTimelineSourceDurations();
+  button.textContent="Сборка…";
+  if(normalized.length)updateStatus("Длительность исходников проверена. Подготовка видеоряда…");
   const compiled=window.PWAStudioTimelineComposition.compileTimeline(plan,assets);
   await window.PWAStudioTimelineMp4Renderer.exportTimeline({
    compiled,aspect:plan.aspect,transition:plan.transition,projectName:plan.name,fileName:plan.name,
