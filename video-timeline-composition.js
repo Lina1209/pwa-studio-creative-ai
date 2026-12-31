@@ -58,6 +58,10 @@
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "invalid_trim_range" });
         return;
       }
+      const requestedPosition = Number(clip.timelineStart);
+      const timelineStart = Number.isFinite(requestedPosition) && requestedPosition >= 0
+        ? requestedPosition
+        : (kind === "audio" ? audioCursor : videoCursor);
       const segment = {
         id: clip.id,
         title: String(clip.title || asset.name || "Без названия"),
@@ -65,8 +69,8 @@
         sourceStart: start,
         sourceEnd: end,
         duration: Number((end - start).toFixed(4)),
-        timelineStart: kind === "audio" ? audioCursor : videoCursor,
-        timelineEnd: Number(((kind === "audio" ? audioCursor : videoCursor) + end - start).toFixed(4))
+        timelineStart: Number(timelineStart.toFixed(4)),
+        timelineEnd: Number((timelineStart + end - start).toFixed(4))
       };
       if (kind === "audio") {
         audio.push(segment);
