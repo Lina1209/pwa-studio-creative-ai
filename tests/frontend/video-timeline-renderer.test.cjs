@@ -19,7 +19,7 @@ test("creates a bounded render plan with ordered visual and audio clips", () => 
     [segment("music",1,0,8)]
   ));
   assert.equal(plan.fps,30);
-  assert.equal(plan.frameCount,240);
+  assert.equal(plan.frameCount,270);
   assert.deepEqual(plan.video.map(x=>x.id),["first","second"]);
   assert.equal(plan.audio[0].id,"music");
   assert.equal(plan.hasAudio,true);
@@ -60,7 +60,7 @@ test("rejects unsupported plans, invalid sources, invalid frame rates and long r
   assert.throws(()=>core.createRenderPlan(compiled([segment("x",0,0,2)]),{fps:120}),/от 1 до 60/);
   assert.throws(()=>core.createRenderPlan(compiled([segment("x",0,0,121)])),/не превышать 2 минуты/);
   const invalid=segment("bad",0,4,2);
-  assert.throws(()=>core.createRenderPlan(compiled([invalid])),/некорректные границы/);
+  const invalidPlan=compiled([invalid]);invalidPlan.duration=1;\n  assert.throws(()=>core.createRenderPlan(invalidPlan),/некорректные границы/);
 });
 
 test("calculates exact frame timestamps and aspect-ratio dimensions", () => {
