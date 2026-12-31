@@ -14,6 +14,7 @@
     : null;
   const state = {session:null, items:[], offset:0, limit:100, filter:"all", query:"", sort:"newest", view:"grid", current:null, previewUrl:null, busy:false, hasMore:false, loadGeneration:0, detailGeneration:0, uploadControllers:new Set(), privateRequestControllers:new Set(), loadIdleWaiters:new Set()};
   const say = (message, error=false) => { status.textContent = message; status.dataset.state = error ? "error" : "info"; };
+  const sameAccount = (a,b) => Boolean(a?.user?.id && b?.user?.id && a.user.id === b.user.id);
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const humanSize = value => {
     const n = Number(value);
@@ -100,13 +101,18 @@
     const session = state.session;
     if (!session?.access_token) return false;
     state.busy = true;
-    if (!append) { state.offset=0; state.items=[]; state.hasMore=false; grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>'; }
+    if (!append) {
+      state.offset=0;
+      state.hasMore=false;
+      if (!state.items.length) grid.innerHTML='<div class="media-library-loading"><span>✦</span><b>Загружаем материалы</b><small>Получаем список ваших файлов.</small></div>';
+      else say("Обновляем список материалов…");
+    }
     try {
       const params = new URLSearchParams({limit:String(state.limit),offset:String(state.offset),filter:state.filter,sort:state.sort});
       if(state.query)params.set("q",state.query);
       const response = await request("/api/media?"+params.toString(),{},session);
       const data = await response.json();
-      if (generation !== state.loadGeneration || session !== state.session) return false;
+      if (generation !== state.loadGeneration || !sameAccount(session,state.session)) return false;
       const items = Array.isArray(data.items) ? data.items : [];
       state.items = append ? [...state.items,...items] : items;
       state.offset += items.length;
@@ -115,10 +121,13 @@
       render();
       return true;
     } catch(error) {
-      if (generation !== state.loadGeneration || session !== state.session) return false;
+      if (generation !== state.loadGeneration || !sameAccount(session,state.session)) return false;
       say(error.message || "Не удалось загрузить медиатеку.",true);
-      grid.innerHTML='<div class="media-library-empty"><span>!</span><b>Не удалось открыть каталог</b><small>'+escapeHtml(error.message)+'</small><button type="button" class="secondary-button" id="mediaRetry">Повторить</button></div>';
-      $("#mediaRetry")?.addEventListener("click",()=>load(false));
+      if (state.items.length) render();
+      else {
+        grid.innerHTML='<div class="media-library-empty"><span>!</span><b>Не удалось открыть каталог</b><small>'+escapeHtml(error.message)+'</small><button type="button" class="secondary-button" id="mediaRetry">Повторить</button></div>';
+        $("#mediaRetry")?.addEventListener("click",()=>load(false));
+      }
       return false;
     } finally {
       if (generation === state.loadGeneration) {
@@ -136,7 +145,7 @@
     let refreshed = await load(false);
     if (!refreshed && state.busy) {
       await waitForLoadIdle();
-      if (generation === state.loadGeneration && session === state.session) {
+      if (generation === state.loadGeneration && sameAccount(session,state.session)) {
         refreshed = await load(false);
       }
     }
@@ -179,34 +188,36 @@
     try {
       const form = new FormData();
       form.append("file",file,file.name || "media-upload");
+      say("Подготавливаем «"+file.name+"» к загрузке…");
       const idempotencyKey = await makeIdempotencyKey(file, extra.projectId || null);
-      if (generation !== state.loadGeneration || session !== state.session) {
+      if (generation !== state.loadGeneration || !sameAccount(session,state.session)) {
         throw new DOMException("Account changed during media upload.","AbortError");
       }
       say("Загружаем «"+file.name+"» в вашу приватную медиатеку…");
       const uploadUrl = "/api/media/upload" + (extra.projectId ? "?project_id=" + encodeURIComponent(extra.projectId) : "");
+      const activeSession = state.session;
       const response = await request(uploadUrl,{
         method:"POST",headers:{"Idempotency-Key":idempotencyKey},body:form,signal:controller.signal
-      },session);
+      },activeSession);
       const item = await response.json();
-      if (generation !== state.loadGeneration || session !== state.session) {
+      if (generation !== state.loadGeneration || !sameAccount(session,state.session)) {
         throw new DOMException("Account changed during media upload.","AbortError");
       }
       if (extra.category) {
         try {
           const updated=await request("/api/media/"+encodeURIComponent(item.id),{
             method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:extra.category}),signal:controller.signal
-          },session);
+          },state.session);
           Object.assign(item,await updated.json());
         } catch (error) {
-          if (error?.name === "AbortError" || generation !== state.loadGeneration || session !== state.session) throw error;
+          if (error?.name === "AbortError" || generation !== state.loadGeneration || !sameAccount(session,state.session)) throw error;
         }
       }
-      if (generation !== state.loadGeneration || session !== state.session) {
+      if (generation !== state.loadGeneration || !sameAccount(session,state.session)) {
         throw new DOMException("Account changed during media upload.","AbortError");
       }
-      const refreshed=await refreshAfterUpload(generation,session);
-      if (generation === state.loadGeneration && session === state.session) {
+      const refreshed=await refreshAfterUpload(generation,state.session);
+      if (generation === state.loadGeneration && sameAccount(session,state.session)) {
         say(refreshed
           ? "Файл «"+file.name+"» сохранён в медиатеке."
           : "Файл «"+file.name+"» сохранён, но каталог не удалось обновить. Нажмите «Повторить».",!refreshed);
@@ -254,7 +265,7 @@
     try {
       const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview",{},session);
       const blob=await response.blob();
-      if (generation !== state.detailGeneration || session !== state.session || state.current?.id !== item.id) return;
+      if (generation !== state.detailGeneration || !sameAccount(session,state.session) || state.current?.id !== item.id) return;
       state.previewUrl=URL.createObjectURL(blob);
       let el;
       if(typeOf(item)==="image"){el=document.createElement("img");el.alt=item.file_name||"Предпросмотр изображения";}
@@ -265,7 +276,7 @@
       $("#mediaDetailPreview").append(el);
       $("#mediaDetailStatus").textContent="Приватный предпросмотр готов.";
     } catch(error){
-      if (generation === state.detailGeneration && session === state.session && state.current?.id === item.id) {
+      if (generation === state.detailGeneration && sameAccount(session,state.session) && state.current?.id === item.id) {
         $("#mediaDetailStatus").textContent="Предпросмотр недоступен: "+error.message;
       }
     }
@@ -426,13 +437,22 @@
   });
   window.PWAStudioMediaLibrary={uploadBlob,refresh:()=>load(false)};
   const syncSession = session => {
+    const nextSession = session || null;
+    // Supabase may emit INITIAL_SESSION, SIGNED_IN and TOKEN_REFRESHED for
+    // the same account. Refresh the token reference without resetting the
+    // private catalog or aborting uploads; only an account boundary is unsafe.
+    if (sameAccount(state.session, nextSession)) {
+      if (nextSession.access_token !== state.session.access_token) state.session = nextSession;
+      return;
+    }
+    if (!state.session && !nextSession) return;
     state.loadGeneration += 1;
     state.uploadControllers.forEach(controller => controller.abort());
     state.uploadControllers.clear();
     state.privateRequestControllers.forEach(controller => controller.abort());
     state.privateRequestControllers.clear();
     state.busy = false;
-    state.session=session||null;
+    state.session=nextSession;
     state.items=[];
     state.offset=0;
     state.hasMore=false;

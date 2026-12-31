@@ -20,7 +20,7 @@ test("media library pins list requests to the originating session", () => {
   expect(load).toContain("const generation = state.loadGeneration;");
   expect(load).toContain("const session = state.session;");
   expect(load).toContain('request("/api/media?"+params.toString(),{},session)');
-  expect(load).toContain("generation !== state.loadGeneration || session !== state.session");
+  expect(load).toContain("generation !== state.loadGeneration || !sameAccount(session,state.session)");
   expect(load).toContain("if (generation === state.loadGeneration) {");
   expect(load).toContain("state.busy=false;");
   expect(load).toContain("waiters.forEach(resolve=>resolve());");
@@ -40,8 +40,8 @@ test("account changes invalidate in-flight media loads and clear previous accoun
 test("stale media responses cannot render or display errors after a session switch", () => {
   const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
   const load = source.slice(source.indexOf("const load = async"), source.indexOf("const normalizeFile"));
-  expect(load.match(/generation !== state\.loadGeneration \|\| session !== state\.session/g)).toHaveLength(2);
-  expect(load).toContain("if (generation !== state.loadGeneration || session !== state.session) return false;");
+  expect(load.match(/generation !== state\.loadGeneration \|\| !sameAccount\(session,state\.session\)/g)).toHaveLength(2);
+  expect(load).toContain("if (generation !== state.loadGeneration || !sameAccount(session,state.session)) return false;");
 });
 
 test("private media previews are invalidated when the detail closes or the account changes", () => {
@@ -53,8 +53,8 @@ test("private media previews are invalidated when the detail closes or the accou
   expect(show).toContain("const generation = ++state.detailGeneration;");
   expect(show).toContain("const session = state.session;");
   expect(show).toContain('request("/api/media/"+encodeURIComponent(item.id)+"/preview",{},session)');
-  expect(show).toContain("generation !== state.detailGeneration || session !== state.session || state.current?.id !== item.id");
-  expect(show).toContain("generation === state.detailGeneration && session === state.session && state.current?.id === item.id");
+  expect(show).toContain("generation !== state.detailGeneration || !sameAccount(session,state.session) || state.current?.id !== item.id");
+  expect(show).toContain("generation === state.detailGeneration && sameAccount(session,state.session) && state.current?.id === item.id");
 });
 
 test("media uploads stay bound to the session that started them", () => {
@@ -63,8 +63,8 @@ test("media uploads stay bound to the session that started them", () => {
   expect(upload).toContain("const session = state.session;");
   expect(upload).toContain("const generation = state.loadGeneration;");
   expect(upload).toContain("signal:controller.signal");
-  expect(upload).toContain('},session);');
-  expect(upload).toContain("generation !== state.loadGeneration || session !== state.session");
+  expect(upload).toContain("},activeSession);");
+  expect(upload).toContain("generation !== state.loadGeneration || !sameAccount(session,state.session)");
 });
 
 test("account changes abort in-flight private media uploads", () => {
@@ -369,5 +369,70 @@ test("media uploads wait for an in-flight catalog load before refreshing the new
   expect(source).toContain("await waitForLoadIdle();");
   expect(source).toContain("refreshed = await load(false);");
   const upload = source.slice(source.indexOf("const uploadFile ="), source.indexOf("const uploadBlob ="));
-  expect(upload).toContain("refreshAfterUpload(generation,session)");
+  expect(upload).toContain("refreshAfterUpload(generation,state.session)");
+});
+
+
+test("same-account token refresh does not reset the catalog or abort a selected upload", async ({ page }) => {
+  await page.setContent(`
+    <div id="mediaLibraryApp">
+      <div id="mediaLibraryStatus"></div><input id="mediaUploadInput" type="file" />
+      <button id="mediaLoadMore"></button><div id="mediaLibraryGrid"></div>
+      <div id="mediaStatTotal"></div><div id="mediaStatVideo"></div>
+      <div id="mediaStatAudio"></div><div id="mediaStatImage"></div>
+      <input id="mediaSearch" /><select id="mediaSort"><option value="newest">newest</option></select>
+      <aside id="mediaDetailPanel" hidden><div id="mediaDetailTitle"></div><div id="mediaDetailFacts"></div>
+        <div id="mediaDetailPreview"></div><div id="mediaDetailStatus"></div>
+        <form id="mediaMetadataForm"><input id="mediaEditName" /><select id="mediaEditCategory"></select>
+          <input id="mediaEditCollection" /><input id="mediaEditTags" /><textarea id="mediaEditDescription"></textarea>
+          <button id="mediaMetadataSave"></button></form>
+        <button id="mediaFavoriteToggle"></button><button id="mediaArchiveToggle"></button>
+        <button id="mediaTrashToggle"></button><button id="mediaDownload"></button><button id="mediaUseInAudio"></button>
+      </aside>
+    </div>`);
+  await page.evaluate(() => {
+    Object.defineProperty(window, "localStorage", { configurable:true, value:{getItem:()=>null,setItem(){},removeItem(){}} });
+    const first={access_token:"token-a",user:{id:"same-user"}};
+    window.__authCallback=null; window.__uploadStarted=false; window.__uploadAborted=false; window.__listCount=0;
+    window.PWA_SUPABASE_CONFIG={url:"https://supabase.example",publishableKey:"public-test-key"};
+    window.supabase={createClient:()=>({auth:{
+      getSession:async()=>({data:{session:first}}),
+      onAuthStateChange:callback=>{window.__authCallback=callback;return {data:{subscription:{unsubscribe(){}}}};}
+    }})};
+    window.fetch=(url,options={})=>{
+      if(String(url).includes("/api/media/upload")){
+        window.__uploadStarted=true;
+        return new Promise((resolve,reject)=>options.signal.addEventListener("abort",()=>{
+          window.__uploadAborted=true;reject(new DOMException("aborted","AbortError"));
+        },{once:true}));
+      }
+      if(String(url).includes("/api/media?")){
+        window.__listCount++;
+        return Promise.resolve(new Response(JSON.stringify({items:[]}),{status:200,headers:{"Content-Type":"application/json"}}));
+      }
+      return Promise.resolve(new Response("{}",{status:200,headers:{"Content-Type":"application/json"}}));
+    };
+  });
+  await page.addScriptTag({path:path.resolve("media-library.js")});
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Каталог готов");
+  await page.locator("#mediaUploadInput").setInputFiles({name:"third-photo.png",mimeType:"image/png",buffer:Buffer.from("third-photo-content")});
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружаем");
+  await expect.poll(()=>page.evaluate(()=>window.__uploadStarted)).toBe(true);
+  await page.evaluate(()=>window.__authCallback("TOKEN_REFRESHED",{
+    access_token:"token-b",user:{id:"same-user"}
+  }));
+  await expect.poll(()=>page.evaluate(()=>window.__uploadAborted)).toBe(false);
+  await expect.poll(()=>page.evaluate(()=>window.__listCount)).toBe(1);
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружаем");
+});
+
+
+test("catalog refresh keeps already-rendered media cards visible while the request is pending", () => {
+  const source = fs.readFileSync(path.resolve("media-library.js"), "utf8");
+  const load = source.slice(source.indexOf("const load = async"), source.indexOf("const waitForLoadIdle"));
+  const reset = load.slice(load.indexOf("if (!append)"), load.indexOf("try {"));
+  expect(reset).not.toContain("state.items=[]");
+  expect(reset).toContain("if (!state.items.length) grid.innerHTML=");
+  expect(reset).toContain("Обновляем список материалов");
+  expect(load).toContain("if (state.items.length) render();");
 });
