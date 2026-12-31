@@ -64,3 +64,10 @@
 #view-editor .timeline-trim-controls input{width:100%;min-width:0;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text);font:inherit}
 #view-editor .timeline-trim-controls input:focus-visible{outline:2px solid #a98cff;outline-offset:2px}
 #view-editor .timeline-clip button:disabled{opacity:.4;cursor:not-allowed}
+/* Keep asset actions visible even when the editor is opened in desktop mode on a phone. */
+#view-editor .ve-assets-panel .editor-asset{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:9px;padding:10px 0}
+#view-editor .ve-assets-panel .editor-asset-copy{min-width:0;overflow-wrap:anywhere}
+#view-editor .ve-assets-panel .editor-asset-actions{grid-column:2;display:grid;grid-template-columns:1fr;gap:7px;width:100%;min-width:0}
+#view-editor .ve-assets-panel .editor-asset-actions button{width:100%;min-height:38px;white-space:normal;line-height:1.25;padding:8px 10px}
+#view-editor .ve-assets-panel .editor-asset-actions .editor-asset-add{background:var(--accent,#8065e8);color:#fff;border-color:transparent;font-weight:700}
+#view-editor .ve-assets-panel .editor-asset-actions .editor-asset-add:disabled{opacity:.75;cursor:default}

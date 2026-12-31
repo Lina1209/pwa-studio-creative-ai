@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mediabunny browser smoke</title>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs" integrity="sha256-43kr21j26o3j10ows4AFdmGnYhRHpU3yEJCgs8jajYs=" crossorigin="anonymous">
+</head>
+<body>
+<script type="module">
+window.__mediabunnySmoke = { status: "loading", api: [] };
+try {
+  const api = await import("https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs");
+  const required = ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"];
+  window.__mediabunnySmoke = {
+    status: required.every(key => Boolean(api[key])) ? "ready" : "failed",
+    api: required.filter(key => Boolean(api[key])),
+    error: null
+  };
+} catch (error) {
+  window.__mediabunnySmoke = { status: "failed", api: [], error: String(error && error.message || error) };
+}
+</script>
+</body>
+</html>

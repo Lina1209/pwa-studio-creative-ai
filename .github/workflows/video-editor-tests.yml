@@ -1,0 +1,67 @@
+name: Video editor capability and storage tests
+on:
+  pull_request:
+    paths:
+      - "video-export-capabilities.js"
+      - "video-export-storage.js"
+      - "video-export-renderer.js"
+      - "video-timeline-composition.js"
+      - "tests/frontend/video-timeline-composition.test.cjs"
+      - "workspace-studio.js"
+      - "tests/frontend/video-export-capabilities.test.cjs"
+      - "tests/frontend/video-export-storage.test.cjs"
+      - "tests/frontend/video-export-renderer.test.cjs"
+      - "tests/frontend/video-export-browser-smoke.cjs"
+      - "tests/frontend/video-export-browser-smoke.html"
+      - ".github/workflows/video-editor-tests.yml"
+      - "index.html"
+  push:
+    branches:
+      - "main"
+    paths:
+      - "video-export-capabilities.js"
+      - "video-export-storage.js"
+      - "video-export-renderer.js"
+      - "video-timeline-composition.js"
+      - "tests/frontend/video-timeline-composition.test.cjs"
+      - "workspace-studio.js"
+      - "tests/frontend/video-export-capabilities.test.cjs"
+      - "tests/frontend/video-export-storage.test.cjs"
+      - "tests/frontend/video-export-renderer.test.cjs"
+      - "tests/frontend/video-export-browser-smoke.cjs"
+      - "tests/frontend/video-export-browser-smoke.html"
+      - ".github/workflows/video-editor-tests.yml"
+      - "index.html"
+jobs:
+  capability-and-storage-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check video-export-capabilities.js
+          node --check video-export-storage.js
+          node --check video-export-renderer.js
+          node --check video-timeline-composition.js
+          node --check workspace-studio.js
+      - name: Run video editor tests
+        run: node --test tests/frontend/video-export-capabilities.test.cjs tests/frontend/video-export-storage.test.cjs tests/frontend/video-export-renderer.test.cjs tests/frontend/video-timeline-composition.test.cjs
+  mediabunny-browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.58.2
+      - name: Install Chrome
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v1
+      - name: Verify pinned Mediabunny browser bundle and API
+        env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: node tests/frontend/video-export-browser-smoke.cjs
