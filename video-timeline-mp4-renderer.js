@@ -126,7 +126,7 @@ async function exportTimeline(options){
   output=new library.Output({format:new library.Mp4OutputFormat(),target:new library.BufferTarget()});
   videoSource=new library.CanvasSource(canvas,{codec:"avc",quality:new library.Quality({bitrate:2500000}),latencyMode:"quality",hardwareAcceleration:"no-preference"});
   output.addVideoTrack(videoSource,{frameRate:plan.fps});
-  if(audioSamples.length){audioSource=new library.AudioBufferSource({codec:"aac",quality:new library.Quality({bitrate:128000}),transform:{sampleRate:AUDIO_SAMPLE_RATE,numberOfChannels:2}});output.addAudioTrack(audioSource)}
+  if(hasAudio&&mixedAudio){audioSource=new library.AudioBufferSource({codec:"aac",quality:new library.Quality({bitrate:128000}),transform:{sampleRate:AUDIO_SAMPLE_RATE,numberOfChannels:2}});output.addAudioTrack(audioSource)}
   output.setMetadataTags?.({title:String(opts.projectName||"PWA Studio монтаж")});
   await output.start();
   const audioTask=(async()=>{if(!audioSource)return;checkCancelled(signal);await audioSource.add(mixedAudio);audioSource.close?.()})();
