@@ -60,7 +60,8 @@ test("rejects unsupported plans, invalid sources, invalid frame rates and long r
   assert.throws(()=>core.createRenderPlan(compiled([segment("x",0,0,2)]),{fps:120}),/от 1 до 60/);
   assert.throws(()=>core.createRenderPlan(compiled([segment("x",0,0,121)])),/не превышать 2 минуты/);
   const invalid=segment("bad",0,4,2);
-  const invalidPlan=compiled([invalid]);invalidPlan.duration=1;\n  assert.throws(()=>core.createRenderPlan(invalidPlan),/некорректные границы/);
+  const invalidPlan=compiled([invalid]);invalidPlan.duration=1;
+  assert.throws(()=>core.createRenderPlan(invalidPlan),/некорректные границы/);
 });
 
 test("calculates exact frame timestamps and aspect-ratio dimensions", () => {
