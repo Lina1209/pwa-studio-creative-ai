@@ -32,7 +32,7 @@ async function collectAudioSamples(library,plan,signal,onStatus){
   for(const clip of segments){
    checkCancelled(signal);
    const input=new library.Input({formats:library.ALL_FORMATS,source:new library.BlobSource(clip.file)});
-   const track=await input.getPrimaryAudioTrack();
+   const sourceDuration=await input.computeDuration();\n   if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы аудио в файле «"+clip.title+"» выходят за его длительность.");\n   const track=await input.getPrimaryAudioTrack();
    if(!track){if(clip.kind==="audio")throw new Error("В аудиофайле «"+clip.title+"» не найдена звуковая дорожка.");continue}
    if(!(await track.canDecode()))throw new Error("Не удалось декодировать звук файла «"+clip.title+"». Экспорт остановлен, чтобы не потерять аудио.");
    const sink=new library.AudioSampleSink(track);let sourceSamples=0;
@@ -79,7 +79,7 @@ async function exportTimeline(options){
   for(const clip of plan.video){
    checkCancelled(signal);
    const input=new library.Input({formats:library.ALL_FORMATS,source:new library.BlobSource(clip.file)});openedInputs.push(input);
-   const track=await input.getPrimaryVideoTrack();
+   const sourceDuration=await input.computeDuration();\n   if(clip.sourceEnd>sourceDuration+0.0001)throw new Error("Границы видеофрагмента «"+clip.title+"» выходят за длительность исходного файла.");\n   const track=await input.getPrimaryVideoTrack();
    if(!track||!(await track.canDecode()))throw new Error("Не удалось декодировать видео «"+clip.title+"» на этом устройстве.");
    videoEntries.push({clip,sink:new library.VideoSampleSink(track)});
   }
