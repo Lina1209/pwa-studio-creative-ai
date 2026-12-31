@@ -178,7 +178,8 @@ $("editorExportProject")?.addEventListener("click",async()=>{
  }catch(error){note("editorTimelineStatus",error.message||"Не удалось собрать MP4 проекта.");}
  finally{cancel.remove();button.disabled=false;button.textContent=original}
 });
-\n$("editorExportPlan")?.addEventListener("click",()=>{savePlan();download("pwa-studio-edit-plan.json",{...plan,exportNote:"Это монтажный план в формате JSON."})});
+
+$("editorExportPlan")?.addEventListener("click",()=>{savePlan();download("pwa-studio-edit-plan.json",{...plan,exportNote:"Это монтажный план в формате JSON."})});
 if($("editorProjectName"))$("editorProjectName").value=plan.name||"Мой монтаж";if($("editorAspect"))$("editorAspect").value=plan.aspect||"16:9";if($("editorTransition"))$("editorTransition").value=plan.transition||"cut";if($("editorShowTitles"))$("editorShowTitles").checked=plan.showTitles!==false;
 renderScenes();renderTimeline();renderAssets();restoreLocalMedia();window.addEventListener("beforeunload",()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)});
 })();
