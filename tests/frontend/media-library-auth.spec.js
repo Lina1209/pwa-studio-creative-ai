@@ -371,3 +371,57 @@ test("media uploads wait for an in-flight catalog load before refreshing the new
   const upload = source.slice(source.indexOf("const uploadFile ="), source.indexOf("const uploadBlob ="));
   expect(upload).toContain("refreshAfterUpload(generation,session)");
 });
+
+
+test("same-account token refresh does not reset the catalog or abort a selected upload", async ({ page }) => {
+  await page.setContent(`
+    <div id="mediaLibraryApp">
+      <div id="mediaLibraryStatus"></div><input id="mediaUploadInput" type="file" />
+      <button id="mediaLoadMore"></button><div id="mediaLibraryGrid"></div>
+      <div id="mediaStatTotal"></div><div id="mediaStatVideo"></div>
+      <div id="mediaStatAudio"></div><div id="mediaStatImage"></div>
+      <input id="mediaSearch" /><select id="mediaSort"><option value="newest">newest</option></select>
+      <aside id="mediaDetailPanel" hidden><div id="mediaDetailTitle"></div><div id="mediaDetailFacts"></div>
+        <div id="mediaDetailPreview"></div><div id="mediaDetailStatus"></div>
+        <form id="mediaMetadataForm"><input id="mediaEditName" /><select id="mediaEditCategory"></select>
+          <input id="mediaEditCollection" /><input id="mediaEditTags" /><textarea id="mediaEditDescription"></textarea>
+          <button id="mediaMetadataSave"></button></form>
+        <button id="mediaFavoriteToggle"></button><button id="mediaArchiveToggle"></button>
+        <button id="mediaTrashToggle"></button><button id="mediaDownload"></button><button id="mediaUseInAudio"></button>
+      </aside>
+    </div>`);
+  await page.evaluate(() => {
+    Object.defineProperty(window, "localStorage", { configurable:true, value:{getItem:()=>null,setItem(){},removeItem(){}} });
+    const first={access_token:"token-a",user:{id:"same-user"}};
+    window.__authCallback=null; window.__uploadStarted=false; window.__uploadAborted=false; window.__listCount=0;
+    window.PWA_SUPABASE_CONFIG={url:"https://supabase.example",publishableKey:"public-test-key"};
+    window.supabase={createClient:()=>({auth:{
+      getSession:async()=>({data:{session:first}}),
+      onAuthStateChange:callback=>{window.__authCallback=callback;return {data:{subscription:{unsubscribe(){}}}};}
+    }})};
+    window.fetch=(url,options={})=>{
+      if(String(url).includes("/api/media/upload")){
+        window.__uploadStarted=true;
+        return new Promise((resolve,reject)=>options.signal.addEventListener("abort",()=>{
+          window.__uploadAborted=true;reject(new DOMException("aborted","AbortError"));
+        },{once:true}));
+      }
+      if(String(url).includes("/api/media?")){
+        window.__listCount++;
+        return Promise.resolve(new Response(JSON.stringify({items:[]}),{status:200,headers:{"Content-Type":"application/json"}}));
+      }
+      return Promise.resolve(new Response("{}",{status:200,headers:{"Content-Type":"application/json"}}));
+    };
+  });
+  await page.addScriptTag({path:path.resolve("media-library.js")});
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Каталог готов");
+  await page.locator("#mediaUploadInput").setInputFiles({name:"third-photo.png",mimeType:"image/png",buffer:Buffer.from("third-photo-content")});
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружаем");
+  await expect.poll(()=>page.evaluate(()=>window.__uploadStarted)).toBe(true);
+  await page.evaluate(()=>window.__authCallback("TOKEN_REFRESHED",{
+    access_token:"token-b",user:{id:"same-user"}
+  }));
+  await expect.poll(()=>page.evaluate(()=>window.__uploadAborted)).toBe(false);
+  await expect.poll(()=>page.evaluate(()=>window.__listCount)).toBe(1);
+  await expect(page.locator("#mediaLibraryStatus")).toContainText("Загружаем");
+});
