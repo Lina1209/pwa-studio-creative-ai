@@ -287,7 +287,7 @@ async function resetClipTrim(id){
     probe.onerror=()=>{clearTimeout(timer);reject(new Error("Не удалось прочитать длительность исходного видео."))};
     probe.src=url;probe.load();
    });
-  }catch(error){note("editorTimelineStatus",error.message||"Не удалось определить длительность видео.");return}
+  }catch{note("editorTimelineStatus","Не удалось определить длительность исходного видео. Откройте предпросмотр и повторите сброс.");return}
   finally{if(probe){probe.pause();probe.removeAttribute("src");probe.load()}if(url)URL.revokeObjectURL(url)}
  }
  if(!Number.isFinite(duration)||duration<=0){note("editorTimelineStatus","Не удалось определить длительность исходника. Откройте предпросмотр и повторите сброс.");return}
