@@ -42,7 +42,7 @@ async function detectClipFrameRate(clip,asset){
  }catch{return null}finally{input?.dispose?.()}
 }
 const note=(id,msg)=>{const el=$(id);if(el)el.textContent=msg};
-const showExportFeedback=message=>{note("editorTimelineStatus",message);const inspector=$("editorInspector");if(!inspector)return;let box=$("editorExportFeedback");if(!box){box=document.createElement("div");box.id="editorExportFeedback";box.className="ve-export-feedback";inspector.append(box)}box.textContent=message;box.hidden=false;};
+const showExportFeedback=message=>{note("editorTimelineStatus",message);if(/^Экспорт MP4 завершён\.|^Готово! Проект MP4/.test(message)){const capability=document.querySelector("[data-video-export-capability]");if(capability)capability.textContent="Экспорт MP4 успешно выполнен на этом устройстве.";}const inspector=$("editorInspector");if(!inspector)return;let box=$("editorExportFeedback");if(!box){box=document.createElement("div");box.id="editorExportFeedback";box.className="ve-export-feedback";inspector.append(box)}box.textContent=message;box.hidden=false;};
 const download=(name,obj)=>{const u=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 const persistScenes=()=>write(SCENES,scenes);
 function resetForm(){ $("storySceneForm")?.reset();$("storySceneId").value="";$("storySceneDuration").value=10;$("storyFormHeading").textContent="Новая сцена";$("storySceneSubmit").textContent="＋ Добавить сцену";$("storySceneCancel").hidden=true;$("storyNextNumber").textContent=String(scenes.length+1).padStart(2,"0");}
