@@ -86,7 +86,7 @@ async function splitVideoClip(id){
   const ranges=window.PWAStudioTimelineComposition.splitClipRange(start,end);
   if(!ranges)throw new Error("Клип слишком короткий для разделения на две части.");
   const [firstRange,secondRange]=ranges;const split=firstRange.end;
-  const cloneId=uid(),cloneName=asset.name.replace(/(\\.[^.]+)?$/, " — часть 2$1");
+  const cloneId=uid(),cloneName=asset.name.replace(/(\.[^.]+)?$/, " — часть 2$1");
   const clone={...asset,id:cloneId,name:cloneName,duration:sourceDuration,file:asset.file};
   if(!mediaStorage)throw new Error("Локальное хранилище недоступно для сохранения второй части.");
   await mediaStorage.save(cloneId,asset.file,{name:cloneName,type:asset.file.type||"video/mp4",role:"split-source"});
