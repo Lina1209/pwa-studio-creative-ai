@@ -42,12 +42,12 @@
         unsupported.push({ id: clip.id, title: clip.title || "Материал", reason: "source_file_missing" });
         return;
       }
-      if (clip.kind !== "video" && clip.kind !== "audio") {
+      const kind = String(clip.kind || asset.kind || "").toLowerCase();
+      const assetKind = String(asset.kind || "").toLowerCase();
+      if (kind !== "video" && kind !== "audio") {
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "unsupported_media_type" });
         return;
       }
-      const kind = String(clip.kind || asset.kind || "").toLowerCase();
-      const assetKind = String(asset.kind || "").toLowerCase();
       if (assetKind && assetKind !== kind) {
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "media_kind_mismatch" });
         return;
