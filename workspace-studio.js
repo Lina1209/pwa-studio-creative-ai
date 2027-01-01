@@ -161,7 +161,7 @@ function closeVideoGaps(){
  showExportFeedback(message);
 }
 function renderAssets(){const list=$("editorAssetList");if(!list)return;$("editorAssetCount").textContent=assets.length;list.replaceChildren();if(!assets.length){const e=document.createElement("div");e.className="studio-empty-state";e.textContent="Импортируйте видео, изображения или звук.";list.append(e);return}
- assets.forEach(a=>{const row=document.createElement("div");row.className="editor-asset";const icon=document.createElement("span");icon.textContent=a.kind==="video"?"▶":a.kind==="audio"?"♫":"▧";const copy=document.createElement("div");copy.className="editor-asset-copy";const name=document.createElement("b");name.textContent=a.name;const size=document.createElement("small");size.textContent=a.kind.toUpperCase()+" · "+Math.round(a.size/1024)+" КБ"+(a.isRendered?" · ГОТОВЫЙ ПРОЕКТ":"");copy.append(name,size);const actions=document.createElement("div");actions.className="editor-asset-actions";const preview=document.createElement("button");preview.type="button";preview.textContent="Просмотр";preview.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();showAsset(a);const media=document.querySelector("#editorPreview video, #editorPreview audio");if(media){const playback=media.play();if(playback&&typeof playback.catch==="function")playback.catch(()=>{note("editorPreviewCaption",a.name+" · предпросмотр готов. Нажмите ▶ на плеере, если браузер запретил автоматический запуск.");note("editorImportStatus","Браузер не разрешил автоматическое воспроизведение. Нажмите ▶ в окне предпросмотра.")})}});const add=document.createElement("button");add.type="button";add.className="editor-asset-add";add.textContent=plan.clips.some(c=>c.id===a.id)?"✓ В монтаже":"＋ Добавить в монтаж";add.disabled=plan.clips.some(c=>c.id===a.id);add.addEventListener("click",()=>{if(!plan.clips.some(c=>c.id===a.id)){plan.clips.push({id:a.id,kind:a.kind,title:a.name,duration:10,...(String(a.kind||"").toLowerCase()==="audio"?{timelineStart:0}:{})});write(PLAN,plan);renderAssets();renderTimeline();note("editorTimelineStatus","Материал добавлен в монтажный план.")}});actions.append(preview,add);if(a.kind==="video"){const exportButton=document.createElement("button");exportButton.type="button";exportButton.className="editor-asset-export";exportButton.textContent=a.isRendered?"↓ Скачать файл":"↓ Скачать MP4";exportButton.addEventListener("click",()=>{if(a.isRendered){const url=URL.createObjectURL(a.file),link=document.createElement("a");link.href=url;link.download=a.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}else exportVideoClip({id:a.id,title:a.name,exportButton})});actions.append(exportButton)}const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.className="editor-asset-delete";deleteButton.textContent="Удалить";deleteButton.setAttribute("aria-label","Удалить файл "+a.name+" из материалов");deleteButton.addEventListener("click",()=>removeAsset(a.id));actions.append(deleteButton);row.append(icon,copy,actions);list.append(row)})
+ assets.forEach(a=>{const row=document.createElement("div");row.className="editor-asset";const icon=document.createElement("span");icon.textContent=a.kind==="video"?"▶":a.kind==="audio"?"♫":"▧";const copy=document.createElement("div");copy.className="editor-asset-copy";const name=document.createElement("b");name.textContent=a.name;const size=document.createElement("small");size.textContent=a.kind.toUpperCase()+" · "+Math.round(a.size/1024)+" КБ"+(a.isRendered?" · ГОТОВЫЙ ПРОЕКТ":"");copy.append(name,size);const actions=document.createElement("div");actions.className="editor-asset-actions";const preview=document.createElement("button");preview.type="button";preview.textContent="Просмотр";preview.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();showAsset(a);const media=document.querySelector("#editorPreview video, #editorPreview audio");if(media){const playback=media.play();if(playback&&typeof playback.catch==="function")playback.catch(()=>{note("editorPreviewCaption",a.name+" · предпросмотр готов. Нажмите ▶ на плеере, если браузер запретил автоматический запуск.");note("editorImportStatus","Браузер не разрешил автоматическое воспроизведение. Нажмите ▶ в окне предпросмотра.")})}});const add=document.createElement("button");add.type="button";add.className="editor-asset-add";const alreadyAdded=plan.clips.some(c=>c.id===a.id);add.textContent=alreadyAdded?"✓ В монтаже":a.kind==="image"?"Изображения — следующий этап":"＋ Добавить в монтаж";add.disabled=alreadyAdded||a.kind==="image";add.title=a.kind==="image"?"Изображения уже доступны в материалах и предпросмотре; добавление изображения на монтажную шкалу появится после реализации рендера.":"";add.addEventListener("click",()=>{if(!plan.clips.some(c=>c.id===a.id)){plan.clips.push({id:a.id,kind:a.kind,title:a.name,duration:10,...(String(a.kind||"").toLowerCase()==="audio"?{timelineStart:0}:{})});write(PLAN,plan);renderAssets();renderTimeline();note("editorTimelineStatus","Материал добавлен в монтажный план.")}});actions.append(preview,add);if(a.kind==="video"){const exportButton=document.createElement("button");exportButton.type="button";exportButton.className="editor-asset-export";exportButton.textContent=a.isRendered?"↓ Скачать файл":"↓ Скачать MP4";exportButton.addEventListener("click",()=>{if(a.isRendered){const url=URL.createObjectURL(a.file),link=document.createElement("a");link.href=url;link.download=a.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}else exportVideoClip({id:a.id,title:a.name,exportButton})});actions.append(exportButton)}const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.className="editor-asset-delete";deleteButton.textContent="Удалить";deleteButton.setAttribute("aria-label","Удалить файл "+a.name+" из материалов");deleteButton.addEventListener("click",()=>removeAsset(a.id));actions.append(deleteButton);row.append(icon,copy,actions);list.append(row)})
 }
 async function removeAsset(id){const asset=assets.find(item=>item.id===id);if(!asset)return;if(!confirm("Удалить файл «"+asset.name+"» из материалов и локального хранилища устройства?"))return;const preview=$("editorPreview");if(preview&&previewUrl){const media=preview.querySelector("video,audio");if(media){media.pause();media.removeAttribute("src");media.load()}preview.replaceChildren();URL.revokeObjectURL(previewUrl);previewUrl=null;note("editorPreviewCaption","Файл удалён.")}activePreviewClipId=activePreviewClipId===id?null:activePreviewClipId;assets=assets.filter(item=>item.id!==id);plan.clips=plan.clips.filter(clip=>clip.id!==id);write(PLAN,plan);try{await mediaStorage?.remove(id);note("editorImportStatus","Файл удалён из материалов и локального хранилища устройства.")}catch(error){note("editorImportStatus","Файл удалён из текущего списка, но не удалось очистить локальное хранилище: "+error.message)}renderAssets();renderTimeline()}
 function showAsset(a){
@@ -409,5 +409,40 @@ $("editorExportProject")?.addEventListener("click",async()=>{
 
 $("editorExportPlan")?.addEventListener("click",()=>{savePlan();download("pwa-studio-edit-plan.json",{...plan,exportNote:"Это монтажный план в формате JSON."})});
 if($("editorProjectName"))$("editorProjectName").value=plan.name||"Мой монтаж";if($("editorAspect"))$("editorAspect").value=plan.aspect||"16:9";if($("editorTransition"))$("editorTransition").value=plan.transition||"cut";if($("editorShowTitles"))$("editorShowTitles").checked=plan.showTitles!==false;
+
+window.PWAStudioWorkspaceBridge=Object.freeze({
+ async importLibraryAsset(item,file,ownerId){
+  if(!item||!file||!mediaStorage)throw new Error("Локальное хранилище редактора недоступно.");
+  const sourceId=String(item.id||"");
+  const existing=assets.find(asset=>asset.sourceAssetId===sourceId&&asset.sourceOwnerId===ownerId);
+  if(existing)return {id:existing.id,duplicate:true,kind:existing.kind};
+  const mime=String(file.type||item.file_type||"").toLowerCase();
+  const kind=mime.startsWith("video/")?"video":mime.startsWith("audio/")?"audio":mime.startsWith("image/")?"image":"other";
+  if(kind==="other")throw new Error("Этот тип файла нельзя добавить в видеоредактор.");
+  const id=uid(),name=String(item.file_name||item.name||"Материал").slice(0,180);
+  await mediaStorage.save(id,file,{name,type:mime,role:"library-import"});
+  assets.push({id,name,size:Number(file.size)||0,kind,file,sourceAssetId:sourceId,sourceOwnerId:String(ownerId||""),source:"private-library"});
+  renderAssets();
+  note("editorImportStatus","Добавлено из приватной библиотеки: "+name+". Рабочая копия сохранена только на этом устройстве.");
+  return {id,duplicate:false,kind};
+ },
+ attachCharacter(character){
+  if(!character||!character.id)throw new Error("Не удалось определить персонажа.");
+  if(!Array.isArray(plan.characters))plan.characters=[];
+  const existing=plan.characters.find(item=>item.id===character.id);
+  if(!existing)plan.characters.push({
+   id:String(character.id),
+   name:String(character.name||"Без имени").slice(0,120),
+   description:String(character.description||"").slice(0,1200),
+   appearance_notes:String(character.appearance_notes||"").slice(0,2000),
+   is_archived:Boolean(character.is_archived)
+  });
+  write(PLAN,plan);
+  note("editorTimelineStatus","Персонаж «"+String(character.name||"Без имени")+"» прикреплён к локальному проекту как контекст, не как видеоклип.");
+  return {count:plan.characters.length,duplicate:Boolean(existing)};
+ },
+ getProjectContext(){return {name:plan.name||"Мой монтаж",characters:(plan.characters||[]).map(item=>({...item})),assetCount:assets.length};}
+});
+
 renderScenes();renderTimeline();renderAssets();restoreLocalMedia();window.addEventListener("beforeunload",()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)});
 })();
