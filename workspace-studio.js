@@ -170,6 +170,7 @@ function showAsset(a){
  if(previousUrl){URL.revokeObjectURL(previousUrl);previewUrl=null}
  if(!stage)return;
  previewUrl=URL.createObjectURL(a.file);
+ stage.dataset.previewAssetId=a.id;
  stage.replaceChildren();
  const el=document.createElement(a.kind==="video"?"video":a.kind==="audio"?"audio":"img");
  if(a.kind!=="image"){
@@ -195,7 +196,79 @@ function showAsset(a){
  if(a.kind!=="image")el.load();
  note("editorPreviewCaption",a.name+" · загрузка локального предпросмотра…");
 }
-function playClipPreview(id){const clip=plan.clips.find(x=>x.id===id),asset=assets.find(x=>x.id===id);if(!clip||!asset||asset.kind!=="video"){note("editorTimelineStatus","Для предпросмотра фрагмента выберите импортированный видеофайл.");return}activePreviewClipId=id;showAsset(asset);const video=$("editorPreview")?.querySelector("video");if(!video){note("editorTimelineStatus","Не удалось открыть видеоплеер предпросмотра.");return}const start=Math.max(0,Number(clip.trimStart)||0);const end=Math.max(start+0.01,Number(clip.trimEnd)||Number(asset.duration)||Number(clip.duration)||10);const seek=()=>{if(activePreviewClipId!==id)return;if(Number.isFinite(video.duration)&&video.duration>0){asset.duration=video.duration;clip.sourceDuration=video.duration;if(!clip.trimEnd)clip.trimEnd=video.duration;write(PLAN,plan)}video.currentTime=Math.min(start,Math.max(0,(video.duration||end)-0.05));};video.addEventListener("loadedmetadata",seek,{once:true});if(video.readyState>=1)seek();video.addEventListener("timeupdate",()=>{if(activePreviewClipId!==id)return;const stop=Number(clip.trimEnd)||Number(asset.duration)||end;if(video.currentTime>=stop){video.pause();video.currentTime=Math.min(Number(clip.trimStart)||0,Math.max(0,(video.duration||stop)-0.05))}});const playback=video.play();if(playback&&typeof playback.then==="function")playback.then(()=>note("editorPreviewCaption",asset.name+" · воспроизведение фрагмента "+start.toFixed(2)+"–"+end.toFixed(2)+" сек. · локально")).catch(()=>{note("editorPreviewCaption",asset.name+" · фрагмент готов. Нажмите ▶ в самом видеоплеере для запуска.");note("editorTimelineStatus","Браузер заблокировал автоматический запуск. Нажмите ▶ в окне предпросмотра.")});else note("editorTimelineStatus","Предпросмотр фрагмента запущен.");detectClipFrameRate(clip,asset).then(fps=>{if(fps&&activePreviewClipId===id){renderTimeline();note("editorTimelineStatus","Частота исходника определена: "+fps.toFixed(3)+" кадр/с. Обрезка теперь покадровая.")}});note("editorPreviewCaption",asset.name+" · запуск предпросмотра фрагмента "+start.toFixed(2)+"–"+end.toFixed(2)+" сек. · локально")}
+function playClipPreview(id){
+ const clip=plan.clips.find(x=>x.id===id),asset=assets.find(x=>x.id===id);
+ if(!clip||!asset||asset.kind!=="video"){
+  note("editorTimelineStatus","Для просмотра фрагмента сначала добавьте видео в монтаж.");
+  return;
+ }
+ activePreviewClipId=id;
+ const stage=$("editorPreview");
+ let video=stage?.querySelector("video");
+ // Не пересоздаём уже открытый плеер: на Android это сбрасывает загрузку
+ // и может лишить вызов play() пользовательского жеста.
+ if(!video||stage.dataset.previewAssetId!==id){
+  showAsset(asset);
+  video=stage?.querySelector("video");
+ }
+ if(!video){
+  note("editorTimelineStatus","Не удалось открыть видеоплеер предпросмотра.");
+  return;
+ }
+ const start=Math.max(0,Number(clip.trimStart)||0);
+ const end=Math.max(start+0.01,Number(clip.trimEnd)||Number(asset.duration)||Number(clip.sourceDuration)||Number(clip.duration)||10);
+ let finished=false;
+ const seekToStart=()=>{
+  if(activePreviewClipId!==id||finished)return;
+  if(Number.isFinite(video.duration)&&video.duration>0){
+   asset.duration=video.duration;
+   clip.sourceDuration=video.duration;
+   if(!clip.trimEnd)clip.trimEnd=video.duration;
+   write(PLAN,plan);
+  }
+  try{video.currentTime=Math.min(start,Math.max(0,(video.duration||end)-0.05));}
+  catch(error){note("editorTimelineStatus","Не удалось перейти к началу фрагмента: "+error.message);}
+ };
+ if(video.readyState>=1)seekToStart();
+ else video.addEventListener("loadedmetadata",seekToStart,{once:true});
+ video.ontimeupdate=()=>{
+  if(activePreviewClipId!==id||finished)return;
+  const stop=Number(clip.trimEnd)||Number(asset.duration)||end;
+  if(video.currentTime>=stop){
+   finished=true;
+   video.pause();
+   try{video.currentTime=Math.min(Number(clip.trimStart)||0,Math.max(0,(video.duration||stop)-0.05));}catch{}
+   note("editorPreviewCaption",asset.name+" · фрагмент завершён · "+start.toFixed(2)+"–"+end.toFixed(2)+" сек.");
+   note("editorTimelineStatus","Просмотр фрагмента завершён. Границы обрезки сохранены.");
+  }
+ };
+ note("editorTimelineStatus","Запускаю фрагмент "+start.toFixed(2)+"–"+end.toFixed(2)+" сек. …");
+ note("editorPreviewCaption",asset.name+" · запуск фрагмента…");
+ // Вызываем play() непосредственно в обработчике нажатия, до любых await.
+ let playback;
+ try{playback=video.play();}
+ catch(error){
+  note("editorPreviewCaption",asset.name+" · не удалось запустить: "+error.message);
+  note("editorTimelineStatus","Браузер не запустил видео. Проверьте поддержку формата и нажмите ▶ на плеере.");
+  return;
+ }
+ if(playback&&typeof playback.then==="function"){
+  playback.then(()=>{
+   if(activePreviewClipId!==id)return;
+   note("editorPreviewCaption",asset.name+" · фрагмент воспроизводится · "+start.toFixed(2)+"–"+end.toFixed(2)+" сек. · локально");
+   note("editorTimelineStatus","Воспроизведение фрагмента началось.");
+  }).catch(error=>{
+   note("editorPreviewCaption",asset.name+" · запуск не выполнен: "+(error.name==="NotAllowedError"?"браузер заблокировал автоматическое воспроизведение":error.message));
+   note("editorTimelineStatus","Не удалось запустить фрагмент автоматически. Нажмите ▶ в окне предпросмотра; файл не повреждён.");
+  });
+ }
+ detectClipFrameRate(clip,asset).then(fps=>{
+  if(fps&&activePreviewClipId===id){
+   renderTimeline();
+   note("editorTimelineStatus","Частота исходника определена: "+fps.toFixed(3)+" кадр/с. Обрезка покадровая.");
+  }
+ });
+}
 function markClipPoint(id,key){const video=$("editorPreview")?.querySelector("video"),clip=plan.clips.find(x=>x.id===id);if(!video||!clip||activePreviewClipId!==id){note("editorTimelineStatus","Сначала откройте предпросмотр этого видео и установите курсор на нужный кадр.");return}const fps=frameRateOf(clip),t=snapToFrame(Math.max(0,Math.min(Number(video.duration)||3600,video.currentTime||0)),fps);const max=Number(video.duration)||Number(clip.sourceDuration)||3600;const range=normalizeTrimRange(key==="trimStart"?t:clip.trimStart,key==="trimEnd"?t:clip.trimEnd||max,max,fps);if(!range){note("editorTimelineStatus","Не удалось установить границу фрагмента.");return}clip.trimStart=range.start;clip.trimEnd=range.end;clip.sourceDuration=max;clip.duration=range.duration;write(PLAN,plan);renderTimeline();note("editorTimelineStatus","Граница обновлена"+(fps?" по кадрам ("+fps.toFixed(3)+" кадр/с)":" с точностью 0,01 сек.")+" · "+clip.duration.toFixed(3)+" сек.")}
 $("storySceneForm")?.addEventListener("submit",e=>{e.preventDefault();const s=sceneItem();if(!s.title)return;const i=scenes.findIndex(x=>x.id===s.id);if(i>=0)scenes[i]=s;else scenes.push(s);persistScenes();renderScenes();resetForm();note("storySceneFeedback","Сцена сохранена в этом браузере.")});
 $("storySceneCancel")?.addEventListener("click",resetForm);
