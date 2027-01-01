@@ -92,7 +92,9 @@ function renderTimeline(){
     const trim=document.createElement("div");trim.className="timeline-trim-controls";
     const makePoint=(label,key,fallback)=>{const wrap=document.createElement("label");wrap.textContent=label;const input=document.createElement("input");input.type="number";input.min="0";input.max=String(Number(c.sourceDuration)||3600);input.step=String(frameStep(c));input.value=String(Math.max(0,Number(c[key]??fallback)||0));input.setAttribute("aria-label",label+": "+c.title);input.addEventListener("change",()=>{const target=plan.clips.find(x=>x.id===c.id);if(!target)return;const max=Number(target.sourceDuration)||3600;const range=normalizeTrimRange(key==="trimStart"?input.value:target.trimStart,key==="trimEnd"?input.value:target.trimEnd||max,max,frameRateOf(target));if(!range){note("editorTimelineStatus","Некорректные границы фрагмента. Проверьте начало и конец.");renderTimeline();return}target.trimStart=range.start;target.trimEnd=range.end;target.duration=range.duration;write(PLAN,plan);renderTimeline()});wrap.append(input);trim.append(wrap)};
     makePoint("Начало, сек.","trimStart",0);makePoint("Конец, сек.","trimEnd",Number(c.sourceDuration)||Number(c.duration)||10);
-    mk("▶ Фрагмент",()=>playClipPreview(c.id),!assets.some(a=>a.id===c.id));mk("Начало ←",()=>markClipPoint(c.id,"trimStart"),!assets.some(a=>a.id===c.id));mk("Конец ←",()=>markClipPoint(c.id,"trimEnd"),!assets.some(a=>a.id===c.id));box.append(trim);
+    const rangeInfo=document.createElement("small");rangeInfo.className="timeline-trim-range";const rangeStart=Math.max(0,Number(c.trimStart)||0),rangeEnd=Number(c.trimEnd)||Number(c.sourceDuration)||Number(c.duration)||10;rangeInfo.textContent="Выбранный отрезок: "+rangeStart.toFixed(2)+"–"+rangeEnd.toFixed(2)+" сек. · "+Math.max(0,rangeEnd-rangeStart).toFixed(2)+" сек.";trim.append(rangeInfo);
+    mk("▶ Фрагмент",()=>playClipPreview(c.id),!assets.some(a=>a.id===c.id));mk("Начало ←",()=>markClipPoint(c.id,"trimStart"),!assets.some(a=>a.id===c.id));mk("Конец ←",()=>markClipPoint(c.id,"trimEnd"),!assets.some(a=>a.id===c.id));
+    mk("↺ Сбросить обрезку",()=>resetClipTrim(c.id),!assets.some(a=>a.id===c.id));box.append(trim);
    }
    const removeButton=document.createElement("button");removeButton.type="button";removeButton.className="timeline-remove-button";removeButton.textContent="Удалить";removeButton.setAttribute("aria-label","Удалить "+c.title+" из монтажной последовательности");removeButton.addEventListener("click",()=>{plan.clips=plan.clips.filter(x=>x.id!==c.id);write(PLAN,plan);renderTimeline();renderAssets()});actions.append(removeButton);actions.className="timeline-clip-actions";
    box.append(dragHandle,b,sm,positionLabel,durationLabel,actions);node.append(box);
@@ -268,6 +270,30 @@ function playClipPreview(id){
    note("editorTimelineStatus","Частота исходника определена: "+fps.toFixed(3)+" кадр/с. Обрезка покадровая.");
   }
  });
+}
+async function resetClipTrim(id){
+ const clip=plan.clips.find(item=>item.id===id),asset=assets.find(item=>item.id===id);
+ if(!clip||!asset||String(clip.kind||"").toLowerCase()!=="video")return;
+ let duration=Number(clip.sourceDuration)||Number(asset.duration)||0;
+ const stage=$("editorPreview"),currentVideo=stage?.querySelector("video");
+ if(!duration&&currentVideo&&stage.dataset.previewAssetId===id&&Number.isFinite(currentVideo.duration))duration=currentVideo.duration;
+ if(!duration){
+  let url=null,probe=null;
+  try{
+   url=URL.createObjectURL(asset.file);probe=document.createElement("video");probe.preload="metadata";
+   duration=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error("Истекло время определения длительности видео.")),15000);
+    probe.onloadedmetadata=()=>{clearTimeout(timer);resolve(Number(probe.duration)||0)};
+    probe.onerror=()=>{clearTimeout(timer);reject(new Error("Не удалось прочитать длительность исходного видео."))};
+    probe.src=url;probe.load();
+   });
+  }catch(error){note("editorTimelineStatus",error.message||"Не удалось определить длительность видео.");return}
+  finally{if(probe){probe.pause();probe.removeAttribute("src");probe.load()}if(url)URL.revokeObjectURL(url)}
+ }
+ if(!Number.isFinite(duration)||duration<=0){note("editorTimelineStatus","Не удалось определить длительность исходника. Откройте предпросмотр и повторите сброс.");return}
+ clip.sourceDuration=duration;asset.duration=duration;clip.trimStart=0;clip.trimEnd=duration;clip.duration=Number(duration.toFixed(6));
+ write(PLAN,plan);renderTimeline();
+ note("editorTimelineStatus","Обрезка сброшена: выбран весь исходный ролик от 0 до "+duration.toFixed(2)+" сек. Изменения сохранены локально.");
 }
 function markClipPoint(id,key){const video=$("editorPreview")?.querySelector("video"),clip=plan.clips.find(x=>x.id===id);if(!video||!clip||activePreviewClipId!==id){note("editorTimelineStatus","Сначала откройте предпросмотр этого видео. Нажмите Play, дождитесь нужного кадра, поставьте видео на паузу и только затем задайте границу.");return}const fps=frameRateOf(clip),t=snapToFrame(Math.max(0,Math.min(Number(video.duration)||3600,video.currentTime||0)),fps);const max=Number(video.duration)||Number(clip.sourceDuration)||3600;const currentStart=Number(clip.trimStart)||0,currentEnd=Number(clip.trimEnd)||max;const frame=fps?1/fps:0.01;if(key==="trimStart"&&t>=currentEnd-frame/2){note("editorTimelineStatus","Начало нельзя поставить здесь: оно должно быть раньше конца. Перемотайте видео на нужный кадр внутри фрагмента, поставьте на паузу и нажмите «Начало ←».");return}if(key==="trimEnd"&&t<=currentStart+frame/2){note("editorTimelineStatus","Конец нельзя ставить в начале видео: получится фрагмент длиной в один кадр. Воспроизведите видео до нужного места, поставьте на паузу и нажмите «Конец ←».");return}const range=normalizeTrimRange(key==="trimStart"?t:currentStart,key==="trimEnd"?t:currentEnd,max,fps);if(!range){note("editorTimelineStatus","Не удалось установить границу фрагмента.");return}clip.trimStart=range.start;clip.trimEnd=range.end;clip.sourceDuration=max;clip.duration=range.duration;write(PLAN,plan);renderTimeline();note("editorTimelineStatus",(key==="trimStart"?"Начало фрагмента установлено: ":"Конец фрагмента установлен: ")+t.toFixed(3)+" сек. · длительность "+clip.duration.toFixed(3)+" сек.")}
 $("storySceneForm")?.addEventListener("submit",e=>{e.preventDefault();const s=sceneItem();if(!s.title)return;const i=scenes.findIndex(x=>x.id===s.id);if(i>=0)scenes[i]=s;else scenes.push(s);persistScenes();renderScenes();resetForm();note("storySceneFeedback","Сцена сохранена в этом браузере.")});
