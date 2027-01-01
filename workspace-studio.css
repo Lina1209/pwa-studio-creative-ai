@@ -42,3 +42,8 @@
  .timeline-trim-controls input,.timeline-position-control input,.timeline-duration-control input{font-size:16px;}
  .timeline-clip-actions button{min-width:88px;}
 }
+
+
+/* Clear, readable trim range and one-tap reset on mobile. */
+.timeline-trim-range{grid-column:1/-1;display:block;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere;}
+.timeline-clip-actions button{touch-action:manipulation;}
