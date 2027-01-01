@@ -1,4 +1,4 @@
-const CACHE_NAME = "pwa-studio-shell-v52";
+const CACHE_NAME = "pwa-studio-shell-v53";
 const CORE_ASSETS = [
   "./",
   "./index.html",
