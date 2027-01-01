@@ -304,7 +304,11 @@ async function restoreLocalMedia(){
    }
   }
   renderAssets();
-  if(records.length)note("editorImportStatus","Восстановлено локально: "+records.length+" файлов. Они не загружались на сервер.");
+  // Timeline initially renders before IndexedDB restoration completes.
+  // Re-render it after assets are restored so clip actions (including
+  // "▶ Фрагмент") are enabled and bound to the restored local files.
+  renderTimeline();
+  if(records.length)note("editorImportStatus","Восстановлено локально: "+records.length+" файлов. Они не загружались на сервер. Управление монтажом обновлено.");
  }catch(error){note("editorImportStatus","Не удалось восстановить файлы: "+error.message);}
 }
 $("editorMediaInput")?.addEventListener("change",async e=>{
