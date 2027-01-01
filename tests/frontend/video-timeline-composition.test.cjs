@@ -131,3 +131,25 @@ test("normalizes media kind casing and does not allow soundtrack to extend a sho
   assert.equal(result.audio[0].duration, 5);
   assert.equal(result.audio[0].sourceEnd, 5);
 });
+
+test("clamps a trim endpoint rounded up to the nearest millisecond", () => {
+  const exactDuration = 4.041666666666667;
+  const result = compileTimeline(
+    { clips: [
+      { id: "first", kind: "video", trimStart: 0, trimEnd: 5.031, timelineStart: 0 },
+      { id: "music", kind: "audio", trimStart: 0, trimEnd: 204.937, timelineStart: 0 },
+      { id: "second", kind: "video", trimStart: 0, trimEnd: 4.042, timelineStart: 10 }
+    ] },
+    [
+      { id: "first", kind: "video", duration: 5.031244444444445, file: file("first.mp4") },
+      { id: "music", kind: "audio", duration: 204.93697916666667, file: { name: "music.mp3", size: 1, type: "audio/mpeg" } },
+      { id: "second", kind: "video", duration: exactDuration, file: file("second.mp4") }
+    ]
+  );
+  assert.equal(result.timelineValid, true);
+  assert.deepEqual(result.unsupported, []);
+  assert.equal(result.video[1].sourceEnd, exactDuration);
+  assert.equal(result.video[1].timelineStart, 10);
+  assert.equal(result.duration, 10 + exactDuration);
+  assert.equal(result.audio[0].timelineEnd, 10 + exactDuration);
+});
