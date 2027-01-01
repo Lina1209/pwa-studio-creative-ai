@@ -8,3 +8,6 @@
 .editor-preview video{display:block;max-width:100%;}
 
 .editor-asset-actions .editor-asset-delete{color:#ffb0b0;border-color:rgba(255,145,145,.48);background:rgba(180,65,65,.14);font-weight:700;}
+
+.ve-export-feedback{display:block;margin:14px 0 0;padding:12px;border:1px solid var(--line);border-left:4px solid var(--accent,#8b6bd1);border-radius:10px;background:var(--panel2);color:var(--text);font-size:13px;line-height:1.5;overflow-wrap:anywhere;}
+.ve-export-feedback[hidden]{display:none;}
