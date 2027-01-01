@@ -19,3 +19,26 @@
 
 /* Mobile timeline no-gap action: keep the control above adjacent panels and reliably tappable. */
 .ve-timeline-heading{position:relative;z-index:30;isolation:isolate}.ve-timeline-heading .studio-actions{position:relative;z-index:31;pointer-events:auto}.ve-timeline-heading #editorCloseGaps{position:relative;z-index:32;pointer-events:auto;touch-action:manipulation;min-height:42px;min-width:88px;cursor:pointer;}
+
+
+/* Android: make timeline fields and controls reliably touch-editable. */
+.timeline-clip,
+.timeline-clip *{pointer-events:auto;}
+.timeline-clip-actions{position:relative;z-index:2;gap:8px;}
+.timeline-clip-actions button{min-height:44px;touch-action:manipulation;cursor:pointer;}
+.timeline-clip-actions button:disabled{opacity:.42;cursor:not-allowed;}
+.timeline-trim-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:relative;z-index:2;}
+.timeline-trim-controls label{display:grid;gap:5px;min-width:0;font-size:11px;color:var(--muted);touch-action:manipulation;}
+.timeline-trim-controls input,
+.timeline-position-control input,
+.timeline-duration-control input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:9px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:inherit;font-size:16px;line-height:1.2;pointer-events:auto;touch-action:manipulation;-webkit-appearance:auto;appearance:auto;}
+.timeline-position-control,
+.timeline-duration-control{display:grid;gap:5px;min-width:0;font-size:11px;color:var(--muted);}
+.timeline-drag-handle{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab;}
+.timeline-clip button:focus-visible,
+.timeline-clip input:focus-visible{outline:2px solid var(--purple);outline-offset:2px;}
+@media(max-width:560px){
+ .timeline-clip{min-width:220px;max-width:280px;padding:10px;gap:8px;}
+ .timeline-trim-controls input,.timeline-position-control input,.timeline-duration-control input{font-size:16px;}
+ .timeline-clip-actions button{min-width:88px;}
+}
