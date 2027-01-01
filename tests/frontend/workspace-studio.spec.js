@@ -171,3 +171,42 @@ test("video trim controls snap to the source frame rate and persist after reload
   await expect(page.getByRole("spinbutton", { name: "Начало, сек.: source-25fps.mp4" })).toHaveValue("1.04");
   await expect(page.getByRole("spinbutton", { name: "Конец, сек.: source-25fps.mp4" })).toHaveValue("4");
 });
+
+
+test("workspace bridge imports private library media locally and attaches character context without making a clip", async ({ page }) => {
+  await page.route("https://studio-library-bridge.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
+  await page.goto("https://studio-library-bridge.test/");
+  await page.addInitScript(() => {
+    window.__storedMedia = new Map();
+    window.PWAStudioVideoExportStorage = {
+      createMediaStorage: () => ({
+        save: async (id, file, metadata) => { window.__storedMedia.set(id, { id, blob: file, name: file.name, type: file.type, size: file.size, role: metadata?.role || "" }); return { id }; },
+        list: async () => [...window.__storedMedia.values()].map(({id,name,type,size,role}) => ({id,name,type,size,role})),
+        get: async id => window.__storedMedia.get(id) || null
+      })
+    };
+  });
+  await page.setContent(`
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select>
+    <select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox">
+    <div id="editorAssetCount"></div><div id="editorAssetList"></div><div id="editorPreview"></div>
+    <span id="editorPreviewCaption"></span><span id="editorImportStatus"></span><span id="editorTimelineStatus"></span>
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div>
+  `);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  const result = await page.evaluate(async () => {
+    const file = new File([new Uint8Array([1,2,3])], "library-song.mp3", { type: "audio/mpeg" });
+    const imported = await window.PWAStudioWorkspaceBridge.importLibraryAsset({id:"asset-1",file_name:"library-song.mp3",file_type:"audio/mpeg"}, file, "owner-1");
+    const duplicate = await window.PWAStudioWorkspaceBridge.importLibraryAsset({id:"asset-1",file_name:"library-song.mp3",file_type:"audio/mpeg"}, file, "owner-1");
+    const character = window.PWAStudioWorkspaceBridge.attachCharacter({id:"character-1",name:"Ариана",appearance_notes:"Рыжие волосы"});
+    const context = window.PWAStudioWorkspaceBridge.getProjectContext();
+    return { imported, duplicate, character, context, clips: JSON.parse(localStorage.getItem("pwa-studio-edit-plan-v1")).clips };
+  });
+  expect(result.imported.duplicate).toBe(false);
+  expect(result.duplicate.duplicate).toBe(true);
+  expect(result.character.duplicate).toBe(false);
+  expect(result.context.characters).toEqual([{id:"character-1",name:"Ариана",description:"",appearance_notes:"Рыжие волосы",is_archived:false}]);
+  expect(result.context.assetCount).toBe(1);
+  expect(result.clips).toEqual([]);
+  await expect(page.locator("#editorAssetCount")).toHaveText("1");
+});
