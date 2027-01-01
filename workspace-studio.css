@@ -11,3 +11,8 @@
 
 .ve-export-feedback{display:block;margin:14px 0 0;padding:12px;border:1px solid var(--line);border-left:4px solid var(--accent,#8b6bd1);border-radius:10px;background:var(--panel2);color:var(--text);font-size:13px;line-height:1.5;overflow-wrap:anywhere;}
 .ve-export-feedback[hidden]{display:none;}
+
+/* Clear mobile timeline editing actions */
+#editorCloseGaps{font-weight:700;border-color:rgba(157,123,255,.55);background:rgba(140,111,240,.16)}
+.timeline-clip-actions button{min-width:76px}
+.timeline-clip-actions button:focus-visible,#editorCloseGaps:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
