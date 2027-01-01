@@ -237,7 +237,7 @@ function playClipPreview(id){
  }
  const stage=$("editorPreview");
  let video=stage?.querySelector("video");
- if(activePreviewClipId===id&&video&&!video.paused){
+ if(activePreviewClipId===id){
   activePreviewClipId=null;
   if(previewLoopTimer){clearTimeout(previewLoopTimer);previewLoopTimer=null;}
   video.pause();
