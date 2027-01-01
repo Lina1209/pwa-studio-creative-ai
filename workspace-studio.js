@@ -134,7 +134,7 @@ function renderTimeline(){
  };
  const video=plan.clips.filter(c=>c.kind!=="audio"),audio=plan.clips.filter(c=>c.kind==="audio"),titles=plan.clips.filter(c=>c.kind==="scene"&&c.title);
  render(groups.video,video,"video");render(groups.audio,audio,"audio");render(groups.title,titles,"title");
- const end=Math.max(0,...plan.clips.map(c=>(Number(c.timelineStart)||0)+window.PWAStudioTimelineComposition.effectiveClipDuration(c)));
+ const end=Math.max(0,...plan.clips.map(c=>(Number(c.timelineStart)||0)+effectiveClipDuration(c)));
  note("editorTimelineStatus",plan.clips.length+" элементов · "+secs(end)+" общей длительности. Позиции сохраняются локально.");
 }
 function moveClip(id,d){const i=plan.clips.findIndex(c=>c.id===id),j=i+d;if(i<0||j<0||j>=plan.clips.length)return;[plan.clips[i],plan.clips[j]]=[plan.clips[j],plan.clips[i]];write(PLAN,plan);renderTimeline()}
