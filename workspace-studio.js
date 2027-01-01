@@ -409,5 +409,40 @@ $("editorExportProject")?.addEventListener("click",async()=>{
 
 $("editorExportPlan")?.addEventListener("click",()=>{savePlan();download("pwa-studio-edit-plan.json",{...plan,exportNote:"Это монтажный план в формате JSON."})});
 if($("editorProjectName"))$("editorProjectName").value=plan.name||"Мой монтаж";if($("editorAspect"))$("editorAspect").value=plan.aspect||"16:9";if($("editorTransition"))$("editorTransition").value=plan.transition||"cut";if($("editorShowTitles"))$("editorShowTitles").checked=plan.showTitles!==false;
+
+window.PWAStudioWorkspaceBridge=Object.freeze({
+ async importLibraryAsset(item,file,ownerId){
+  if(!item||!file||!mediaStorage)throw new Error("Локальное хранилище редактора недоступно.");
+  const sourceId=String(item.id||"");
+  const existing=assets.find(asset=>asset.sourceAssetId===sourceId&&asset.sourceOwnerId===ownerId);
+  if(existing)return {id:existing.id,duplicate:true,kind:existing.kind};
+  const mime=String(file.type||item.file_type||"").toLowerCase();
+  const kind=mime.startsWith("video/")?"video":mime.startsWith("audio/")?"audio":mime.startsWith("image/")?"image":"other";
+  if(kind==="other")throw new Error("Этот тип файла нельзя добавить в видеоредактор.");
+  const id=uid(),name=String(item.file_name||item.name||"Материал").slice(0,180);
+  await mediaStorage.save(id,file,{name,type:mime,role:"library-import"});
+  assets.push({id,name,size:Number(file.size)||0,kind,file,sourceAssetId:sourceId,sourceOwnerId:String(ownerId||""),source:"private-library"});
+  renderAssets();
+  note("editorImportStatus","Добавлено из приватной библиотеки: "+name+". Рабочая копия сохранена только на этом устройстве.");
+  return {id,duplicate:false,kind};
+ },
+ attachCharacter(character){
+  if(!character||!character.id)throw new Error("Не удалось определить персонажа.");
+  if(!Array.isArray(plan.characters))plan.characters=[];
+  const existing=plan.characters.find(item=>item.id===character.id);
+  if(!existing)plan.characters.push({
+   id:String(character.id),
+   name:String(character.name||"Без имени").slice(0,120),
+   description:String(character.description||"").slice(0,1200),
+   appearance_notes:String(character.appearance_notes||"").slice(0,2000),
+   is_archived:Boolean(character.is_archived)
+  });
+  write(PLAN,plan);
+  note("editorTimelineStatus","Персонаж «"+String(character.name||"Без имени")+"» прикреплён к локальному проекту как контекст, не как видеоклип.");
+  return {count:plan.characters.length,duplicate:Boolean(existing)};
+ },
+ getProjectContext(){return {name:plan.name||"Мой монтаж",characters:(plan.characters||[]).map(item=>({...item})),assetCount:assets.length};}
+});
+
 renderScenes();renderTimeline();renderAssets();restoreLocalMedia();window.addEventListener("beforeunload",()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)});
 })();
