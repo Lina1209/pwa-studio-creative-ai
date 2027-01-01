@@ -176,7 +176,14 @@ test("video trim controls snap to the source frame rate and persist after reload
 test("workspace bridge imports private library media locally and attaches character context without making a clip", async ({ page }) => {
   await page.route("https://studio-library-bridge.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
   await page.goto("https://studio-library-bridge.test/");
-  await page.addInitScript(() => {
+  await page.setContent(`
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select>
+    <select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox">
+    <div id="editorAssetCount"></div><div id="editorAssetList"></div><div id="editorPreview"></div>
+    <span id="editorPreviewCaption"></span><span id="editorImportStatus"></span><span id="editorTimelineStatus"></span>
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div>
+  `);
+  await page.evaluate(() => {
     window.__storedMedia = new Map();
     window.PWAStudioVideoExportStorage = {
       createMediaStorage: () => ({
@@ -186,13 +193,6 @@ test("workspace bridge imports private library media locally and attaches charac
       })
     };
   });
-  await page.setContent(`
-    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select>
-    <select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox">
-    <div id="editorAssetCount"></div><div id="editorAssetList"></div><div id="editorPreview"></div>
-    <span id="editorPreviewCaption"></span><span id="editorImportStatus"></span><span id="editorTimelineStatus"></span>
-    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div>
-  `);
   await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
   const result = await page.evaluate(async () => {
     const file = new File([new Uint8Array([1,2,3])], "library-song.mp3", { type: "audio/mpeg" });
