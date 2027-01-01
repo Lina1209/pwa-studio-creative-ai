@@ -214,7 +214,7 @@ $("editorMediaInput")?.addEventListener("change",async e=>{
 ["editorProjectName","editorAspect","editorTransition","editorShowTitles"].forEach(id=>$(id)?.addEventListener("change",savePlan));
 $("editorSavePlan")?.addEventListener("click",()=>{savePlan();note("editorTimelineStatus","План сохранён локально.")});
 $("editorLoadScenes")?.addEventListener("click",()=>scenes.forEach(addToPlan));
-$("editorCloseGaps")?.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();showExportFeedback("Соединяю видеоклипы…");closeVideoGaps()});
+document.addEventListener("click",event=>{const button=event.target?.closest?.("#editorCloseGaps");if(!button)return;event.preventDefault();event.stopPropagation();button.disabled=true;button.textContent="Обработка…";showExportFeedback("Кнопка нажата. Соединяю видеоклипы…");try{closeVideoGaps()}catch(error){showExportFeedback("Ошибка: "+(error.message||"не удалось соединить видео"))}finally{button.disabled=false;button.textContent="Без пауз"}},true);
 $("editorClearTimeline")?.addEventListener("click",()=>{if(plan.clips.length&&confirm("Очистить монтажную шкалу?")){plan.clips=[];write(PLAN,plan);renderTimeline()}});
 async function normalizeTimelineSourceDurations(){
  if(!window.PWAStudioVideoExportRenderer?.loadLibrary)throw new Error("Не удалось загрузить модуль проверки длительности файлов. Обновите страницу и повторите попытку.");
