@@ -12,6 +12,8 @@ on:
       - "tests/frontend/video-timeline-renderer.test.cjs"
       - "tests/frontend/video-timeline-mp4-renderer.test.cjs"
       - "workspace-studio.js"
+      - "workspace-studio.css"
+      - "sw.js"
       - "tests/frontend/video-export-capabilities.test.cjs"
       - "tests/frontend/video-export-storage.test.cjs"
       - "tests/frontend/video-export-renderer.test.cjs"

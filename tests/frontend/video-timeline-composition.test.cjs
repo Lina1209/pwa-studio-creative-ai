@@ -173,3 +173,62 @@ test("removes gaps between video clips without moving the audio track", () => {
   assert.equal(clips.find(item => item.id === "b").timelineStart, 3);
   assert.equal(clips.find(item => item.id === "music").timelineStart, 0);
 });
+
+
+test("repeats a trimmed video fragment as sequential render segments and extends duration", () => {
+  const result = compileTimeline(
+    { clips: [{ id: "v", kind: "video", trimStart: 1, trimEnd: 3, repeatCount: 3, repeatPause: 0 }] },
+    [{ id: "v", kind: "video", duration: 4, file: file("v.mp4") }]
+  );
+  assert.equal(result.timelineValid, true);
+  assert.deepEqual(result.video.map(x => [x.sourceStart, x.sourceEnd, x.timelineStart, x.timelineEnd]), [
+    [1, 3, 0, 2], [1, 3, 2, 4], [1, 3, 4, 6]
+  ]);
+  assert.equal(result.duration, 6);
+});
+
+test("repeats video and audio together with a pause between each playback", () => {
+  const result = compileTimeline(
+    { clips: [
+      { id: "v", kind: "video", trimStart: 0, trimEnd: 2, repeatCount: 2, repeatPause: 1 },
+      { id: "music", kind: "audio", trimStart: 0, trimEnd: 2, repeatCount: 2, repeatPause: 1 }
+    ] },
+    [
+      { id: "v", kind: "video", duration: 2, file: file("v.mp4") },
+      { id: "music", kind: "audio", duration: 2, file: { name: "music.mp3", size: 1, type: "audio/mpeg" } }
+    ]
+  );
+  assert.deepEqual(result.video.map(x => [x.timelineStart, x.timelineEnd]), [[0, 2], [3, 5]]);
+  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[0, 2], [3, 5]]);
+  assert.equal(result.duration, 5);
+});
+
+test("defaults to one playback and rejects unsafe repeat values", () => {
+  const defaults = compileTimeline(
+    { clips: [{ id: "v", kind: "video", trimStart: 0, trimEnd: 2 }] },
+    [{ id: "v", kind: "video", duration: 2, file: file("v.mp4") }]
+  );
+  assert.equal(defaults.video.length, 1);
+  assert.equal(defaults.duration, 2);
+  const invalid = compileTimeline(
+    { clips: [
+      { id: "many", kind: "video", trimStart: 0, trimEnd: 2, repeatCount: 11 },
+      { id: "pause", kind: "video", trimStart: 0, trimEnd: 2, repeatCount: 2, repeatPause: 11 }
+    ] },
+    [
+      { id: "many", kind: "video", duration: 2, file: file("many.mp4") },
+      { id: "pause", kind: "video", duration: 2, file: file("pause.mp4") }
+    ]
+  );
+  assert.deepEqual(invalid.unsupported.map(x => x.reason), ["invalid_repeat_count", "invalid_repeat_pause"]);
+});
+
+
+test("calculates the visible timeline duration including finite repeats and pauses", () => {
+  const { effectiveClipDuration } = require("../../video-timeline-composition.js");
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 3, repeatPause: 0 }), 12);
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 3, repeatPause: 1 }), 14);
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 1, repeatPause: 5 }), 4);
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 5, repeatPause: 0.5 }), 22);
+  assert.equal(effectiveClipDuration({ duration: 4 }), 4);
+});
