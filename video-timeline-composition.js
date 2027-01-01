@@ -106,22 +106,38 @@
       const timelineStart = Number.isFinite(requestedPosition) && requestedPosition >= 0
         ? requestedPosition
         : (kind === "audio" ? audioCursor : videoCursor);
-      const segment = {
-        id: clip.id,
-        title: String(clip.title || asset.name || "Без названия"),
-        file: asset.file,
-        sourceStart: start,
-        sourceEnd: end,
-        duration: Number((end - start).toFixed(4)),
-        timelineStart: Number(timelineStart.toFixed(4)),
-        timelineEnd: Number((timelineStart + end - start).toFixed(4))
-      };
-      if (kind === "audio") {
-        audio.push(segment);
-        audioCursor = Math.max(audioCursor, segment.timelineEnd);
-      } else {
-        video.push(segment);
-        videoCursor = Math.max(videoCursor, segment.timelineEnd);
+      const duration = Number((end - start).toFixed(4));
+      const repeatCount = clip.repeatCount === undefined ? 1 : Number(clip.repeatCount);
+      const repeatPause = clip.repeatPause === undefined ? 0 : Number(clip.repeatPause);
+      if (!Number.isInteger(repeatCount) || repeatCount < 1 || repeatCount > 10) {
+        unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "invalid_repeat_count" });
+        return;
+      }
+      if (!Number.isFinite(repeatPause) || repeatPause < 0 || repeatPause > 10) {
+        unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "invalid_repeat_pause" });
+        return;
+      }
+      for (let repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++) {
+        const repeatedStart = timelineStart + repeatIndex * (duration + repeatPause);
+        const segment = {
+          id: clip.id,
+          repeatIndex,
+          repeatCount,
+          title: String(clip.title || asset.name || "Без названия") + (repeatCount > 1 ? " · повтор " + (repeatIndex + 1) + "/" + repeatCount : ""),
+          file: asset.file,
+          sourceStart: start,
+          sourceEnd: end,
+          duration,
+          timelineStart: Number(repeatedStart.toFixed(4)),
+          timelineEnd: Number((repeatedStart + duration).toFixed(4))
+        };
+        if (kind === "audio") {
+          audio.push(segment);
+          audioCursor = Math.max(audioCursor, segment.timelineEnd);
+        } else {
+          video.push(segment);
+          videoCursor = Math.max(videoCursor, segment.timelineEnd);
+        }
       }
     });
 
