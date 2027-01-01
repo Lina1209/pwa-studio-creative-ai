@@ -18,6 +18,36 @@
     return Number(Math.max(0, Math.min(86400, start + delta / scale)).toFixed(1));
   }
 
+  function splitClipRange(startValue, endValue) {
+    const start = Math.max(0, Number(startValue) || 0);
+    const end = Number(endValue);
+    if (!Number.isFinite(end) || end - start < 0.2) return null;
+    const split = Number(((start + end) / 2).toFixed(3));
+    if (split - start < 0.1 || end - split < 0.1) return null;
+    return Object.freeze([
+      Object.freeze({ start, end: split }),
+      Object.freeze({ start: split, end })
+    ]);
+  }
+
+  function compactVideoTimeline(plan) {
+    const clips = Array.isArray(plan && plan.clips) ? plan.clips : [];
+    const ordered = clips
+      .filter(clip => String(clip && clip.kind || "").toLowerCase() === "video")
+      .slice()
+      .sort((a, b) => (Number(a.timelineStart) || 0) - (Number(b.timelineStart) || 0));
+    let cursor = 0;
+    const positions = new Map();
+    for (const clip of ordered) {
+      const start = Math.max(0, Number(clip.trimStart) || 0);
+      const end = Number(clip.trimEnd) || Number(clip.sourceDuration) || Number(clip.duration) || 0;
+      const duration = Math.max(0.1, end - start);
+      positions.set(clip, { timelineStart: Number(cursor.toFixed(3)), duration: Number(duration.toFixed(3)) });
+      cursor += duration;
+    }
+    return clips.map(clip => positions.has(clip) ? { ...clip, ...positions.get(clip) } : { ...clip });
+  }
+
   function compileTimeline(plan, assets) {
     const clips = Array.isArray(plan && plan.clips) ? plan.clips : [];
     const assetList = Array.isArray(assets) ? assets : [];
@@ -122,5 +152,5 @@
     });
   }
 
-  return Object.freeze({ compileTimeline, timelineStartFromPointer });
+  return Object.freeze({ compileTimeline, timelineStartFromPointer, splitClipRange, compactVideoTimeline });
 });
