@@ -11,6 +11,14 @@
     return Number.isFinite(number) && number > 0 ? number : fallback;
   }
 
+  function effectiveClipDuration(clip) {
+    const base = finitePositive(clip && clip.duration, 10);
+    const count = clip && clip.repeatCount === undefined ? 1 : Number(clip.repeatCount);
+    const pause = clip && clip.repeatPause === undefined ? 0 : Number(clip.repeatPause);
+    if (!Number.isInteger(count) || count < 1 || count > 10 || !Number.isFinite(pause) || pause < 0 || pause > 10) return base;
+    return Number((base * count + pause * (count - 1)).toFixed(4));
+  }
+
   function timelineStartFromPointer(currentStart, deltaPixels, pixelsPerSecond) {
     const scale = Number.isFinite(Number(pixelsPerSecond)) && Number(pixelsPerSecond) > 0 ? Number(pixelsPerSecond) : 12;
     const start = Number.isFinite(Number(currentStart)) ? Number(currentStart) : 0;
@@ -168,5 +176,5 @@
     });
   }
 
-  return Object.freeze({ compileTimeline, timelineStartFromPointer, splitClipRange, compactVideoTimeline });
+  return Object.freeze({ compileTimeline, timelineStartFromPointer, splitClipRange, compactVideoTimeline, effectiveClipDuration });
 });
