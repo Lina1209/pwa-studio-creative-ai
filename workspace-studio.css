@@ -16,3 +16,6 @@
 #editorCloseGaps{font-weight:700;border-color:rgba(157,123,255,.55);background:rgba(140,111,240,.16)}
 .timeline-clip-actions button{min-width:76px}
 .timeline-clip-actions button:focus-visible,#editorCloseGaps:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+
+/* Mobile timeline no-gap action: keep the control above adjacent panels and reliably tappable. */
+.ve-timeline-heading{position:relative;z-index:30;isolation:isolate}.ve-timeline-heading .studio-actions{position:relative;z-index:31;pointer-events:auto}.ve-timeline-heading #editorCloseGaps{position:relative;z-index:32;pointer-events:auto;touch-action:manipulation;min-height:42px;min-width:88px;cursor:pointer;}
