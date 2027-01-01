@@ -47,3 +47,11 @@
 /* Clear, readable trim range and one-tap reset on mobile. */
 .timeline-trim-range{grid-column:1/-1;display:block;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere;}
 .timeline-clip-actions button{touch-action:manipulation;}
+
+
+/* Repeat controls for each timeline clip. */
+.timeline-repeat-controls{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);}
+.timeline-repeat-controls>b{font-size:12px;color:var(--text);}
+.timeline-repeat-controls label{display:grid;gap:5px;font-size:11px;color:var(--muted);}
+.timeline-repeat-controls select,.timeline-repeat-controls input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;font-size:16px;touch-action:manipulation;}
+.timeline-repeat-controls small{font-size:10px;line-height:1.4;color:var(--muted);}
