@@ -153,3 +153,23 @@ test("clamps a trim endpoint rounded up to the nearest millisecond", () => {
   assert.equal(result.duration, Number((10 + exactDuration).toFixed(4)));
   assert.ok(Math.abs(result.audio[0].timelineEnd - (10 + exactDuration)) < 0.0001);
 });
+
+test("splits a clip into two contiguous source ranges", () => {
+  const { splitClipRange } = require("../../video-timeline-composition.js");
+  assert.deepEqual(splitClipRange(2, 8), [
+    { start: 2, end: 5 },
+    { start: 5, end: 8 }
+  ]);
+  assert.equal(splitClipRange(1, 1.1), null);
+});
+
+test("removes gaps between video clips without moving the audio track", () => {
+  const { compactVideoTimeline } = require("../../video-timeline-composition.js");
+  const audio = { id: "music", kind: "audio", timelineStart: 0, duration: 50 };
+  const second = { id: "b", kind: "video", trimStart: 1, trimEnd: 5, timelineStart: 10, duration: 4 };
+  const first = { id: "a", kind: "video", trimStart: 0, trimEnd: 3, timelineStart: 0, duration: 3 };
+  const clips = compactVideoTimeline({ clips: [first, second, audio] });
+  assert.equal(clips.find(item => item.id === "a").timelineStart, 0);
+  assert.equal(clips.find(item => item.id === "b").timelineStart, 3);
+  assert.equal(clips.find(item => item.id === "music").timelineStart, 0);
+});
