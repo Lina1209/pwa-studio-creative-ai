@@ -83,28 +83,23 @@ async function splitVideoClip(id){
   if(!Number.isFinite(sourceDuration)||sourceDuration<=0)throw new Error("Не удалось определить длительность видео.");
   const start=Math.max(0,Number(clip.trimStart)||0);
   const end=Number(clip.trimEnd)||sourceDuration;
-  const split=Number(((start+end)/2).toFixed(3));
-  if(split-start<0.1||end-split<0.1)throw new Error("Клип слишком короткий для разделения на две части.");
+  const ranges=window.PWAStudioTimelineComposition.splitClipRange(start,end);
+  if(!ranges)throw new Error("Клип слишком короткий для разделения на две части.");
+  const [firstRange,secondRange]=ranges;const split=firstRange.end;
   const cloneId=uid(),cloneName=asset.name.replace(/(\\.[^.]+)?$/, " — часть 2$1");
   const clone={...asset,id:cloneId,name:cloneName,duration:sourceDuration,file:asset.file};
   if(!mediaStorage)throw new Error("Локальное хранилище недоступно для сохранения второй части.");
   await mediaStorage.save(cloneId,asset.file,{name:cloneName,type:asset.file.type||"video/mp4",role:"split-source"});
   const timelineStart=Math.max(0,Number(clip.timelineStart)||0);
-  clip.sourceDuration=sourceDuration;clip.trimStart=start;clip.trimEnd=split;clip.duration=Number((split-start).toFixed(3));
-  const second={...clip,id:cloneId,title:cloneName,trimStart:split,trimEnd:end,duration:Number((end-split).toFixed(3)),timelineStart:Number((timelineStart+split-start).toFixed(3))};
+  clip.sourceDuration=sourceDuration;clip.trimStart=firstRange.start;clip.trimEnd=firstRange.end;clip.duration=Number((firstRange.end-firstRange.start).toFixed(3));
+  const second={...clip,id:cloneId,title:cloneName,trimStart:secondRange.start,trimEnd:secondRange.end,duration:Number((secondRange.end-secondRange.start).toFixed(3)),timelineStart:Number((timelineStart+firstRange.end-firstRange.start).toFixed(3))};
   assets.push(clone);plan.clips.splice(plan.clips.indexOf(clip)+1,0,second);write(PLAN,plan);renderAssets();renderTimeline();
   note("editorTimelineStatus","Готово: клип разделён на две части. Обе части можно перемещать и обрезать отдельно.");
  }catch(error){showExportFeedback(error.message||"Не удалось разделить клип.");}
 }
 function closeVideoGaps(){
- const video=plan.clips.filter(item=>String(item.kind||"").toLowerCase()==="video").sort((a,b)=>(Number(a.timelineStart)||0)-(Number(b.timelineStart)||0));
- if(!video.length)return;
- let cursor=0;
- for(const clip of video){
-  const start=Math.max(0,Number(clip.trimStart)||0),end=Number(clip.trimEnd)||Number(clip.sourceDuration)||Number(clip.duration)||0;
-  const duration=Math.max(0.1,end-start);
-  clip.timelineStart=Number(cursor.toFixed(3));clip.duration=Number(duration.toFixed(3));cursor+=duration;
- }
+ if(!plan.clips.some(item=>String(item.kind||"").toLowerCase()==="video"))return;
+ plan.clips=window.PWAStudioTimelineComposition.compactVideoTimeline(plan);
  write(PLAN,plan);renderTimeline();note("editorTimelineStatus","Паузы между видео убраны. Музыка оставлена на своей дорожке.");
 }
 function renderAssets(){const list=$("editorAssetList");if(!list)return;$("editorAssetCount").textContent=assets.length;list.replaceChildren();if(!assets.length){const e=document.createElement("div");e.className="studio-empty-state";e.textContent="Импортируйте видео, изображения или звук.";list.append(e);return}
