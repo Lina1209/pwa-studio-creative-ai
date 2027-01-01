@@ -214,7 +214,7 @@ $("editorMediaInput")?.addEventListener("change",async e=>{
 ["editorProjectName","editorAspect","editorTransition","editorShowTitles"].forEach(id=>$(id)?.addEventListener("change",savePlan));
 $("editorSavePlan")?.addEventListener("click",()=>{savePlan();note("editorTimelineStatus","План сохранён локально.")});
 $("editorLoadScenes")?.addEventListener("click",()=>scenes.forEach(addToPlan));
-$("editorCloseGaps")?.addEventListener("click",()=>{if(confirm("Убрать все пустые промежутки между видеоклипами? Музыка останется на своей дорожке."))closeVideoGaps()});
+$("editorCloseGaps")?.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();showExportFeedback("Соединяю видеоклипы…");closeVideoGaps()});
 $("editorClearTimeline")?.addEventListener("click",()=>{if(plan.clips.length&&confirm("Очистить монтажную шкалу?")){plan.clips=[];write(PLAN,plan);renderTimeline()}});
 async function normalizeTimelineSourceDurations(){
  if(!window.PWAStudioVideoExportRenderer?.loadLibrary)throw new Error("Не удалось загрузить модуль проверки длительности файлов. Обновите страницу и повторите попытку.");
