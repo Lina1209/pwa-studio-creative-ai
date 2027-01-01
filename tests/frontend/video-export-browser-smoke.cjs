@@ -26,7 +26,7 @@ const path = require("node:path");
     await page.waitForFunction(() => window.__mediabunnySmoke?.status === "ready" || window.__mediabunnySmoke?.status === "failed", { timeout: 30000 });
     const result = await page.evaluate(() => window.__mediabunnySmoke);
     assert.equal(result.status, "ready", JSON.stringify({ ...result, failedRequests, consoleErrors }) || "Mediabunny browser API did not initialize");
-    for (const key of ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion"]) {
+    for (const key of ["Input", "ALL_FORMATS", "BlobSource", "Output", "BufferTarget", "Mp4OutputFormat", "Conversion", "CanvasSource", "VideoSampleSink", "AudioSampleSink", "AudioBufferSource", "Quality"]) {
       assert.ok(result.api.includes(key), "Missing Mediabunny browser API: " + key);
     }
     assert.deepEqual(errors, []);

@@ -20,7 +20,7 @@ test("compiles multiple video clips sequentially with trim ranges", () => {
   assert.equal(result.renderImplemented, false);
 });
 
-test("keeps audio on its own sequential timeline and reports overall duration", () => {
+test("keeps audio on its own timeline but trims it at the final video boundary", () => {
   const result = compileTimeline(
     { clips: [
       { id: "v", kind: "video", trimStart: 0, trimEnd: 8 },
@@ -33,9 +33,9 @@ test("keeps audio on its own sequential timeline and reports overall duration", 
       { id: "a2", kind: "audio", file: { name: "a2.mp3", size: 1, type: "audio/mpeg" } }
     ]
   );
-  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[0, 3], [3, 10]]);
+  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[0, 3], [3, 8]]);
   assert.equal(result.videoDuration, 8);
-  assert.equal(result.duration, 10);
+  assert.equal(result.duration, 8);
 });
 
 test("does not silently export storyboard placeholders or missing source files", () => {
@@ -113,4 +113,63 @@ test("converts pointer movement into a clamped tenth-second timeline position", 
   assert.equal(timelineStartFromPointer(1.04, 6, 12), 1.5);
   assert.equal(timelineStartFromPointer(86400, 120, 12), 86400);
   assert.equal(timelineStartFromPointer(3, Number.NaN, 12), 3);
+});
+
+test("normalizes media kind casing and does not allow soundtrack to extend a short video", () => {
+  const result = compileTimeline(
+    { clips: [
+      { id: "v", kind: "VIDEO", trimStart: 0, trimEnd: 5 },
+      { id: "music", kind: "AUDIO", duration: 204.937, timelineStart: 0 }
+    ] },
+    [
+      { id: "v", kind: "video", duration: 5, file: file("v.mp4") },
+      { id: "music", kind: "audio", duration: 204.937, file: { name: "music.mp3", size: 1, type: "audio/mpeg" } }
+    ]
+  );
+  assert.equal(result.timelineValid, true);
+  assert.equal(result.duration, 5);
+  assert.equal(result.audio[0].duration, 5);
+  assert.equal(result.audio[0].sourceEnd, 5);
+});
+
+test("clamps a trim endpoint rounded up to the nearest millisecond", () => {
+  const exactDuration = 4.041666666666667;
+  const result = compileTimeline(
+    { clips: [
+      { id: "first", kind: "video", trimStart: 0, trimEnd: 5.031, timelineStart: 0 },
+      { id: "music", kind: "audio", trimStart: 0, trimEnd: 204.937, timelineStart: 0 },
+      { id: "second", kind: "video", trimStart: 0, trimEnd: 4.042, timelineStart: 10 }
+    ] },
+    [
+      { id: "first", kind: "video", duration: 5.031244444444445, file: file("first.mp4") },
+      { id: "music", kind: "audio", duration: 204.93697916666667, file: { name: "music.mp3", size: 1, type: "audio/mpeg" } },
+      { id: "second", kind: "video", duration: exactDuration, file: file("second.mp4") }
+    ]
+  );
+  assert.equal(result.timelineValid, true);
+  assert.deepEqual(result.unsupported, []);
+  assert.equal(result.video[1].sourceEnd, exactDuration);
+  assert.equal(result.video[1].timelineStart, 10);
+  assert.equal(result.duration, Number((10 + exactDuration).toFixed(4)));
+  assert.ok(Math.abs(result.audio[0].timelineEnd - (10 + exactDuration)) < 0.0001);
+});
+
+test("splits a clip into two contiguous source ranges", () => {
+  const { splitClipRange } = require("../../video-timeline-composition.js");
+  assert.deepEqual(splitClipRange(2, 8), [
+    { start: 2, end: 5 },
+    { start: 5, end: 8 }
+  ]);
+  assert.equal(splitClipRange(1, 1.1), null);
+});
+
+test("removes gaps between video clips without moving the audio track", () => {
+  const { compactVideoTimeline } = require("../../video-timeline-composition.js");
+  const audio = { id: "music", kind: "audio", timelineStart: 0, duration: 50 };
+  const second = { id: "b", kind: "video", trimStart: 1, trimEnd: 5, timelineStart: 10, duration: 4 };
+  const first = { id: "a", kind: "video", trimStart: 0, trimEnd: 3, timelineStart: 0, duration: 3 };
+  const clips = compactVideoTimeline({ clips: [first, second, audio] });
+  assert.equal(clips.find(item => item.id === "a").timelineStart, 0);
+  assert.equal(clips.find(item => item.id === "b").timelineStart, 3);
+  assert.equal(clips.find(item => item.id === "music").timelineStart, 0);
 });

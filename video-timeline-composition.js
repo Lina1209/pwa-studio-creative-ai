@@ -18,6 +18,36 @@
     return Number(Math.max(0, Math.min(86400, start + delta / scale)).toFixed(1));
   }
 
+  function splitClipRange(startValue, endValue) {
+    const start = Math.max(0, Number(startValue) || 0);
+    const end = Number(endValue);
+    if (!Number.isFinite(end) || end - start < 0.2) return null;
+    const split = Number(((start + end) / 2).toFixed(3));
+    if (split - start < 0.1 || end - split < 0.1) return null;
+    return Object.freeze([
+      Object.freeze({ start, end: split }),
+      Object.freeze({ start: split, end })
+    ]);
+  }
+
+  function compactVideoTimeline(plan) {
+    const clips = Array.isArray(plan && plan.clips) ? plan.clips : [];
+    const ordered = clips
+      .filter(clip => String(clip && clip.kind || "").toLowerCase() === "video")
+      .slice()
+      .sort((a, b) => (Number(a.timelineStart) || 0) - (Number(b.timelineStart) || 0));
+    let cursor = 0;
+    const positions = new Map();
+    for (const clip of ordered) {
+      const start = Math.max(0, Number(clip.trimStart) || 0);
+      const end = Number(clip.trimEnd) || Number(clip.sourceDuration) || Number(clip.duration) || 0;
+      const duration = Math.max(0.1, end - start);
+      positions.set(clip, { timelineStart: Number(cursor.toFixed(3)), duration: Number(duration.toFixed(3)) });
+      cursor += duration;
+    }
+    return clips.map(clip => positions.has(clip) ? { ...clip, ...positions.get(clip) } : { ...clip });
+  }
+
   function compileTimeline(plan, assets) {
     const clips = Array.isArray(plan && plan.clips) ? plan.clips : [];
     const assetList = Array.isArray(assets) ? assets : [];
@@ -42,12 +72,13 @@
         unsupported.push({ id: clip.id, title: clip.title || "Материал", reason: "source_file_missing" });
         return;
       }
-      if (clip.kind !== "video" && clip.kind !== "audio") {
+      const kind = String(clip.kind || asset.kind || "").toLowerCase();
+      const assetKind = String(asset.kind || "").toLowerCase();
+      if (kind !== "video" && kind !== "audio") {
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "unsupported_media_type" });
         return;
       }
-      const kind = clip.kind;
-      if (asset.kind && asset.kind !== kind) {
+      if (assetKind && assetKind !== kind) {
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "media_kind_mismatch" });
         return;
       }
@@ -60,7 +91,13 @@
         return;
       }
       const fallbackDuration = finitePositive(clip.duration, sourceDuration || 0);
-      const end = hasExplicitEnd ? requestedEnd : sourceDuration > 0 ? sourceDuration : start + fallbackDuration;
+      let end = hasExplicitEnd ? requestedEnd : sourceDuration > 0 ? sourceDuration : start + fallbackDuration;
+      // The editor stores trim points to milliseconds. A rounded-up endpoint
+      // may exceed the exact media duration by less than half a millisecond.
+      // Clamp only that serialization drift; continue rejecting real overruns.
+      if (sourceDuration > 0 && end > sourceDuration && end - sourceDuration <= 0.0005) {
+        end = sourceDuration;
+      }
       if (!(end > start) || (sourceDuration > 0 && (start >= sourceDuration || end > sourceDuration + 0.0001))) {
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "invalid_trim_range" });
         return;
@@ -88,17 +125,32 @@
       }
     });
 
+    // Background music must not extend the rendered movie beyond its visual edit.
+    const boundedAudio = audio.flatMap(segment => {
+      const available = Math.max(0, videoCursor - segment.timelineStart);
+      const duration = Math.min(segment.duration, available);
+      if (duration <= 0) return [];
+      const sourceEnd = Number((segment.sourceStart + duration).toFixed(4));
+      return [{
+        ...segment,
+        sourceEnd,
+        duration: Number(duration.toFixed(4)),
+        timelineEnd: Number((segment.timelineStart + duration).toFixed(4))
+      }];
+    });
+    const boundedAudioDuration = boundedAudio.reduce((end, segment) => Math.max(end, segment.timelineEnd), 0);
+
     return Object.freeze({
       video: Object.freeze(video),
-      audio: Object.freeze(audio),
+      audio: Object.freeze(boundedAudio),
       unsupported: Object.freeze(unsupported),
       videoDuration: Number(videoCursor.toFixed(4)),
-      audioDuration: Number(audioCursor.toFixed(4)),
-      duration: Number(Math.max(videoCursor, audioCursor).toFixed(4)),
+      audioDuration: Number(boundedAudioDuration.toFixed(4)),
+      duration: Number(videoCursor.toFixed(4)),
       timelineValid: video.length > 0 && unsupported.length === 0,
       renderImplemented: false
     });
   }
 
-  return Object.freeze({ compileTimeline, timelineStartFromPointer });
+  return Object.freeze({ compileTimeline, timelineStartFromPointer, splitClipRange, compactVideoTimeline });
 });

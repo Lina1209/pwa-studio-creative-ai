@@ -6,7 +6,11 @@ on:
       - "video-export-storage.js"
       - "video-export-renderer.js"
       - "video-timeline-composition.js"
+      - "video-timeline-renderer.js"
+      - "video-timeline-mp4-renderer.js"
       - "tests/frontend/video-timeline-composition.test.cjs"
+      - "tests/frontend/video-timeline-renderer.test.cjs"
+      - "tests/frontend/video-timeline-mp4-renderer.test.cjs"
       - "workspace-studio.js"
       - "tests/frontend/video-export-capabilities.test.cjs"
       - "tests/frontend/video-export-storage.test.cjs"
@@ -23,7 +27,11 @@ on:
       - "video-export-storage.js"
       - "video-export-renderer.js"
       - "video-timeline-composition.js"
+      - "video-timeline-renderer.js"
+      - "video-timeline-mp4-renderer.js"
       - "tests/frontend/video-timeline-composition.test.cjs"
+      - "tests/frontend/video-timeline-renderer.test.cjs"
+      - "tests/frontend/video-timeline-mp4-renderer.test.cjs"
       - "workspace-studio.js"
       - "tests/frontend/video-export-capabilities.test.cjs"
       - "tests/frontend/video-export-storage.test.cjs"
@@ -46,9 +54,11 @@ jobs:
           node --check video-export-storage.js
           node --check video-export-renderer.js
           node --check video-timeline-composition.js
+          node --check video-timeline-renderer.js
+          node --check video-timeline-mp4-renderer.js
           node --check workspace-studio.js
       - name: Run video editor tests
-        run: node --test tests/frontend/video-export-capabilities.test.cjs tests/frontend/video-export-storage.test.cjs tests/frontend/video-export-renderer.test.cjs tests/frontend/video-timeline-composition.test.cjs
+        run: node --test tests/frontend/video-export-capabilities.test.cjs tests/frontend/video-export-storage.test.cjs tests/frontend/video-export-renderer.test.cjs tests/frontend/video-timeline-composition.test.cjs tests/frontend/video-timeline-renderer.test.cjs tests/frontend/video-timeline-mp4-renderer.test.cjs
   mediabunny-browser-smoke:
     runs-on: ubuntu-latest
     steps:

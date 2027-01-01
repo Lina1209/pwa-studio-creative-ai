@@ -75,11 +75,12 @@
         name: String(file.name || (metadata && metadata.name) || "media"),
         type: String(file.type || (metadata && metadata.type) || "application/octet-stream"),
         size: Number(file.size) || 0,
-        updatedAt: Date.now()
+        updatedAt: Date.now(),
+        role: String((metadata && metadata.role) || "")
       };
       try {
         await run("readwrite", store => store.put(record));
-        return { id: record.id, name: record.name, type: record.type, size: record.size, updatedAt: record.updatedAt };
+        return { id: record.id, name: record.name, type: record.type, size: record.size, updatedAt: record.updatedAt, role: record.role };
       } catch (error) {
         if (error && (error.name === "QuotaExceededError" || /quota/i.test(error.message || ""))) {
           throw new Error("Недостаточно места на устройстве. Освободите память и повторите сохранение.");
@@ -100,7 +101,7 @@
 
     async function list() {
       const records = await run("readonly", store => store.getAll());
-      return (records || []).map(({ id, name, type, size, updatedAt }) => ({ id, name, type, size, updatedAt }));
+      return (records || []).map(({ id, name, type, size, updatedAt, role }) => ({ id, name, type, size, updatedAt, role }));
     }
 
     return Object.freeze({ save, get, remove, list });
