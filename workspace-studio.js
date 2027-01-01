@@ -165,7 +165,8 @@ async function normalizeTimelineSourceDurations(){
  const library=await window.PWAStudioVideoExportRenderer.loadLibrary();
  const changed=[];
  for(const clip of plan.clips){
-  if(clip.kind!=="video"&&clip.kind!=="audio")continue;
+  const mediaKind=String(clip.kind||"").toLowerCase();
+  if(mediaKind!=="video"&&mediaKind!=="audio")continue;
   const asset=assets.find(item=>item.id===clip.id);
   if(!asset?.file)throw new Error("Не найден исходный файл «"+(clip.title||"без названия")+"». Импортируйте его заново.");
   const input=new library.Input({formats:library.ALL_FORMATS,source:new library.BlobSource(asset.file)});
