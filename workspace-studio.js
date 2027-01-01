@@ -4,6 +4,8 @@ const $=id=>document.getElementById(id), SCENES="pwa-studio-storyboard-v1", PLAN
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch{return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
 const uid=()=>crypto.randomUUID?.()||"item-"+Date.now()+"-"+Math.random().toString(16).slice(2);
+const secs=n=>{n=Math.max(0,Number(n)||0);return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")};
+let scenes=read(SCENES,[]),plan=read(PLAN,{name:"Мой монтаж",aspect:"16:9",transition:"cut",showTitles:true,clips:[]}),assets=[],previewUrl=null,activePreviewClipId=null;
 const AUDIO_START_MIGRATION="pwa-studio-audio-start-zero-v1";
 if(localStorage.getItem(AUDIO_START_MIGRATION)!=="done"){
  let changed=false;
@@ -11,8 +13,6 @@ if(localStorage.getItem(AUDIO_START_MIGRATION)!=="done"){
  if(changed)write(PLAN,plan);
  try{localStorage.setItem(AUDIO_START_MIGRATION,"done")}catch{}
 }
-const secs=n=>{n=Math.max(0,Number(n)||0);return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")};
-let scenes=read(SCENES,[]),plan=read(PLAN,{name:"Мой монтаж",aspect:"16:9",transition:"cut",showTitles:true,clips:[]}),assets=[],previewUrl=null,activePreviewClipId=null;
 const note=(id,msg)=>{const el=$(id);if(el)el.textContent=msg};
 const showExportFeedback=message=>{note("editorTimelineStatus",message);const inspector=$("editorInspector");if(!inspector)return;let box=$("editorExportFeedback");if(!box){box=document.createElement("div");box.id="editorExportFeedback";box.className="ve-export-feedback";inspector.append(box)}box.textContent=message;box.hidden=false;};
 const download=(name,obj)=>{const u=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
