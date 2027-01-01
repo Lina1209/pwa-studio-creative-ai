@@ -7,6 +7,7 @@ const uid=()=>crypto.randomUUID?.()||"item-"+Date.now()+"-"+Math.random().toStri
 const secs=n=>{n=Math.max(0,Number(n)||0);return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")};
 let scenes=read(SCENES,[]),plan=read(PLAN,{name:"Мой монтаж",aspect:"16:9",transition:"cut",showTitles:true,clips:[]}),assets=[],previewUrl=null,activePreviewClipId=null;
 const note=(id,msg)=>{const el=$(id);if(el)el.textContent=msg};
+const showExportFeedback=message=>{note("editorTimelineStatus",message);const inspector=$("editorInspector");if(!inspector)return;let box=$("editorExportFeedback");if(!box){box=document.createElement("div");box.id="editorExportFeedback";box.className="ve-export-feedback";inspector.append(box)}box.textContent=message;box.hidden=false;};
 const download=(name,obj)=>{const u=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 const persistScenes=()=>write(SCENES,scenes);
 function resetForm(){ $("storySceneForm")?.reset();$("storySceneId").value="";$("storySceneDuration").value=10;$("storyFormHeading").textContent="Новая сцена";$("storySceneSubmit").textContent="＋ Добавить сцену";$("storySceneCancel").hidden=true;$("storyNextNumber").textContent=String(scenes.length+1).padStart(2,"0");}
@@ -190,12 +191,12 @@ async function normalizeTimelineSourceDurations(){
 }
 $("editorExportProject")?.addEventListener("click",async()=>{
  const button=$("editorExportProject");if(!button||button.disabled)return;
- if(!window.PWAStudioTimelineMp4Renderer||!window.PWAStudioTimelineComposition){note("editorTimelineStatus","Модуль сборки проекта ещё не подключён.");return}
+ if(!window.PWAStudioTimelineMp4Renderer||!window.PWAStudioTimelineComposition){showExportFeedback("Модуль сборки проекта ещё не подключён.");return}
  savePlan();
  const controller=new AbortController(),original=button.textContent;
  button.disabled=true;button.textContent="Подготовка…";
  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отменить экспорт";cancel.addEventListener("click",()=>controller.abort());
- const updateStatus=message=>{note("editorTimelineStatus",message);const status=$("editorTimelineStatus");if(status&&!controller.signal.aborted)status.append(" ",cancel)};
+ const updateStatus=message=>{showExportFeedback(message);const status=$("editorTimelineStatus");if(status&&!controller.signal.aborted)status.append(" ",cancel)};
  try{
   button.textContent="Проверка файлов…";
   const normalized=await normalizeTimelineSourceDurations();
@@ -205,11 +206,11 @@ $("editorExportProject")?.addEventListener("click",async()=>{
   await window.PWAStudioTimelineMp4Renderer.exportTimeline({
    compiled,aspect:plan.aspect,transition:plan.transition,projectName:plan.name,fileName:plan.name,
    signal:controller.signal,onStatus:updateStatus,
-   onComplete:async result=>{const id=uid(),fileName=result.fileName,blob=result.blob;let stored=false;try{if(!mediaStorage)throw new Error("Локальное хранилище недоступно");await mediaStorage.save(id,blob,{name:fileName,type:"video/mp4",role:"rendered-project"});stored=true}catch(error){note("editorTimelineStatus","MP4 создан, но не удалось сохранить его в локальной медиатеке редактора: "+error.message)}const asset={id,name:fileName,size:blob.size,kind:"video",file:blob,duration:result.duration,isRendered:true};assets.unshift(asset);renderAssets();showAsset(asset);if(stored)note("editorTimelineStatus","Готово! Проект MP4 добавлен в материалы редактора и сохранён локально. Он открыт в окне предпросмотра. Нажмите «Скачать файл», чтобы сохранить копию в Загрузки.");else note("editorTimelineStatus","Готово! Проект MP4 создан и открыт для просмотра. Сохраните его кнопкой «Скачать файл» — постоянное хранение в редакторе не удалось.");},
+   onComplete:async result=>{const id=uid(),fileName=result.fileName,blob=result.blob;let stored=false;try{if(!mediaStorage)throw new Error("Локальное хранилище недоступно");await mediaStorage.save(id,blob,{name:fileName,type:"video/mp4",role:"rendered-project"});stored=true}catch(error){showExportFeedback("MP4 создан, но не удалось сохранить его в локальной медиатеке редактора: "+error.message)}const asset={id,name:fileName,size:blob.size,kind:"video",file:blob,duration:result.duration,isRendered:true};assets.unshift(asset);renderAssets();showAsset(asset);if(stored)showExportFeedback("Готово! Проект MP4 добавлен в материалы редактора и сохранён локально. Он открыт в окне предпросмотра. Нажмите «Скачать файл», чтобы сохранить копию в Загрузки.");else showExportFeedback("Готово! Проект MP4 создан и открыт для просмотра. Сохраните его кнопкой «Скачать файл» — постоянное хранение в редакторе не удалось.");},
    onProgress:value=>updateStatus("Сборка MP4: "+Math.round(value*100)+"%")
   });
-  note("editorTimelineStatus","Экспорт MP4 завершён. Готовый файл находится в материалах редактора.");
- }catch(error){note("editorTimelineStatus",error.message||"Не удалось собрать MP4 проекта.");}
+  showExportFeedback("Экспорт MP4 завершён. Готовый файл находится в материалах редактора.");
+ }catch(error){showExportFeedback(error.message||"Не удалось собрать MP4 проекта.");}
  finally{cancel.remove();button.disabled=false;button.textContent=original}
 });
 
