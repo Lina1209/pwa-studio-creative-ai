@@ -95,7 +95,16 @@ async function exportTimeline(options){
  checkCancelled(signal);
  if(opts.transition&&opts.transition!=="cut")throw new Error("Для первого этапа экспорта доступны прямые склейки. Сначала выберите переход «Склейка».");
  const core=getCore(),compiled=opts.compiled;
- if(!compiled||!compiled.timelineValid||compiled.unsupported?.length)throw new Error("В монтажном плане есть сцены без медиа или неподдерживаемые материалы. Добавьте реальные видеофайлы и повторите экспорт.");
+ if(!compiled)throw new Error("Не удалось прочитать монтажный план. Обновите страницу и повторите экспорт.");
+ const unsupported=Array.isArray(compiled.unsupported)?compiled.unsupported:[];
+ if(unsupported.length){
+  const details=unsupported.map(item=>String(item.title||item.id||"Материал")+" ("+String(item.reason||"неизвестная причина")+")").join("; ");
+  throw new Error("Не удалось подготовить монтаж: "+details+". Удалите из плана указанные элементы или добавьте к сценам реальные медиафайлы.");
+ }
+ if(!compiled.timelineValid){
+  const videoCount=Array.isArray(compiled.video)?compiled.video.length:0;
+  throw new Error(videoCount?"Монтажный план не прошёл проверку. Проверьте видеофайлы и границы фрагментов.":"В монтажном плане нет ни одного поддерживаемого видеофрагмента. Добавьте видео и повторите экспорт.");
+ }
  if(compiled.duration>MAX_EXPORT_SECONDS)throw new Error("Для надёжной работы на телефоне пока ограничена длительность одного экспорта: не более 2 минут.");
  const fps=Number(opts.fps)||FPS,portrait=String(opts.aspect||"16:9")==="9:16";
  const dimensions=core.dimensionsForAspect(opts.aspect||"16:9",portrait?720:1280);
