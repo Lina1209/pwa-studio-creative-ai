@@ -61,7 +61,13 @@
         return;
       }
       const fallbackDuration = finitePositive(clip.duration, sourceDuration || 0);
-      const end = hasExplicitEnd ? requestedEnd : sourceDuration > 0 ? sourceDuration : start + fallbackDuration;
+      let end = hasExplicitEnd ? requestedEnd : sourceDuration > 0 ? sourceDuration : start + fallbackDuration;
+      // The editor stores trim points to milliseconds. A rounded-up endpoint
+      // may exceed the exact media duration by less than half a millisecond.
+      // Clamp only that serialization drift; continue rejecting real overruns.
+      if (sourceDuration > 0 && end > sourceDuration && end - sourceDuration <= 0.0005) {
+        end = sourceDuration;
+      }
       if (!(end > start) || (sourceDuration > 0 && (start >= sourceDuration || end > sourceDuration + 0.0001))) {
         unsupported.push({ id: clip.id, title: clip.title || asset.name, reason: "invalid_trim_range" });
         return;
