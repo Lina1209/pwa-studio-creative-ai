@@ -149,8 +149,10 @@ async function exportTimeline(options){
   if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<16)throw new Error("MP4 не создан: выходной файл пуст.");
   if(String.fromCharCode(...new Uint8Array(buffer,4,4))!=="ftyp")throw new Error("Полученный файл не прошёл проверку MP4-контейнера.");
   const blob=new Blob([buffer],{type:"video/mp4"}),fileName=safeFileName(opts.fileName||opts.projectName);
-  downloadBlob(blob,fileName);opts.onProgress?.(1);opts.onStatus?.("Готово: единый MP4 сохранён на устройство. Исходники остались в браузере.");
-  return{blob,fileName,duration:plan.duration,frameCount:plan.frameCount,hasAudio};
+  opts.onProgress?.(1);opts.onStatus?.("MP4 собран и проверен. Передаём его в материалы видеоредактора…");
+  const result={blob,fileName,duration:plan.duration,frameCount:plan.frameCount,hasAudio};
+  if(typeof opts.onComplete==="function")await opts.onComplete(result);else downloadBlob(blob,fileName);
+  return result;
  }catch(error){try{await output?.cancel?.()}catch{}throw error}
  finally{audioSamples.forEach(sample=>sample.close?.());videoSource?.close?.();audioSource?.close?.();openedInputs.forEach(input=>input.dispose?.());active=false}
 }
