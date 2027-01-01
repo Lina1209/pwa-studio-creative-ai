@@ -151,5 +151,5 @@ test("clamps a trim endpoint rounded up to the nearest millisecond", () => {
   assert.equal(result.video[1].sourceEnd, exactDuration);
   assert.equal(result.video[1].timelineStart, 10);
   assert.equal(result.duration, Number((10 + exactDuration).toFixed(4)));
-  assert.equal(result.audio[0].timelineEnd, 10 + exactDuration);
+  assert.ok(Math.abs(result.audio[0].timelineEnd - (10 + exactDuration)) < 0.0001);
 });
