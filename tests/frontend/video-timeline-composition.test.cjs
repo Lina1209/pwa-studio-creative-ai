@@ -222,3 +222,13 @@ test("defaults to one playback and rejects unsafe repeat values", () => {
   );
   assert.deepEqual(invalid.unsupported.map(x => x.reason), ["invalid_repeat_count", "invalid_repeat_pause"]);
 });
+
+
+test("calculates the visible timeline duration including finite repeats and pauses", () => {
+  const { effectiveClipDuration } = require("../../video-timeline-composition.js");
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 3, repeatPause: 0 }), 12);
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 3, repeatPause: 1 }), 14);
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 1, repeatPause: 5 }), 4);
+  assert.equal(effectiveClipDuration({ duration: 4, repeatCount: 5, repeatPause: 0.5 }), 22);
+  assert.equal(effectiveClipDuration({ duration: 4 }), 4);
+});
