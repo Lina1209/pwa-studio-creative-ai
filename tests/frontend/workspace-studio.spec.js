@@ -134,3 +134,40 @@ test("video clip in and out points persist and recalculate the selected segment 
   })).toEqual([8, 20, 12]);
   await expect(page.locator("#editorTimelineStatus")).toContainText("0:12 общей длительности");
 });
+
+
+test("video trim controls snap to the source frame rate and persist after reload", async ({ page }) => {
+  await page.route("https://studio-frame-trim.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body></body></html>"}));
+  await page.goto("https://studio-frame-trim.test/");
+  const initial = {
+    name: "Frame trim test", aspect: "16:9", transition: "cut", showTitles: true,
+    clips: [{ id: "frame-clip", kind: "video", title: "source-25fps.mp4", duration: 3, sourceDuration: 10, sourceFrameRate: 25, trimStart: 1, trimEnd: 4 }]
+  };
+  await page.evaluate(value => localStorage.setItem("pwa-studio-edit-plan-v1", JSON.stringify(value)), initial);
+  const shell = `
+    <input id="editorProjectName"><select id="editorAspect"><option>16:9</option></select>
+    <select id="editorTransition"><option value="cut">cut</option></select><input id="editorShowTitles" type="checkbox">
+    <div id="editorVideoTrack"></div><div id="editorAudioTrack"></div><div id="editorTitleTrack"></div>
+    <div id="editorPreview"></div><span id="editorPreviewCaption"></span><span id="editorTimelineStatus"></span>
+  `;
+  await page.setContent(shell);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  const start = page.getByRole("spinbutton", { name: "Начало, сек.: source-25fps.mp4" });
+  const end = page.getByRole("spinbutton", { name: "Конец, сек.: source-25fps.mp4" });
+  await expect(start).toHaveAttribute("step", "0.04");
+  await expect(end).toHaveAttribute("step", "0.04");
+  await start.fill("1.03");
+  await start.dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("pwa-studio-edit-plan-v1")).clips[0].trimStart)).toBe(1.04);
+  await end.fill("4.02");
+  await end.dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => {
+    const clip = JSON.parse(localStorage.getItem("pwa-studio-edit-plan-v1")).clips[0];
+    return [clip.trimStart, clip.trimEnd, clip.duration, clip.sourceFrameRate];
+  })).toEqual([1.04, 4, 2.96, 25]);
+  await page.reload();
+  await page.setContent(shell);
+  await page.addScriptTag({ path: path.resolve("workspace-studio.js") });
+  await expect(page.getByRole("spinbutton", { name: "Начало, сек.: source-25fps.mp4" })).toHaveValue("1.04");
+  await expect(page.getByRole("spinbutton", { name: "Конец, сек.: source-25fps.mp4" })).toHaveValue("4");
+});
