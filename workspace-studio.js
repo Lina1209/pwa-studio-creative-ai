@@ -128,7 +128,7 @@ function renderTimeline(){
    }
    const removeButton=document.createElement("button");removeButton.type="button";removeButton.className="timeline-remove-button";removeButton.textContent="Удалить";removeButton.setAttribute("aria-label","Удалить "+c.title+" из монтажной последовательности");removeButton.addEventListener("click",()=>{plan.clips=plan.clips.filter(x=>x.id!==c.id);write(PLAN,plan);renderTimeline();renderAssets()});actions.append(removeButton);actions.className="timeline-clip-actions";
    box.append(dragHandle,b,sm,positionLabel,durationLabel,actions);node.append(box);
-   cursor=Math.max(cursor,timelineStart+durationValue);
+   cursor=Math.max(cursor,timelineStart+effectiveDuration);
   });
  };
  const video=plan.clips.filter(c=>c.kind!=="audio"),audio=plan.clips.filter(c=>c.kind==="audio"),titles=plan.clips.filter(c=>c.kind==="scene"&&c.title);
