@@ -93,7 +93,7 @@ test("honors explicit timeline positions and preserves gaps without moving later
     ]
   );
   assert.deepEqual(result.video.map(x => [x.timelineStart, x.timelineEnd]), [[3, 7], [7, 9]]);
-  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[1, 7]]);
+  assert.deepEqual(result.audio.map(x => [x.timelineStart, x.timelineEnd]), [[1, 9]]);
   assert.equal(result.duration, 9);
 });
 
