@@ -40,7 +40,7 @@ test("local stage cards are isolated when the authenticated account changes", as
   await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.list().length)).toBe(0);
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent("pwa-studio:account-change",{detail:{userId:"account-a"}})));
   await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.list().length)).toBe(1);
-  await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.getAccountScope())).toBe("user-accounta");
+  await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.getAccountScope())).toBe("user-account-a");
 });
 
 
@@ -78,4 +78,19 @@ test("account change closes an unsaved workspace so notes cannot be saved into a
   await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.list().length)).toBe(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("pwa-studio:account-change",{detail:{userId:"account-a"}})));
   await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.list().length)).toBe(0);
+});
+
+
+test("account storage keys do not collide when user IDs contain punctuation", async ({ page }) => {
+  await page.route("https://studio-workspaces.test/**", route => route.fulfill({contentType:"text/html",body:"<!doctype html><html><body><section id='view-editor' class='view'><h1 class='ve-page-head'>Editor</h1></section><section id='view-movie' class='view'><div class='movie-hero'></div></section><section id='view-voice' class='view'><div class='audio-lab-heading'></div></section><section id='view-create' class='view'><div class='page-heading'></div></section><section id='view-prompts' class='view'><div class='page-heading'></div></section><section id='view-scenes' class='view'><div class='page-heading'></div></section></body></html>"}));
+  await page.goto("https://studio-workspaces.test/");
+  await page.addScriptTag({path:path.resolve("studio-workspaces.js")});
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent("pwa-studio:account-change",{detail:{userId:"owner-a"}}));
+    window.PWAStudioWorkspaces.save({source:"editor",operation:"trim",title:"Account A",notes:"Private"});
+    window.dispatchEvent(new CustomEvent("pwa-studio:account-change",{detail:{userId:"owner.a"}}));
+  });
+  await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.list().length)).toBe(0);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent("pwa-studio:account-change",{detail:{userId:"owner-a"}})));
+  await expect.poll(()=>page.evaluate(()=>window.PWAStudioWorkspaces.list().length)).toBe(1);
 });
