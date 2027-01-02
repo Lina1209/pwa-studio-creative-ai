@@ -99,6 +99,7 @@
   const refreshAuthUI = session => {
     const nextUserId = session?.user?.id || null;
     window.PWAStudioCurrentUserId = nextUserId;
+    window.dispatchEvent(new CustomEvent("pwa-studio:account-change", { detail: { userId: nextUserId } }));
     if (nextUserId !== assistantUserId) {
       window.PWAMovieGeneratorHandoff?.clear?.();
       const adminPanel = $("#adminPanel"); if (adminPanel) adminPanel.hidden = true;
@@ -373,7 +374,7 @@ const movieHistoryStyle = document.createElement("style");
   };
 
   // Narrow public bridge for separate feature modules; credentials remain in this closure.
-  window.PWAStudioApi = { request: apiRequest, isAuthenticated: () => Boolean(authSession?.access_token) };
+  window.PWAStudioApi = { request: apiRequest, isAuthenticated: () => Boolean(authSession?.access_token), getUserId: () => authSession?.user?.id || null };
 
   // Shared bridge for Audio → Story. Uses the existing authenticated AI endpoint and movie storage.
   window.PWAStudioAudioBridge = {

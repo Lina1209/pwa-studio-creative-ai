@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const root = document.getElementById("editorAssetList");
-  if (!root || !window.PWAStudioWorkspaceBridge) return;
+  if (!root) return;
   const config = window.PWA_SUPABASE_CONFIG || {};
   const apiBase = () => (localStorage.getItem("pwa-studio-api-url") || "https://pwa-studio-creative-ai.onrender.com").trim().replace(/\/+$/, "");
   const MAX_BYTES = 50 * 1024 * 1024;
@@ -17,6 +17,13 @@
     .studio-library-list{display:grid;gap:8px}
     .studio-library-row{padding:10px;border:1px solid var(--border,#dce1eb);border-radius:12px;text-align:left}
     .studio-library-row>div{min-width:0;display:grid;gap:4px}.studio-library-row small{opacity:.75;overflow-wrap:anywhere}
+
+    .studio-library-row{display:grid;grid-template-columns:88px minmax(0,1fr) auto;align-items:center}
+    .studio-library-preview{width:88px;height:72px;display:grid;place-items:center;overflow:hidden;border-radius:9px;background:rgba(120,120,140,.12);border:1px solid var(--border,#dce1eb);color:var(--muted);font-size:11px}
+    .studio-library-preview img,.studio-library-preview video{width:100%;height:100%;object-fit:cover}
+    .studio-library-preview audio{width:100%;height:34px}
+    .studio-library-preview-placeholder{font-size:11px;text-align:center;padding:5px}
+    @media(max-width:560px){.studio-library-row{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px}.studio-library-preview{width:76px;height:68px;grid-row:span 2}.studio-library-row>div{grid-column:2}.studio-library-row button{grid-column:2;width:100%}}
     .studio-library-status{padding:12px 0;white-space:pre-wrap}
     @media(max-width:560px){.studio-library-dialog{padding:6px}.studio-library-panel{padding:12px;border-radius:14px}.studio-library-row{align-items:flex-start;flex-direction:column}.studio-library-row button{width:100%}}
   `;
@@ -40,7 +47,7 @@
     }
     return response;
   };
-  const close = () => { if (modal) modal.remove(); modal = null; };
+  const close = () => { if (modal) { modal.querySelectorAll("[data-object-url]").forEach(el=>URL.revokeObjectURL(el.dataset.objectUrl)); modal.remove(); } modal = null; };
   const status = (message) => { const node = modal?.querySelector(".studio-library-status"); if (node) node.textContent = message; };
   const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(cls)el.className=cls; return el; };
   const open = () => {
@@ -78,18 +85,63 @@
       const items=Array.isArray(data)?data:(Array.isArray(data.items)?data.items:[]);
       list.replaceChildren();
       if(!items.length){list.append(node("p",activeTab==="media"?"В медиатеке пока нет материалов.":"В библиотеке пока нет персонажей."));return}
-      items.forEach(item=>{
+      items.forEach((item,index)=>{
         const row=node("div",undefined,"studio-library-row"),copy=node("div");
+        const preview=node("div",undefined,"studio-library-preview");
+        preview.append(node("span",activeTab==="media"?"Предпросмотр":"Портрет","studio-library-preview-placeholder"));
         const name=node("b",item.file_name||item.name||"Без названия");
         const meta=item.file_type|| (item.is_archived?"В архиве":"Персонаж");
         copy.append(name,node("small",String(meta)+(item.is_archived?" · архив":"")));
         const action=node("button",activeTab==="media"?"Импортировать":"Прикрепить к проекту","primary-button");action.type="button";
         action.addEventListener("click",()=>activeTab==="media"?importMedia(item,action,expected,token):attachCharacter(item,action));
-        row.append(copy,action);list.append(row);
+        row.append(preview,copy,action);list.append(row);
+        if(activeTab==="media" && index<24) loadMediaPreview(item,preview,expected,token);
+        if(activeTab==="characters") loadCharacterPortrait(item,preview,expected,token);
       });
     }catch(error){if(error?.name!=="AbortError"&&modal)status(error.message||"Не удалось открыть библиотеку.");}
   }
+  async function loadMediaPreview(item,container,expected,token){
+    const mime=String(item.file_type||"").toLowerCase();
+    if(!/^(image|video|audio)\//.test(mime)){container.replaceChildren(node("span","Нет предпросмотра","studio-library-preview-placeholder"));return}
+    try{
+      const response=await request("/api/media/"+encodeURIComponent(item.id)+"/preview",{headers:{Accept:mime}},expected,token);
+      const blob=await response.blob();
+      if(!blob.size||token!==generation||!modal)return;
+      const url=URL.createObjectURL(blob);container.dataset.objectUrl=url;
+      let visual;
+      if(mime.startsWith("image/")){visual=node("img");visual.alt=item.file_name||"Предпросмотр изображения";visual.loading="lazy";visual.src=url}
+      else if(mime.startsWith("video/")){visual=node("video");visual.src=url;visual.muted=true;visual.playsInline=true;visual.preload="metadata";visual.controls=true}
+      else{visual=node("audio");visual.src=url;visual.controls=true;visual.preload="none"}
+      container.replaceChildren(visual);
+    }catch(error){
+      if(error?.name!=="AbortError"&&container.isConnected){
+        container.title=error.message||"Ошибка получения приватного файла";
+        container.replaceChildren(node("span","Предпросмотр недоступен","studio-library-preview-placeholder"));
+      }
+    }
+  }
+  async function loadCharacterPortrait(item,container,expected,token){
+    // The canonical character API stores portrait images as private media references,
+    // not as public avatar/image URLs on the character row.
+    try{
+      const refs=await request("/api/characters/"+encodeURIComponent(item.id)+"/references",{},expected,token);
+      if(!Array.isArray(refs)||!refs.length){container.replaceChildren(node("span","Нет портрета","studio-library-preview-placeholder"));return}
+      const ref=refs.find(entry=>entry&&entry.asset_id&&/^image\//i.test(String(entry.file_type||"")))||refs.find(entry=>entry&&entry.asset_id);
+      if(!ref){container.replaceChildren(node("span","Нет портрета","studio-library-preview-placeholder"));return}
+      const response=await request("/api/media/"+encodeURIComponent(ref.asset_id)+"/preview",{headers:{Accept:ref.file_type||"image/*"}},expected,token);
+      const blob=await response.blob();
+      if(!blob.size||token!==generation||!modal||!container.isConnected)return;
+      const url=URL.createObjectURL(blob);container.dataset.objectUrl=url;
+      const visual=node("img");visual.alt=item.name||"Портрет персонажа";visual.loading="lazy";visual.src=url;
+      container.replaceChildren(visual);
+    }catch(error){
+      if(error?.name!=="AbortError"&&container.isConnected){
+        container.replaceChildren(node("span",error.message==="Failed to fetch"?"Не удалось получить портрет":"Портрет недоступен","studio-library-preview-placeholder"));
+      }
+    }
+  }
   async function importMedia(item,action,expected,token){
+    if(!window.PWAStudioWorkspaceBridge){status("Редактор ещё загружается. Повторите импорт через несколько секунд.");return}
     const mime=String(item.file_type||"").toLowerCase();
     if(!/^(image|audio|video)\//.test(mime)){status("Этот тип материала пока не поддерживается редактором.");return}
     if(Number(item.size_bytes||item.metadata?.size_bytes)>MAX_BYTES){status("Файл больше 50 МБ. Для безопасного импорта выберите материал меньшего размера.");return}
