@@ -156,7 +156,7 @@
     $$("[data-stage-id]",host).forEach(card=>{const stage=stages.find(row=>row.id===card.dataset.stageId);$$("[data-stage-action]",card).forEach(button=>button.addEventListener("click",()=>manageStage(stage,button.dataset.stageAction)));});
   }
   function renderAll(){sourceIds.forEach(renderSource);}
-  function setAccount(id){const nextKey=id?"user-"+String(id).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,100):"local";if(nextKey!==accountKey&&modal)closeWorkspace();accountKey=nextKey;renderAll();}
+  function setAccount(id){const nextKey=id?"user-"+encodeURIComponent(String(id)):"local";if(nextKey!==accountKey&&modal)closeWorkspace();accountKey=nextKey;renderAll();}
   function initAccount(){setAccount(window.PWAStudioCurrentUserId||window.PWAStudioApi?.getUserId?.()||null);window.addEventListener("pwa-studio:account-change",event=>setAccount(event.detail?.userId||null));}
   window.PWAStudioWorkspaces=Object.freeze({open:openWorkspace,close:closeWorkspace,list:()=>safeRead(),save:saveStage,render:renderAll,getAccountScope:()=>accountKey});
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>{renderAll();initAccount();});else{renderAll();initAccount();}
